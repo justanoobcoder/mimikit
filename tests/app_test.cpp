@@ -576,6 +576,33 @@ TEST_CASE("a press in its window closes a popup and does nothing else") {
   CHECK(f.clicks == 1);
 }
 
+TEST_CASE("a click on a MenuButton closes its open menu and does not open it again") {
+  PopupFixture f;
+  f.Open([] {
+    return Column({.align = Align::kStart},
+                  MenuButton({.label = "File",
+                              .items = [] { return std::vector<MenuItem>{{.label = "Open"}}; }}));
+  });
+  f.Show(1);
+  WindowDelegate& window = f.platform->delegate(1);
+  const auto click = [&window] {
+    const Point button{.x = 10, .y = 10};
+    window.OnPointer({.position = button});
+    window.OnPointer(
+      {.action = PointerAction::kPress, .position = button, .button = PointerButton::kPrimary});
+    window.OnPointer(
+      {.action = PointerAction::kRelease, .position = button, .button = PointerButton::kPrimary});
+  };
+  click();
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(2);
+  click();
+  f.Settle();
+  CHECK(f.platform->popups.size() == 1);
+  click();
+  CHECK(f.platform->popups.size() == 2);
+}
+
 TEST_CASE("a window knows where the pointer went while it had a popup") {
   PopupFixture f;
   f.Open([&f] {

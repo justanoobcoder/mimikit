@@ -16,6 +16,7 @@ unit_tests = executable(
   'glyph_rasterizer_test.cpp',
   'image_test.cpp',
   'layout_test.cpp',
+  'menu_button_test.cpp',
   'scale_test.cpp',
   'list_view_test.cpp',
   'progress_bar_test.cpp',

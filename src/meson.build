@@ -26,6 +26,7 @@ mimikit_sources = files(
   'ui/element.cpp',
   'ui/flex.cpp',
   'ui/list_view.cpp',
+  'ui/menu_button.cpp',
   'ui/painter.cpp',
   'ui/popup_panel.cpp',
   'ui/pressable.cpp',

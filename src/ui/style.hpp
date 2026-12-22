@@ -61,9 +61,10 @@ inline constexpr float kMenuMinWidth = 120;
 inline constexpr float kMenuMaxWidth = 320;
 inline constexpr float kSeparatorHeight = 9;
 inline constexpr float kSeparatorWidth = 1;
-// Half of the width of the arrow of a Select, and its height.
+// Half of the width of the arrow of a Select or a MenuButton, and its height.
 inline constexpr float kArrowSize = 4;
 inline constexpr float kArrowWidth = 1.5F;
+inline constexpr float kArrowGap = 6;  // After the label of a MenuButton.
 
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;

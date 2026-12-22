@@ -630,6 +630,26 @@ struct MenuItem {
 //   })
 Element ContextMenu(Element child, std::function<std::vector<MenuItem>()> items);
 
+struct MenuButtonOptions {
+  // The text on the button: a string, or a signal, computed or function that gives one.
+  Prop<std::string> label{};
+  // Gives the items of the menu. Called each time it is about to open, on the UI thread, and what
+  // it reads is not followed. An empty list opens nothing.
+  std::function<std::vector<MenuItem>()> items{};
+  // A disabled button is greyed out, ignores input, cannot have the focus and closes its menu.
+  Prop<bool> disabled{};
+};
+
+// A button with a small arrow after its label, which opens a menu below itself. It looks and is
+// clicked like a Button, and Down opens the menu too. It looks pressed while the menu is open. The
+// menu is that of a ContextMenu, and a click on the button only closes it. An item may remove the
+// button.
+//
+//   ui::MenuButton({.label = "File", .items = [] {
+//     return std::vector<ui::MenuItem>{{.label = "Open", .on_click = Open}};
+//   }})
+Element MenuButton(MenuButtonOptions options);
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_WIDGETS_HPP_

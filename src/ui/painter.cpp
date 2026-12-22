@@ -3,6 +3,8 @@
 #include <cmath>
 #include <utility>
 
+#include "ui/style.hpp"
+
 namespace mimikit {
 
 void Painter::PushClip(const Rect& area, Point offset) {
@@ -41,6 +43,15 @@ void Painter::DrawStroke(Stroke stroke) {
 void Painter::DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color) {
   frame_.items.emplace_back(
     Picture{.bitmap = std::move(bitmap), .rect = Shown(rect), .color = color});
+}
+
+void Painter::DrawDownArrow(Point tip, Color color) {
+  for (const float side : {-style::kArrowSize, style::kArrowSize}) {
+    DrawStroke({.from = {.x = tip.x + side, .y = tip.y - style::kArrowSize},
+                .to = tip,
+                .width = style::kArrowWidth,
+                .color = color});
+  }
 }
 
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {

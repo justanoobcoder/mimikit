@@ -265,6 +265,14 @@ For a menu on each row of a `ListView`, `builder` returns a `ContextMenu` around
 and opens its menu, and the Menu key that of the selected row. One `ContextMenu` around the list serves the rows that
 have none and the space below them.
 
+A button that opens a menu below itself is a `MenuButton`. A click, Enter, Space or Down opens it:
+
+```cpp
+ui::MenuButton({.label = "Edit", .items = [name] {
+  return std::vector<ui::MenuItem>{{.label = "Clear", .on_click = [name] { name.set(""); }}};
+}})
+```
+
 ## Changing structure
 
 Props change what a widget shows. To add and remove widgets, use `If` and `For`:

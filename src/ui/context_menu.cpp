@@ -13,6 +13,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/list_view.hpp"
+#include "ui/one_child.hpp"
 #include "ui/popup_panel.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
@@ -48,9 +49,9 @@ class SeparatorLine : public Widget {
 };
 
 // Greys out the label of a disabled item.
-class Greyed : public Widget {
+class Greyed : public OneChild<Widget> {
  public:
-  explicit Greyed(Element child) : Widget(Role::kGroup) { Append(std::move(child).Take()); }
+  explicit Greyed(Element child) : OneChild(std::move(child), Role::kGroup) {}
 
   void Paint(Painter& painter) override {
     const Color outer = painter.text_color();
@@ -58,13 +59,6 @@ class Greyed : public Widget {
     Widget::Paint(painter);
     painter.set_text_color(outer);
   }
-
- protected:
-  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    return children()[0]->Measure(constraints, context);
-  }
-  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
-  void OnArrange(LayoutContext& context) override { children()[0]->Arrange(bounds(), context); }
 };
 
 Element BuildRow(const MenuRow& row) {
@@ -122,16 +116,10 @@ Size MenuSize(const std::vector<MenuRow>& rows, LayoutContext& context) {
 }
 
 // Its one child, with a menu on it.
-class ContextMenuWidget : public MenuOwner {
+class ContextMenuWidget : public OneChild<MenuOwner> {
  public:
   ContextMenuWidget(Element child, std::function<std::vector<MenuItem>()> items)
-      : MenuOwner(Role::kGroup), items_(std::move(items)) {
-    std::unique_ptr<Widget> shown = std::move(child).Take();
-    set_grow(shown->grow());
-    Append(std::move(shown));
-  }
-
-  float line_height() const override { return children()[0]->line_height(); }
+      : OneChild(std::move(child), Role::kGroup), items_(std::move(items)) {}
 
   bool OnContextMenu(ContextRequest& request) override {
     std::vector<MenuItem> items = Untracked(items_);
@@ -141,13 +129,6 @@ class ContextMenuWidget : public MenuOwner {
     OpenMenu(std::move(items), request.anchor);
     return true;
   }
-
- protected:
-  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    return children()[0]->Measure(constraints, context);
-  }
-  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
-  void OnArrange(LayoutContext& context) override { children()[0]->Arrange(bounds(), context); }
 
  private:
   const std::function<std::vector<MenuItem>()> items_;

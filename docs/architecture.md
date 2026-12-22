@@ -579,6 +579,13 @@ from disabled ones. It holds copies of the labels and two signals of this openin
 the menu is open. An effect of the `MenuOwner` follows the latter, closes the popup and runs the `on_click` of the
 choice, as the last thing it does, because that may destroy the widget and with it the effect.
 
+A `MenuButton` is a `MenuOwner` around one button that looks and is clicked like a `Button` (`src/ui/button.hpp`): it
+opens the menu below itself, and draws the button pressed while the menu is open. A press on it then only closes the
+popup, as any press in the window does. The `MenuOwner` calls `DropInput` when disabled, which closes the menu.
+
+`ContextMenu`, `MenuButton` and the greyed label of a menu wrap one child that layout cannot tell from them
+(`OneChild`, `src/ui/one_child.hpp`).
+
 ## Closing a window
 
 `~Window` does not wait for the GPU:

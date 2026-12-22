@@ -1,0 +1,44 @@
+#ifndef MIMIKIT_UI_BUTTON_HPP_
+#define MIMIKIT_UI_BUTTON_HPP_
+
+#include <functional>
+
+#include "mimikit/color.hpp"
+#include "mimikit/geometry.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/pressable.hpp"
+#include "ui/theme.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+
+// What Button makes, for the widgets that look and behave like one. UI thread only.
+class ButtonWidget : public Pressable {
+ public:
+  explicit ButtonWidget(ButtonOptions options);
+
+  void Paint(Painter& painter) override;
+
+ protected:
+  void OnClick() override;
+  bool clicks_on_enter() const override { return true; }
+  // Whether it looks pressed, whatever the pointer and the keys do.
+  virtual bool held() const { return false; }
+  // The room after the label, for what a subclass draws there.
+  virtual float trailing_width() const { return 0; }
+
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override;
+  // Puts the label and the room after it in the middle.
+  void OnArrange(LayoutContext& context) override;
+
+ private:
+  // Returns the size of the label in a button of at most `max`.
+  Size MeasureLabel(Size max, LayoutContext& context) const;
+  Color Fill(const Theme& theme) const;
+
+  const std::function<void()> on_click_;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_UI_BUTTON_HPP_

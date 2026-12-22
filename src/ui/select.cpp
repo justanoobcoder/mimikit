@@ -103,15 +103,10 @@ class SelectWidget : public Pressable {
     painter.PopClip();
     painter.set_text_color(outer);
 
-    // An arrow that points down.
-    const Point tip{.x = bounds().x + bounds().width - style::kFieldPaddingX - style::kArrowSize,
-                    .y = bounds().y + ((bounds().height + style::kArrowSize) / 2)};
-    for (const float side : {-style::kArrowSize, style::kArrowSize}) {
-      painter.DrawStroke({.from = {.x = tip.x + side, .y = tip.y - style::kArrowSize},
-                          .to = tip,
-                          .width = style::kArrowWidth,
-                          .color = text});
-    }
+    painter.DrawDownArrow(
+      {.x = bounds().x + bounds().width - style::kFieldPaddingX - style::kArrowSize,
+       .y = bounds().y + ((bounds().height + style::kArrowSize) / 2)},
+      text);
   }
 
  protected:

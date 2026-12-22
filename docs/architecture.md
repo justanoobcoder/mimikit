@@ -76,6 +76,11 @@ for a computed that came out equal. Computeds are otherwise computed only when r
 
 The queue is ordered by the age of the effects and drained when the outermost `Batch` ends, or at once without one.
 Running effects and the first run of a new one count as inside a batch, so what they change takes effect after them.
+
+So an old effect that reads an aggregate runs again after each younger effect that writes to it, also through a
+computed. A computed avoids this only where it takes the place of the writing effects. A flush therefore does not stop
+an effect for its runs alone: it leaves out one with more than 100 only when the runs of all effects also exceed 100
+for each effect that ran in the flush and still exists. First runs do not count.
 A node destroyed while it runs, or while its sources are being checked, is unlinked at once and deleted afterwards.
 
 ## Widgets and layout

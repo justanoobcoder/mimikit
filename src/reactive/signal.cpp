@@ -34,6 +34,10 @@ struct Runtime {
   std::uint64_t last_id = 0;
   std::uint64_t last_stamp = 0;  // Numbers the runs and the changes.
   std::uint64_t flush = 0;
+  // Of the current flush: the runs of effects, without first runs, and how many of the effects that
+  // made them still exist.
+  std::int64_t flush_runs = 0;
+  std::int64_t flush_effects = 0;
   int batch_depth = 0;
 };
 
@@ -89,6 +93,9 @@ void Unsubscribe(Node& node) {
 void Destroy(Node* node) {
   CheckThread(*node);
   node->dead = true;
+  if (node->is_effect && node->flush == runtime.flush) {
+    --runtime.flush_effects;
+  }
   Unsubscribe(*node);
   for (const Subscriber& subscriber : node->subscribers) {
     subscriber.observer->dependencies[subscriber.index].source = nullptr;
@@ -123,13 +130,22 @@ bool DependenciesChanged(Node& node) {
   return false;
 }
 
-// Counts the run of an effect and returns whether it is still within the limit.
+// Counts a run of an effect other than its first, and returns whether it may run.
+//
+// Many runs alone do not show that an effect triggers itself: it runs again after each younger
+// effect that writes what it reads, and there may be any number of those. So it is stopped only if
+// the flush as a whole also runs on, past the limit for each of its effects. Effects that were
+// destroyed do not count, or a loop that replaces an effect on each turn would raise its own limit.
 bool CountRun(Node& node) {
   if (node.flush != runtime.flush) {
     node.flush = runtime.flush;
     node.runs = 0;
+    ++runtime.flush_effects;
   }
-  const bool allowed = ++node.runs <= kMaxRunsPerFlush;
+  ++node.runs;
+  ++runtime.flush_runs;
+  const bool allowed =
+    node.runs <= kMaxRunsPerFlush || runtime.flush_runs <= kMaxRunsPerFlush * runtime.flush_effects;
   // NOLINTNEXTLINE(misc-static-assert): a false positive, it is only known at run time.
   assert(allowed && "an effect keeps triggering itself");
   return allowed;
@@ -156,7 +172,7 @@ void Refresh(Node& node) {
   node.busy = true;
   const bool changed = node.never_run || DependenciesChanged(node);
   node.stale = false;
-  if (changed && !node.dead && (!node.is_effect || CountRun(node))) {
+  if (changed && !node.dead && (!node.is_effect || node.never_run || CountRun(node))) {
     Run(node);
   }
   node.busy = false;
@@ -189,6 +205,8 @@ void Flush() {
   // Changes made by the effects join this flush.
   ++runtime.batch_depth;
   ++runtime.flush;
+  runtime.flush_runs = 0;
+  runtime.flush_effects = 0;
   while (!runtime.queue->empty()) {
     Node* node = runtime.queue->begin()->second;
     runtime.queue->erase(runtime.queue->begin());

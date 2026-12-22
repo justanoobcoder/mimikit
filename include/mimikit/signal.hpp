@@ -193,8 +193,13 @@ class Computed {
 // destroyed. Effects that are due run in the order they were made, so one made inside another runs
 // after it. Destroying an Effect is allowed at any time, also from inside its own function.
 //
-// An effect that runs more than 100 times in one update keeps triggering itself: it is left out of
-// the rest of that update, and debug builds assert.
+// An effect that reads what many younger effects write runs again after each of them, also if it
+// reads through a Computed. It runs once if what it reads are Computeds that derive those values
+// from the signals, without effects that write them.
+//
+// An effect that keeps triggering itself is stopped: once it has run more than 100 times in one
+// update, and the update as a whole has made more than 100 runs for each of its effects, it is left
+// out of the rest of that update, and debug builds assert.
 class Effect {
  public:
   explicit Effect(std::move_only_function<void()> run);

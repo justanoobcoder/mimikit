@@ -484,6 +484,91 @@ TEST_CASE("A signal with thousands of subscribers loses them in any order") {
   CHECK(runs == left);
 }
 
+TEST_CASE("An old effect runs again after each of many younger writers, however many there are") {
+  constexpr int kWriters = 150;
+  const Signal<int> input(0);
+  std::vector<Signal<int>> cells;
+  cells.reserve(kWriters);
+  for (int i = 0; i < kWriters; ++i) {
+    cells.emplace_back(0);
+  }
+  const Computed<int> total([&] {
+    int sum = 0;
+    for (const Signal<int>& cell : cells) {
+      sum += cell.get();
+    }
+    return sum;
+  });
+  int runs = 0;
+  int seen = 0;
+  const Effect reader([&] {
+    seen = total.get();
+    ++runs;
+  });
+  std::vector<Effect> writers;
+  writers.reserve(kWriters);
+  for (const Signal<int>& cell : cells) {
+    writers.emplace_back([input, cell] { cell.set(input.get()); });
+  }
+  runs = 0;
+  input.set(1);
+  CHECK(seen == kWriters);
+  // A Computed between the writers and the reader saves nothing.
+  CHECK(runs == kWriters);
+}
+
+TEST_CASE("Computeds in place of writing effects run the reader once") {
+  const Signal<int> input(0);
+  std::vector<Computed<int>> cells;
+  cells.reserve(150);
+  for (int i = 0; i < 150; ++i) {
+    cells.emplace_back([input] { return input.get(); });
+  }
+  int runs = 0;
+  int seen = 0;
+  const Effect reader([&] {
+    seen = 0;
+    for (const Computed<int>& cell : cells) {
+      seen += cell.get();
+    }
+    ++runs;
+  });
+  input.set(1);
+  CHECK(seen == 150);
+  CHECK(runs == 2);
+}
+
+// Each effect of the loop is replaced on each turn, after running twice. Returns how many turns it
+// took, at most `target`.
+int ReplaceUpTo(int target) {
+  const Signal<int> turn(0);
+  std::optional<Effect> child;
+  const Effect parent([&] {
+    const int value = turn.get();
+    child.reset();
+    if (value == target) {
+      return;
+    }
+    const Signal<bool> again(false);
+    child.emplace([turn, again, value] {
+      if (again.get()) {
+        turn.set(value + 1);
+      } else {
+        again.set(true);
+      }
+    });
+  });
+  return turn.Peek();
+}
+
+TEST_CASE("A loop that replaces its effects is stopped") {
+#ifdef NDEBUG
+  CHECK(ReplaceUpTo(1000) < 200);
+#else
+  CHECK(Aborts([] { static_cast<void>(ReplaceUpTo(1000)); }));
+#endif
+}
+
 TEST_CASE("An effect may trigger itself until the value settles, up to 100 runs in a flush") {
   CHECK(CountUpTo(5) == 5);
   // The first run is not part of the flush, which then makes exactly 100 runs.

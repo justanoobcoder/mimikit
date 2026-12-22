@@ -285,8 +285,8 @@ its widget or one above it.
 `Pressable` (`src/ui/pressable.hpp`) is the base of the widgets that are clicked as a whole. It overrides `HitTest`, so
 the pointer is never on a child, handles the press, Space and, if the subclass wants it, Enter, and calls `DropInput`
 when disabled. Hover, press and focus change only what is drawn, so it asks for a repaint, and only when the look
-differs from the last one. A `Button` is a `Pressable` around a `Text`, which it centers and paints in the disabled color
-when disabled.
+differs from the last one. A `Button` is a `Pressable` around a `Text` and, if it has one, an `Icon`, which it centers
+together and paints in the disabled color when disabled.
 
 `Checkbox` and `Switch` share a `Pressable` (`src/ui/toggle.cpp`): a box or pill, room around it for the focus ring, and
 a `Text`. The box is centred on the first line of the label, whose height the `Text` tells by `Widget::line_height`.
@@ -598,7 +598,7 @@ arranging at once, and asks the row and what only wraps its content. A menu arou
 
 A widget with a menu is a `MenuOwner` (`src/ui/context_menu.hpp`). The menu is the same kind of list as in a `Select`,
 with a row for each item and for each separator; `detail::ListRows::enabled` keeps the pointer, the keys and typing away
-from disabled ones. It holds copies of the labels and two signals of this opening: which item was chosen, and whether
+from disabled ones. It holds copies of the labels and icons, and two signals of this opening: which item was chosen, and whether
 the menu is open. An effect of the `MenuOwner` follows the latter, closes the popup and runs the `on_click` of the
 choice, as the last thing it does, because that may destroy the widget and with it the effect.
 
@@ -606,7 +606,7 @@ A `MenuButton` is a `MenuOwner` around one button that looks and is clicked like
 opens the menu below itself, and draws the button pressed while the menu is open. A press on it then only closes the
 popup, as any press in the window does. The `MenuOwner` calls `DropInput` when disabled, which closes the menu.
 
-`ContextMenu`, `MenuButton`, `Tooltip` and the greyed label of a menu wrap one child that layout cannot tell from them
+`ContextMenu`, `MenuButton`, `Tooltip` and the greyed row of a menu wrap one child that layout cannot tell from them
 (`OneChild`, `src/ui/one_child.hpp`).
 
 ### Tooltips

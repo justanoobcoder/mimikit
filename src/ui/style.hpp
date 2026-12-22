@@ -10,6 +10,9 @@ inline constexpr float kButtonRadius = 6;
 // Around the label.
 inline constexpr float kButtonPaddingX = 14;
 inline constexpr float kButtonPaddingY = 6;
+// The icon of a Button or a menu item, and the space between it and the label.
+inline constexpr float kIconSize = 16;
+inline constexpr float kIconGap = 6;
 
 inline constexpr float kFieldRadius = 6;
 inline constexpr float kFieldBorderWidth = 1;

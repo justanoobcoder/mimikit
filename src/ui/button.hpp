@@ -28,12 +28,18 @@ class ButtonWidget : public Pressable {
   virtual float trailing_width() const { return 0; }
 
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override;
-  // Puts the label and the room after it in the middle.
+  // Puts the icon, the label and the room after it in the middle.
   void OnArrange(LayoutContext& context) override;
 
  private:
-  // Returns the size of the label in a button of at most `max`.
-  Size MeasureLabel(Size max, LayoutContext& context) const;
+  struct Parts {
+    Size label{};
+    float before = 0;  // The room of the icon.
+    Size all{};        // With the room after the label.
+  };
+
+  // Returns the sizes of what is in a button of at most `max`.
+  Parts MeasureParts(Size max, LayoutContext& context) const;
   Color Fill(const Theme& theme) const;
 
   const std::function<void()> on_click_;

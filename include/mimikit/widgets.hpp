@@ -44,15 +44,19 @@ Element Text(Prop<std::string> text, TextOptions options = {});
 struct ButtonOptions {
   // The text on the button: a string, or a signal, computed or function that gives one.
   Prop<std::string> label{};
+  // Shown before the label like an Icon, in the color of the label, or alone without a label. The
+  // default is none. A signal, computed or function always gets the room of an icon, also while it
+  // gives an empty source.
+  Prop<ImageSource> icon{};
   // Called for each click, on the UI thread.
   std::function<void()> on_click{};
   // A disabled button is greyed out, ignores input and cannot have the focus.
   Prop<bool> disabled{};
 };
 
-// A button with its label in the middle. It is clicked by a press and release of the primary
-// pointer button on it, by Enter when the key goes down, or by Space when the key comes up, as
-// in web browsers and most desktops. A press is given up, without a click, if the button is
+// A button with its icon and label in the middle. It is clicked by a press and release of the
+// primary pointer button on it, by Enter when the key goes down, or by Space when the key comes up,
+// as in web browsers and most desktops. A press is given up, without a click, if the button is
 // disabled or removed, or the window or (for Space) the button loses the focus, or the pointer
 // leaves the window.
 Element Button(ButtonOptions options);
@@ -651,6 +655,10 @@ Element ListView(Items&& items, KeyFunction key, Builder builder,
 // One choice of a context menu.
 struct MenuItem {
   std::string label{};
+  // Shown before the label like an Icon, in the color of the label. As soon as one item of a menu
+  // has an icon, the labels of all of them make room for one. Keep the source outside of the
+  // function that gives the items, or it is decoded again each time the menu opens.
+  ImageSource icon{};
   // Called once for each time the item is chosen, on the UI thread, after the menu has closed. Not
   // called if the widget that opened the menu is gone by then.
   std::function<void()> on_click{};
@@ -685,6 +693,8 @@ Element ContextMenu(Element child, std::function<std::vector<MenuItem>()> items)
 struct MenuButtonOptions {
   // The text on the button: a string, or a signal, computed or function that gives one.
   Prop<std::string> label{};
+  // As for a Button.
+  Prop<ImageSource> icon{};
   // Gives the items of the menu. Called each time it is about to open, on the UI thread, and what
   // it reads is not followed. An empty list opens nothing.
   std::function<std::vector<MenuItem>()> items{};

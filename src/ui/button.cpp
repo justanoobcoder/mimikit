@@ -12,6 +12,9 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
       on_click_(std::move(options.on_click)) {
   Append(Text(std::move(options.label)).Take());
+  if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
+    Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
+  }
 }
 
 void ButtonWidget::Paint(Painter& painter) {
@@ -36,26 +39,42 @@ void ButtonWidget::OnClick() {
 }
 
 Size ButtonWidget::OnMeasure(const Constraints& constraints, LayoutContext& context) {
-  const Size label = MeasureLabel(constraints.max, context);
-  return {.width = label.width + trailing_width() + (2 * style::kButtonPaddingX),
-          .height = label.height + (2 * style::kButtonPaddingY)};
+  const Size all = MeasureParts(constraints.max, context).all;
+  return {.width = all.width + (2 * style::kButtonPaddingX),
+          .height = all.height + (2 * style::kButtonPaddingY)};
 }
 
 void ButtonWidget::OnArrange(LayoutContext& context) {
-  const Size label = MeasureLabel({.width = bounds().width, .height = bounds().height}, context);
-  children()[0]->Arrange({.x = bounds().x + ((bounds().width - label.width - trailing_width()) / 2),
-                          .y = bounds().y + ((bounds().height - label.height) / 2),
-                          .width = label.width,
-                          .height = label.height},
-                         context);
+  const Parts parts = MeasureParts({.width = bounds().width, .height = bounds().height}, context);
+  const float left = bounds().x + ((bounds().width - parts.all.width) / 2);
+  const auto place = [&](Widget& child, float x, Size size) {
+    child.Arrange({.x = x,
+                   .y = bounds().y + ((bounds().height - size.height) / 2),
+                   .width = size.width,
+                   .height = size.height},
+                  context);
+  };
+  place(*children()[0], left + parts.before, parts.label);
+  if (children().size() > 1) {
+    place(*children()[1], left, {.width = style::kIconSize, .height = style::kIconSize});
+  }
 }
 
-Size ButtonWidget::MeasureLabel(Size max, LayoutContext& context) const {
-  const float around = (2 * style::kButtonPaddingX) + trailing_width();
-  return children()[0]->Measure(
-    {.max = {.width = std::max(max.width - around, 0.0F),
+ButtonWidget::Parts ButtonWidget::MeasureParts(Size max, LayoutContext& context) const {
+  const bool icon = children().size() > 1;
+  const float beside = (icon ? style::kIconSize + style::kIconGap : 0) + trailing_width();
+  const Size label = children()[0]->Measure(
+    {.max = {.width = std::max(max.width - (2 * style::kButtonPaddingX) - beside, 0.0F),
              .height = std::max(max.height - (2 * style::kButtonPaddingY), 0.0F)}},
     context);
+  float before = 0;
+  if (icon) {
+    before = style::kIconSize + (label.width > 0 ? style::kIconGap : 0);
+  }
+  return {.label = label,
+          .before = before,
+          .all = {.width = before + label.width + trailing_width(),
+                  .height = std::max(label.height, icon ? style::kIconSize : 0)}};
 }
 
 Color ButtonWidget::Fill(const Theme& theme) const {

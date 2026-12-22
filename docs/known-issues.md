@@ -153,7 +153,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Context menus
 
-- **No submenus, icons, shortcuts shown beside the labels, or menu bars.**
+- **No submenus, shortcuts shown beside the labels, or menu bars.**
 - **A press of the secondary button in another window of the app, while a popup is open, only closes the popup**: the
   new menu is refused until the old popup is gone.
 - **A menu around a `ListView` stays where it is when the list is scrolled**, as the list itself does not move. The menu

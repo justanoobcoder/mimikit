@@ -25,6 +25,8 @@ namespace {
 struct MenuRow {
   size_t item = 0;  // In the MenuItems.
   std::string label{};
+  ImageSource icon{};
+  bool icon_room = false;  // Whether an item of the menu has an icon.
   bool disabled = false;
   bool separator = false;
 };
@@ -48,7 +50,7 @@ class SeparatorLine : public Widget {
   }
 };
 
-// Greys out the label of a disabled item.
+// Greys out the icon and the label of a disabled item.
 class Greyed : public OneChild<Widget> {
  public:
   explicit Greyed(Element child) : OneChild(std::move(child), Role::kGroup) {}
@@ -65,8 +67,12 @@ Element BuildRow(const MenuRow& row) {
   if (row.separator) {
     return Element(std::make_unique<SeparatorLine>());
   }
-  Element label = Column({.padding = style::kOptionPadding}, Text(row.label));
-  return row.disabled ? Element(std::make_unique<Greyed>(std::move(label))) : std::move(label);
+  Element content =
+    row.icon_room
+      ? Row({.gap = style::kIconGap, .padding = style::kOptionPadding, .align = Align::kCenter},
+            Icon(row.icon, {.size = style::kIconSize}), Text(row.label))
+      : Column({.padding = style::kOptionPadding}, Text(row.label));
+  return row.disabled ? Element(std::make_unique<Greyed>(std::move(content))) : std::move(content);
 }
 
 // The rows of an open menu. A choice sets `chosen` and closes the menu by `open`.
@@ -103,7 +109,7 @@ class MenuRows final : public detail::ListRows {
   const Signal<std::optional<std::size_t>> highlighted_{std::nullopt};
 };
 
-// As wide as the longest label and as high as the rows, both within limits.
+// As wide as the widest row and as high as the rows, both within limits.
 Size MenuSize(const std::vector<MenuRow>& rows, LayoutContext& context) {
   constexpr float kAround = 2 * style::kPopupPadding;
   float width = style::kMenuMinWidth - kAround;
@@ -137,12 +143,18 @@ class ContextMenuWidget : public OneChild<MenuOwner> {
 }  // namespace
 
 void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
+  const bool icon_room =
+    std::ranges::any_of(items, [](const MenuItem& item) { return item.icon != ImageSource(); });
   std::vector<MenuRow> rows;
   for (size_t i = 0; i < items.size(); ++i) {
     if (items[i].separator_before && i > 0) {
       rows.push_back({.item = i, .separator = true});
     }
-    rows.push_back({.item = i, .label = items[i].label, .disabled = items[i].disabled});
+    rows.push_back({.item = i,
+                    .label = items[i].label,
+                    .icon = items[i].icon,
+                    .icon_room = icon_room,
+                    .disabled = items[i].disabled});
   }
   LayoutContext context{.shaper = *shaper()};  // There is one, as the request came through a Root.
   const Size size = MenuSize(rows, context);

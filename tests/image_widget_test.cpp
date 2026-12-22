@@ -1,5 +1,6 @@
 #include "mimikit/image.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <memory>
@@ -18,6 +19,8 @@
 #include "mimikit/widgets.hpp"
 #include "scene/bitmap.hpp"
 #include "scene/frame.hpp"
+#include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui_test.hpp"
 
 namespace mimikit {
@@ -368,6 +371,100 @@ TEST_CASE("an icon does not shrink, and is centred where it is stretched") {
   REQUIRE(pictures.size() == 2);
   CHECK(beside.probe->bounds().x == 16);
   CHECK(pictures[1].rect.x == 17);
+}
+
+TEST_CASE("a button shows its icon before the label, in the color of the label") {
+  const Signal<bool> disabled(false);
+  TestWindow window(InRow(Button({.label = "Save", .icon = Wide(), .disabled = disabled})));
+  TestWindow plain(InRow(Button({.label = "Save"})));
+  const float label = std::get<GlyphRun>(plain.Paint().items.back()).origin.x;
+  const Frame frame = Settle(window);
+  const std::vector<Picture> pictures = Pictures(frame);
+  REQUIRE(pictures.size() == 1);
+  CHECK(pictures.front().rect.x == style::kButtonPaddingX);
+  CHECK(pictures.front().color == kLightTheme.text);
+  bool found = false;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* run = std::get_if<GlyphRun>(&item)) {
+      CHECK(run->origin.x == label + style::kIconSize + style::kIconGap);
+      found = true;
+    }
+  }
+  CHECK(found);
+  disabled.set(true);
+  CHECK(Shown(window).color == kLightTheme.disabled_text);
+}
+
+TEST_CASE("a button without a label is as wide as its icon, and as high as one with a label") {
+  Box beside(10, 10);
+  Box below(10, 10);
+  TestWindow window(
+    Column({.align = Align::kStart},
+           Row({.align = Align::kStart}, Button({.icon = Wide()}), std::move(beside.element)),
+           std::move(below.element)));
+  Shown(window);
+  CHECK(beside.probe->bounds().x == style::kIconSize + (2 * style::kButtonPaddingX));
+  CHECK(below.probe->bounds().y ==
+        std::max(style::kIconSize, TextSize("Save").height) + (2 * style::kButtonPaddingY));
+}
+
+TEST_CASE("the icon of a button follows a signal, and has its room while there is none") {
+  const Signal<ImageSource> source{ImageSource()};
+  Box beside(10, 10);
+  TestWindow window(Row({.align = Align::kStart}, Button({.label = "Save", .icon = source}),
+                        std::move(beside.element)));
+  CHECK(Pictures(Settle(window)).empty());
+  const float x = beside.probe->bounds().x;
+  source.set(Wide());
+  Shown(window);
+  CHECK(beside.probe->bounds().x == x);
+}
+
+TEST_CASE("a menu button has its icon, label and arrow beside each other") {
+  Box icon(10, 10);
+  Box plain(10, 10);
+  TestWindow with(Row({.align = Align::kStart}, MenuButton({.label = "File", .icon = Wide()}),
+                      std::move(icon.element)));
+  TestWindow without(
+    Row({.align = Align::kStart}, MenuButton({.label = "File"}), std::move(plain.element)));
+  Shown(with);
+  without.Paint();
+  CHECK(icon.probe->bounds().x == plain.probe->bounds().x + style::kIconSize + style::kIconGap);
+}
+
+TEST_CASE("the labels of a menu line up if one of its items has an icon") {
+  const ImageSource source = Wide();
+  TestWindow window(Column({.align = Align::kStart},
+                           MenuButton({.label = "File", .items = [source] {
+                                         return std::vector<MenuItem>{
+                                           {.label = "Open"},
+                                           {.label = "Open", .icon = source},
+                                           {.label = "Open", .icon = source, .disabled = true}};
+                                       }})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  REQUIRE(window.host.popups.size() == 1);
+  const Size size = window.host.popups.back().size;
+  TestWindow popup(std::move(window.host.popups.back().content));
+  popup.root.set_popup();
+  const Frame frame = Settle(popup, size.width, size.height);
+
+  std::vector<float> labels;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* run = std::get_if<GlyphRun>(&item)) {
+      labels.push_back(run->origin.x);
+    }
+  }
+  REQUIRE(labels.size() == 3);
+  CHECK(labels[0] == labels[1]);
+  CHECK(labels[1] == labels[2]);
+  const std::vector<Picture> pictures = Pictures(frame);
+  REQUIRE(pictures.size() == 2);
+  CHECK(pictures[0].color == kLightTheme.text);
+  CHECK(pictures[1].color == kLightTheme.disabled_text);
+  CHECK(pictures[0].bitmap == pictures[1].bitmap);
 }
 
 }  // namespace

@@ -150,6 +150,13 @@ const ui::ImageSource plus = ui::ImageSource::Bytes(
 ui::Row({.gap = 8}, ui::Icon(plus), ui::Text("New file"));
 ```
 
+`Button`, `MenuButton` and `MenuItem` take one as `.icon`, which they show before the label and grey out with it. A
+button with an icon and no label should have a `Tooltip` that says what it does:
+
+```cpp
+ui::Tooltip(ui::Button({.icon = plus, .on_click = New}), "New file")
+```
+
 ## Choosing from a list
 
 `Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:

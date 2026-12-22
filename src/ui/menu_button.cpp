@@ -21,8 +21,7 @@ namespace {
 class MenuButtonWidget : public OneChild<MenuOwner> {
  public:
   explicit MenuButtonWidget(MenuButtonOptions options)
-      : OneChild(Element(std::make_unique<Face>(*this, std::move(options.label), options.disabled)),
-                 Role::kGroup),
+      : OneChild(Element(std::make_unique<Face>(*this, options)), Role::kGroup),
         items_(std::move(options.items)) {
     // The Face drops only its own input, and the menu is this widget's.
     Follow(disabled_effect_, std::move(options.disabled), [this](bool disabled) {
@@ -45,8 +44,9 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
  private:
   class Face : public ButtonWidget {
    public:
-    Face(MenuButtonWidget& owner, Prop<std::string> label, Prop<bool> disabled)
-        : ButtonWidget({.label = std::move(label), .disabled = std::move(disabled)}),
+    Face(MenuButtonWidget& owner, const MenuButtonOptions& options)
+        : ButtonWidget(
+            {.label = options.label, .icon = options.icon, .disabled = options.disabled}),
           owner_(owner) {}
 
     void Paint(Painter& painter) override {

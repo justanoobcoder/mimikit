@@ -21,6 +21,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   installed Compose files, which mimikit does not read.
 - **The cursor is not set without cursor-shape-v1.** It then stays whatever it was when the pointer came in. Setting
   it by hand would need a cursor theme and libwayland-cursor.
+- **Actions, languages and preedit styles of text-input-v3 version 2 are ignored.** A preedit is always underlined, with
+  its cursor or highlight.
+- **An edit that the input method made from an outdated state is reported late**, with its next `done` or the next change
+  by the user, as the protocol asks. Until then the input method does not know the result.
 - **No kinetic scrolling.** A touchpad scroll stops when the fingers lift.
 - **Only the first seat is used**, and no other takes its place if the compositor removes it.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it: on Wayland the owner serves every
@@ -76,8 +80,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Text fields
 
 - **No context menu.** Copy, cut and paste are keys only; a menu needs popups.
-- **No drag and drop** of text.
-- **No primary selection:** selected text cannot be pasted with the middle button. Left for later.
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
 - **A drag after a double or triple click does nothing**, instead of extending by words or lines.
 - **The whole text is laid out again on each edit**, on the UI thread: about

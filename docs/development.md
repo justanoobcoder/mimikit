@@ -61,8 +61,8 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello` is an app written with the public headers only, and is linked like one. It has no options; see
-[validating an app](#validating-an-app). The other two use the internals.
+`demo/hello` and `demo/form` are apps written with the public headers only, and are linked like one. They have no options;
+see [validating an app](#validating-an-app). The other two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
 frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the
@@ -88,3 +88,17 @@ nix develop -c env -u WAYLAND_DISPLAY -u DISPLAY -u UMBRIEL_SOCKET -u DBUS_SESSI
 Every part of the isolation matters. With the session's D-Bus address or runtime directory, Umbriel publishes its own
 `DISPLAY` and `UMBRIEL_SOCKET` to the real session, and programs started there afterwards look for a compositor that is
 gone. Without the empty configuration it also runs your autostart programs again.
+
+## Input methods
+
+Try `demo/form` with fcitx5 and a Vietnamese input method, in each of its modes, at scale 1 and 1.25: `chaof`, `xin chaof`, `lax` then `s`, a
+tone added after a space and a Backspace, a click elsewhere in the middle of a word, undo and paste. `WAYLAND_DEBUG=client`
+shows what the field reports, and the log of the input method what it makes of it.
+
+This can be scripted in the headless compositor above, with fcitx5 under `dbus-run-session` and its own `HOME`:
+
+- Type with one virtual keyboard (`zwp_virtual_keyboard_v1`) with the `us` layout that lives as long as the session.
+  `wtype` makes a new one for every call, whose first key is already held when the window gets the keyboard, so the app
+  only sees its release. The input method also needs a keyboard when it starts, or its Virtkey mode is off.
+- Wait 300 ms after a click before typing. Before that the input method does not notice that the caret has moved.
+- Keep the path of `XDG_RUNTIME_DIR` short, or `umbriel msg` cannot connect and the session never quits.

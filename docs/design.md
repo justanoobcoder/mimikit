@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 3 are done: how they work is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 4 are done: how they work is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -118,8 +118,6 @@ Implemented, so described in [architecture.md](architecture.md). Decided but not
 - A small pool of worker threads for image decoding, shaping of long text and the app's own background jobs.
   `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
 - Glyph rasterising may move to the workers if measurements call for it.
-- Version 2 of text-input-v3 applies the cursor rectangle on the next surface commit, so moving the caret must always
-  produce a frame. Umbriel offers version 1 today; both must work.
 
 ## Text input and surrounding text
 
@@ -165,14 +163,13 @@ Each input-method problem seen in a real app becomes a test:
 | Slow apps | `xin chào` becomes `xin ch`: the commit overtakes the Backspace | 11 |
 | Clicking elsewhere mid-word | The wrong text is deleted | 5, 9 |
 
-The state machine has no Wayland dependency, so unit tests feed it event sequences. A scripted input method client in a
-nested compositor tests the real protocol path. fcitx5 with a Vietnamese input method in each of its modes is a manual check per release.
+The state machine has no Wayland dependency, so unit tests feed it event sequences. The tests of the Wayland backend send
+such sequences over a real connection. fcitx5 with a Vietnamese input method in each of its modes is a
+[manual check](development.md#input-methods) per release.
 
 ## Text rendering
 
-Implemented, so described in [architecture.md](architecture.md). Decided but not built yet:
-
-- Caret movement and deletion work on grapheme clusters, so decomposed Vietnamese text behaves as one letter.
+Implemented, so described in [architecture.md](architecture.md).
 
 ## Room for other platforms
 
@@ -197,7 +194,7 @@ interfaces honest until then.
 | 0 | Flake, Meson, formatter, linter, doctest, include-rule test | `nix build` and `nix flake check` pass |
 | 1 | Wayland window, render thread, Vulkan, rounded rectangles | Resizing is smooth at scale 1.25; hiding the window does not stall; validation layers are silent |
 | 2 | Font lookup, shaping, atlas, text drawing | Golden images on lavapipe match, including Vietnamese and an emoji fallback |
-| 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll`, `If`, `For` | The example above runs, apart from `TextField`; ASan and UBSan are clean |
+| 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll`, `If`, `For` | The example above runs; ASan and UBSan are clean |
 | 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
 | 5 | `ListView`, `Checkbox`, `Switch`, `Select` with popup, dialog, light and dark theme | A sample settings app uses all of them |
 
@@ -223,6 +220,10 @@ only the public headers, 1.8 s with linking, which leaves little room; `mimikit.
 window used no CPU in 1.5 s. Peak memory in a headless compositor was 121 MiB, against 123 MiB for `demo/text` and
 115 MiB for `demo/boxes`. A `Scroll` with 1000 rows of text (release build) took 5 to 7 ms for its first frame and about
 0.01 ms for each frame while scrolling.
+
+Measured at milestone 4, with a debug build: clean build of the library 7.9 s; rebuilding `demo/form` 1.4 s with linking. A
+window with a focused text field used no CPU and sent no request in 4 s. Its peak memory was that of `demo/hello`. The input method
+typed correctly in all four of its modes (Preedit, Forward, Virtkey, Surrounding), at scale 1 and 1.25.
 
 ## Risks
 

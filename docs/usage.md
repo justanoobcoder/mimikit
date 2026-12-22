@@ -73,8 +73,8 @@ ui::Button({.label = "Clear",
             .disabled = [name] { return name.get().empty(); }});
 ```
 
-Tab and Shift+Tab move the focus through the buttons in the order they were given, skipping disabled ones. When the
-focused button is disabled or removed, the next Tab goes on from where it was.
+Tab and Shift+Tab move the focus through buttons and text fields in the order they were given, skipping disabled ones.
+When the focused widget is disabled or removed, the next Tab goes on from where it was.
 
 ## Text fields
 
@@ -86,6 +86,9 @@ const ui::Signal<std::string> password{std::string()};
 ui::TextField({.value = name, .placeholder = "Your name"});
 ui::TextField({.value = password, .password = true, .on_submit = [password] { password.set(""); }});
 ```
+
+`demo/form.cpp` is a whole form with a placeholder, a password, a field that is enabled by another, and a submit with
+Enter.
 
 ## Layout
 

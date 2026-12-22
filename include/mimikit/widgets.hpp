@@ -101,7 +101,7 @@ Element Checkbox(CheckboxOptions options);
 
 struct SwitchOptions {
   // Whether the knob is at the right: every click of the user sets it, and setting it moves the
-  // knob.
+  // knob. The knob slides there, however it was set.
   Signal<bool> on{false};
   // Beside the switch; without one only the switch is shown.
   Prop<std::string> label{};

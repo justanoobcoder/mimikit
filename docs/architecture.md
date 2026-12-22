@@ -321,6 +321,11 @@ a hidden window, and leaves nothing running when it ends. A widget that waits fo
 frame at that time with `RequestPaintAt`, a timer of the event loop. Both take the time from the `RootHost`, so that tests
 set the clock.
 
+A value that moves in a fixed time, such as the knob of a `Switch`, is a `Transition` (`src/ui/transition.hpp`). It
+starts when the value changes, told by an effect and `Widget::Now`, not at the next paint. So a widget that is not
+painted meanwhile is simply at its target later, and a change back in the middle starts from where it is. The first
+paint of a widget shows it at its target.
+
 ## The event loop
 
 `Platform::Run` turns one loop on the UI thread. Each turn runs the waiting tasks, then sleeps in `poll` until there is

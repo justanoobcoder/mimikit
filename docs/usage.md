@@ -84,7 +84,8 @@ When the focused widget is disabled or removed, the next Tab goes on from where 
 
 `Checkbox` and `Switch` show a `Signal<bool>` and change it: a click on them or their label, or Space, flips it, and
 setting it changes what is shown. Enter is left to the widgets around them. Use a switch for a setting that applies at
-once, and a checkbox for a choice that something else, such as a button, takes up later.
+once, and a checkbox for a choice that something else, such as a button, takes up later. The knob of a switch slides to
+its new side.
 
 ```cpp
 const ui::Signal<bool> agreed(false);

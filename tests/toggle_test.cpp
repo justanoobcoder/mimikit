@@ -1,5 +1,6 @@
 // Checkbox and Switch.
 
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -170,6 +171,8 @@ TEST_CASE("a toggle follows its signal without a layout") {
     window.host.invalidations = 0;
     value.set(true);
     CHECK(window.host.invalidations == 1);
+    // A switch slides there.
+    window.host.now += std::chrono::seconds(1);
     const Frame on = window.Paint();
     CHECK(Rects(off)[0].fill == kLightTheme.field);
     CHECK(Rects(on)[0].fill == kLightTheme.accent);
@@ -185,6 +188,7 @@ TEST_CASE("the knob of a switch moves, and stays in the middle at any scale") {
     TestWindow window(Column({.padding = 3}, Switch({.on = value})));
     for (const bool on : {false, true}) {
       value.set(on);
+      window.host.now += std::chrono::seconds(1);
       const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100, scale));
       REQUIRE(rects.size() >= 2);
       const Rect pill = rects[0].rect;
@@ -305,6 +309,78 @@ TEST_CASE("a disabled toggle looks disabled, on and off, in both themes") {
       }
     }
   }
+}
+
+// Where the knob of a switch at the top left corner is: 6 when off, 22 when on.
+float KnobX(const Frame& frame) {
+  for (const RoundedRect& rect : Rects(frame)) {
+    if (rect.rect.width == 12) {
+      return rect.rect.x;
+    }
+  }
+  return -1;
+}
+
+using std::chrono::milliseconds;
+
+TEST_CASE("the knob of a switch slides over, and then no frame is asked for") {
+  const Signal<bool> value(false);
+  TestWindow window(Corner(Switch({.on = value})));
+  window.host.now += std::chrono::seconds(1);
+  CHECK(KnobX(window.Paint()) == 6);
+  value.set(true);
+  window.host.invalidations = 0;
+  CHECK(KnobX(window.Paint()) == 6);
+  CHECK(window.host.invalidations == 1);
+  window.host.now += milliseconds(60);
+  const Frame half = window.Paint();
+  // More than half of the way, as it slows down.
+  CHECK(KnobX(half) > 14);
+  CHECK(KnobX(half) < 22);
+  // Off below, and on fading in over it.
+  CHECK(Rects(half)[0].fill == kLightTheme.field);
+  CHECK(Rects(half)[1].fill.alpha < 1);
+  CHECK(Rects(half)[1].fill.alpha > 0.5F);
+  window.host.now += milliseconds(60);
+  window.host.invalidations = 0;
+  const Frame end = window.Paint();
+  CHECK(KnobX(end) == 22);
+  CHECK(Rects(end)[0].fill == kLightTheme.accent);
+  CHECK(window.host.invalidations == 0);
+  CHECK(window.host.wakeups.empty());
+}
+
+TEST_CASE("a switch shows its value at once when first painted, or painted long after a change") {
+  const Signal<bool> value(false);
+  TestWindow window(Corner(Switch({.on = value})));
+  value.set(true);
+  window.host.invalidations = 0;
+  CHECK(KnobX(window.Paint()) == 22);
+  CHECK(window.host.invalidations == 0);
+  value.set(false);
+  window.host.now += std::chrono::seconds(5);
+  window.host.invalidations = 0;
+  CHECK(KnobX(window.Paint()) == 6);
+  CHECK(window.host.invalidations == 0);
+}
+
+TEST_CASE("a switch turned back on its way goes from where it is, and takes input meanwhile") {
+  const Signal<bool> value(false);
+  TestWindow window(Corner(Switch({.on = value})));
+  Focus(window);
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  CHECK(value.Peek());
+  window.host.now += milliseconds(40);
+  const float there = KnobX(window.Paint());
+  CHECK(there > 6);
+  CHECK(there < 22);
+  Down(window, Key::kSpace);
+  Up(window, Key::kSpace);
+  CHECK_FALSE(value.Peek());
+  CHECK(KnobX(window.Paint()) == doctest::Approx(there));
+  window.host.now += milliseconds(120);
+  CHECK(KnobX(window.Paint()) == 6);
 }
 
 }  // namespace

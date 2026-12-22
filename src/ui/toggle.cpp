@@ -1,6 +1,8 @@
 // Checkbox and Switch: a box or pill that shows a bool, with a label beside it.
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -11,6 +13,7 @@
 #include "ui/follow.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
+#include "ui/transition.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -18,6 +21,17 @@ namespace {
 
 // Around the box or pill, for the focus ring.
 constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
+
+// How long the knob of a switch takes from one side to the other.
+constexpr std::chrono::milliseconds kSlideTime{120};
+
+// Returns the color `part` of the way from `from` to `to`.
+Color Mix(Color from, Color to, float part) {
+  return {.red = std::lerp(from.red, to.red, part),
+          .green = std::lerp(from.green, to.green, part),
+          .blue = std::lerp(from.blue, to.blue, part),
+          .alpha = std::lerp(from.alpha, to.alpha, part)};
+}
 
 class ToggleWidget : public Pressable {
  public:
@@ -64,7 +78,7 @@ class ToggleWidget : public Pressable {
   bool on() const { return on_; }
   // Of the corners of the box or pill.
   virtual float Radius() const = 0;
-  virtual void PaintIndicator(Painter& painter, const Rect& rect) const = 0;
+  virtual void PaintIndicator(Painter& painter, const Rect& rect) = 0;
 
   // The fill of the box or pill while the value is true.
   Color OnFill(const Theme& theme) const {
@@ -165,7 +179,7 @@ class CheckboxWidget final : public ToggleWidget {
  protected:
   float Radius() const override { return style::kCheckboxRadius; }
 
-  void PaintIndicator(Painter& painter, const Rect& rect) const override {
+  void PaintIndicator(Painter& painter, const Rect& rect) override {
     const Theme& theme = painter.theme();
     if (!on()) {
       painter.DrawRect(OffRect(theme, rect));
@@ -189,31 +203,53 @@ class SwitchWidget final : public ToggleWidget {
  public:
   explicit SwitchWidget(SwitchOptions options)
       : ToggleWidget(Role::kSwitch, {.width = style::kSwitchWidth, .height = style::kSwitchHeight},
-                     options.on, std::move(options.label), std::move(options.disabled)) {}
+                     options.on, std::move(options.label), std::move(options.disabled)) {
+    // From the change on, not from the next paint: a switch out of view is then where it belongs
+    // once it is seen.
+    Follow(knob_effect_, Prop<bool>(options.on),
+           [this](bool on) { knob_.MoveTo(on ? 1 : 0, Now()); });
+  }
 
  protected:
   float Radius() const override { return style::kSwitchHeight / 2; }
 
-  void PaintIndicator(Painter& painter, const Rect& rect) const override {
+  void PaintIndicator(Painter& painter, const Rect& rect) override {
     const Theme& theme = painter.theme();
     const bool disabled = look().state == State::kDisabled;
-    Color knob{};
-    if (on()) {
-      painter.DrawRect({.rect = rect, .radius = Radius(), .fill = OnFill(theme)});
-      knob = disabled ? theme.button_disabled : theme.on_accent;
-    } else {
-      painter.DrawRect(OffRect(theme, rect));
-      knob = disabled ? theme.disabled_text : theme.placeholder;
+    if (!std::exchange(painted_, true)) {
+      knob_.Jump(on() ? 1 : 0);
     }
+    // How far the knob is from off to on.
+    const float way = knob_.At(painter.now());
+    if (knob_.IsMoving(painter.now())) {
+      RequestPaint();
+    }
+    if (way < 1) {
+      painter.DrawRect(OffRect(theme, rect));
+    }
+    if (way > 0) {
+      Color fill = OnFill(theme);
+      fill.alpha *= way;
+      painter.DrawRect({.rect = rect, .radius = Radius(), .fill = fill});
+    }
+    const Color off_knob = disabled ? theme.disabled_text : theme.placeholder;
+    const Color on_knob = disabled ? theme.button_disabled : theme.on_accent;
     // The same number of pixels on every side of the knob, so that it stays in the middle.
     const Rect inset =
       painter.Snapped({.width = style::kSwitchKnobInset, .height = style::kSwitchKnobInset});
     const float side = rect.height - (2 * inset.height);
-    const float x = on() ? rect.x + rect.width - inset.height - side : rect.x + inset.height;
+    const float x =
+      std::lerp(rect.x + inset.height, rect.x + rect.width - inset.height - side, way);
     painter.DrawRect({.rect = {.x = x, .y = rect.y + inset.height, .width = side, .height = side},
                       .radius = side / 2,
-                      .fill = knob});
+                      .fill = Mix(off_knob, on_knob, way)});
   }
+
+ private:
+  Transition knob_{kSlideTime};
+  bool painted_ = false;  // The first paint shows the value as it is.
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> knob_effect_;
 };
 
 }  // namespace

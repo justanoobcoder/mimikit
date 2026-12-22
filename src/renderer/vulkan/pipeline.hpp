@@ -31,10 +31,10 @@ class QuadPipeline {
                                                                     VkFormat format,
                                                                     const QuadShaders& shaders);
 
-  // Records one instanced draw inside a rendering scope that covers `extent`. `set` is needed if
-  // the pipeline has a set layout.
+  // Records one instanced draw inside a rendering scope that covers `extent`, limited to
+  // `scissor`. `set` is needed if the pipeline has a set layout.
   void Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first, uint32_t count,
-            VkExtent2D extent, VkDescriptorSet set) const;
+            VkExtent2D extent, const VkRect2D& scissor, VkDescriptorSet set) const;
 
  private:
   UniquePipelineLayout layout_;

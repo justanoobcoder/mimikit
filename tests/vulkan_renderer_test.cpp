@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -14,6 +15,7 @@
 #include <vulkan/vulkan.h>
 
 #include "renderer/vulkan/device.hpp"
+#include "renderer/vulkan/draw_list.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
 #include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/memory.hpp"
@@ -433,6 +435,137 @@ TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
     CHECK(FindInk(renderer.Draw(frame)).count > 250);
     CHECK(GetAtlasStats(*renderer.get()).failures == 2);
   }
+}
+
+// Whether the pixels of `clipped` are those of `whole` inside the given edges, and clear outside.
+bool IsCut(const Image& clipped, const Image& whole, uint32_t left, uint32_t top, uint32_t right,
+           uint32_t bottom) {
+  for (uint32_t y = 0; y < whole.size.height; ++y) {
+    for (uint32_t x = 0; x < whole.size.width; ++x) {
+      const bool inside = x >= left && x < right && y >= top && y < bottom;
+      if (At(clipped, x, y) != (inside ? At(whole, x, y) : Pixel{})) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+TEST_CASE("a clip cuts rectangles and glyphs at whole physical pixels") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const std::vector<FrameItem> content = {
+    RoundedRect{.rect = {0, 0, 24, 48}, .fill = kRed},
+    Run(font, kDejaVuM, 32, {16, 40}),
+  };
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    Frame frame = TextFrame(content);
+    frame.scale = scale;
+    const Image whole = renderer.Draw(frame);
+    frame.items.insert(frame.items.begin(), SetClip{Rect{10, 18, 16, 14}});
+    // At 1.25 the edges 12.5, 22.5, 32.5 and 40 round to the nearest pixel, halves up.
+    const Image clipped = renderer.Draw(frame);
+    if (scale == 1) {
+      CHECK(IsCut(clipped, whole, 10, 18, 26, 32));
+    } else {
+      CHECK(IsCut(clipped, whole, 13, 23, 33, 40));
+    }
+    CHECK(FindInk(clipped).count > 100);
+  }
+}
+
+TEST_CASE("clips that share an edge neither overlap nor leave a gap") {
+  const ValidatedRenderer renderer;
+  Frame frame = TextFrame({}, kClear, 32, 8);
+  frame.scale = 1.25F;
+  const RoundedRect cover{.rect = {0, 0, 32, 8}, .fill = {1, 0, 0, 0.5F}};
+  // The shared edge is at 12.875 physical pixels.
+  frame.items = {SetClip{Rect{0, 0, 10.3F, 8}}, cover, SetClip{Rect{10.3F, 0, 10, 8}}, cover};
+  const Image image = renderer.Draw(frame);
+  for (uint32_t x = 0; x < 25; ++x) {
+    CheckPixel(image, x, 4, {128, 0, 0, 128});
+  }
+  CheckPixel(image, 26, 4, {0, 0, 0, 0});
+}
+
+TEST_CASE("a clip replaces the one before it, and can end or be empty") {
+  const ValidatedRenderer renderer;
+  Frame frame = TextFrame({}, kClear, 32, 32);
+  const RoundedRect cover{.rect = {0, 0, 32, 32}, .fill = kRed};
+  const RoundedRect dot{.rect = {28, 28, 4, 4}, .fill = kGreen};
+  frame.items = {
+    SetClip{Rect{0, 0, 8, 8}}, cover, SetClip{Rect{16, 0, 8, 8}}, cover, SetClip{}, dot};
+  const Image image = renderer.Draw(frame);
+  CheckPixel(image, 4, 4, kRedPixel);
+  CheckPixel(image, 20, 4, kRedPixel);
+  CheckPixel(image, 12, 4, {0, 0, 0, 0});
+  CheckPixel(image, 4, 20, {0, 0, 0, 0});
+  CheckPixel(image, 30, 30, kGreenPixel);
+
+  constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  for (const Rect empty :
+       {Rect{8, 8, 0, 8}, Rect{8, 8, -4, 8}, Rect{40, 0, 8, 8}, Rect{kNan, 0, 8, 8},
+        Rect{0, 0, kNan, 8}, Rect{1e30F, 0, 1e30F, 8}, Rect{-kInfinity, 0, kInfinity, 8}}) {
+    CAPTURE(empty.x);
+    CAPTURE(empty.width);
+    frame.items = {SetClip{empty}, cover};
+    CHECK(FindInk(renderer.Draw(frame)).count == 0);
+  }
+  // Beyond the frame on every side, however far.
+  for (const Rect all : {Rect{-8, -8, 64, 64}, Rect{-1e30F, -1e30F, kInfinity, kInfinity}}) {
+    frame.items = {SetClip{all}, cover};
+    const Image beyond = renderer.Draw(frame);
+    CheckPixel(beyond, 0, 0, kRedPixel);
+    CheckPixel(beyond, 31, 31, kRedPixel);
+  }
+}
+
+TEST_CASE("the clip starts over with a frame that is built again") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  // The glyph does not fit the new atlas, which grows and makes the list start over.
+  const Image image =
+    renderer.Draw(TextFrame({RoundedRect{.rect = {0, 0, 8, 8}, .fill = kRed},
+                             SetClip{Rect{32, 0, 96, 64}}, Run(font, kDejaVuM, 900, {0, 400})},
+                            kClear, 128));
+  CHECK(GetAtlasStats(*renderer.get()).replacements > 0);
+  CheckPixel(image, 4, 4, kRedPixel);
+  CheckPixel(image, 100, 32, kWhitePixel);
+}
+
+TEST_CASE("only what is drawn under another clip starts a batch") {
+  PrepareEnvironment();
+  auto device = Device::Create({});
+  REQUIRE(device.has_value());
+  GlyphAtlas atlas(**device);
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
+  DrawList list;
+
+  // Nothing under the clips: outside them, or a clip that is empty or replaced at once.
+  Frame frame = TextFrame({box, SetClip{Rect{32, 32, 16, 16}}, box, Run(font, kDejaVuM, 8, {0, 8}),
+                           SetClip{Rect{}}, box, Run(font, kDejaVuM, 8, {0, 8}),
+                           SetClip{Rect{0, 0, 1, 1}}, SetClip{}, box});
+  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(list.batches.size() == 1);
+  CHECK(list.batches[0].count == 2);
+  CHECK(list.glyphs.empty());
+
+  // A glyph near the clip but outside it is rasterized, as its size is not known before.
+  frame.items = {SetClip{Rect{32, 32, 16, 16}}, Run(font, kDejaVuM, 8, {20, 40})};
+  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  CHECK(list.glyphs.empty());
+  CHECK(list.batches.empty());
+
+  frame.items = {box, SetClip{Rect{0, 0, 4, 4}}, box, box, SetClip{}, box};
+  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(list.batches.size() == 3);
+  CHECK(list.batches[1].first == 1);
+  CHECK(list.batches[1].count == 2);
+  CHECK(list.batches[1].scissor.extent.width == 4);
+  CHECK(list.batches[2].scissor.extent.width == 64);
 }
 
 // `DrawToImage` waits for the GPU, so this drives two slots by hand, as a window target does.

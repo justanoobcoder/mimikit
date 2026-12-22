@@ -6,6 +6,8 @@
 #include <expected>
 #include <vector>
 
+#include <vulkan/vulkan.h>
+
 #include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
 #include "scene/frame.hpp"
@@ -32,11 +34,12 @@ struct GlyphInstance {
 
 enum class BatchKind { kRect, kCoverageGlyph, kColorGlyph };
 
-// Neighbouring instances of one kind, drawn with one call.
+// Neighbouring instances of one kind and clip, drawn with one call.
 struct Batch {
   BatchKind kind = BatchKind::kRect;
   uint32_t first = 0;  // In `rects` or `glyphs`, depending on `kind`.
   uint32_t count = 0;
+  VkRect2D scissor{};  // Physical pixels inside the frame, never empty.
 };
 
 // A frame as instances, with the batches back to front.
@@ -49,9 +52,9 @@ struct DrawList {
 // Returns `color` with its channels multiplied by its alpha.
 std::array<float, 4> Premultiply(const Color& color);
 
-// Replaces `list` with the instances of the frame, dropping what is outside of it, and puts the
-// glyphs they need into `atlas`. Fails only if the atlas itself does; a glyph that cannot be drawn
-// is left out.
+// Replaces `list` with the instances of the frame, dropping what is outside of it or of the clip,
+// and puts the glyphs they need into `atlas`. Fails only if the atlas itself does; a glyph that
+// cannot be drawn is left out.
 std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, DrawList& list);
 
 }  // namespace mimikit

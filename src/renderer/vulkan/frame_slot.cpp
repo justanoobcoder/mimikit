@@ -128,9 +128,10 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
   vkCmdBeginRendering(commands_, &info);
   for (const Batch& batch : list_.batches) {
     if (batch.kind == BatchKind::kRect) {
-      (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, VK_NULL_HANDLE);
+      (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, batch.scissor,
+                    VK_NULL_HANDLE);
     } else {
-      glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent,
+      glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.scissor,
                   atlas_->set(batch.kind == BatchKind::kColorGlyph));
     }
   }

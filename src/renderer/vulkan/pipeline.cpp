@@ -179,11 +179,11 @@ std::expected<std::unique_ptr<QuadPipeline>, Error> QuadPipeline::Create(
 }
 
 void QuadPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first,
-                        uint32_t count, VkExtent2D extent, VkDescriptorSet set) const {
+                        uint32_t count, VkExtent2D extent, const VkRect2D& scissor,
+                        VkDescriptorSet set) const {
   const std::array<float, 2> size = {static_cast<float>(extent.width),
                                      static_cast<float>(extent.height)};
   const VkViewport viewport{.width = size[0], .height = size[1], .maxDepth = 1};
-  const VkRect2D scissor{.extent = extent};
   const VkDeviceSize offset = 0;
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_.get());
   vkCmdSetViewport(commands, 0, 1, &viewport);

@@ -88,6 +88,13 @@ scale. A glyph is a quad of the size of its bitmap on whole pixels, so each frag
 is rounded to a quarter of a pixel, which picks one of four rasterizations; its baseline to a whole pixel. Glyphs far
 outside the frame are not rasterized.
 
+### Clipping
+
+A `SetClip` item limits what follows it. The renderer rounds each edge of the clip to the nearest physical pixel on its
+own, so that two clips that share an edge neither overlap nor leave a gap, and limits it to the frame. Each batch has
+that rectangle as its scissor, so a new batch starts only where something is drawn under another clip than the batch
+before. What lies wholly outside the clip is left out of the batches, and a glyph far outside it is not rasterized.
+
 ### Rasterizing
 
 `GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a

@@ -3,7 +3,14 @@ mimikit_sources = files(
   'app/window.cpp',
   'core/geometry.cpp',
 )
-mimikit_deps = [dependency('threads')]
+mimikit_deps = [
+  dependency('fontconfig'),
+  dependency('freetype2'),
+  dependency('fribidi'),
+  dependency('harfbuzz'),
+  dependency('libunibreak'),
+  dependency('threads'),
+]
 
 # Each adds to the two lists above.
 subdir('platform/wayland')

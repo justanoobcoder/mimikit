@@ -1,11 +1,20 @@
 {
   lib,
   stdenv,
+  dejavu_fonts,
   doctest,
+  fontconfig,
+  freetype,
+  fribidi,
   glslang,
+  harfbuzz,
+  inter,
+  libunibreak,
+  linkFarm,
   mesa,
   meson,
   ninja,
+  noto-fonts-color-emoji,
   pkg-config,
   python3,
   vulkan-headers,
@@ -42,6 +51,11 @@ stdenv.mkDerivation {
   ];
 
   buildInputs = [
+    fontconfig
+    freetype
+    fribidi
+    harfbuzz
+    libunibreak
     vulkan-headers
     vulkan-loader
     vulkan-memory-allocator
@@ -51,8 +65,16 @@ stdenv.mkDerivation {
 
   checkInputs = [ doctest ];
 
-  # Tests render on the CPU, so they give the same pixels everywhere, and run with validation.
+  # Tests render on the CPU with fixed fonts, so they give the same pixels everywhere, and run with
+  # validation.
   env = {
+    MIMIKIT_TEST_FONTS = linkFarm "mimikit-test-fonts" {
+      "DejaVuSans.ttf" = "${dejavu_fonts}/share/fonts/truetype/DejaVuSans.ttf";
+      "DejaVuSans-Bold.ttf" = "${dejavu_fonts}/share/fonts/truetype/DejaVuSans-Bold.ttf";
+      "Inter.ttc" = "${inter}/share/fonts/truetype/Inter.ttc";
+      "InterVariable.ttf" = "${inter}/share/fonts/truetype/InterVariable.ttf";
+      "NotoColorEmoji.ttf" = "${noto-fonts-color-emoji}/share/fonts/noto/NotoColorEmoji.ttf";
+    };
     MIMIKIT_TEST_ICD = "${mesa}/share/vulkan/icd.d/lvp_icd.${stdenv.hostPlatform.parsed.cpu.name}.json";
     VK_ADD_LAYER_PATH = "${vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   };

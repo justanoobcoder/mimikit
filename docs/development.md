@@ -15,7 +15,8 @@ again.
 | `includes` | Which headers each module may include |
 
 The dev shell and the Nix package set `MIMIKIT_TEST_ICD` to lavapipe's driver file, so that the pixels are the same
-everywhere. Without it the tests use the GPU.
+everywhere. Without it the tests use the GPU. They also set `MIMIKIT_TEST_FONTS` to a directory with the fixed fonts the
+text tests use, never the installed ones.
 
 ## Sanitizers
 

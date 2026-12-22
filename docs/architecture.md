@@ -9,7 +9,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -109,6 +109,15 @@ A line is cut from those items, reordered (rules L1 and L2 of the bidi algorithm
 with its own OpenType functions, in font units, then scaled: there is no hinting, so layout does not depend on the
 display scale. Shaped parts are cached by text, font face, size, script and direction, and the least recently used one
 is dropped. The cache took a short label from 2.7 to 1.6 microseconds (release build).
+
+### Lines
+
+`TextLayout` makes each newline start a paragraph of its own. With a maximum width, it first shapes a paragraph as one
+line to know how wide each part is, then fills each line up to the last break opportunity of UAX 14 that fits
+(libunibreak). Spaces at the end of a line hang: they are on it but do not count to its width. A word wider than the
+line breaks between grapheme clusters. Each line is then shaped again where an item is cut, so no glyph chosen for its
+neighbour survives a break, and a line that came out wider than estimated gives up its last word. A line is as high as
+the tallest font on it, and an empty one as the matched font.
 
 ## Errors
 

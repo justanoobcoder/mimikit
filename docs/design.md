@@ -180,7 +180,6 @@ nested compositor tests the real protocol path. fcitx5 with a Vietnamese input m
 
 ## Text rendering
 
-- Break lines with libunibreak.
 - Glyphs are rasterised at the physical scale (so 1.25 is sharp) into an atlas, with grayscale antialiasing and
   subpixel horizontal positions. No LCD subpixel antialiasing.
 - Caret movement and deletion work on grapheme clusters, so decomposed Vietnamese text behaves as one letter.

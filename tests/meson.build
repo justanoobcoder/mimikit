@@ -14,6 +14,7 @@ unit_tests = executable(
   'task_queue_test.cpp',
   'test_fonts.cpp',
   'test_main.cpp',
+  'text_layout_test.cpp',
   'window_test.cpp',
   dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig')],
 )

@@ -35,6 +35,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
   as a fallback in the middle of an Arabic word.
 
+- **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
+  left like the others.
+- **Laying out wraps every paragraph from scratch**, on the UI thread. Long documents would need incremental layout.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the

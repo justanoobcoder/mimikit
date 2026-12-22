@@ -1,0 +1,146 @@
+#include "text/text_layout.hpp"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "test_fonts.hpp"
+
+namespace mimikit {
+namespace {
+
+TextLayout Layout(std::string_view text, std::optional<float> max_width = std::nullopt,
+                  const TextStyle& style = {.size = 20}) {
+  REQUIRE(TestFonts() != nullptr);
+  Shaper shaper(*TestFonts());
+  auto layout = TextLayout::Create(shaper, text, style, max_width);
+  REQUIRE(layout.has_value());
+  return *std::move(layout);
+}
+
+float Width(std::string_view text) { return Layout(text).size().width; }
+
+std::vector<std::string> Lines(std::string_view text, std::optional<float> max_width) {
+  const TextLayout layout = Layout(text, max_width);
+  std::vector<std::string> lines;
+  lines.reserve(layout.lines().size());
+  for (const TextLine& line : layout.lines()) {
+    lines.emplace_back(text.substr(line.begin, line.end - line.begin));
+  }
+  return lines;
+}
+
+using Strings = std::vector<std::string>;
+
+TEST_CASE("Vietnamese wraps at spaces, which hang past the line") {
+  const std::string text = "Ti\u1EBFng Vi\u1EC7t c\u00F3 d\u1EA5u";
+  const float two_words = Width("Ti\u1EBFng Vi\u1EC7t");
+  const Strings expected{"Ti\u1EBFng Vi\u1EC7t ", "c\u00F3 d\u1EA5u"};
+  CHECK(Lines(text, two_words) == expected);
+  CHECK(Layout(text, two_words).size().width == doctest::Approx(two_words));
+  // Decomposed letters break at the same places.
+  const Strings apart = Lines("Tie\u0302\u0301ng Vie\u0323\u0302t co\u0301", two_words);
+  CHECK(apart == Strings{"Tie\u0302\u0301ng Vie\u0323\u0302t ", "co\u0301"});
+  // Text laid out at its own width is not wrapped.
+  CHECK(Lines(text, Width(text)) == Strings{text});
+}
+
+TEST_CASE("lines follow each other by their height") {
+  const TextLayout layout = Layout("a\nb");
+  REQUIRE(layout.lines().size() == 2);
+  const TextLine& first = layout.lines()[0];
+  const TextLine& second = layout.lines()[1];
+  CHECK(first.baseline == doctest::Approx(first.ascent));
+  CHECK(second.baseline == doctest::Approx(first.baseline + first.descent + second.ascent));
+  CHECK(layout.size().height == doctest::Approx(second.baseline + second.descent));
+}
+
+TEST_CASE("every newline ends a line, and empty lines have the font's height") {
+  CHECK(Lines("a\n\nb", std::nullopt) == Strings{"a", "", "b"});
+  CHECK(Lines("a\r\nb\rc\u2028d\n", 500.0F) == Strings{"a", "b", "c", "d", ""});
+  CHECK(Lines("\r\n", std::nullopt) == Strings{"", ""});
+  const TextLayout empty = Layout("");
+  REQUIRE(empty.lines().size() == 1);
+  CHECK(empty.size().width == 0);
+  CHECK(empty.size().height == doctest::Approx(Layout("a").size().height));
+  CHECK(Layout("\n\n").size().height == doctest::Approx(3 * empty.size().height));
+  CHECK(empty.GlyphRuns({}).empty());
+}
+
+TEST_CASE("a word wider than the line breaks between grapheme clusters") {
+  const Strings lines = Lines("mmmm", Width("mm"));
+  CHECK(lines == Strings{"mm", "mm"});
+  for (const float width : {0.0F, 1.0F}) {
+    CHECK(Lines("ae\u0302\u0301 b", width) == Strings{"a", "e\u0302\u0301 ", "b"});
+    CHECK(Lines("\U0001F468\u200D\U0001F469x", width) ==
+          Strings{"\U0001F468\u200D\U0001F469", "x"});
+  }
+  CHECK(Lines("", 0.0F) == Strings{""});
+}
+
+TEST_CASE("an emoji makes its line as high as its font") {
+  const TextLayout layout = Layout("a \U0001F600\nb");
+  REQUIRE(layout.lines().size() == 2);
+  CHECK(layout.lines()[0].runs.size() == 2);
+  // Noto reaches a little further below the baseline than DejaVu.
+  CHECK(layout.lines()[0].descent > layout.lines()[1].descent);
+}
+
+TEST_CASE("a right-to-left paragraph is aligned to the right edge") {
+  const TextLayout layout = Layout("\u0628\u062A \u0628\u062A\nab", 200.0F);
+  REQUIRE(layout.lines().size() == 2);
+  const TextLine& arabic = layout.lines()[0];
+  CHECK(arabic.x == doctest::Approx(200 - arabic.width));
+  CHECK(layout.lines()[1].x == 0);
+
+  // The space at the end of the wrapped line hangs on the left.
+  const TextLayout wrapped = Layout("\u0628\u062A \u0628\u062A", arabic.width - 1);
+  REQUIRE(wrapped.lines().size() == 2);
+  const TextLine& first = wrapped.lines()[0];
+  CHECK(first.runs_x < first.x);
+  CHECK(first.x + first.width == doctest::Approx(arabic.width - 1));
+}
+
+TEST_CASE("each line is shaped on its own and reordered on its own") {
+  // Beh takes its initial or final form only next to a letter on the same line.
+  const TextLayout cut = Layout("\u0628\u0628", 0.0F);
+  REQUIRE(cut.lines().size() == 2);
+  CHECK(cut.lines()[0].runs.front().glyphs.front().id ==
+        Layout("\u0628").lines()[0].runs.front().glyphs.front().id);
+
+  // The Arabic words swap within a line but not across lines.
+  const std::string text = "ab \u0628 \u062A";
+  const TextLayout wrapped = Layout(text, Width("ab \u0628"));
+  REQUIRE(wrapped.lines().size() == 2);
+  CHECK(wrapped.lines()[0].runs.back().glyphs.back().cluster == 5);
+  CHECK(wrapped.lines()[1].begin == 6);
+}
+
+TEST_CASE("glyph runs carry the style and start at the origin") {
+  const TextStyle style{.size = 20, .color = {.red = 1}};
+  const TextLayout layout = Layout("ab\ncd", std::nullopt, style);
+  const std::vector<GlyphRun> runs = layout.GlyphRuns({.x = 10, .y = 30});
+  REQUIRE(runs.size() == 2);
+  CHECK(runs[0].size == 20);
+  CHECK(runs[0].color == style.color);
+  CHECK(runs[0].origin == Point{.x = 10, .y = 30 + layout.lines()[0].baseline});
+  CHECK(runs[1].origin.y == 30 + layout.lines()[1].baseline);
+  REQUIRE(runs[0].glyphs.size() == 2);
+  CHECK(runs[0].glyphs[0].position == Point{});
+  CHECK(runs[0].glyphs[1].position.x ==
+        doctest::Approx(layout.lines()[0].runs[0].glyphs[0].advance));
+}
+
+TEST_CASE("a combining mark keeps its offset from the pen") {
+  // DejaVu has no precomposed q with a circumflex, so the mark is placed by its offset.
+  const std::vector<GlyphRun> runs = Layout("q\u0302").GlyphRuns({});
+  REQUIRE(runs.size() == 1);
+  REQUIRE(runs[0].glyphs.size() == 2);
+  CHECK(runs[0].glyphs[1].position.x < Width("q"));
+}
+
+}  // namespace
+}  // namespace mimikit

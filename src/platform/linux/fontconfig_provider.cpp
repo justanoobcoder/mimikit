@@ -57,13 +57,17 @@ std::string Family(const FontQuery& query) {
 // HarfBuzz only reads SFNT files: TrueType and OpenType, not WOFF, PCF, BDF or Type 1.
 bool IsSfnt(const FcPattern* font) { return GetString(font, FC_FONT_WRAPPER) == "SFNT"; }
 
+bool HasAll(const FcCharSet* charset, std::u32string_view code_points) {
+  return std::ranges::all_of(code_points,
+                             [charset](char32_t c) { return FcCharSetHasChar(charset, c); });
+}
+
 bool Covers(const FcPattern* font, std::u32string_view code_points) {
   FcCharSet* charset = nullptr;
   if (FcPatternGetCharSet(font, FC_CHARSET, 0, &charset) != FcResultMatch) {
     return false;
   }
-  return std::ranges::all_of(code_points,
-                             [charset](char32_t c) { return FcCharSetHasChar(charset, c); });
+  return HasAll(charset, code_points);
 }
 
 bool HasColor(const FcPattern* font) {
@@ -167,7 +171,9 @@ FontconfigProvider::Sorted& FontconfigProvider::Sort(const FontQuery& query, boo
     FcResult result = FcResultNoMatch;
     // Without trimming: a trimmed set drops fonts whose characters earlier ones already have, and
     // those may be the only ones with all of a cluster.
-    sorted.set.reset(FcFontSort(config_.get(), sorted.pattern.get(), FcFalse, nullptr, &result));
+    FcCharSet* covered = nullptr;
+    sorted.set.reset(FcFontSort(config_.get(), sorted.pattern.get(), FcFalse, &covered, &result));
+    sorted.covered.reset(covered);
     if (sorted.set) {
       sorted.faces.resize(sorted.set->nfont);
     }
@@ -179,7 +185,7 @@ std::shared_ptr<const FontFace> FontconfigProvider::FindFallback(const FontQuery
                                                                  std::u32string_view code_points,
                                                                  bool emoji) {
   Sorted& sorted = Sort(query, emoji);
-  if (!sorted.set) {
+  if (!sorted.set || !HasAll(sorted.covered.get(), code_points)) {
     return nullptr;
   }
   const std::span fonts(sorted.set->fonts, sorted.set->nfont);

@@ -38,6 +38,9 @@ class FontconfigProvider final : public FontProvider {
   struct FontSetDeleter {
     void operator()(FcFontSet* set) const { FcFontSetDestroy(set); }
   };
+  struct CharSetDeleter {
+    void operator()(FcCharSet* set) const { FcCharSetDestroy(set); }
+  };
   struct PatternDeleter {
     void operator()(FcPattern* pattern) const { FcPatternDestroy(pattern); }
   };
@@ -49,6 +52,8 @@ class FontconfigProvider final : public FontProvider {
   struct Sorted {
     Pattern pattern{};
     FontSet set{};
+    // What all fonts in the set have together, so that a character none has is found out at once.
+    std::unique_ptr<FcCharSet, CharSetDeleter> covered{};
     // The face of each font in the set, once loaded; null if its file cannot be read.
     std::vector<std::optional<std::shared_ptr<const FontFace>>> faces{};
   };

@@ -58,7 +58,7 @@ int AppCore::Run() {
       break;
     }
     // Closing the last window ends the platform's Run, but a task of the same turn of the loop may
-    // have opened another one.
+    // have opened another one. The fake platform of the tests also returns when nothing waits.
     if (!last_window_closed_) {
       break;
     }

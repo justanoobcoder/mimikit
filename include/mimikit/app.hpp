@@ -60,7 +60,7 @@ class App {
   // Handles events until no window is open or Quit is called, and returns the exit code
   // for main: EXIT_FAILURE if anything was reported to on_error. Returns at once if no window is
   // open, without running the tasks that wait. Losing the connection to the window system is an
-  // error.
+  // error. Must not be called from a handler, task or effect that the App runs.
   int Run();
 
   // Makes Run return, leaving the windows open. Called before Run, the next Run returns at once.

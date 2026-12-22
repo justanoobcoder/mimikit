@@ -189,11 +189,12 @@ scale such as 1.25 and rectangles that share an edge still do. It leaves the ori
 It keeps a stack of clips, each inside the one before, and writes a `SetClip` whenever the top changes. A clip may also
 move what is drawn in it, by whole physical pixels, so that boxes and text move together. That offset is taken off after
 the edges are rounded, so that a box keeps its size while it scrolls, and a half pixel is rounded the same way on both
-sides of zero. `Widget::Paint` leaves out
-each child that lies wholly outside the clip, or outside the window. Children may reach past their parent, so what
-counts is the area that `Arrange` computed for the child and everything below it, which ends at the bounds of a widget
-that clips. `TextLayout::GlyphRuns` leaves out the lines of a long text that are outside of the clip by more than
-three font sizes, found by binary search, so that a frame costs what it shows.
+sides of zero.
+
+`Widget::Paint` leaves out each child that lies wholly outside the clip, or outside the window. Children may reach past
+their parent, so what counts is the area that `Arrange` computed for the child and everything below it, which ends at
+the bounds of a widget that clips. `TextLayout::GlyphRuns` leaves out the lines of a long text that are outside of the
+clip by more than three font sizes, found by binary search, so that a frame costs what it shows.
 
 ## The life of a frame
 

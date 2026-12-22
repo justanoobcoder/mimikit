@@ -64,7 +64,7 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello` and `demo/form` are apps written with the public headers only, and are linked like one. They have no options;
+`demo/hello`, `demo/form` and `demo/settings` are apps written with the public headers only, and are linked like one. They have no options;
 see [validating an app](#validating-an-app). The other two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
@@ -91,6 +91,10 @@ nix develop -c env -u WAYLAND_DISPLAY -u DISPLAY -u UMBRIEL_SOCKET -u DBUS_SESSI
 Every part of the isolation matters. With the session's D-Bus address or runtime directory, Umbriel publishes its own
 `DISPLAY` and `UMBRIEL_SOCKET` to the real session, and programs started there afterwards look for a compositor that is
 gone. Without the empty configuration it also runs your autostart programs again.
+
+Try `demo/settings` at scale 1 and 1.25: open a `Select` with a key and with a click, and the one at the bottom of the
+fonts, which opens upwards; close it with Escape, a click beside it and a click into another app; hold the arrow keys in
+the list of 10,000 fonts; switch between light and dark.
 
 ## Input methods
 

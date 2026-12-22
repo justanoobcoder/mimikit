@@ -6,6 +6,7 @@ doctest_dep = declare_dependency(
 
 unit_tests = executable(
   'unit_tests',
+  'font_face_test.cpp',
   'geometry_test.cpp',
   'scale_test.cpp',
   'task_queue_test.cpp',

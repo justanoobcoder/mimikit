@@ -5,18 +5,9 @@
 #include <vector>
 
 #include "mimikit/geometry.hpp"
+#include "scene/color.hpp"
 
 namespace mimikit {
-
-// An sRGB color with straight (not premultiplied) alpha; each channel is 0 to 1.
-struct Color {
-  float red = 0;
-  float green = 0;
-  float blue = 0;
-  float alpha = 1;
-
-  bool operator==(const Color&) const = default;
-};
 
 // A rectangle with antialiased round corners. The border is drawn inside `rect`, over the fill.
 struct RoundedRect {

@@ -9,6 +9,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
+| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface | |

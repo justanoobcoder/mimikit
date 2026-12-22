@@ -58,9 +58,9 @@ previous one was shown.
 
 A swapchain is replaced when the size changes or the driver calls it out of date. The render thread first waits for the
 presents of the old one, through present fences, or for an idle queue if the driver has none or a fence times out. The
-swapchain then goes into the deletion queue, which destroys it once the timeline semaphore has passed the last frame that
-used it. So do the images of an offscreen draw that timed out. Other Vulkan objects are destroyed directly, after a wait
-has shown that the GPU is done with them.
+swapchain then goes into the deletion queue, which destroys it once the timeline semaphore has passed the last frame
+that used it. So do the images of an offscreen draw that timed out. Other Vulkan objects are destroyed directly, after a
+wait has shown that the GPU is done with them.
 
 ## Closing a window
 

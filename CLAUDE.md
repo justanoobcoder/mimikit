@@ -7,10 +7,20 @@ settings, dialogs.
 `docs/design.md` is the source of truth for architecture, threading, input-method rules and milestones. Read the
 relevant section before a change, and update it in the same commit when a decision changes.
 
-## Status
+## Commands
 
-Design only: there is no build and no source yet. Milestone 0 adds the flake, Meson and tests;
-replace this section with the build, test, format and lint commands then.
+The toolchain only exists in the flake dev shell:
+
+```sh
+nix develop -c meson setup build -Dwerror=true      # once
+nix develop -c meson compile -C build
+nix develop -c meson test -C build
+nix develop -c ninja -C build clang-format          # clang-format-check only reports
+nix develop -c ninja -C build clang-tidy
+nix fmt flake.nix nix/package.nix
+```
+
+For ASan and UBSan, set up a second directory with `-Db_sanitize=address,undefined -Db_lundef=false`.
 
 ## Priorities
 

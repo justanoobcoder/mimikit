@@ -108,8 +108,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The EXIF orientation of a PNG is ignored**; that of a JPEG is followed.
 - **An image is reduced only by halving**, so it can be up to twice as wide as shown, and is then scaled when drawn.
 - **A color image is freed with the last widget that shows it**, so one that was scrolled out of a `ListView` and comes
-  back is decoded again, and is blank until then. A failed or changed file is only read again by a new `ImageSource`,
-  or for a new size.
+  back is decoded again, and is blank until then.
+- **A changed file is not noticed.** It is read again for a size that was not decoded yet, or by a new `ImageSource`,
+  which is also what a failed one needs.
 - **A mask stays with its source** for each size it was asked for, such as after a change of the scale. It is small.
 - **A PNG as an `Icon` is rarely exactly in its size**, as it is only halved, so it is scaled when drawn.
 - **An `Image` without a size is decoded in its own size first**, and again if it is shown much smaller. In a `Scroll`,

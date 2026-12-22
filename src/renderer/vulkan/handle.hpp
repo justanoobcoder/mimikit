@@ -49,6 +49,7 @@ using UniqueFence = UniqueHandle<VkFence, &vkDestroyFence>;
 using UniqueImageView = UniqueHandle<VkImageView, &vkDestroyImageView>;
 using UniquePipeline = UniqueHandle<VkPipeline, &vkDestroyPipeline>;
 using UniquePipelineLayout = UniqueHandle<VkPipelineLayout, &vkDestroyPipelineLayout>;
+using UniqueSampler = UniqueHandle<VkSampler, &vkDestroySampler>;
 using UniqueSemaphore = UniqueHandle<VkSemaphore, &vkDestroySemaphore>;
 using UniqueShaderModule = UniqueHandle<VkShaderModule, &vkDestroyShaderModule>;
 using UniqueSwapchain = UniqueHandle<VkSwapchainKHR, &vkDestroySwapchainKHR>;
@@ -66,6 +67,10 @@ std::expected<Unique, Error> CreateHandle(VkResult (*create)(VkDevice, const Inf
   return Unique(device, handle);
 }
 
+// Reads an 8-bit coverage image as premultiplied white, so that a tint gives it its color.
+inline constexpr VkComponentMapping kCoverageComponents = {
+  VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R};
+
 // Creates a view of the whole of a plain 2D color image.
 inline std::expected<UniqueImageView, Error> CreateColorView(VkDevice device, VkImage image,
                                                              VkFormat format,
@@ -79,6 +84,75 @@ inline std::expected<UniqueImageView, Error> CreateColorView(VkDevice device, Vk
     .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
   };
   return CreateHandle<UniqueImageView>(vkCreateImageView, device, info, "vkCreateImageView");
+}
+
+// Creates the layout of a set with one image that fragment shaders read. `sampler` is built into
+// the layout, for `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER`; it must outlive the layout.
+inline std::expected<UniqueDescriptorSetLayout, Error> CreateImageSetLayout(
+  VkDevice device, VkDescriptorType type, VkSampler sampler = VK_NULL_HANDLE) {
+  const VkDescriptorSetLayoutBinding binding{
+    .binding = 0,
+    .descriptorType = type,
+    .descriptorCount = 1,
+    .stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT,
+    .pImmutableSamplers = sampler != VK_NULL_HANDLE ? &sampler : nullptr,
+  };
+  const VkDescriptorSetLayoutCreateInfo info{
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+    .bindingCount = 1,
+    .pBindings = &binding,
+  };
+  return CreateHandle<UniqueDescriptorSetLayout>(vkCreateDescriptorSetLayout, device, info,
+                                                 "vkCreateDescriptorSetLayout");
+}
+
+// The set of one image, with a pool of its own, so that the set goes with the image and a set in
+// use is never updated.
+struct ImageSet {
+  UniqueDescriptorPool pool{};
+  VkDescriptorSet set = VK_NULL_HANDLE;  // Freed with its pool.
+};
+
+// Creates a set of `layout`, made for `type`, that reads `view`.
+inline std::expected<ImageSet, Error> CreateImageSet(VkDevice device, VkDescriptorType type,
+                                                     VkDescriptorSetLayout layout,
+                                                     VkImageView view) {
+  const VkDescriptorPoolSize pool_size{type, 1};
+  const VkDescriptorPoolCreateInfo pool_info{
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+    .maxSets = 1,
+    .poolSizeCount = 1,
+    .pPoolSizes = &pool_size,
+  };
+  auto pool = CreateHandle<UniqueDescriptorPool>(vkCreateDescriptorPool, device, pool_info,
+                                                 "vkCreateDescriptorPool");
+  if (!pool) {
+    return std::unexpected(pool.error());
+  }
+  ImageSet result{.pool = std::move(*pool)};
+  const VkDescriptorSetAllocateInfo set_info{
+    .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+    .descriptorPool = result.pool.get(),
+    .descriptorSetCount = 1,
+    .pSetLayouts = &layout,
+  };
+  if (const VkResult allocated = vkAllocateDescriptorSets(device, &set_info, &result.set);
+      allocated != VK_SUCCESS) {
+    return Fail("vkAllocateDescriptorSets", allocated);
+  }
+  const VkDescriptorImageInfo image_info{
+    .imageView = view,
+    .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+  };
+  const VkWriteDescriptorSet write{
+    .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+    .dstSet = result.set,
+    .descriptorCount = 1,
+    .descriptorType = type,
+    .pImageInfo = &image_info,
+  };
+  vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+  return result;
 }
 
 }  // namespace mimikit

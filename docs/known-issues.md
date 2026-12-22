@@ -58,7 +58,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The atlas never shrinks**, and an image grows to 4096x4096 (16 MiB of video memory for coverage, 64 MiB for color)
   before anything is thrown out, even if most of it is no longer drawn. Evicting by age would need free space inside
   an image, which the shelf packer does not track.
-- **A staging buffer keeps the size of the largest upload** of its frame slot.
+- **A staging buffer keeps the size of the largest upload** of its frame slot. Textures of pictures do not use it.
 - **Glyphs left out are not reported**, neither for a broken font nor for a full atlas: there is no logging yet. The
   counts are in `GetAtlasStats`.
 - **Bitmap glyphs larger than their largest strike** are scaled up without smoothing, so very large emoji look blocky.
@@ -111,6 +111,15 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   paths. `.svgz` is not read.
 - **A crafted SVG can still keep a worker busy, or use much memory**: references that a `<style>` sheet adds are not
   counted by the limits, and neither is the work of long dashed strokes or huge shapes.
+- **A bitmap wider or higher than the GPU's largest image is not drawn**: that is at least 4096 pixels, and 16384 on
+  most desktop GPUs, and bitmaps go to 16384. Halving it for the upload would show it.
+- **A picture left out is not reported**, one too large for the GPU or one for which memory ran out. The count is in
+  `GetTextureStats`.
+- **The texture of a picture that is gone stays until a window draws again**, and so does the staging buffer of an upload,
+  which is as large as the picture: an app that goes idle right after keeps both.
+- **A mask stays in the glyph atlas after its bitmap is gone**, until the coverage image is replaced, as glyphs do. Each
+  change of scale adds the icons at their new size.
+- **Every picture that is not a mask in the atlas is its own draw call**, unless neighbours show the same bitmap.
 
 ## Text fields
 

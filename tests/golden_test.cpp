@@ -1,6 +1,7 @@
 // Compares whole pictures of text with the ones in tests/golden, on lavapipe and with fixed fonts.
 // See "Golden images" in docs/development.md for how to update them.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -187,6 +189,71 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
                         static_cast<uint32_t>(std::lround(kRanges.height * scale))};
     CheckGolden(renderer.Draw(frame), name);
   }
+}
+
+// A color wheel of sorts, that fades to nothing at its round edge.
+std::shared_ptr<const Bitmap> MakeDisc(uint32_t width, uint32_t height) {
+  std::vector<uint8_t> pixels;
+  for (uint32_t y = 0; y < height; ++y) {
+    for (uint32_t x = 0; x < width; ++x) {
+      const float across = ((static_cast<float>(x) + 0.5F) * 2 / static_cast<float>(width)) - 1;
+      const float down = ((static_cast<float>(y) + 0.5F) * 2 / static_cast<float>(height)) - 1;
+      const float alpha = std::clamp((1 - std::hypot(across, down)) * 3, 0.0F, 1.0F);
+      for (const float channel : {(across + 1) / 2, (down + 1) / 2, 0.5F, 1.0F}) {
+        pixels.push_back(static_cast<uint8_t>(std::lround(channel * alpha * 255)));
+      }
+    }
+  }
+  return std::make_shared<const Bitmap>(PixelSize{width, height}, BitmapFormat::kRgba,
+                                        std::move(pixels));
+}
+
+// A ring of `side` pixels, antialiased as a decoded icon is.
+std::shared_ptr<const Bitmap> MakeRing(uint32_t side) {
+  std::vector<uint8_t> coverage;
+  const float middle = static_cast<float>(side) / 2;
+  for (uint32_t y = 0; y < side; ++y) {
+    for (uint32_t x = 0; x < side; ++x) {
+      const float distance =
+        std::hypot(static_cast<float>(x) + 0.5F - middle, static_cast<float>(y) + 0.5F - middle);
+      const float inside = std::clamp(middle - distance, 0.0F, 1.0F) *
+                           std::clamp(distance - (middle * 0.6F) + 0.5F, 0.0F, 1.0F);
+      coverage.push_back(static_cast<uint8_t>(std::lround(inside * 255)));
+    }
+  }
+  return std::make_shared<const Bitmap>(PixelSize{side, side}, BitmapFormat::kMask,
+                                        std::move(coverage));
+}
+
+// A picture at its size at scale 1 and stretched at 1.25, a mask of the exact size at both scales,
+// and the same mask stretched.
+TEST_CASE("pictures match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const auto disc = MakeDisc(48, 32);
+  for (const auto& [name, scale] : {std::pair{"pictures-1.00", 1.0F}, {"pictures-1.25", 1.25F}}) {
+    const auto side = [scale](float length) {
+      return static_cast<uint32_t>(std::lround(length * scale));
+    };
+    const auto ring = MakeRing(side(16));
+    Frame frame{.pixel_size = {side(112), side(40)}, .scale = scale, .background = {1, 1, 1, 1}};
+    frame.items = {Picture{.bitmap = disc, .rect = {4, 4, 48, 32}},
+                   Picture{.bitmap = ring, .rect = {60, 12, 16, 16}, .color = {0, 0, 1, 1}},
+                   Picture{.bitmap = ring, .rect = {80, 4, 32, 32}, .color = {1, 0, 0, 0.75F}}};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
+TEST_CASE("decomposed Vietnamese looks the same as composed") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const Snapshot composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
+  const Snapshot decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
+  CHECK(composed.rgba == decomposed.rgba);
 }
 
 // A menu button, and the tooltip of a button, which is drawn over what is below it.

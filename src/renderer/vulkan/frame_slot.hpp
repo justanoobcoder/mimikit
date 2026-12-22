@@ -13,6 +13,7 @@
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/pipeline.hpp"
+#include "renderer/vulkan/texture_cache.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
@@ -24,6 +25,17 @@ struct ImageUse {
   VkAccessFlags2 access;
 };
 
+// An image whose contents do not matter, one that was just copied to, and one that fragment shaders
+// read.
+inline constexpr ImageUse kUndefinedImage{VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE,
+                                          VK_ACCESS_2_NONE};
+inline constexpr ImageUse kCopiedImage{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                       VK_PIPELINE_STAGE_2_COPY_BIT,
+                                       VK_ACCESS_2_TRANSFER_WRITE_BIT};
+inline constexpr ImageUse kSampledImage{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
+
 // Records the barrier that takes a color image from one use to the next.
 void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& before,
                      const ImageUse& after);
@@ -32,8 +44,9 @@ void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& be
 // that the GPU is idle before destroying it. Call `Prepare`, `Begin` and `Submit` in this order.
 class FrameSlot {
  public:
-  // `device` and `atlas` must outlive the slot.
-  static std::expected<FrameSlot, Error> Create(Device& device, GlyphAtlas& atlas);
+  // `device`, `atlas` and `textures` must outlive the slot.
+  static std::expected<FrameSlot, Error> Create(Device& device, GlyphAtlas& atlas,
+                                                TextureCache& textures);
 
   // Waits until the GPU finished this slot's previous frame, then uploads the instances.
   std::expected<void, Error> Prepare(const Frame& frame);
@@ -41,8 +54,8 @@ class FrameSlot {
   // Starts recording.
   std::expected<VkCommandBuffer, Error> Begin();
 
-  // Records the new glyphs' upload, then clearing `view`, of `format`, to the background and
-  // drawing the frame over it.
+  // Records the uploads of new glyphs and pictures, then clearing `view`, of `format`, to the
+  // background and drawing the frame over it.
   std::expected<void, Error> Render(Pipelines& pipelines, VkFormat format, VkImageView view,
                                     VkExtent2D extent, const Color& background);
 
@@ -50,16 +63,19 @@ class FrameSlot {
   std::expected<uint64_t, Error> Submit(VkSemaphore wait, VkSemaphore signal);
 
  private:
-  FrameSlot(Device& device, GlyphAtlas& atlas) : device_(&device), atlas_(&atlas) {}
+  FrameSlot(Device& device, GlyphAtlas& atlas, TextureCache& textures)
+      : device_(&device), atlas_(&atlas), textures_(&textures) {}
 
   Device* device_;
   GlyphAtlas* atlas_;
+  TextureCache* textures_;
   UniqueCommandPool pool_;
   VkCommandBuffer commands_ = VK_NULL_HANDLE;  // Freed with its pool.
   DrawList list_;
   GpuBuffer rects_;
   GpuBuffer strokes_;
   GpuBuffer glyphs_;
+  GpuBuffer pictures_;
   GpuBuffer staging_;
   uint64_t submitted_ = 0;
 };

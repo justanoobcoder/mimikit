@@ -15,6 +15,7 @@
 namespace mimikit {
 
 class GlyphAtlas;
+class TextureCache;
 
 // One rectangle as the shaders read it: physical pixels, premultiplied colors.
 struct RectInstance {
@@ -39,14 +40,23 @@ struct GlyphInstance {
   std::array<float, 4> tint;   // Multiplies the texel.
 };
 
-enum class DrawBatchKind { kRect, kStroke, kCoverageGlyph, kColorGlyph };
+// One picture with a texture of its own, as the shaders read it.
+struct PictureInstance {
+  std::array<float, 2> position;  // Top left, whole physical pixels.
+  std::array<float, 2> size;
+  std::array<float, 4> tint;  // Multiplies the texture.
+};
 
-// Neighbouring instances of one kind and clip, drawn with one call.
+// A mask that is in the glyph atlas is a coverage glyph.
+enum class DrawBatchKind { kRect, kStroke, kCoverageGlyph, kColorGlyph, kPicture };
+
+// Neighbouring instances of one kind, clip and texture, drawn with one call.
 struct DrawBatch {
   DrawBatchKind kind = DrawBatchKind::kRect;
-  uint32_t first = 0;  // In `rects`, `strokes` or `glyphs`, depending on `kind`.
+  uint32_t first = 0;  // In `rects`, `strokes`, `glyphs` or `pictures`, depending on `kind`.
   uint32_t count = 0;
-  VkRect2D scissor{};  // Physical pixels inside the frame, never empty.
+  VkRect2D scissor{};                    // Physical pixels inside the frame, never empty.
+  VkDescriptorSet set = VK_NULL_HANDLE;  // The texture, for `kPicture`.
 };
 
 // A frame as instances, with the batches back to front.
@@ -54,6 +64,7 @@ struct DrawList {
   std::vector<RectInstance> rects{};
   std::vector<StrokeInstance> strokes{};
   std::vector<GlyphInstance> glyphs{};
+  std::vector<PictureInstance> pictures{};
   std::vector<DrawBatch> batches{};
 };
 
@@ -61,9 +72,11 @@ struct DrawList {
 std::array<float, 4> Premultiply(const Color& color);
 
 // Replaces `list` with the instances of the frame, dropping what is outside of it or of the clip,
-// and puts the glyphs they need into `atlas`. Fails only if the atlas itself does; a glyph that
-// cannot be drawn is left out.
-std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, DrawList& list);
+// puts the glyphs and masks they need into `atlas`, and the textures of other pictures into
+// `textures`. Fails only if the atlas itself does; a glyph or picture that cannot be drawn is left
+// out.
+std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
+                                         TextureCache& textures, DrawList& list);
 
 }  // namespace mimikit
 

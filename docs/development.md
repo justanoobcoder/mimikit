@@ -17,7 +17,7 @@ an abort checks what happens instead there, under `#ifdef NDEBUG`.
 |---|---|
 | `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, folding for a search and type-ahead, font lookup, shaping, text layout, text editing and undo, image decoding, the text-input state machine, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, scrolling, long lists, dialogs, checkboxes, switches, selects, popups, context menus, text fields and background jobs |
 | `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor, and the color scheme against a fake portal on a bus of its own |
-| `vulkan_renderer` | Pixels drawn without a window, and golden images of text, on lavapipe, with validation; any validation message fails the test |
+| `vulkan_renderer` | Pixels drawn without a window, and golden images of text, controls and pictures, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |
 
 The dev shell and the Nix package set `MIMIKIT_TEST_ICD` to lavapipe's driver file, so that the pixels are the same
@@ -29,8 +29,8 @@ point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it no
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, a few strokes, and checkboxes and switches, and compares them with the PPM files in
-`tests/golden`, at scale 1 and 1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, and checkboxes, switches, sliders, progress bars and
+scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking
 at the new pictures, update them:
 
 ```sh
@@ -49,7 +49,7 @@ nix develop -c meson setup build-tsan -Dwerror=true -Db_sanitize=thread -Db_lund
 Then `meson test -C <directory>`. Run both after touching threads, lifetimes or the Wayland or Vulkan backends.
 
 ThreadSanitizer does not see synchronization inside libraries built without it. That is why `tests/tsan.supp` names
-lavapipe, and why the code waits on condition variables instead of `std::latch`, whose last read can happen inside
+lavapipe and its LLVM, and why the code waits on condition variables instead of `std::latch`, whose last read can happen inside
 libstdc++.
 
 ## Validating an app

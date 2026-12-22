@@ -28,7 +28,7 @@ std::expected<std::unique_ptr<Renderer>, Error> CreateVulkanRenderer(
 struct AtlasStats {
   uint32_t coverage_side = 0;  // Of the square image; 0 while there is none.
   uint32_t color_side = 0;
-  uint64_t uploads = 0;       // Glyphs copied to the GPU so far.
+  uint64_t uploads = 0;       // Glyphs and masks copied to the GPU so far.
   uint64_t replacements = 0;  // Images that were full and replaced.
   uint64_t failures = 0;      // Glyphs that could not be rasterized.
   uint64_t dropped = 0;       // Glyphs left out because one frame needs more than the atlas holds.
@@ -36,6 +36,17 @@ struct AtlasStats {
 
 // `renderer` must be one made by `CreateVulkanRenderer`.
 AtlasStats GetAtlasStats(const Renderer& renderer);
+
+// The state of a renderer's textures of pictures, for tests and measurements.
+struct TextureStats {
+  uint32_t textures = 0;  // Kept now.
+  uint64_t uploads = 0;   // Textures copied to the GPU so far.
+  // Pictures left out, counted each time: too large for the device, or out of memory.
+  uint64_t failures = 0;
+};
+
+// `renderer` must be one made by `CreateVulkanRenderer`.
+TextureStats GetTextureStats(const Renderer& renderer);
 
 }  // namespace mimikit
 

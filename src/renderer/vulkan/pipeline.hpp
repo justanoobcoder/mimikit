@@ -54,6 +54,9 @@ class Pipelines {
   // Draws `GlyphInstance`s with the image in a set of `set_layout`.
   std::expected<const QuadPipeline*, Error> Glyph(VkFormat format,
                                                   VkDescriptorSetLayout set_layout);
+  // Draws `PictureInstance`s with the texture in a set of `set_layout`.
+  std::expected<const QuadPipeline*, Error> Picture(VkFormat format,
+                                                    VkDescriptorSetLayout set_layout);
 
  private:
   struct PerFormat {
@@ -61,6 +64,7 @@ class Pipelines {
     std::unique_ptr<QuadPipeline> rect{};
     std::unique_ptr<QuadPipeline> stroke{};
     std::unique_ptr<QuadPipeline> glyph{};
+    std::unique_ptr<QuadPipeline> picture{};
   };
 
   PerFormat& Of(VkFormat format);

@@ -30,8 +30,9 @@ void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& be
   vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-std::expected<FrameSlot, Error> FrameSlot::Create(Device& device, GlyphAtlas& atlas) {
-  FrameSlot slot(device, atlas);
+std::expected<FrameSlot, Error> FrameSlot::Create(Device& device, GlyphAtlas& atlas,
+                                                  TextureCache& textures) {
+  FrameSlot slot(device, atlas, textures);
   const VkCommandPoolCreateInfo pool_info{
     .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
     .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
@@ -61,7 +62,8 @@ std::expected<void, Error> FrameSlot::Prepare(const Frame& frame) {
   if (auto waited = device_->Wait(submitted_); !waited) {
     return waited;
   }
-  if (auto built = BuildDrawList(frame, *atlas_, list_); !built) {
+  textures_->Collect();
+  if (auto built = BuildDrawList(frame, *atlas_, *textures_, list_); !built) {
     return built;
   }
   // The wait above means the GPU is done with the old buffers.
@@ -77,7 +79,13 @@ std::expected<void, Error> FrameSlot::Prepare(const Frame& frame) {
       !written) {
     return written;
   }
-  return WriteGrowing(glyphs_, device_->allocator(), std::as_bytes(std::span(list_.glyphs)),
+  if (auto written =
+        WriteGrowing(glyphs_, device_->allocator(), std::as_bytes(std::span(list_.glyphs)),
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+      !written) {
+    return written;
+  }
+  return WriteGrowing(pictures_, device_->allocator(), std::as_bytes(std::span(list_.pictures)),
                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
 }
 
@@ -120,6 +128,15 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
     }
     glyph = *created;
   }
+  const QuadPipeline* picture = nullptr;
+  if (!list_.pictures.empty()) {
+    auto created = pipelines.Picture(format, textures_->set_layout());
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    picture = *created;
+  }
+  textures_->RecordUploads(commands_);
   if (auto uploaded = atlas_->RecordUploads(commands_, staging_); !uploaded) {
     return uploaded;
   }
@@ -147,6 +164,9 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
     } else if (batch.kind == DrawBatchKind::kStroke) {
       stroke->Draw(commands_, strokes_.handle(), batch.first, batch.count, extent, batch.scissor,
                    VK_NULL_HANDLE);
+    } else if (batch.kind == DrawBatchKind::kPicture) {
+      picture->Draw(commands_, pictures_.handle(), batch.first, batch.count, extent, batch.scissor,
+                    batch.set);
     } else {
       glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.scissor,
                   atlas_->set(batch.kind == DrawBatchKind::kColorGlyph));
@@ -164,6 +184,7 @@ std::expected<uint64_t, Error> FrameSlot::Submit(VkSemaphore wait, VkSemaphore s
   if (value) {
     submitted_ = *value;
     atlas_->CommitUploads();
+    textures_->CommitUploads();
   }
   return value;
 }

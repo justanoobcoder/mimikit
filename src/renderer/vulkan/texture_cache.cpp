@@ -1,0 +1,142 @@
+#include "renderer/vulkan/texture_cache.hpp"
+
+#include <cstddef>
+#include <span>
+#include <utility>
+
+#include "renderer/vulkan/frame_slot.hpp"
+
+namespace mimikit {
+
+void TextureCache::Collect() {
+  std::erase_if(entries_, [this](auto& item) {
+    Entry& entry = item.second;
+    if (!entry.bitmap.expired()) {
+      return false;
+    }
+    // Frames in flight may still sample it.
+    device_->deletion_queue().Push(device_->last_submitted(), std::move(entry));
+    return true;
+  });
+}
+
+VkDescriptorSet TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
+  if (const auto it = entries_.find(bitmap->id()); it != entries_.end()) {
+    return it->second.texture.descriptor.set;
+  }
+  const auto [width, height] = bitmap->size();
+  if (width == 0 || height == 0) {
+    return VK_NULL_HANDLE;
+  }
+  auto entry = Create(bitmap);
+  if (!entry) {
+    ++stats_.failures;
+    return VK_NULL_HANDLE;
+  }
+  VkDescriptorSet set = entry->texture.descriptor.set;
+  entries_.emplace(bitmap->id(), std::move(*entry));
+  pending_.push_back(bitmap->id());
+  return set;
+}
+
+std::optional<TextureCache::Entry> TextureCache::Create(
+  const std::shared_ptr<const Bitmap>& bitmap) {
+  const auto [width, height] = bitmap->size();
+  if (width > device_->max_image_size() || height > device_->max_image_size() || !CreateLayout()) {
+    return std::nullopt;
+  }
+  Entry entry{.bitmap = bitmap, .extent = {width, height}};
+  const bool mask = bitmap->format() == BitmapFormat::kMask;
+  const VkFormat format = mask ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+  auto image = GpuImage::Create(device_->allocator(), format, entry.extent,
+                                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+  if (!image) {
+    return std::nullopt;
+  }
+  entry.texture.image = std::move(*image);
+  auto view = CreateColorView(device_->handle(), entry.texture.image.handle(), format,
+                              mask ? kCoverageComponents : VkComponentMapping{});
+  if (!view) {
+    return std::nullopt;
+  }
+  entry.texture.view = std::move(*view);
+  auto descriptor = CreateImageSet(device_->handle(), VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                   set_layout_.get(), entry.texture.view.get());
+  if (!descriptor) {
+    return std::nullopt;
+  }
+  entry.texture.descriptor = std::move(*descriptor);
+  // A buffer for this upload alone: one that is kept would stay as large as the largest picture.
+  auto staging = GpuBuffer::Create(device_->allocator(), bitmap->pixels().size(),
+                                   VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                   VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+  if (!staging || !staging->Write(std::as_bytes(bitmap->pixels()))) {
+    return std::nullopt;
+  }
+  entry.staging = std::move(*staging);
+  return entry;
+}
+
+bool TextureCache::CreateLayout() {
+  if (set_layout_.get() != VK_NULL_HANDLE) {
+    return true;
+  }
+  const VkSamplerCreateInfo info{
+    .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+    .magFilter = VK_FILTER_LINEAR,
+    .minFilter = VK_FILTER_LINEAR,
+    .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+    .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+  };
+  auto sampler =
+    CreateHandle<UniqueSampler>(vkCreateSampler, device_->handle(), info, "vkCreateSampler");
+  if (!sampler) {
+    return false;
+  }
+  auto layout = CreateImageSetLayout(device_->handle(), VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                                     sampler->get());
+  if (!layout) {
+    return false;
+  }
+  sampler_ = std::move(*sampler);
+  set_layout_ = std::move(*layout);
+  return true;
+}
+
+void TextureCache::RecordUploads(VkCommandBuffer commands) {
+  for (const uint64_t id : pending_) {
+    const auto it = entries_.find(id);
+    if (it == entries_.end()) {
+      continue;  // Its bitmap went before the frame that needed it was drawn.
+    }
+    const Entry& entry = it->second;
+    VkImage image = entry.texture.image.handle();
+    TransitionImage(commands, image, kUndefinedImage, kCopiedImage);
+    const VkBufferImageCopy region{
+      .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+      .imageExtent = {entry.extent.width, entry.extent.height, 1},
+    };
+    vkCmdCopyBufferToImage(commands, entry.staging.handle(), image,
+                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    TransitionImage(commands, image, kCopiedImage, kSampledImage);
+  }
+}
+
+void TextureCache::CommitUploads() {
+  for (const uint64_t id : pending_) {
+    if (const auto it = entries_.find(id); it != entries_.end()) {
+      ++stats_.uploads;
+      device_->deletion_queue().Push(device_->last_submitted(), std::move(it->second.staging));
+    }
+  }
+  pending_.clear();
+}
+
+TextureStats TextureCache::stats() const {
+  TextureStats stats = stats_;
+  stats.textures = static_cast<uint32_t>(entries_.size());
+  return stats;
+}
+
+}  // namespace mimikit

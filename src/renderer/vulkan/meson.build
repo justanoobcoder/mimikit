@@ -1,7 +1,8 @@
 glslang = find_program('glslang')
 
 # Each shader becomes a list of SPIR-V words that pipeline.cpp includes into an array.
-foreach shader : ['rect.vert', 'rect.frag', 'stroke.vert', 'stroke.frag', 'glyph.vert', 'glyph.frag']
+foreach shader : ['rect.vert', 'rect.frag', 'stroke.vert', 'stroke.frag', 'glyph.vert', 'glyph.frag',
+    'picture.vert', 'picture.frag']
   mimikit_sources += custom_target(
     shader + '.inc',
     input: shader,
@@ -25,6 +26,7 @@ mimikit_sources += files(
   'pipeline.cpp',
   'swapchain.cpp',
   'swapchain_target.cpp',
+  'texture_cache.cpp',
   'vma.cpp',
   'vulkan_renderer.cpp',
 )

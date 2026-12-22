@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "renderer/vulkan/glyph_atlas.hpp"
+#include "renderer/vulkan/texture_cache.hpp"
 #include "text/glyph_rasterizer.hpp"
 
 namespace mimikit {
@@ -48,11 +49,11 @@ bool Overlaps(const VkRect2D& scissor, float x, float y, float width, float heig
 }
 
 // Extends the last batch by the instance that was just added, or starts a new one.
-void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor,
-                std::size_t instances) {
+void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor, std::size_t instances,
+                VkDescriptorSet set = VK_NULL_HANDLE) {
   if (!list.batches.empty()) {
     DrawBatch& last = list.batches.back();
-    if (last.kind == kind && last.scissor.offset.x == scissor.offset.x &&
+    if (last.kind == kind && last.set == set && last.scissor.offset.x == scissor.offset.x &&
         last.scissor.offset.y == scissor.offset.y &&
         last.scissor.extent.width == scissor.extent.width &&
         last.scissor.extent.height == scissor.extent.height) {
@@ -60,8 +61,11 @@ void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor,
       return;
     }
   }
-  list.batches.push_back(
-    {.kind = kind, .first = static_cast<uint32_t>(instances - 1), .count = 1, .scissor = scissor});
+  list.batches.push_back({.kind = kind,
+                          .first = static_cast<uint32_t>(instances - 1),
+                          .count = 1,
+                          .scissor = scissor,
+                          .set = set});
 }
 
 void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scissor,
@@ -105,6 +109,61 @@ void AddStroke(const Frame& frame, const Stroke& source, const VkRect2D& scissor
 }
 
 // Returns false if the atlas replaced an image, so that the list must be built again.
+std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture,
+                                      const VkRect2D& scissor, GlyphAtlas& atlas,
+                                      TextureCache& textures, DrawList& list) {
+  if (!picture.bitmap || !(picture.color.alpha > 0)) {
+    return true;
+  }
+  // The UI puts the edges on whole pixels; rounding removes what the division by the scale left.
+  const auto edge = [&frame](float length) { return std::floor((length * frame.scale) + 0.5F); };
+  const float x = edge(picture.rect.x);
+  const float y = edge(picture.rect.y);
+  const float width = edge(picture.rect.x + picture.rect.width) - x;
+  const float height = edge(picture.rect.y + picture.rect.height) - y;
+  // Also false for NaN.
+  const bool drawable = width > 0 && height > 0;
+  if (!drawable || !Overlaps(scissor, x, y, width, height)) {
+    return true;
+  }
+  const Bitmap& bitmap = *picture.bitmap;
+  const auto [bitmap_width, bitmap_height] = bitmap.size();
+  const bool mask = bitmap.format() == BitmapFormat::kMask;
+  const std::array<float, 4> color = Premultiply(picture.color);
+  const std::array<float, 4> tint =
+    mask ? color : std::array{color[3], color[3], color[3], color[3]};
+  // A glyph quad reads one texel per fragment, so only a mask of exactly this size can be one. A
+  // larger one would take much of the atlas.
+  if (mask && width == static_cast<float>(bitmap_width) &&
+      height == static_cast<float>(bitmap_height) && bitmap_width <= kMaxGlyphSide &&
+      bitmap_height <= kMaxGlyphSide) {
+    auto found = atlas.FindMask(bitmap);
+    if (!found) {
+      return std::unexpected(found.error());
+    }
+    if (found->state == GlyphAtlas::State::kReplaced) {
+      return false;
+    }
+    if (found->state == GlyphAtlas::State::kDraw) {
+      const AtlasGlyph& entry = found->glyph;
+      list.glyphs.push_back({
+        .position = {x, y},
+        .size = {width, height},
+        .texel = {static_cast<float>(entry.x), static_cast<float>(entry.y)},
+        .tint = tint,
+      });
+      AddToBatch(list, DrawBatchKind::kCoverageGlyph, scissor, list.glyphs.size());
+    }
+    return true;
+  }
+  if (VkDescriptorSet set = textures.Find(picture.bitmap); set != VK_NULL_HANDLE) {
+    list.pictures.push_back({.position = {x, y}, .size = {width, height}, .tint = tint});
+    AddToBatch(list, DrawBatchKind::kPicture, scissor, list.pictures.size(), set);
+  }
+  return true;
+}
+
+// Returns false as `AddPicture` does.
 std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const VkRect2D& scissor,
                                   GlyphAtlas& atlas, DrawList& list) {
   const float size = run.size * frame.scale;
@@ -182,7 +241,8 @@ std::array<float, 4> Premultiply(const Color& color) {
           color.alpha};
 }
 
-std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, DrawList& list) {
+std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
+                                         TextureCache& textures, DrawList& list) {
   atlas.BeginFrame();
   // Ends, because an image can only grow a few times and is emptied once per frame.
   for (bool complete = false; !complete;) {
@@ -190,6 +250,7 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
     list.rects.clear();
     list.strokes.clear();
     list.glyphs.clear();
+    list.pictures.clear();
     list.batches.clear();
     VkRect2D scissor = Scissor(frame, {});
     for (const FrameItem& item : frame.items) {
@@ -208,10 +269,10 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
         AddStroke(frame, *stroke, scissor, list);
         continue;
       }
-      if (std::holds_alternative<Picture>(item)) {
-        continue;  // Not drawn yet.
-      }
-      auto added = AddRun(frame, std::get<GlyphRun>(item), scissor, atlas, list);
+      const auto* picture = std::get_if<Picture>(&item);
+      auto added = picture != nullptr
+                     ? AddPicture(frame, *picture, scissor, atlas, textures, list)
+                     : AddRun(frame, std::get<GlyphRun>(item), scissor, atlas, list);
       if (!added) {
         return std::unexpected(added.error());
       }

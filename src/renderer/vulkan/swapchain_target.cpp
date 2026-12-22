@@ -18,11 +18,12 @@ constexpr uint64_t kAcquireTimeoutNs = 1'000'000'000;
 }  // namespace
 
 std::expected<std::unique_ptr<SwapchainTarget>, Error> SwapchainTarget::Create(
-  Device& device, GlyphAtlas& atlas, Pipelines& pipelines, const NativeSurface& surface) {
+  Device& device, GlyphAtlas& atlas, TextureCache& textures, Pipelines& pipelines,
+  const NativeSurface& surface) {
   if (surface.display == nullptr || surface.surface == nullptr) {
     return std::unexpected(Error{"the native surface is null"});
   }
-  std::unique_ptr<SwapchainTarget> self(new SwapchainTarget(device, atlas, pipelines));
+  std::unique_ptr<SwapchainTarget> self(new SwapchainTarget(device, atlas, textures, pipelines));
   const VkWaylandSurfaceCreateInfoKHR info{
     .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
     .display = static_cast<wl_display*>(surface.display),
@@ -60,7 +61,7 @@ SwapchainTarget::~SwapchainTarget() {
 std::expected<void, Error> SwapchainTarget::CreateFrames() {
   const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
   for (std::size_t i = 0; i < kFramesInFlight; ++i) {
-    auto slot = FrameSlot::Create(device_, atlas_);
+    auto slot = FrameSlot::Create(device_, atlas_, textures_);
     if (!slot) {
       return std::unexpected(slot.error());
     }

@@ -613,10 +613,10 @@ the render thread is gone.
 
 ## Drawing
 
-`Frame` is one list of items, rounded rectangles, strokes and glyph runs, back to front, in logical pixels, so that a
-box can cover text. The renderer scales them to physical pixels and draws neighbouring quads of one kind (rectangles,
-strokes, coverage glyphs, color glyphs) with one instanced call. Colors are blended in sRGB space, as browsers do, with
-premultiplied alpha.
+`Frame` is one list of items, rounded rectangles, strokes, glyph runs and [pictures](#pictures), back to front, in
+logical pixels, so that a box can cover text. The renderer scales them to physical pixels and draws neighbouring quads of
+one kind (rectangles, strokes, coverage glyphs, color glyphs, pictures of one bitmap) with one instanced call. Colors
+are blended in sRGB space, as browsers do, with premultiplied alpha.
 
 For rectangles, the fragment shader computes the distance to the rounded outline, which gives antialiased edges at any
 scale. A stroke is a straight line with round ends, for ticks and arrows that would otherwise need a font that has them.
@@ -631,7 +631,8 @@ Glyphs far outside the frame are not rasterized.
 A `SetClip` item limits what follows it. The renderer rounds each edge of the clip to the nearest physical pixel on its
 own, so that two clips that share an edge neither overlap nor leave a gap, and limits it to the frame. Each batch has
 that rectangle as its scissor, so a new batch starts only where something is drawn under another clip than the batch
-before. What lies wholly outside the clip is left out of the batches, and a glyph far outside it is not rasterized.
+before. What lies wholly outside the clip is left out of the batches, a glyph far outside it is not rasterized, and a
+picture outside it is not uploaded.
 
 ### Rasterizing
 
@@ -645,7 +646,8 @@ and its file mapped, for the life of the renderer.
 The renderer has one atlas for all its windows: an 8-bit image for coverage and an RGBA one for color glyphs. Both are
 made for the first glyph of their kind, so that an app without text pays nothing. A glyph is kept by face, glyph id,
 size in 1/64 of a physical pixel and subpixel position, and packed into horizontal shelves. A glyph that cannot be
-rasterized is remembered too, and left out.
+rasterized is remembered too, and left out. The coverage image also holds [masks](#pictures), kept by the bitmap's id in a
+map of their own, so that no id can be taken for a glyph.
 
 An image starts at 512x512 and doubles when it is full, up to 4096x4096, where it is emptied instead. Either way a new
 image with its own descriptor set takes its place, and the frame being built starts over, so that nothing it needs is
@@ -654,6 +656,27 @@ lost. The old image goes into the deletion queue, because frames in flight still
 New glyphs are copied through a staging buffer of the frame's slot, in the frame's command buffer before it draws. They
 only go to texels that were never used since the image was made. A copy stays pending until its commands are submitted,
 because a frame can be prepared and then not drawn, when the swapchain is out of date.
+
+### Pictures
+
+A `Picture` stretches a `Bitmap` over a rectangle on whole physical pixels. It is drawn in one of two ways:
+
+- A mask that has exactly the size of its rectangle, as an icon normally has, goes into the coverage image of the glyph
+  atlas and is drawn as a glyph, tinted with the color, so that it batches with text. No side of it may be longer than a
+  glyph's (`kMaxGlyphSide`, 1024).
+- Everything else has a texture of its own in `TextureCache`, one for each bitmap, shared by all windows, and is sampled
+  with linear filtering, clamped to the edge: color images, and masks of another size, as until the mask for a new scale
+  is decoded. A color image of exactly the size of its rectangle comes out pixel for pixel. There are no mipmaps,
+  because the UI hands over bitmaps [at most about twice the size shown](#images). A mask is tinted with the color, a
+  color image only faded by its alpha.
+
+The cache holds a `weak_ptr` to each bitmap. When a frame is prepared, the textures of the bitmaps that nobody else holds
+any more go into the deletion queue, as frames in flight still sample them. Each texture is one image with a descriptor
+pool of its own, and its pixels are copied through a staging buffer of its own, made with it, which is freed after the
+upload. So a large picture does not leave a large buffer behind, and every allocation that can fail happens before the
+frame is recorded: a picture whose texture cannot be made, because it is larger than the device's largest image or
+memory has run out, is left out of the frame, and the next frame tries again. As with glyphs, a copy stays pending until
+its commands are submitted. Nothing of this is made for an app without such pictures.
 
 ## Fonts
 

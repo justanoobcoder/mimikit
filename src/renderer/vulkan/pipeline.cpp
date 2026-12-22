@@ -29,6 +29,12 @@ constexpr uint32_t kGlyphVertexShader[] = {
 constexpr uint32_t kGlyphFragmentShader[] = {
 #include "renderer/vulkan/glyph.frag.inc"
 };
+constexpr uint32_t kPictureVertexShader[] = {
+#include "renderer/vulkan/picture.vert.inc"
+};
+constexpr uint32_t kPictureFragmentShader[] = {
+#include "renderer/vulkan/picture.frag.inc"
+};
 
 constexpr std::array<VkVertexInputAttributeDescription, 4> kRectAttributes = {{
   {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, rect)},
@@ -46,6 +52,11 @@ constexpr std::array<VkVertexInputAttributeDescription, 4> kGlyphAttributes = {{
   {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, size)},
   {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, texel)},
   {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GlyphInstance, tint)},
+}};
+constexpr std::array<VkVertexInputAttributeDescription, 3> kPictureAttributes = {{
+  {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, position)},
+  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, size)},
+  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PictureInstance, tint)},
 }};
 
 std::expected<UniqueShaderModule, Error> CreateShader(VkDevice device,
@@ -259,6 +270,24 @@ std::expected<const QuadPipeline*, Error> Pipelines::Glyph(VkFormat format,
                                          .fragment = kGlyphFragmentShader,
                                          .stride = sizeof(GlyphInstance),
                                          .attributes = kGlyphAttributes,
+                                         .set_layout = set_layout});
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    pipeline = std::move(*created);
+  }
+  return pipeline.get();
+}
+
+std::expected<const QuadPipeline*, Error> Pipelines::Picture(VkFormat format,
+                                                             VkDescriptorSetLayout set_layout) {
+  std::unique_ptr<QuadPipeline>& pipeline = Of(format).picture;
+  if (!pipeline) {
+    auto created = QuadPipeline::Create(device_, format,
+                                        {.vertex = kPictureVertexShader,
+                                         .fragment = kPictureFragmentShader,
+                                         .stride = sizeof(PictureInstance),
+                                         .attributes = kPictureAttributes,
                                          .set_layout = set_layout});
     if (!created) {
       return std::unexpected(created.error());

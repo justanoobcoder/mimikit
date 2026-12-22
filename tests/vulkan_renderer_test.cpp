@@ -1,5 +1,6 @@
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,8 +22,11 @@
 #include "renderer/vulkan/frame_slot.hpp"
 #include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/memory.hpp"
+#include "renderer/vulkan/offscreen.hpp"
 #include "renderer/vulkan/pipeline.hpp"
+#include "renderer/vulkan/texture_cache.hpp"
 #include "test_fonts.hpp"
+#include "text/glyph_rasterizer.hpp"
 #include "validated_renderer.hpp"
 
 namespace mimikit {
@@ -230,6 +234,26 @@ TEST_CASE("a line thinner than a pixel is faint, not half a pixel wide") {
     MakeFrame(9, 9, Color{.alpha = 1},
               {{.rect = {.x = 4.4F, .y = 0, .width = 0.2F, .height = 9}, .fill = {1, 1, 1, 1}}}));
   CheckPixel(image, 4, 4, {51, 51, 51, 255});
+}
+
+std::shared_ptr<const Bitmap> Mask(PixelSize size, std::vector<uint8_t> coverage) {
+  return std::make_shared<const Bitmap>(size, BitmapFormat::kMask, std::move(coverage));
+}
+
+// A color bitmap of premultiplied pixels, row by row.
+std::shared_ptr<const Bitmap> Image(PixelSize size, const std::vector<Pixel>& pixels) {
+  std::vector<uint8_t> bytes;
+  bytes.reserve(pixels.size() * 4);
+  for (const Pixel& pixel : pixels) {
+    for (const int channel : pixel) {
+      bytes.push_back(static_cast<uint8_t>(channel));
+    }
+  }
+  return std::make_shared<const Bitmap>(size, BitmapFormat::kRgba, std::move(bytes));
+}
+
+std::shared_ptr<const Bitmap> Solid(PixelSize size, const Pixel& pixel) {
+  return Image(size, std::vector<Pixel>(std::size_t{size.width} * size.height, pixel));
 }
 
 // Glyph ids of the fixed fonts.
@@ -543,6 +567,7 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   auto device = Device::Create({});
   REQUIRE(device.has_value());
   GlyphAtlas atlas(**device);
+  TextureCache textures(**device);
   const auto font = LoadTestFont("DejaVuSans.ttf");
   const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
   DrawList list;
@@ -551,19 +576,19 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   Frame frame = TextFrame({box, SetClip{Rect{32, 32, 16, 16}}, box, Run(font, kDejaVuM, 8, {0, 8}),
                            SetClip{Rect{}}, box, Run(font, kDejaVuM, 8, {0, 8}),
                            SetClip{Rect{0, 0, 1, 1}}, SetClip{}, box});
-  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
   REQUIRE(list.batches.size() == 1);
   CHECK(list.batches[0].count == 2);
   CHECK(list.glyphs.empty());
 
   // A glyph near the clip but outside it is rasterized, as its size is not known before.
   frame.items = {SetClip{Rect{32, 32, 16, 16}}, Run(font, kDejaVuM, 8, {20, 40})};
-  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
   CHECK(list.glyphs.empty());
   CHECK(list.batches.empty());
 
   frame.items = {box, SetClip{Rect{0, 0, 4, 4}}, box, box, SetClip{}, box};
-  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
   REQUIRE(list.batches.size() == 3);
   CHECK(list.batches[1].first == 1);
   CHECK(list.batches[1].count == 2);
@@ -690,19 +715,300 @@ TEST_CASE("a clip cuts strokes, and what is outside it is not drawn") {
   auto device = Device::Create({});
   REQUIRE(device.has_value());
   GlyphAtlas atlas(**device);
+  TextureCache textures(**device);
   DrawList list;
   // Beyond the frame on each side, then in the frame but outside the clip.
   Frame frame = TextFrame({Stroke{{-9, 0}, {-4, 9}, 6, kRed}, Stroke{{0, -9}, {9, -4}, 6, kRed},
                            Stroke{{68, 0}, {70, 9}, 6, kRed}, Stroke{{0, 68}, {9, 70}, 6, kRed},
                            SetClip{Rect{40, 40, 8, 8}}, stroke});
-  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
   CHECK(list.strokes.empty());
   CHECK(list.batches.empty());
   // Only its round end is in the frame; neighbours share a batch.
   frame.items = {Stroke{{-9, 8}, {-2, 8}, 6, kRed}, stroke};
-  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
   REQUIRE(list.batches.size() == 1);
   CHECK(list.batches[0].count == 2);
+}
+
+TEST_CASE("a picture of its own size is drawn pixel for pixel") {
+  const ValidatedRenderer renderer;
+  // Every pixel differs from its neighbours, some are translucent.
+  std::vector<Pixel> pixels;
+  for (int y = 0; y < 5; ++y) {
+    for (int x = 0; x < 7; ++x) {
+      const int alpha = (x + y) % 2 == 0 ? 255 : 128;
+      pixels.push_back({x * 18, y * 25, (x * y * 5) % 128, alpha});
+    }
+  }
+  const auto bitmap = Image({7, 5}, pixels);
+  for (const float scale : {1.0F, 1.25F, 1.75F}) {
+    CAPTURE(scale);
+    Frame frame =
+      TextFrame({Picture{.bitmap = bitmap, .rect = {10 / scale, 9 / scale, 7 / scale, 5 / scale}}});
+    frame.scale = scale;
+    const Snapshot image = renderer.Draw(frame);
+    for (uint32_t y = 0; y < 5; ++y) {
+      for (uint32_t x = 0; x < 7; ++x) {
+        CAPTURE(x);
+        CAPTURE(y);
+        CHECK((At(image, 10 + x, 9 + y) == pixels.at((y * 7) + x)));
+      }
+    }
+    const Ink ink = FindInk(image);
+    CHECK(ink.left >= 10);
+    CHECK(ink.right == 16);
+    CHECK(ink.top == 9);
+    CHECK(ink.bottom == 13);
+  }
+  const TextureStats stats = GetTextureStats(*renderer.get());
+  CHECK(stats.textures == 1);
+  CHECK(stats.uploads == 1);
+  // Color pictures do not go to the atlas.
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+  CHECK(GetAtlasStats(*renderer.get()).color_side == 0);
+}
+
+TEST_CASE("a picture is blended as premultiplied, and takes only the color's alpha") {
+  const ValidatedRenderer renderer;
+  const auto bitmap = Solid({4, 4}, {100, 0, 0, 128});
+  const Snapshot image = renderer.Draw(
+    TextFrame({Picture{.bitmap = bitmap, .rect = {0, 0, 4, 4}},
+               Picture{.bitmap = bitmap, .rect = {8, 0, 4, 4}, .color = {0, 1, 0, 0.5F}},
+               Picture{.bitmap = bitmap, .rect = {16, 0, 4, 4}, .color = {0, 0, 0, 0}},
+               Picture{.rect = {24, 0, 4, 4}}},
+              kWhite));
+  CheckPixel(image, 1, 1, {227, 127, 127, 255});
+  CheckPixel(image, 9, 1, {241, 191, 191, 255});
+  CheckPixel(image, 17, 1, kWhitePixel);
+  CheckPixel(image, 25, 1, kWhitePixel);
+}
+
+TEST_CASE("a mask of its own size is drawn from the atlas, in the color") {
+  const ValidatedRenderer renderer;
+  const std::vector<uint8_t> coverage = {0, 64, 128, 255, 255, 128, 64, 0};
+  const auto mask = Mask({4, 2}, coverage);
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    Frame frame = TextFrame(
+      {Picture{.bitmap = mask, .rect = {4 / scale, 4 / scale, 4 / scale, 2 / scale}, .color = kRed},
+       Picture{.bitmap = mask,
+               .rect = {12 / scale, 4 / scale, 4 / scale, 2 / scale},
+               .color = {0, 0, 1, 0.5F}}});
+    frame.scale = scale;
+    const Snapshot image = renderer.Draw(frame);
+    for (uint32_t i = 0; i < coverage.size(); ++i) {
+      const int value = coverage.at(i);
+      CheckPixel(image, 4 + (i % 4), 4 + (i / 4), {value, 0, 0, value});
+      CheckPixel(image, 12 + (i % 4), 4 + (i / 4), {0, 0, value / 2, value / 2});
+    }
+  }
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 512);
+  CHECK(GetTextureStats(*renderer.get()).textures == 0);
+}
+
+TEST_CASE("a mask of another size, or a large one, has a texture of its own") {
+  const ValidatedRenderer renderer;
+  const auto small = Mask({2, 2}, std::vector<uint8_t>(4, 255));
+  const auto wide =
+    Mask({kMaxGlyphSide + 1, 2}, std::vector<uint8_t>(2 * (kMaxGlyphSide + 1), 128));
+  const Snapshot image = renderer.Draw(
+    TextFrame({Picture{.bitmap = small, .rect = {4, 4, 8, 8}, .color = {1, 0, 0, 0.5F}},
+               Picture{.bitmap = wide, .rect = {0, 20, kMaxGlyphSide + 1, 2}, .color = kGreen}}));
+  CheckPixel(image, 4, 4, {128, 0, 0, 128});
+  CheckPixel(image, 11, 11, {128, 0, 0, 128});
+  CheckPixel(image, 12, 11, {0, 0, 0, 0});
+  CheckPixel(image, 30, 21, {0, 128, 0, 128});
+  CHECK(GetTextureStats(*renderer.get()).textures == 2);
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+}
+
+TEST_CASE("a picture is stretched smoothly, without what is past its edges") {
+  const ValidatedRenderer renderer;
+  const auto up = Image({2, 1}, {{0, 0, 0, 255}, {255, 255, 255, 255}});
+  // A checkerboard, whose pixels average to gray at half the size.
+  std::vector<Pixel> board;
+  board.reserve(16);
+  for (int i = 0; i < 16; ++i) {
+    board.push_back(((i % 4) + (i / 4)) % 2 == 0 ? kWhitePixel : Pixel{0, 0, 0, 255});
+  }
+  const auto down = Image({4, 4}, board);
+  const Snapshot image = renderer.Draw(TextFrame(
+    {Picture{.bitmap = up, .rect = {0, 0, 8, 8}}, Picture{.bitmap = down, .rect = {16, 0, 2, 2}}}));
+  const std::array<int, 8> expected = {0, 0, 32, 96, 159, 223, 255, 255};
+  for (uint32_t x = 0; x < expected.size(); ++x) {
+    const int value = expected.at(x);
+    CheckPixel(image, x, 0, {value, value, value, 255});
+    CheckPixel(image, x, 7, {value, value, value, 255});
+  }
+  CheckPixel(image, 16, 0, Gray(128));
+  CheckPixel(image, 17, 1, Gray(128));
+  CheckPixel(image, 18, 0, {0, 0, 0, 0});
+}
+
+TEST_CASE("a clip cuts pictures, and those outside it are not uploaded") {
+  const ValidatedRenderer renderer;
+  const auto picture = Solid({24, 24}, kRedPixel);
+  const auto mask = Mask({16, 16}, std::vector<uint8_t>(256, 255));
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    Frame frame = TextFrame({Picture{.bitmap = picture, .rect = {0, 0, 24 / scale, 24 / scale}},
+                             Picture{.bitmap = mask,
+                                     .rect = {24 / scale, 16 / scale, 16 / scale, 16 / scale},
+                                     .color = kGreen}});
+    frame.scale = scale;
+    const Snapshot whole = renderer.Draw(frame);
+    frame.items.insert(frame.items.begin(),
+                       SetClip{Rect{16 / scale, 8 / scale, 16 / scale, 16 / scale}});
+    const Snapshot clipped = renderer.Draw(frame);
+    CHECK(IsCut(clipped, whole, 16, 8, 32, 24));
+    CHECK(FindInk(clipped).count > 100);
+  }
+
+  const auto hidden = Solid({4, 4}, kRedPixel);
+  const auto hidden_mask = Mask({4, 4}, std::vector<uint8_t>(16, 255));
+  const uint64_t uploads = GetAtlasStats(*renderer.get()).uploads;
+  renderer.Draw(
+    TextFrame({Picture{.bitmap = hidden, .rect = {64, 0, 4, 4}},
+               Picture{.bitmap = hidden_mask, .rect = {-4, 0, 4, 4}}, SetClip{Rect{8, 8, 8, 8}},
+               Picture{.bitmap = hidden, .rect = {20, 20, 4, 4}},
+               Picture{.bitmap = hidden_mask, .rect = {20, 20, 4, 4}}, SetClip{Rect{}},
+               Picture{.bitmap = hidden, .rect = {0, 0, 4, 4}}}));
+  CHECK(GetTextureStats(*renderer.get()).uploads == 1);
+  CHECK(GetAtlasStats(*renderer.get()).uploads == uploads);
+}
+
+TEST_CASE("pictures keep their order among rectangles and text") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const auto blue = Solid({64, 64}, {0, 0, 255, 255});
+  const auto green = Solid({64, 14}, kGreenPixel);
+  const Snapshot image = renderer.Draw(TextFrame({
+    RoundedRect{.rect = {0, 0, 64, 64}, .fill = kRed},
+    Picture{.bitmap = blue, .rect = {0, 4, 64, 64}},
+    Run(font, kDejaVuM, 40, {8, 48}),
+    Picture{.bitmap = green, .rect = {0, 36, 64, 14}},
+    Picture{.bitmap = blue, .rect = {0, 40, 64, 64}},
+    Picture{.bitmap = Mask({4, 4}, std::vector<uint8_t>(16, 255)),
+            .rect = {0, 56, 4, 4},
+            .color = kWhite},
+    RoundedRect{.rect = {0, 60, 64, 4}, .fill = kRed},
+  }));
+  CheckPixel(image, 2, 2, kRedPixel);
+  CheckPixel(image, 2, 10, {0, 0, 255, 255});
+  CheckPixel(image, 12, 25, kWhitePixel);
+  CheckPixel(image, 12, 38, kGreenPixel);
+  CheckPixel(image, 12, 42, {0, 0, 255, 255});
+  CheckPixel(image, 1, 57, kWhitePixel);
+  CheckPixel(image, 1, 62, kRedPixel);
+}
+
+TEST_CASE("many pictures are drawn, and their textures go with their bitmaps") {
+  const ValidatedRenderer renderer;
+  for (int round = 0; round < 4; ++round) {
+    CAPTURE(round);
+    std::vector<FrameItem> items;
+    for (uint32_t i = 0; i < 600; ++i) {
+      const auto [x, y] = Cell(i);
+      items.emplace_back(
+        Picture{.bitmap = Solid({3, 3}, {static_cast<int>(i % 256), round * 60, 0, 255}),
+                .rect = {static_cast<float>(x), static_cast<float>(y), 3, 3}});
+    }
+    // The frame holds the only references.
+    const Snapshot image = renderer.Draw(TextFrame(std::move(items), kClear, 200, 80));
+    for (uint32_t i = 0; i < 600; ++i) {
+      const auto [x, y] = Cell(i);
+      CheckPixel(image, x + 1, y + 1, {static_cast<int>(i % 256), round * 60, 0, 255});
+    }
+    CHECK(GetTextureStats(*renderer.get()).textures == 600);
+  }
+  renderer.Draw(TextFrame({}));
+  CHECK(GetTextureStats(*renderer.get()).textures == 0);
+  CHECK(GetTextureStats(*renderer.get()).uploads == 2400);
+}
+
+TEST_CASE("a texture is kept as long as its bitmap, drawn or not") {
+  const ValidatedRenderer renderer;
+  auto bitmap = Solid({4, 4}, kRedPixel);
+  const auto frame = [&bitmap] {
+    return TextFrame({Picture{.bitmap = bitmap, .rect = {0, 0, 4, 4}}});
+  };
+  renderer.Draw(frame());
+  renderer.Draw(TextFrame({}));
+  CHECK(GetTextureStats(*renderer.get()).textures == 1);
+  CheckPixel(renderer.Draw(frame()), 1, 1, kRedPixel);
+  CHECK(GetTextureStats(*renderer.get()).uploads == 1);
+  {
+    // Only a frame holds it now.
+    const Frame last = frame();
+    bitmap.reset();
+    renderer.Draw(last);
+    CHECK(GetTextureStats(*renderer.get()).textures == 1);
+  }
+  renderer.Draw(TextFrame({}));
+  CHECK(GetTextureStats(*renderer.get()).textures == 0);
+}
+
+TEST_CASE("a picture too large for the device is left out") {
+  const ValidatedRenderer renderer;
+  // Larger than any device's largest image.
+  const auto huge = Solid({70'000, 1}, kRedPixel);
+  const Frame frame = TextFrame({Picture{.bitmap = huge, .rect = {0, 0, 64, 4}},
+                                 RoundedRect{.rect = {0, 8, 8, 8}, .fill = kGreen}});
+  for (int i = 1; i <= 2; ++i) {
+    const Snapshot image = renderer.Draw(frame);
+    CheckPixel(image, 1, 1, {0, 0, 0, 0});
+    CheckPixel(image, 1, 9, kGreenPixel);
+    CHECK(GetTextureStats(*renderer.get()).failures == i);
+    CHECK(GetTextureStats(*renderer.get()).textures == 0);
+  }
+  CheckPixel(renderer.Draw(TextFrame({Picture{.bitmap = Solid({0, 0}, {}), .rect = {0, 0, 4, 4}}})),
+             1, 1, {0, 0, 0, 0});
+}
+
+// As when the swapchain is out of date between preparing a frame and drawing it.
+TEST_CASE("the pictures of a frame that is prepared and dropped are uploaded later") {
+  PrepareEnvironment();
+  std::vector<std::string> messages;
+  {
+    auto device = Device::Create({
+      .validation = true,
+      .on_validation_message =
+        [&messages](std::string_view message) { messages.emplace_back(message); },
+    });
+    REQUIRE(device.has_value());
+    GlyphAtlas atlas(**device);
+    TextureCache textures(**device);
+    Pipelines pipelines((*device)->handle());
+    auto dropped = FrameSlot::Create(**device, atlas, textures);
+    auto drawn = FrameSlot::Create(**device, atlas, textures);
+    REQUIRE(dropped.has_value());
+    REQUIRE(drawn.has_value());
+
+    auto gone = Solid({4, 4}, kRedPixel);
+    const auto kept = Solid({4, 4}, kGreenPixel);
+    const auto mask = Mask({4, 4}, std::vector<uint8_t>(16, 255));
+    {
+      const Frame frame = TextFrame({Picture{.bitmap = gone, .rect = {0, 0, 4, 4}},
+                                     Picture{.bitmap = kept, .rect = {8, 0, 4, 4}},
+                                     Picture{.bitmap = mask, .rect = {16, 0, 4, 4}}});
+      REQUIRE(dropped->Prepare(frame).has_value());
+    }
+    gone.reset();
+    CHECK(textures.stats().uploads == 0);
+    const Frame frame = TextFrame({Picture{.bitmap = kept, .rect = {8, 0, 4, 4}},
+                                   Picture{.bitmap = mask, .rect = {16, 0, 4, 4}, .color = kRed}});
+    const auto image = DrawOffscreen(**device, *drawn, pipelines, frame);
+    REQUIRE(image.has_value());
+    CheckPixel(*image, 9, 1, kGreenPixel);
+    CheckPixel(*image, 17, 1, kRedPixel);
+    CHECK(textures.stats().textures == 1);
+    CHECK(textures.stats().uploads == 1);
+  }
+  for (const std::string& message : messages) {
+    FAIL_CHECK(message);
+  }
 }
 
 // `DrawToImage` waits for the GPU, so this drives two slots by hand, as a window target does.
@@ -717,6 +1023,7 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
     });
     REQUIRE(device.has_value());
     GlyphAtlas atlas(**device);
+    TextureCache textures(**device);
     Pipelines pipelines((*device)->handle());
 
     constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
@@ -728,7 +1035,7 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
     };
     std::vector<InFlight> in_flight;
     for (int i = 0; i < 2; ++i) {
-      auto slot = FrameSlot::Create(**device, atlas);
+      auto slot = FrameSlot::Create(**device, atlas, textures);
       auto image = GpuImage::Create((*device)->allocator(), kFormat, kExtent,
                                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
       REQUIRE(slot.has_value());
@@ -740,10 +1047,16 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
 
     const auto font = LoadTestFont("DejaVuSans.ttf");
     const auto emoji = LoadTestFont("NotoColorEmoji.ttf");
+    std::shared_ptr<const Bitmap> previous;
     for (int i = 0; i < 24; ++i) {
       // New glyphs in every frame: small ones that fit, and large ones that fill the atlas.
       const auto step = static_cast<float>(i);
+      // A new picture too, while the one before it is still drawn by the frame in flight.
+      auto picture = Solid({8, 8}, {255, 0, 0, 255});
       const Frame frame = TextFrame({
+        Picture{.bitmap = picture, .rect = {40, 40, 8, 8}},
+        Picture{.bitmap = previous ? previous : picture, .rect = {50, 40, 8, 8}},
+        Picture{.bitmap = Mask({4, 4}, std::vector<uint8_t>(16, 255)), .rect = {0, 50, 4, 4}},
         Run(font, kDejaVuM, 10 + step, {0, 30}),
         Run(emoji, kEmojiGrinning, 20 + step, {20, 30}),
         Run(font, kDejaVuM, 700 + (8 * step), {0, 400}),
@@ -764,7 +1077,10 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
         current.slot.Render(pipelines, kFormat, current.view.get(), kExtent, Color{.alpha = 1})
           .has_value());
       REQUIRE(current.slot.Submit(VK_NULL_HANDLE, VK_NULL_HANDLE).has_value());
+      previous = std::move(picture);
     }
+    CHECK(textures.stats().uploads == 24);
+    CHECK(textures.stats().textures <= 3);
     CHECK(atlas.stats().replacements > 2);
     CHECK(atlas.stats().coverage_side == 4096);
     REQUIRE((*device)->Wait((*device)->last_submitted()).has_value());

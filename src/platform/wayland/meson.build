@@ -1,4 +1,4 @@
-mimikit_deps += dependency('wayland-client')
+mimikit_deps += [dependency('wayland-client'), dependency('xkbcommon')]
 
 wayland_protocols_dir = dependency('wayland-protocols').get_variable('pkgdatadir')
 wayland_scanner = find_program(
@@ -31,4 +31,5 @@ mimikit_sources += files(
   'wayland_platform.cpp',
   'wayland_seat.cpp',
   'wayland_window.cpp',
+  'xkb_keyboard.cpp',
 )

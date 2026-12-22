@@ -97,6 +97,57 @@ std::expected<void, Error> Run(Platform& platform) {
   return result;
 }
 
+// A keymap with the keys the tests press, so that no installed xkeyboard-config is needed. Its
+// key codes are those of evdev plus 8.
+constexpr const char* kKeymap = R"(xkb_keymap {
+  xkb_keycodes {
+    minimum = 8;
+    maximum = 255;
+    <ESC> = 9; <TAB> = 23; <RTRN> = 36; <LFSH> = 50; <AC01> = 38; <SPCE> = 65;
+    <KP7> = 79; <KP8> = 80; <KP9> = 81; <KP4> = 83; <KP6> = 85; <KP1> = 87; <KP2> = 88;
+    <KP3> = 89; <KPEN> = 104; <HOME> = 110; <UP> = 111; <PGUP> = 112; <LEFT> = 113;
+    <RGHT> = 114; <END> = 115; <DOWN> = 116; <PGDN> = 117;
+  };
+  xkb_types {
+    type "ONE_LEVEL" { modifiers = none; map[none] = Level1; };
+    type "TWO_LEVEL" { modifiers = Shift; map[Shift] = Level2; };
+  };
+  xkb_compatibility {};
+  xkb_symbols {
+    key <ESC> { [ Escape ] };
+    key <TAB> { type = "TWO_LEVEL", symbols[Group1] = [ Tab, ISO_Left_Tab ] };
+    key <RTRN> { [ Return ] };
+    key <LFSH> { [ Shift_L ] };
+    key <AC01> { type = "TWO_LEVEL", symbols[Group1] = [ a, A ] };
+    key <SPCE> { [ space ] };
+    key <KP7> { [ KP_Home ] };
+    key <KP8> { [ KP_Up ] };
+    key <KP9> { [ KP_Prior ] };
+    key <KP4> { [ KP_Left ] };
+    key <KP6> { [ KP_Right ] };
+    key <KP1> { [ KP_End ] };
+    key <KP2> { [ KP_Down ] };
+    key <KP3> { [ KP_Next ] };
+    key <KPEN> { [ KP_Enter ] };
+    key <HOME> { [ Home ] };
+    key <UP> { [ Up ] };
+    key <PGUP> { [ Prior ] };
+    key <LEFT> { [ Left ] };
+    key <RGHT> { [ Right ] };
+    key <END> { [ End ] };
+    key <DOWN> { [ Down ] };
+    key <PGDN> { [ Next ] };
+    modifier_map Shift { <LFSH> };
+  };
+};
+)";
+
+// Modifier masks, the same in every keymap.
+constexpr uint32_t kShift = 1;
+constexpr uint32_t kControl = 4;
+constexpr uint32_t kAlt = 8;
+constexpr uint32_t kSuper = 64;
+
 // A compositor, a platform connected to it and one window the compositor has seen.
 struct Session {
   explicit Session(const testing::FakeOptions& options = {}) : compositor(options) {
@@ -371,9 +422,9 @@ TEST_CASE("a protocol error names the interface and the code") {
   CHECK(result.error().message == "Wayland protocol error on xdg_surface, code 3");
 }
 
-// A session whose window may get input, with the pointer already made.
+// A session whose window may get input, with the pointer and keyboard already made.
 struct InputSession : Session {
-  explicit InputSession(const testing::FakeOptions& options = {})
+  explicit InputSession(const testing::FakeOptions& options = {.keymap = kKeymap})
       : Session(options) {
     Configure(0, 0);
     Sync();
@@ -385,8 +436,15 @@ struct InputSession : Session {
     Sync();
   }
 
+  void Press(uint32_t key) {
+    compositor.Key(key, true);
+    compositor.Key(key, false);
+  }
+
   const std::vector<PointerEvent>& pointer() const { return recorder->pointer_events; }
   const std::vector<ScrollEvent>& scrolls() const { return recorder->scroll_events; }
+  const std::vector<KeyEvent>& keys() const { return recorder->key_events; }
+  const std::vector<bool>& focus() const { return recorder->focus_changes; }
 };
 
 void CheckPointer(const PointerEvent& event, PointerAction action, Point position,
@@ -454,7 +512,7 @@ TEST_CASE("pointer events wait for their frame") {
 }
 
 TEST_CASE("a pointer too old for frames delivers at once") {
-  InputSession session({.seat_version = 4});
+  InputSession session({.seat_version = 4, .keymap = kKeymap});
   session.compositor.PointerEnter(1, 2);
   session.compositor.PointerButton(BTN_LEFT, true);
   session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
@@ -486,7 +544,7 @@ TEST_CASE("a wheel scrolls by notches, not by the axis value") {
     CHECK(session.scrolls()[0].delta == Point{-48, 24});
   }
   SUBCASE("in whole steps, before version 8") {
-    InputSession session({.seat_version = 5});
+    InputSession session({.seat_version = 5, .keymap = kKeymap});
     session.compositor.PointerEnter(3, 4);
     session.compositor.PointerAxisDiscrete(WL_POINTER_AXIS_VERTICAL_SCROLL, -2);
     session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, -30);
@@ -525,17 +583,188 @@ TEST_CASE("every entry sets the default cursor with its serial") {
 }
 
 TEST_CASE("without cursor-shape the pointer works and no cursor is set") {
-  InputSession session({.cursor_shape = false});
+  InputSession session({.cursor_shape = false, .keymap = kKeymap});
   session.compositor.PointerEnter(1, 1);
   session.Frame();
   CHECK(session.pointer().size() == 1);
   CHECK(session.compositor.state().cursor_shapes.empty());
 }
 
+TEST_CASE("Shift+Tab is Tab with shift, and modifiers are reported") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_TAB);
+  session.compositor.Modifiers(kShift);
+  session.Press(KEY_TAB);
+  session.compositor.Modifiers(kControl | kAlt | kSuper);
+  session.compositor.Key(KEY_A, true);
+  session.Sync();
+  REQUIRE(session.keys().size() == 5);
+  CHECK(session.keys()[0].key == Key::kTab);
+  CHECK(session.keys()[0].modifiers == KeyModifiers{});
+  CHECK(session.keys()[0].pressed);
+  CHECK_FALSE(session.keys()[1].pressed);
+  CHECK(session.keys()[2].key == Key::kTab);
+  CHECK(session.keys()[2].modifiers == KeyModifiers{.shift = true});
+  CHECK(session.keys()[4].key == Key::kUnknown);
+  CHECK(session.keys()[4].modifiers == KeyModifiers{.control = true, .alt = true, .super = true});
+}
+
+TEST_CASE("the keys widgets act on are told apart, on the keypad too") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  const std::vector<std::pair<uint32_t, Key>> expected = {
+    {KEY_ENTER, Key::kEnter}, {KEY_KPENTER, Key::kEnter}, {KEY_SPACE, Key::kSpace},
+    {KEY_ESC, Key::kEscape},  {KEY_LEFT, Key::kLeft},     {KEY_RIGHT, Key::kRight},
+    {KEY_UP, Key::kUp},       {KEY_DOWN, Key::kDown},     {KEY_HOME, Key::kHome},
+    {KEY_END, Key::kEnd},     {KEY_PAGEUP, Key::kPageUp}, {KEY_PAGEDOWN, Key::kPageDown},
+    {KEY_KP4, Key::kLeft},    {KEY_KP6, Key::kRight},     {KEY_KP8, Key::kUp},
+    {KEY_KP2, Key::kDown},    {KEY_KP7, Key::kHome},      {KEY_KP1, Key::kEnd},
+    {KEY_KP9, Key::kPageUp},  {KEY_KP3, Key::kPageDown},
+  };
+  for (const auto& [code, key] : expected) {
+    session.compositor.Key(code, true);
+  }
+  session.Sync();
+  REQUIRE(session.keys().size() == expected.size());
+  for (size_t i = 0; i < expected.size(); ++i) {
+    CAPTURE(expected[i].first);
+    CHECK(session.keys()[i].key == expected[i].second);
+  }
+}
+
+TEST_CASE("the focus comes and goes, and keys held when it came are not reported") {
+  InputSession session;
+  session.compositor.KeyboardEnter({KEY_ENTER});
+  session.compositor.Key(KEY_ENTER, false);
+  session.compositor.Key(KEY_SPACE, true);
+  session.compositor.KeyboardLeave();
+  // Not ours without the focus.
+  session.compositor.Key(KEY_SPACE, false);
+  session.Sync();
+  CHECK(session.focus() == std::vector{true, false});
+  REQUIRE(session.keys().size() == 1);
+  CHECK(session.keys()[0].key == Key::kSpace);
+  CHECK(session.keys()[0].pressed);
+
+  // The release of a key pressed before the focus left is not reported either.
+  session.compositor.KeyboardEnter({KEY_SPACE});
+  session.compositor.Key(KEY_SPACE, false);
+  session.Sync();
+  CHECK(session.focus() == std::vector{true, false, true});
+  CHECK(session.keys().size() == 1);
+}
+
+TEST_CASE("without a keymap that compiles there is focus but no keys") {
+  std::string keymap;
+  SUBCASE("no keymap") {}
+  SUBCASE("a broken one") { keymap = "xkb_keymap {"; }
+  InputSession session({.keymap = keymap});
+  session.compositor.KeyboardEnter();
+  session.compositor.Modifiers(kShift);
+  session.Press(KEY_TAB);
+  session.Sync();
+  CHECK(session.focus() == std::vector{true});
+  CHECK(session.keys().empty());
+}
+
+TEST_CASE("lost capabilities end what they were doing, and may come back") {
+  InputSession session;
+  session.compositor.PointerEnter(1, 1);
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.compositor.KeyboardEnter();
+  session.Frame();
+  session.compositor.SetCapabilities(0);
+  session.Sync();
+  REQUIRE(session.pointer().size() == 3);
+  CHECK(session.pointer()[2].action == PointerAction::kLeave);
+  CHECK(session.focus() == std::vector{true, false});
+  CHECK(session.compositor.state().destroyed ==
+        std::vector<std::string>{"wp_cursor_shape_device_v1", "wl_pointer", "wl_keyboard"});
+
+  session.compositor.SetCapabilities(WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD);
+  session.Sync();
+  CHECK(session.compositor.state().pointers == 2);
+  CHECK(session.compositor.state().keyboards == 2);
+  const uint32_t serial = session.compositor.PointerEnter(5, 6);
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_TAB);
+  session.Frame();
+  CHECK(session.pointer().size() == 4);
+  CHECK(session.focus() == std::vector{true, false, true});
+  CHECK(session.keys().size() == 2);
+  CHECK(session.compositor.state().cursor_shapes.back().first == serial);
+}
+
+TEST_CASE("a window destroyed under the pointer and with the focus hears nothing more") {
+  InputSession session;
+  session.compositor.PointerEnter(1, 1);
+  session.compositor.KeyboardEnter();
+  session.Frame();
+  // Left waiting for its frame.
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+  session.Sync();
+  session.window.reset();
+
+  SUBCASE("events that name no surface") {}
+  // Sent before the compositor knows, so the client reads them with a null surface.
+  SUBCASE("events that name the dead surface") {
+    session.compositor.PointerLeave();
+    session.compositor.PointerEnter(2, 2);
+    session.compositor.KeyboardLeave();
+    session.compositor.KeyboardEnter();
+  }
+  session.compositor.PointerMotion(3, 3);
+  session.Press(KEY_TAB);
+  session.Frame();
+  CHECK(session.pointer().size() == 1);
+  CHECK(session.scrolls().empty());
+  CHECK(session.keys().empty());
+  CHECK(session.focus() == std::vector{true});
+}
+
+TEST_CASE("no input reaches a delegate before its first configure or once detached") {
+  Session session({.keymap = kKeymap});
+  session.Sync();
+  const auto send = [&session] {
+    session.compositor.PointerEnter(1, 1);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+    session.compositor.PointerFrame();
+    session.compositor.KeyboardEnter();
+    session.compositor.Key(KEY_TAB, true);
+    session.compositor.KeyboardLeave();
+    session.compositor.PointerLeave();
+    session.compositor.PointerFrame();
+    session.Sync();
+  };
+  SUBCASE("before the first configure") {}
+  SUBCASE("detached") {
+    session.Configure(0, 0);
+    session.window->DetachDelegate();
+  }
+  send();
+  CHECK(session.recorder->pointer_events.empty());
+  CHECK(session.recorder->scroll_events.empty());
+  CHECK(session.recorder->key_events.empty());
+  CHECK(session.recorder->focus_changes.empty());
+}
+
 TEST_CASE("a compositor without a seat still shows windows") {
   InputSession session({.seat_version = 0});
   CHECK(session.recorder->configures.size() == 1);
   CHECK(session.compositor.state().pointers == 0);
+}
+
+TEST_CASE("an old seat is released with what it has") {
+  InputSession session({.seat_version = 2, .keymap = kKeymap});
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_TAB);
+  // A wl_keyboard before version 3 has no release request.
+  session.compositor.SetCapabilities(0);
+  session.Sync();
+  CHECK(session.keys().size() == 2);
+  CHECK(session.focus() == std::vector{true, false});
 }
 
 TEST_CASE("posted tasks run in order, from any thread, without starving events") {

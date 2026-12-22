@@ -12,7 +12,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/scene` | `Frame`: everything needed to draw a window once | |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
-| `src/platform/wayland` | The Wayland backend | Wayland and Linux input headers |
+| `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
@@ -82,11 +82,11 @@ wait has shown that the GPU is done with them.
 
 ## Input
 
-`WindowDelegate` receives pointer and scroll events in the types of `src/core/input.hpp`. On Wayland they
+`WindowDelegate` receives pointer, scroll, key and focus events in the types of `src/core/input.hpp`. On Wayland they
 come from `WaylandSeat`, which serves the first `wl_seat`, up to version 8. Its events are on the UI thread's default
 queue like all others, so the delegates get them in the order the compositor sent them.
 
-- A capability may go and come back at any time. A lost pointer sends `kLeave`.
+- A capability may go and come back at any time. A lost pointer sends `kLeave`, a lost keyboard takes the focus.
 - Every window registers its surface with the seat and removes it when destroyed. An event's surface is looked up in
   that list, so a destroyed surface, which arrives as null, matches nothing, and no user data of a surface is trusted.
   A window passes on no input before its first configure, or once its delegate is detached.
@@ -97,6 +97,10 @@ queue like all others, so the delegates get them in the order the compositor sen
   notches, as from a touchpad, the axis value is the distance.
 - **Cursor.** It is undefined on each entry until set, so every `wl_pointer.enter` asks cursor-shape-v1 for the default
   arrow.
+- **Keyboard.** `XkbKeyboard` compiles the keymap the compositor sends, without reading installed files, and turns key
+  codes into `Key`s. The modifiers reported are those held, also when the layout used them to pick the symbol, so that
+  Shift+Tab is `kTab` with shift. A release is only reported for a key pressed while the window had the focus. No text
+  is produced yet.
 
 ## Closing a window
 

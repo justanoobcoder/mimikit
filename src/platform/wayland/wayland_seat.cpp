@@ -16,6 +16,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/wayland_window.hpp"
+#include "platform/wayland/xkb_keyboard.hpp"
 
 namespace mimikit {
 namespace {
@@ -68,7 +69,7 @@ void WaylandSeat::AddWindow(const wl_surface* surface, WaylandWindow* window) {
 void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
   std::erase_if(windows_, [window](const auto& entry) { return entry.second == window; });
   std::erase_if(pending_, [window](const Pending& pending) { return pending.window == window; });
-  for (WaylandWindow** held : {&pointer_focus_, &scroll_window_}) {
+  for (WaylandWindow** held : {&pointer_focus_, &scroll_window_, &keyboard_focus_}) {
     if (*held == window) {
       *held = nullptr;
     }
@@ -76,9 +77,8 @@ void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
 }
 
 WaylandWindow* WaylandSeat::Find(const wl_surface* surface) const {
-  const auto found = std::ranges::find(windows_, surface, [](const auto& entry) {
-    return entry.first;
-  });
+  const auto found =
+    std::ranges::find(windows_, surface, [](const auto& entry) { return entry.first; });
   return found != windows_.end() ? found->second : nullptr;
 }
 
@@ -89,6 +89,12 @@ void WaylandSeat::HandleCapabilities(void* data, wl_seat* /*seat*/, uint32_t cap
     self->AddPointer();
   } else if (!pointer && self->pointer_) {
     self->RemovePointer();
+  }
+  const bool keyboard = (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) != 0;
+  if (keyboard && !self->keyboard_) {
+    self->AddKeyboard();
+  } else if (!keyboard && self->keyboard_) {
+    self->RemoveKeyboard();
   }
 }
 
@@ -118,6 +124,27 @@ void WaylandSeat::RemovePointer() {
   pointer_focus_ = nullptr;
   cursor_shape_.reset();
   pointer_.reset();
+}
+
+void WaylandSeat::AddKeyboard() {
+  static constexpr wl_keyboard_listener kListener = {
+    .keymap = &HandleKeymap,
+    .enter = &HandleKeyboardEnter,
+    .leave = &HandleKeyboardLeave,
+    .key = &HandleKey,
+    .modifiers = &HandleModifiers,
+    .repeat_info = &HandleRepeatInfo,
+  };
+  keyboard_.reset(wl_seat_get_keyboard(seat_.get()));
+  if (keyboard_) {
+    wl_keyboard_add_listener(keyboard_.get(), &kListener, this);
+  }
+}
+
+void WaylandSeat::RemoveKeyboard() {
+  Unfocus();
+  keyboard_.reset();
+  xkb_ = {};
 }
 
 void WaylandSeat::Queue(PointerEvent event) {
@@ -237,6 +264,62 @@ void WaylandSeat::HandleAxisDiscrete(void* data, wl_pointer* /*pointer*/, uint32
 void WaylandSeat::HandleAxisValue120(void* data, wl_pointer* /*pointer*/, uint32_t axis,
                                      int32_t value) {
   static_cast<WaylandSeat*>(data)->Scroll(axis, 0, static_cast<float>(value) / kValuePerNotch);
+}
+
+void WaylandSeat::HandleKeymap(void* data, wl_keyboard* /*keyboard*/, uint32_t format, int32_t fd,
+                               uint32_t size) {
+  static_cast<WaylandSeat*>(data)->xkb_.SetKeymap(format, fd, size);
+}
+
+// The keys already held are not presses, so `keys` is not read.
+void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                                      wl_surface* surface, wl_array* /*keys*/) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->keyboard_focus_ = self->Find(surface);
+  self->pressed_.clear();
+  if (self->keyboard_focus_ != nullptr) {
+    if (WindowDelegate* delegate = self->keyboard_focus_->input_delegate()) {
+      delegate->OnFocusChange(true);
+    }
+  }
+}
+
+void WaylandSeat::HandleKeyboardLeave(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                                      wl_surface* /*surface*/) {
+  static_cast<WaylandSeat*>(data)->Unfocus();
+}
+
+void WaylandSeat::Unfocus() {
+  if (WaylandWindow* window = std::exchange(keyboard_focus_, nullptr)) {
+    if (WindowDelegate* delegate = window->input_delegate()) {
+      delegate->OnFocusChange(false);
+    }
+  }
+}
+
+void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                            uint32_t /*time*/, uint32_t key, uint32_t state) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (self->keyboard_focus_ == nullptr) {
+    return;
+  }
+  const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+  if (pressed) {
+    self->pressed_.push_back(key);
+  } else if (std::erase(self->pressed_, key) == 0) {
+    return;  // Held since before the focus came.
+  }
+  const std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
+  WindowDelegate* delegate = self->keyboard_focus_->input_delegate();
+  if (event && delegate != nullptr) {
+    delegate->OnKey(*event);
+  }
+}
+
+void WaylandSeat::HandleModifiers(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+                                  uint32_t depressed, uint32_t latched, uint32_t locked,
+                                  uint32_t group) {
+  static_cast<WaylandSeat*>(data)->xkb_.UpdateModifiers(depressed, latched, locked, group);
 }
 
 }  // namespace mimikit

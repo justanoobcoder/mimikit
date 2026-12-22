@@ -184,15 +184,15 @@ struct FakeCompositor::Handlers {
 
   static void GetPointer(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->pointer_ = Make(client, &wl_pointer_interface, wl_resource_get_version(resource), id,
-                          &kPointer, self);
+    self->pointer_ =
+      Make(client, &wl_pointer_interface, wl_resource_get_version(resource), id, &kPointer, self);
     self->Update([](FakeState& state) { ++state.pointers; });
   }
 
   static void GetKeyboard(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->keyboard_ = Make(client, &wl_keyboard_interface, wl_resource_get_version(resource), id,
-                           &kKeyboard, self);
+    self->keyboard_ =
+      Make(client, &wl_keyboard_interface, wl_resource_get_version(resource), id, &kKeyboard, self);
     SendKeymap(self);
     if (wl_resource_get_version(resource) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION) {
       wl_keyboard_send_repeat_info(self->keyboard_, 25, 600);
@@ -207,10 +207,10 @@ struct FakeCompositor::Handlers {
     if (fd < 0 || write(fd, keymap.c_str(), size) != static_cast<ssize_t>(size)) {
       std::abort();
     }
-    wl_keyboard_send_keymap(self->keyboard_,
-                            keymap.empty() ? WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP
-                                           : WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
-                            fd, static_cast<uint32_t>(size));
+    wl_keyboard_send_keymap(
+      self->keyboard_,
+      keymap.empty() ? WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP : WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd,
+      static_cast<uint32_t>(size));
     close(fd);  // libwayland sends a duplicate.
   }
 
@@ -240,8 +240,7 @@ struct FakeCompositor::Handlers {
 
   static void BindSeat(wl_client* client, void* data, uint32_t version, uint32_t id) {
     auto* self = static_cast<FakeCompositor*>(data);
-    self->seat_ =
-      Make(client, &wl_seat_interface, static_cast<int>(version), id, &kSeat, self);
+    self->seat_ = Make(client, &wl_seat_interface, static_cast<int>(version), id, &kSeat, self);
     if (version >= WL_SEAT_NAME_SINCE_VERSION) {
       wl_seat_send_name(self->seat_, "seat0");
     }
@@ -447,9 +446,8 @@ uint32_t FakeCompositor::PointerEnter(double x, double y) {
 }
 
 void FakeCompositor::PointerLeave() {
-  Send(pointer_, [&] {
-    wl_pointer_send_leave(pointer_, wl_display_next_serial(display_), surface_);
-  });
+  Send(pointer_,
+       [&] { wl_pointer_send_leave(pointer_, wl_display_next_serial(display_), surface_); });
 }
 
 void FakeCompositor::PointerMotion(double x, double y) {
@@ -467,8 +465,7 @@ void FakeCompositor::PointerButton(uint32_t button, bool pressed) {
 }
 
 void FakeCompositor::PointerAxis(uint32_t axis, double value) {
-  Send(pointer_,
-       [&] { wl_pointer_send_axis(pointer_, 0, axis, wl_fixed_from_double(value)); });
+  Send(pointer_, [&] { wl_pointer_send_axis(pointer_, 0, axis, wl_fixed_from_double(value)); });
 }
 
 void FakeCompositor::PointerAxisDiscrete(uint32_t axis, int32_t steps) {
@@ -504,16 +501,14 @@ void FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
 }
 
 void FakeCompositor::KeyboardLeave() {
-  Send(keyboard_, [&] {
-    wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), surface_);
-  });
+  Send(keyboard_,
+       [&] { wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), surface_); });
 }
 
 void FakeCompositor::Key(uint32_t key, bool pressed) {
   Send(keyboard_, [&] {
-    wl_keyboard_send_key(
-      keyboard_, wl_display_next_serial(display_), 0, key,
-      pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+    wl_keyboard_send_key(keyboard_, wl_display_next_serial(display_), 0, key,
+                         pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
   });
 }
 

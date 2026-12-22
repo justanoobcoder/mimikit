@@ -36,6 +36,13 @@ struct ProxyDeleter {
       wl_pointer_destroy(object);
     }
   }
+  void operator()(wl_keyboard* object) const {
+    if (wl_keyboard_get_version(object) >= WL_KEYBOARD_RELEASE_SINCE_VERSION) {
+      wl_keyboard_release(object);
+    } else {
+      wl_keyboard_destroy(object);
+    }
+  }
   void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
   void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
   void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }

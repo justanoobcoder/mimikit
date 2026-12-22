@@ -10,6 +10,7 @@
   harfbuzz,
   inter,
   libunibreak,
+  libxkbcommon,
   linkFarm,
   mesa,
   meson,
@@ -56,6 +57,7 @@ stdenv.mkDerivation {
     fribidi
     harfbuzz
     libunibreak
+    libxkbcommon
     vulkan-headers
     vulkan-loader
     vulkan-memory-allocator

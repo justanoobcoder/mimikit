@@ -535,10 +535,11 @@ struct Jobs {
   std::shared_ptr<const Bitmap> Request(const ImageSource& source,
                                         std::optional<PixelSize> size = std::nullopt,
                                         bool mask = false) {
-    return source.state()->Request(size, mask, [this](std::unique_ptr<detail::Job> job) {
-      ++started;
-      waiting.push_back(std::move(job));
-    });
+    return source.state()->Request({.size = size, .mask = mask},
+                                   [this](std::unique_ptr<detail::Job> job) {
+                                     ++started;
+                                     waiting.push_back(std::move(job));
+                                   });
   }
 
   // As WorkerPool does: on another thread, then back on this one.
@@ -552,6 +553,17 @@ struct Jobs {
 
 ImageSource PngSource(uint32_t side) {
   return ImageSource::Bytes(MakeRgbaPng(side, side, Noise(size_t{side} * side * 4)));
+}
+
+TEST_CASE("an image is decoded to fit into a box, or to cover it") {
+  const Bytes png = MakeRgbaPng(40, 20, Noise(size_t{40} * 20 * 4));
+  const PixelSize box{.width = 10, .height = 10};
+  CHECK(Decode(png, {.size = box}).bitmap->size() == PixelSize{10, 5});
+  CHECK(Decode(png, {.size = box, .cover = true}).bitmap->size() == PixelSize{20, 10});
+  const Bytes svg = Text(Svg(kRedHalf));
+  CHECK(Decode(svg, {.size = box}).bitmap->size() == PixelSize{10, 5});
+  CHECK(Decode(svg, {.size = box, .cover = true}).bitmap->size() == PixelSize{20, 10});
+  CHECK(FittedSize({1000, 10}, PixelSize{1000, 1000}, true) == PixelSize{kMaxImageSide, 164});
 }
 
 TEST_CASE("sources are equal when they are copies") {

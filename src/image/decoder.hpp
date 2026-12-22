@@ -29,12 +29,14 @@ struct DecodeRequest {
   std::optional<PixelSize> size{};
   // Keeps only the alpha channel, as for an icon.
   bool mask = false;
+  // The image is to cover `size`, not to fit into it.
+  bool cover = false;
 };
 
 struct DecodedImage {
   std::shared_ptr<const Bitmap> bitmap{};
   PixelSize natural_size{};
-  // An SVG, which is drawn at any size, so its bitmaps are FittedSize, not ReducedSize.
+  // An SVG, which is drawn at any size, see DecodedSize.
   bool scalable = false;
 };
 
@@ -42,9 +44,13 @@ struct DecodedImage {
 // for as long as both sides stay at least as long as wanted. Never larger than `natural`.
 PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted);
 
-// The size that an SVG of `natural` size is drawn at for `wanted`: the largest of its shape that
-// fits into `wanted`, or into the natural size, within kMaxImageSide and kMaxImagePixels.
-PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted);
+// The largest size of the shape of `natural` that fits into `wanted`, or into the natural size,
+// within kMaxImageSide and kMaxImagePixels. With `cover`, the smallest that covers `wanted`.
+PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted, bool cover = false);
+
+// The size of the bitmap that `request` gets for an image of `natural` size. A `scalable` one, an
+// SVG, is drawn at its FittedSize, and a PNG or JPEG reduced to no less than that.
+PixelSize DecodedSize(PixelSize natural, const DecodeRequest& request, bool scalable);
 
 // Decodes a PNG, a JPEG or an SVG, told apart by their content. A JPEG is turned as its EXIF
 // orientation says.

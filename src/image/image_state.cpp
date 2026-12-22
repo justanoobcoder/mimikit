@@ -36,22 +36,22 @@ class ImageState::DecodeJob final : public Job {
   std::expected<DecodedImage, Error> decoded_;
 };
 
-std::optional<PixelSize> ImageState::SizeFor(std::optional<PixelSize> wanted) const {
+std::optional<PixelSize> ImageState::SizeFor(const DecodeRequest& request) const {
   if (!natural_) {
-    return wanted;
+    return request.size;
   }
-  return scalable_ ? FittedSize(*natural_, wanted) : ReducedSize(*natural_, wanted);
+  return DecodedSize(*natural_, request, scalable_);
 }
 
-std::shared_ptr<const Bitmap> ImageState::Find(std::optional<PixelSize> wanted, bool mask) {
-  const std::optional<PixelSize> size = SizeFor(wanted);
+std::shared_ptr<const Bitmap> ImageState::Find(const DecodeRequest& request) {
+  const std::optional<PixelSize> size = SizeFor(request);
   for (Cached& cached : cached_) {
-    if (cached.mask != mask || cached.size != size) {
+    if (cached.mask != request.mask || cached.size != size) {
       continue;
     }
     std::shared_ptr<const Bitmap> bitmap = cached.bitmap.lock();
     // A color image is now kept by whoever shows it.
-    if (!mask) {
+    if (!request.mask) {
       cached.kept.reset();
     }
     return bitmap;
@@ -61,7 +61,9 @@ std::shared_ptr<const Bitmap> ImageState::Find(std::optional<PixelSize> wanted, 
 
 std::unique_ptr<Job> ImageState::Start(const DecodeRequest& request) {
   const bool on_its_way = std::ranges::any_of(pending_, [&](const DecodeRequest& pending) {
-    return pending.mask == request.mask && SizeFor(pending.size) == SizeFor(request.size);
+    // Without the natural size, to fit and to cover a box are not the same yet.
+    return pending.mask == request.mask && (natural_ || pending.cover == request.cover) &&
+           SizeFor(pending) == SizeFor(request);
   });
   if (failed_ || on_its_way) {
     return nullptr;
@@ -73,7 +75,8 @@ std::unique_ptr<Job> ImageState::Start(const DecodeRequest& request) {
 void ImageState::Complete(const DecodeRequest& request,
                           std::expected<DecodedImage, Error> decoded) {
   std::erase_if(pending_, [&](const DecodeRequest& pending) {
-    return pending.mask == request.mask && pending.size == request.size;
+    return pending.mask == request.mask && pending.size == request.size &&
+           pending.cover == request.cover;
   });
   if (decoded) {
     natural_ = decoded->natural_size;

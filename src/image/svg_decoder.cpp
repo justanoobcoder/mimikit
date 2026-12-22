@@ -41,7 +41,7 @@ std::expected<DecodedImage, Error> DecodeSvg(std::string_view svg, const DecodeR
   if (natural.width == 0 || natural.height == 0) {
     return Fail("SVG has no size");
   }
-  const PixelSize size = FittedSize(natural, request.size);
+  const PixelSize size = DecodedSize(natural, request, true);
   const lunasvg::Bitmap drawn =
     document->renderToBitmap(static_cast<int>(size.width), static_cast<int>(size.height));
   if (drawn.isNull()) {

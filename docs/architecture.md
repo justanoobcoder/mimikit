@@ -462,8 +462,9 @@ the alpha as a mask for an icon, without padding between rows. A `Bitmap` never 
 that any thread may read it and it can be a cache key. Decoding is a free function without global state, meant for a
 worker thread. The format is told from the content, never from a name.
 
-A PNG or JPEG is not decoded larger than needed: it is halved, rounding up, for as long as both sides stay at least as
-long as wanted, and never enlarged. Halving averages premultiplied pixels. libjpeg does up to three halvings while it
+A request names a box in physical pixels, and whether the image is to fit into it or to cover it. `DecodedSize` turns
+that into the size of the bitmap. A PNG or JPEG is not decoded larger than needed: it is halved, rounding up, for as
+long as both sides stay at least as long as shown, and never enlarged. Halving averages premultiplied pixels. libjpeg does up to three halvings while it
 decodes. A JPEG is turned as its EXIF orientation says.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
@@ -484,7 +485,7 @@ signal changes, so that an effect that asked runs again.
 - A mask is small and stays with the state.
 - A failure is remembered for the source and not tried again.
 
-An SVG is drawn by lunasvg at exactly the wanted size, in its own shape. lunasvg trusts its input, so `GuardSvg`
+An SVG is drawn by lunasvg at exactly the size that is shown, in its own shape. lunasvg trusts its input, so `GuardSvg`
 (`src/image/svg_guard.hpp`) reads the document first:
 
 - `<image>`, `<text>` and `<pattern>` are renamed, so that lunasvg skips them. It opens whatever file an `<image>`

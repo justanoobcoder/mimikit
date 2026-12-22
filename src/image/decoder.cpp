@@ -120,7 +120,7 @@ std::expected<DecodedImage, Error> DecodePng(std::span<const std::byte> data,
   }
   Finish(raster.pixels, request.mask);
   const PixelSize natural = raster.size;
-  raster = Reduce(std::move(raster), ReducedSize(natural, request.size), request.mask);
+  raster = Reduce(std::move(raster), DecodedSize(natural, request, false), request.mask);
   return DecodedImage{.bitmap = ToBitmap(std::move(raster), request.mask), .natural_size = natural};
 }
 
@@ -217,13 +217,13 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
 
   // The stored image is reduced first, then turned.
   const int orientation = ExifOrientation(data);
-  std::optional<PixelSize> wanted = request.size;
-  if (wanted && orientation >= 5) {
-    std::swap(wanted->width, wanted->height);
+  DecodeRequest turned = request;
+  if (turned.size && orientation >= 5) {
+    std::swap(turned.size->width, turned.size->height);
   }
   const PixelSize stored{.width = static_cast<uint32_t>(width),
                          .height = static_cast<uint32_t>(height)};
-  const PixelSize target = ReducedSize(stored, wanted);
+  const PixelSize target = DecodedSize(stored, turned, false);
 
   // The decoder can halve up to three times itself, except for lossless JPEG.
   tjscalingfactor scale{.num = 1, .denom = 1};
@@ -276,11 +276,15 @@ PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted) {
   return size;
 }
 
-PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted) {
+PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted, bool cover) {
   const PixelSize box = wanted.value_or(natural);
   double width = std::min(box.width, kMaxImageSide);
   double height = std::min(box.height, kMaxImageSide);
-  const double scale = std::min(width / natural.width, height / natural.height);
+  const double across = width / natural.width;
+  const double down = height / natural.height;
+  // Covering must not make the longer side too long.
+  const double longest = double{kMaxImageSide} / std::max(natural.width, natural.height);
+  const double scale = cover ? std::min(std::max(across, down), longest) : std::min(across, down);
   width = natural.width * scale;
   height = natural.height * scale;
   const double excess = std::sqrt(width * height / static_cast<double>(kMaxImagePixels));
@@ -292,6 +296,14 @@ PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted) {
     return static_cast<uint32_t>(std::clamp(std::round(length), 1.0, double{kMaxImageSide}));
   };
   return {.width = side(width), .height = side(height)};
+}
+
+PixelSize DecodedSize(PixelSize natural, const DecodeRequest& request, bool scalable) {
+  const PixelSize shown = FittedSize(natural, request.size, request.cover);
+  if (scalable) {
+    return shown;
+  }
+  return ReducedSize(natural, request.size ? std::optional(shown) : std::nullopt);
 }
 
 std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,

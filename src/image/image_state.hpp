@@ -43,7 +43,8 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
     return failed_;
   }
 
-  // Returns the image for `size` physical pixels, or in its natural size, if it is there. If not,
+  // Returns the image that `request` asks for, for its size in physical pixels or in its natural
+  // one, if it is there. If not,
   // returns null and, unless one is on its way or it has failed, hands `run` a job that decodes it,
   // such as for WorkerPool::Queue.
   //
@@ -51,12 +52,12 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   // image while someone does, apart from the time until it is first asked for. A mask is small and
   // stays.
   template <typename Run>
-  std::shared_ptr<const Bitmap> Request(std::optional<PixelSize> size, bool mask, Run&& run) {
+  std::shared_ptr<const Bitmap> Request(const DecodeRequest& request, Run&& run) {
     changes_.get();
-    if (std::shared_ptr<const Bitmap> bitmap = Find(size, mask)) {
+    if (std::shared_ptr<const Bitmap> bitmap = Find(request)) {
       return bitmap;
     }
-    if (std::unique_ptr<Job> job = Start({.size = size, .mask = mask})) {
+    if (std::unique_ptr<Job> job = Start(request)) {
       std::forward<Run>(run)(std::move(job));
     }
     return nullptr;
@@ -74,10 +75,10 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
     bool mask = false;
   };
 
-  // The size of the bitmap that answers a request for `wanted`, once the natural size is known;
-  // until then `wanted` itself, which only tells requests apart.
-  std::optional<PixelSize> SizeFor(std::optional<PixelSize> wanted) const;
-  std::shared_ptr<const Bitmap> Find(std::optional<PixelSize> wanted, bool mask);
+  // The size of the bitmap that answers `request`, once the natural size is known; until then the
+  // size wanted, which only tells requests apart.
+  std::optional<PixelSize> SizeFor(const DecodeRequest& request) const;
+  std::shared_ptr<const Bitmap> Find(const DecodeRequest& request);
   std::unique_ptr<Job> Start(const DecodeRequest& request);
   void Complete(const DecodeRequest& request, std::expected<DecodedImage, Error> decoded);
 

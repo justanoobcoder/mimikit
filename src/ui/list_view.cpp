@@ -54,7 +54,7 @@ class ListWidget : public Widget {
     if (rows_->selectable()) {
       return rows_->count() > 0;
     }
-    return (CanScroll(-1) || CanScroll(1)) &&
+    return can_scroll_ &&
            !std::ranges::any_of(children(), [](const auto& row) { return HasFocusable(*row); });
   }
 
@@ -164,6 +164,7 @@ class ListWidget : public Widget {
       front_ = 0;
       back_ = 0;
       layout.Finish(1, 0);
+      can_scroll_ = false;
       return;
     }
     anchor_ = std::min(anchor_, count - 1);
@@ -200,6 +201,7 @@ class ListWidget : public Widget {
     }
     layout.Finish(first, last);
     PlaceRows(first, last, top, layout);
+    can_scroll_ = CanScroll(-1) || CanScroll(1);
   }
 
  private:
@@ -369,15 +371,10 @@ class ListWidget : public Widget {
     }
   }
 
+  // Runs only when another key is selected. Sync may have found its row already.
   void FollowSelected() {
-    const std::optional<size_t> selected = rows_->Selected();
-    const bool clicked = std::exchange(clicked_, false);
-    if (selected == selected_ && !initial_) {
-      return;
-    }
-    initial_ = false;
-    selected_ = selected;
-    if (selected_ && !clicked) {
+    selected_ = rows_->Selected();
+    if (!std::exchange(clicked_, false) && selected_) {
       GoTo(*selected_);
     }
     RequestPaint();
@@ -540,9 +537,9 @@ class ListWidget : public Widget {
   float anchor_top_ = 0;  // Of the anchor, in the same coordinates as offset_.
   float offset_ = 0;
   bool placed_ = false;             // front_, back_ and the places of the children are up to date.
+  bool can_scroll_ = false;         // As last arranged.
   std::optional<size_t> reveal_;    // The next layout shows this row.
   std::optional<size_t> selected_;  // If it is in the list.
-  bool initial_ = true;             // The selection was not read yet.
   bool clicked_ = false;            // The selection is about to change because of a click.
   bool ring_ = false;
   // Last, so that they stop before what they use is destroyed.

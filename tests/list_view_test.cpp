@@ -520,5 +520,27 @@ TEST_CASE("the focus ring does not cover what it is around") {
   CHECK(ring->fill.alpha == 0);
 }
 
+TEST_CASE("an item that is added and selected at once is shown") {
+  Numbers numbers(Range(100));
+  numbers.selected.set(0);
+  numbers.Paint();
+  {
+    const Batch batch;
+    numbers.items.set(Range(101));
+    numbers.selected.set(100);
+  }
+  numbers.Paint();
+  CHECK(numbers.rows.contains(100));
+}
+
+TEST_CASE("a ListView can take the focus while it waits for its layout") {
+  Numbers numbers(Range(100), false);
+  numbers.Paint();
+  numbers.Scroll(45);
+  Press(*numbers.window, 10, 10);
+  Release(*numbers.window, 10, 10);
+  CHECK(numbers.list->HasFocusWithin());
+}
+
 }  // namespace
 }  // namespace mimikit

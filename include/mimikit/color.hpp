@@ -1,5 +1,5 @@
-#ifndef MIMIKIT_SCENE_COLOR_HPP_
-#define MIMIKIT_SCENE_COLOR_HPP_
+#ifndef MIMIKIT_COLOR_HPP_
+#define MIMIKIT_COLOR_HPP_
 
 namespace mimikit {
 
@@ -15,4 +15,4 @@ struct Color {
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_SCENE_COLOR_HPP_
+#endif  // MIMIKIT_COLOR_HPP_

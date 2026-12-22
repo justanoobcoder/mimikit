@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 
+#include "core/input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "renderer/renderer.hpp"
@@ -13,7 +14,7 @@
 
 namespace mimikit {
 
-struct WindowOptions {
+struct PlatformWindowOptions {
   std::string app_id{};
   std::string title{};
   Size size{};  // Used when the platform lets the window choose.
@@ -44,6 +45,14 @@ class WindowDelegate {
   virtual void OnFrameDone() = 0;
 
   virtual void OnCloseRequested() = 0;
+
+  // Input, in the order it happened. Never before the first `OnConfigure`.
+  virtual void OnPointer(const PointerEvent& event) = 0;
+  virtual void OnScroll(const ScrollEvent& event) = 0;
+  // Only while the window has the keyboard focus.
+  virtual void OnKey(const KeyEvent& event) = 0;
+  // The window got or lost the keyboard focus. Keys held down at that moment send no release.
+  virtual void OnFocusChange(bool focused) = 0;
 };
 
 // A top-level window. Belongs to the UI thread.
@@ -77,7 +86,7 @@ class Platform {
   // `delegate` must live until the window is destroyed or `DetachDelegate` was called. It is not
   // called before this returns.
   virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
-    const WindowOptions& options, WindowDelegate* delegate) = 0;
+    const PlatformWindowOptions& options, WindowDelegate* delegate) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;

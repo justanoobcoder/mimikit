@@ -6,7 +6,7 @@ namespace mimikit {
 
 std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
                                                              RenderThread& render_thread,
-                                                             const WindowOptions& options,
+                                                             const PlatformWindowOptions& options,
                                                              WindowCallbacks callbacks) {
   // Not make_unique: the constructor is private.
   std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
@@ -60,6 +60,30 @@ void Window::OnFrameDone() {
 }
 
 void Window::OnCloseRequested() { callbacks_.on_close_requested(); }
+
+void Window::OnPointer(const PointerEvent& event) {
+  if (callbacks_.on_pointer) {
+    callbacks_.on_pointer(event);
+  }
+}
+
+void Window::OnScroll(const ScrollEvent& event) {
+  if (callbacks_.on_scroll) {
+    callbacks_.on_scroll(event);
+  }
+}
+
+void Window::OnKey(const KeyEvent& event) {
+  if (callbacks_.on_key) {
+    callbacks_.on_key(event);
+  }
+}
+
+void Window::OnFocusChange(bool focused) {
+  if (callbacks_.on_focus_change) {
+    callbacks_.on_focus_change(focused);
+  }
+}
 
 void Window::DrawIfNeeded() {
   if (!configured_ || !dirty_ || frame_in_flight_) {

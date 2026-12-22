@@ -57,7 +57,7 @@ class WaylandPlatform final : public Platform {
   std::expected<void, Error> Connect();
 
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
-    const WindowOptions& options, WindowDelegate* delegate) override;
+    const PlatformWindowOptions& options, WindowDelegate* delegate) override;
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
@@ -139,7 +139,7 @@ std::expected<void, Error> WaylandPlatform::Connect() {
 }
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWindow(
-  const WindowOptions& options, WindowDelegate* delegate) {
+  const PlatformWindowOptions& options, WindowDelegate* delegate) {
   return WaylandWindow::Create({.display = display_.get(),
                                 .compositor = compositor_.get(),
                                 .wm_base = wm_base_.get(),

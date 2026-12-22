@@ -119,7 +119,11 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
         AddRect(frame, *rect, list);
         continue;
       }
-      auto added = AddRun(frame, *std::get_if<GlyphRun>(&item), atlas, list);
+      const auto* run = std::get_if<GlyphRun>(&item);
+      if (run == nullptr) {
+        continue;  // TODO(milestone 3): apply SetClip.
+      }
+      auto added = AddRun(frame, *run, atlas, list);
       if (!added) {
         return std::unexpected(added.error());
       }

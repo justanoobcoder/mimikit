@@ -24,7 +24,7 @@
 namespace mimikit {
 
 std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
-  const WindowGlobals& globals, const WindowOptions& options, WindowDelegate* delegate) {
+  const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate) {
   std::unique_ptr<WaylandWindow> window(
     new WaylandWindow(globals.display, ToLogicalSize(options.size), delegate));
   if (!window->Init(globals, options)) {
@@ -34,7 +34,7 @@ std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
 }
 
 // Object creation only fails when memory runs out or a message cannot be built.
-bool WaylandWindow::Init(const WindowGlobals& globals, const WindowOptions& options) {
+bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptions& options) {
   static constexpr xdg_surface_listener kSurfaceListener = {.configure = &HandleSurfaceConfigure};
   // Only the events of version 1, which is what the platform binds.
   static constexpr xdg_toplevel_listener kToplevelListener = {

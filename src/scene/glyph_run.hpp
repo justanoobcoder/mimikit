@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "core/font_face.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
-#include "scene/color.hpp"
 
 namespace mimikit {
 

@@ -1,12 +1,13 @@
 #ifndef MIMIKIT_SCENE_FRAME_HPP_
 #define MIMIKIT_SCENE_FRAME_HPP_
 
+#include <optional>
 #include <variant>
 #include <vector>
 
 #include "core/pixel_size.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
-#include "scene/color.hpp"
 #include "scene/glyph_run.hpp"
 
 namespace mimikit {
@@ -20,8 +21,14 @@ struct RoundedRect {
   Color border_color{};
 };
 
-// One thing to draw.
-using FrameItem = std::variant<RoundedRect, GlyphRun>;
+// Limits the items after it to `rect`, whose edges are rounded to physical pixels, until the next
+// SetClip. It replaces the clip before it rather than narrowing it; without a `rect`, it ends it.
+struct SetClip {
+  std::optional<Rect> rect{};
+};
+
+// One thing to draw, or the clip for what follows.
+using FrameItem = std::variant<RoundedRect, GlyphRun, SetClip>;
 
 // Everything needed to draw one window once. The UI thread builds it and never touches it again,
 // so the render thread reads it without a lock.

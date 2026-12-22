@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "app/render_thread.hpp"
+#include "core/input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/platform.hpp"
@@ -20,6 +21,12 @@ struct WindowCallbacks {
   std::function<void(Size, Frame&)> paint;
 
   std::function<void()> on_close_requested;
+
+  // Input. Each may be empty.
+  std::function<void(const PointerEvent&)> on_pointer{};
+  std::function<void(const ScrollEvent&)> on_scroll{};
+  std::function<void(const KeyEvent&)> on_key{};
+  std::function<void(bool focused)> on_focus_change{};
 
   // The window cannot be drawn any more.
   std::function<void(const Error&)> on_error;
@@ -37,7 +44,7 @@ class Window final : public WindowDelegate {
   // `render_thread` must outlive the window, and `platform` must outlive `render_thread`.
   static std::expected<std::unique_ptr<Window>, Error> Create(Platform& platform,
                                                               RenderThread& render_thread,
-                                                              const WindowOptions& options,
+                                                              const PlatformWindowOptions& options,
                                                               WindowCallbacks callbacks);
 
   // Does not wait for the GPU: the platform's window disappears once the render thread is done with
@@ -50,6 +57,10 @@ class Window final : public WindowDelegate {
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;
   void OnCloseRequested() override;
+  void OnPointer(const PointerEvent& event) override;
+  void OnScroll(const ScrollEvent& event) override;
+  void OnKey(const KeyEvent& event) override;
+  void OnFocusChange(bool focused) override;
 
  private:
   Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks);

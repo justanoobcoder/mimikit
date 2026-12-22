@@ -65,7 +65,7 @@ class FakePlatform final : public Platform {
   explicit FakePlatform(EventLog* events) : events_(events) {}
 
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
-    const WindowOptions& /*options*/, WindowDelegate* delegate) override {
+    const PlatformWindowOptions& /*options*/, WindowDelegate* delegate) override {
     delegate_ = delegate;
     return std::make_unique<FakePlatformWindow>(&commits_, events_);
   }

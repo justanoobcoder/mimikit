@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "core/font_face.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
-#include "scene/color.hpp"
 #include "scene/glyph_run.hpp"
 #include "text/font_provider.hpp"
 #include "text/shaper.hpp"

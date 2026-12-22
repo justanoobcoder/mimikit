@@ -43,10 +43,30 @@ class Recorder final : public WindowDelegate {
     ++close_requests;
     platform_.Quit();
   }
+  void OnPointer(const PointerEvent& event) override {
+    pointer_events.push_back(event);
+    platform_.Quit();
+  }
+  void OnScroll(const ScrollEvent& event) override {
+    scroll_events.push_back(event);
+    platform_.Quit();
+  }
+  void OnKey(const KeyEvent& event) override {
+    key_events.push_back(event);
+    platform_.Quit();
+  }
+  void OnFocusChange(bool focused) override {
+    focus_changes.push_back(focused);
+    platform_.Quit();
+  }
 
   std::vector<WindowMetrics> configures;
   int frames_done = 0;
   int close_requests = 0;
+  std::vector<PointerEvent> pointer_events;
+  std::vector<ScrollEvent> scroll_events;
+  std::vector<KeyEvent> key_events;
+  std::vector<bool> focus_changes;
 
  private:
   Platform& platform_;

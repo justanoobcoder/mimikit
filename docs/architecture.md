@@ -6,8 +6,8 @@ How the code works today. Why it was built this way, and what comes next, is in 
 
 | Directory | What it holds | May use |
 |---|---|---|
-| `include/mimikit` | Public headers: geometry, errors | The standard library |
-| `src/core` | Implementation of the public headers, and small types that every part uses. `FontFace`: a font file in memory, shared by both threads without a lock | |
+| `include/mimikit` | Public headers: geometry, colors, errors | The standard library |
+| `src/core` | Implementation of the public headers, and small types that every part uses, such as input events. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |

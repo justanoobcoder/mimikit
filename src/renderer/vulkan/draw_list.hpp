@@ -6,8 +6,8 @@
 #include <expected>
 #include <vector>
 
+#include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
-#include "scene/color.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {

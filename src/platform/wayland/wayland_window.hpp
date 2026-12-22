@@ -37,9 +37,8 @@ struct WindowGlobals {
 class WaylandWindow final : public PlatformWindow {
  public:
   // Creates the surface and makes the initial commit, without a buffer.
-  static std::expected<std::unique_ptr<WaylandWindow>, Error> Create(const WindowGlobals& globals,
-                                                                     const WindowOptions& options,
-                                                                     WindowDelegate* delegate);
+  static std::expected<std::unique_ptr<WaylandWindow>, Error> Create(
+    const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate);
 
   NativeSurface native_surface() const override;
   void DetachDelegate() override { delegate_ = nullptr; }
@@ -56,7 +55,7 @@ class WaylandWindow final : public PlatformWindow {
   static void HandlePreferredScale(void* data, wp_fractional_scale_v1* object, uint32_t scale);
   static void HandleFrameDone(void* data, wl_callback* callback, uint32_t time);
 
-  bool Init(const WindowGlobals& globals, const WindowOptions& options);
+  bool Init(const WindowGlobals& globals, const PlatformWindowOptions& options);
   WindowMetrics metrics() const;
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size);

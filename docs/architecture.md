@@ -9,7 +9,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -135,19 +135,22 @@ their byte offsets, so that every glyph names the byte of its grapheme cluster. 
    fallback. Emoji presentation, from U+FE0F, a skin tone or the Unicode default, asks for the emoji font first.
 4. Neighbours with the same level, script and font form an item.
 
-A line is cut from those items, reordered (rules L1 and L2 of the bidi algorithm), and each part is shaped by HarfBuzz
-with its own OpenType functions, in font units, then scaled: there is no hinting, so layout does not depend on the
-display scale. Shaped parts are cached by text, font face, size, script and direction, and the least recently used one
-is dropped. The cache took a short label from 2.7 to 1.6 microseconds (release build).
+A line is cut from those items, reordered (rules L1 and L2 of the bidi algorithm), and shaped by HarfBuzz with its own
+OpenType functions, in font units, then scaled: there is no hinting, so layout does not depend on the display scale.
+HarfBuzz may merge or split the clusters it reports differently from libunibreak's grapheme clusters, so a caret must
+not assume that each grapheme cluster starts a glyph cluster.
 
 ### Lines
 
-`TextLayout` makes each newline start a paragraph of its own. With a maximum width, it first shapes a paragraph as one
-line to know how wide each part is, then fills each line up to the last break opportunity of UAX 14 that fits
-(libunibreak). Spaces at the end of a line hang: they are on it but do not count to its width. A word wider than the
-line breaks between grapheme clusters. Each line is then shaped again where an item is cut, so no glyph chosen for its
-neighbour survives a break, and a line that came out wider than estimated gives up its last word. A line is as high as
-the tallest font on it, and an empty one as the matched font.
+Layout has two steps, so that asking for another width is cheap. `PreparedText` depends on the text and its style only.
+It makes each newline start a paragraph, itemizes and shapes each paragraph item by item, and keeps the positions of its
+code points and its break opportunities (UAX 14, libunibreak). From these come its natural and minimum widths.
+
+`PreparedText::Wrap` fills each line up to the last break opportunity that fits. Spaces at the end of a line hang: they
+are on it but do not count to its width. A word wider than the line breaks between grapheme clusters. An item that is
+whole on a line keeps its glyphs; one that a break cuts is shaped again, so no glyph chosen for its neighbour survives
+the break, and a line that came out wider than estimated gives up its last word. A line is as high as the tallest font
+on it, and an empty one as the matched font. `TextLayout::Create` does both steps for text that is laid out once.
 
 ## Errors
 

@@ -133,6 +133,25 @@ TEST_CASE("each line is shaped on its own and reordered on its own") {
   CHECK(wrapped.lines()[1].begin == 6);
 }
 
+TEST_CASE("prepared text wraps to any width without being prepared again") {
+  Shaper shaper(TestFonts());
+  const std::string text = "Ti\u1EBFng Vi\u1EC7t c\u00F3 d\u1EA5u \nab";
+  const auto prepared = PreparedText::Create(shaper, text, {.size = 20});
+  REQUIRE(prepared.has_value());
+  CHECK(prepared->natural_width() ==
+        doctest::Approx(Width("Ti\u1EBFng Vi\u1EC7t c\u00F3 d\u1EA5u")));
+  CHECK(prepared->min_width() == doctest::Approx(Width("Ti\u1EBFng")));
+
+  CHECK(prepared->Wrap().lines().size() == 2);
+  CHECK(prepared->Wrap(prepared->natural_width()).lines().size() == 2);
+  // One word on each line.
+  CHECK(prepared->Wrap(prepared->min_width()).lines().size() == 5);
+  const TextLayout wrapped = prepared->Wrap(prepared->natural_width());
+  // The space before the newline hangs: it has its room, but not in the width.
+  CHECK(wrapped.lines()[0].advance > wrapped.lines()[0].width);
+  CHECK(wrapped.size().width == doctest::Approx(prepared->natural_width()));
+}
+
 TEST_CASE("glyph runs carry the style and start at the origin") {
   const TextStyle style{.size = 20, .color = {.red = 1}};
   const TextLayout layout = Layout("ab\ncd", std::nullopt, style);

@@ -13,10 +13,11 @@ namespace {
 
 constexpr float kSize = 20;
 
+// Shapes all of `text` as one line.
 std::vector<ShapedRun> Shape(Shaper& shaper, std::string_view text, const FontQuery& query = {}) {
-  auto runs = shaper.Shape(text, query, kSize);
-  REQUIRE(runs.has_value());
-  return *std::move(runs);
+  const auto itemized = shaper.Itemize(DecodeUtf8(text), query);
+  REQUIRE(itemized.has_value());
+  return shaper.ShapeLine(*itemized, 0, itemized->text.code_points.size(), kSize);
 }
 
 std::vector<ShapedRun> Shape(std::string_view text) {
@@ -170,22 +171,13 @@ TEST_CASE("the variable font is shaped at its weight") {
   CHECK(width(550) < width(700));
 }
 
-TEST_CASE("shaped items are cached and the least recently used is dropped") {
-  Shaper shaper(TestFonts(), 2);
-  const auto first = Shape(shaper, "one");
-  CHECK(shaper.cache_misses() == 1);
-  CHECK(Shape(shaper, "one")[0].glyphs == first[0].glyphs);
-  CHECK(shaper.cache_hits() == 1);
-  Shape(shaper, "two");
-  Shape(shaper, "one");
-  Shape(shaper, "three");  // Drops "two".
-  CHECK(shaper.cache_misses() == 3);
-  Shape(shaper, "one");
-  CHECK(shaper.cache_misses() == 3);
-  Shape(shaper, "two");
-  CHECK(shaper.cache_misses() == 4);
-  REQUIRE(shaper.Shape("one", {}, kSize * 2).has_value());
-  CHECK(shaper.cache_misses() == 5);
+TEST_CASE("runs name the bytes they show") {
+  const auto runs = Shape("a \U0001F600 b");
+  REQUIRE(runs.size() == 3);
+  CHECK(runs[0].end == 2);
+  CHECK(runs[1].begin == 2);
+  CHECK(runs[1].end == 6);
+  CHECK(runs[2].end == 8);
 }
 
 TEST_CASE("a control character takes no room and draws no box") {

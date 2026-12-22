@@ -1,15 +1,12 @@
 #ifndef MIMIKIT_TEXT_SHAPER_HPP_
 #define MIMIKIT_TEXT_SHAPER_HPP_
 
-#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <list>
 #include <map>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "core/font_face.hpp"
@@ -47,6 +44,8 @@ struct ShapedRun {
   FontMetrics metrics{};
   std::vector<ShapedGlyph> glyphs{};
   float advance = 0;  // The sum of the glyphs' advances.
+  size_t begin = 0;   // The bytes of the text that the glyphs show.
+  size_t end = 0;
 };
 
 // Consecutive code points that are shaped together: one font, script and bidi level.
@@ -67,13 +66,16 @@ struct ItemizedText {
   std::shared_ptr<const FontFace> primary{};  // What the query matched.
 };
 
+// The glyphs of each item on its own, in the order of ItemizedText::items.
+using ShapedItems = std::vector<std::vector<ShapedGlyph>>;
+
 // Turns text into glyphs. UI thread only.
 //
 // No hinting: all lengths are logical pixels and do not depend on the display scale.
 class Shaper {
  public:
-  // `provider` must outlive the shaper. The cache holds up to `cache_capacity` shaped items.
-  explicit Shaper(FontProvider& provider, size_t cache_capacity = 1024);
+  // `provider` must outlive the shaper.
+  explicit Shaper(FontProvider& provider);
   Shaper(const Shaper&) = delete;
   Shaper& operator=(const Shaper&) = delete;
   ~Shaper();
@@ -82,35 +84,19 @@ class Shaper {
   // cluster. Fails if the query matches no font.
   std::expected<ItemizedText, Error> Itemize(DecodedText text, const FontQuery& query);
 
-  // Shapes the code points from `begin` to `end` as one line: its runs from left to right.
-  std::vector<ShapedRun> ShapeLine(const ItemizedText& text, size_t begin, size_t end, float size);
+  // Shapes every item of `text` whole, to measure it.
+  ShapedItems ShapeItems(const ItemizedText& text, float size);
 
-  // Shapes all of `text`, which has no newlines, as one line.
-  std::expected<std::vector<ShapedRun>, Error> Shape(std::string_view text, const FontQuery& query,
-                                                     float size);
+  // Shapes the code points from `begin` to `end` as one line: its runs from left to right. An item
+  // that the line does not cut is taken from `whole`, which ShapeItems made at this size, instead
+  // of being shaped again.
+  std::vector<ShapedRun> ShapeLine(const ItemizedText& text, size_t begin, size_t end, float size,
+                                   const ShapedItems* whole = nullptr);
 
   // Returns the metrics of `face` at `size`.
   FontMetrics Metrics(const std::shared_ptr<const FontFace>& face, float size);
 
-  // How often an item was found in the cache, and how often it had to be shaped.
-  size_t cache_hits() const { return cache_hits_; }
-  size_t cache_misses() const { return cache_misses_; }
-
  private:
-  struct Key {
-    std::u32string text{};
-    uint64_t face = 0;
-    float size = 0;
-    uint32_t script = 0;
-    bool right_to_left = false;
-
-    auto operator<=>(const Key&) const = default;
-  };
-  struct Entry {
-    // Clusters are indices into the key's text, so that equal words anywhere share an entry.
-    std::vector<ShapedGlyph> glyphs{};
-    std::list<const Key*>::iterator age{};
-  };
   struct FontDeleter {
     void operator()(hb_font_t* font) const;
   };
@@ -125,16 +111,12 @@ class Shaper {
   std::shared_ptr<const FontFace> PickFont(const ItemizedText& text, const FontQuery& query,
                                            std::u32string_view cluster,
                                            const std::shared_ptr<const FontFace>& previous);
-  const std::vector<ShapedGlyph>& ShapeCached(Key key);
-  std::vector<ShapedGlyph> ShapeUncached(const Key& key);
+  // Shapes part of an item. The glyphs name bytes of the text.
+  std::vector<ShapedGlyph> ShapePart(const ItemizedText& text, const TextItem& item, size_t begin,
+                                     size_t end, bool right_to_left, float size);
 
   FontProvider& provider_;
-  size_t cache_capacity_;
   std::map<uint64_t, Font> fonts_;  // By face id.
-  std::map<Key, Entry> cache_;
-  std::list<const Key*> ages_;  // The most recently used first.
-  size_t cache_hits_ = 0;
-  size_t cache_misses_ = 0;
 };
 
 }  // namespace mimikit

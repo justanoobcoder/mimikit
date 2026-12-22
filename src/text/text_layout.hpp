@@ -3,11 +3,14 @@
 
 #include <cstddef>
 #include <expected>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "core/font_face.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/color.hpp"
@@ -32,6 +35,7 @@ struct TextLine {
   float ascent = 0;
   float descent = 0;
   float width = 0;                // Without the spaces that end the line.
+  float advance = 0;              // With them: where a caret after the last one goes.
   float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
   std::vector<ShapedRun> runs{};  // From left to right, each starting where the last one ends.
 };
@@ -39,14 +43,13 @@ struct TextLine {
 // Text broken into lines and shaped. UI thread only.
 class TextLayout {
  public:
-  // Lays out `text`, in which every newline starts a new paragraph, and wraps lines longer than
-  // `max_width` if one is given. Fails if the style matches no font.
+  // Lays out `text` once. A caller that may need another width keeps a PreparedText instead.
   static std::expected<TextLayout, Error> Create(Shaper& shaper, std::string_view text,
                                                  const TextStyle& style,
                                                  std::optional<float> max_width = std::nullopt);
 
   // The width of the widest line and the height of all lines. Right-to-left lines are aligned to
-  // `max_width`, so they may lie to the right of this.
+  // the maximum width, so they may lie to the right of this.
   Size size() const { return size_; }
   // At least one, also for empty text.
   std::span<const TextLine> lines() const { return lines_; }
@@ -55,11 +58,58 @@ class TextLayout {
   std::vector<GlyphRun> GlyphRuns(Point origin) const;
 
  private:
+  friend class PreparedText;
   TextLayout() = default;
 
   std::vector<TextLine> lines_;
   Size size_{};
   Color color_{};
+};
+
+// Text analysed and measured, which only depends on the text and its style, so that wrapping it to
+// another width is cheap. A widget keeps one for as long as those stay. UI thread only.
+class PreparedText {
+ public:
+  // Prepares `text`, in which every newline starts a new paragraph. `shaper` must outlive the
+  // result. Fails if the style matches no font.
+  static std::expected<PreparedText, Error> Create(Shaper& shaper, std::string_view text,
+                                                   const TextStyle& style);
+
+  // The width that fits every paragraph on one line.
+  float natural_width() const { return natural_width_; }
+  // The narrowest width that breaks no word.
+  float min_width() const { return min_width_; }
+
+  // Breaks the lines that are longer than `max_width`, if one is given.
+  TextLayout Wrap(std::optional<float> max_width = std::nullopt) const;
+
+ private:
+  // What one paragraph keeps. Also what caret movement and hit testing will need: the byte offsets,
+  // grapheme boundaries and bidi levels in `text`.
+  struct Paragraph {
+    ItemizedText text{};
+    ShapedItems items{};
+    // By code point, with one more for the end: the advance of the text before it, and where the
+    // spaces that precede it start. Positions are doubles, as floats would be off by pixels far
+    // into a long paragraph.
+    std::vector<double> positions{};
+    std::vector<size_t> trimmed{};
+    std::vector<char> breaks{};  // Whether UAX 14 allows a break after each code point.
+  };
+
+  PreparedText(Shaper& shaper, TextStyle style) : shaper_(&shaper), style_(std::move(style)) {}
+
+  void Measure(Paragraph& paragraph);
+  std::vector<size_t> LineEnds(const Paragraph& paragraph, size_t begin, double max_width) const;
+  TextLine MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const;
+  std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width) const;
+  float LineGap(const TextLine& line, const std::shared_ptr<const FontFace>& primary) const;
+
+  Shaper* shaper_;
+  TextStyle style_;
+  std::vector<Paragraph> paragraphs_;
+  float natural_width_ = 0;
+  float min_width_ = 0;
 };
 
 }  // namespace mimikit

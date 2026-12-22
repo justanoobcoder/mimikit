@@ -152,8 +152,7 @@ std::vector<Piece> VisualPieces(const ItemizedText& text, size_t begin, size_t e
 
 void Shaper::FontDeleter::operator()(hb_font_t* font) const { hb_font_destroy(font); }
 
-Shaper::Shaper(FontProvider& provider, size_t cache_capacity)
-    : provider_(provider), cache_capacity_(std::max<size_t>(cache_capacity, 1)) {
+Shaper::Shaper(FontProvider& provider) : provider_(provider) {
   init_graphemebreak();
   init_linebreak();
 }
@@ -289,23 +288,34 @@ FontMetrics Shaper::Metrics(const std::shared_ptr<const FontFace>& face, float s
           .line_gap = static_cast<float>(extents.line_gap) * scale};
 }
 
+ShapedItems Shaper::ShapeItems(const ItemizedText& text, float size) {
+  ShapedItems items;
+  items.reserve(text.items.size());
+  for (const TextItem& item : text.items) {
+    items.push_back(
+      ShapePart(text, item, item.begin, item.end, text.levels[item.begin] % 2 != 0, size));
+  }
+  return items;
+}
+
 std::vector<ShapedRun> Shaper::ShapeLine(const ItemizedText& text, size_t begin, size_t end,
-                                         float size) {
+                                         float size, const ShapedItems* whole) {
   std::vector<ShapedRun> runs;
   for (const Piece& piece : VisualPieces(text, begin, end)) {
-    const std::shared_ptr<const FontFace>& face = piece.item->font;
-    ShapedRun run{.font = face,
+    const TextItem& item = *piece.item;
+    ShapedRun run{.font = item.font,
                   .size = size,
                   .right_to_left = piece.level % 2 != 0,
-                  .metrics = Metrics(face, size)};
-    run.glyphs =
-      ShapeCached({.text = text.text.code_points.substr(piece.begin, piece.end - piece.begin),
-                   .face = face->id(),
-                   .size = size,
-                   .script = piece.item->script,
-                   .right_to_left = run.right_to_left});
-    for (ShapedGlyph& glyph : run.glyphs) {
-      glyph.cluster = text.text.offsets[piece.begin + glyph.cluster];
+                  .metrics = Metrics(item.font, size),
+                  .begin = text.text.offsets[piece.begin],
+                  .end = text.text.offsets[piece.end]};
+    if (whole && piece.begin == item.begin && piece.end == item.end &&
+        piece.level % 2 == text.levels[item.begin] % 2) {
+      run.glyphs = (*whole)[static_cast<size_t>(piece.item - text.items.data())];
+    } else {
+      run.glyphs = ShapePart(text, item, piece.begin, piece.end, run.right_to_left, size);
+    }
+    for (const ShapedGlyph& glyph : run.glyphs) {
       run.advance += glyph.advance;
     }
     runs.push_back(std::move(run));
@@ -313,62 +323,36 @@ std::vector<ShapedRun> Shaper::ShapeLine(const ItemizedText& text, size_t begin,
   return runs;
 }
 
-std::expected<std::vector<ShapedRun>, Error> Shaper::Shape(std::string_view text,
-                                                           const FontQuery& query, float size) {
-  auto itemized = Itemize(DecodeUtf8(text), query);
-  if (!itemized) {
-    return std::unexpected(itemized.error());
-  }
-  return ShapeLine(*itemized, 0, itemized->text.code_points.size(), size);
-}
-
-const std::vector<ShapedGlyph>& Shaper::ShapeCached(Key key) {
-  if (const auto found = cache_.find(key); found != cache_.end()) {
-    ++cache_hits_;
-    ages_.splice(ages_.begin(), ages_, found->second.age);
-    return found->second.glyphs;
-  }
-  ++cache_misses_;
-  if (cache_.size() == cache_capacity_) {
-    cache_.erase(cache_.find(*ages_.back()));
-    ages_.pop_back();
-  }
-  std::vector<ShapedGlyph> glyphs = ShapeUncached(key);
-  const auto added = cache_.emplace(std::move(key), Entry{.glyphs = std::move(glyphs)}).first;
-  ages_.push_front(&added->first);
-  added->second.age = ages_.begin();
-  return added->second.glyphs;
-}
-
-std::vector<ShapedGlyph> Shaper::ShapeUncached(const Key& key) {
-  // Itemize made the face's font already, so this only looks it up.
-  const Font& font = fonts_.at(key.face);
+std::vector<ShapedGlyph> Shaper::ShapePart(const ItemizedText& text, const TextItem& item,
+                                           size_t begin, size_t end, bool right_to_left,
+                                           float size) {
+  const Font& font = GetFont(item.font);
   hb_buffer_t* buffer = hb_buffer_create();
-  for (size_t i = 0; i < key.text.size(); ++i) {
+  for (size_t i = begin; i < end; ++i) {
     // Fonts have no glyphs for controls. A tab takes the room of a space, and the others, as a
     // zero width space, none.
-    char32_t c = key.text[i];
+    char32_t c = text.text.code_points[i];
     if (c == '\t') {
       c = ' ';
     } else if (IsControl(c)) {
       c = 0x200B;
     }
-    hb_buffer_add(buffer, c, static_cast<unsigned>(i));
+    hb_buffer_add(buffer, c, static_cast<unsigned>(i - begin));
   }
   hb_buffer_set_content_type(buffer, HB_BUFFER_CONTENT_TYPE_UNICODE);
-  hb_buffer_set_direction(buffer, key.right_to_left ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
-  hb_buffer_set_script(buffer, static_cast<hb_script_t>(key.script));
+  hb_buffer_set_direction(buffer, right_to_left ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+  hb_buffer_set_script(buffer, static_cast<hb_script_t>(item.script));
   hb_shape(font.font.get(), buffer, nullptr, 0);
 
   unsigned count = 0;
   const hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(buffer, &count);
   const hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(buffer, &count);
   // Shaping is in font units, so nothing is rounded; only here does the size apply.
-  const float scale = key.size / font.units_per_em;
+  const float scale = size / font.units_per_em;
   std::vector<ShapedGlyph> glyphs(count);
   for (unsigned i = 0; i < count; ++i) {
     glyphs[i] = {.id = infos[i].codepoint,
-                 .cluster = infos[i].cluster,
+                 .cluster = text.text.offsets[begin + infos[i].cluster],
                  .advance = static_cast<float>(positions[i].x_advance) * scale,
                  .offset = {.x = static_cast<float>(positions[i].x_offset) * scale,
                             .y = static_cast<float>(-positions[i].y_offset) * scale}};

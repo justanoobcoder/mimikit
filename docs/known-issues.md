@@ -46,7 +46,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   as a fallback in the middle of an Arabic word.
 - **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
   left like the others.
-- **Laying out wraps every paragraph from scratch**, on the UI thread. Long documents would need incremental layout.
+- **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes about
+  2 microseconds, and 700 bytes about 80 (release build). Long documents would need incremental layout.
 
 ## Vulkan
 

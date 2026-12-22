@@ -17,112 +17,10 @@ bool IsNewline(char32_t c) {
   return (c >= '\n' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029;
 }
 
-// Returns where the spaces that end the range from `begin` to `end` start.
-size_t TrimSpaces(std::u32string_view text, size_t begin, size_t end) {
-  while (end > begin && IsBreakingSpace(text[end - 1])) {
-    --end;
-  }
-  return end;
-}
-
-// Cuts one paragraph into lines.
-class LineBreaker {
- public:
-  LineBreaker(Shaper& shaper, const ItemizedText& paragraph, float size, float max_width)
-      : paragraph_(paragraph),
-        max_width_(static_cast<double>(max_width) + kTolerance),
-        positions_(paragraph.text.code_points.size() + 1),
-        breaks_(paragraph.text.code_points.size()) {
-    const std::u32string& text = paragraph.text.code_points;
-    set_linebreaks_utf32(reinterpret_cast<const utf32_t*>(text.data()), text.size(), "",
-                         breaks_.data());
-    // The width of the text before each code point, from the paragraph shaped as one line.
-    const std::vector<size_t>& offsets = paragraph.text.offsets;
-    for (const ShapedRun& run : shaper.ShapeLine(paragraph, 0, text.size(), size)) {
-      for (const ShapedGlyph& glyph : run.glyphs) {
-        const auto at = std::ranges::lower_bound(offsets, glyph.cluster);
-        positions_[at - offsets.begin() + 1] += glyph.advance;
-      }
-    }
-    for (size_t i = 1; i < positions_.size(); ++i) {
-      positions_[i] += positions_[i - 1];
-    }
-  }
-
-  // Returns the places where the line that starts at `begin` may end and should fit, the longest
-  // last. Never empty: a line takes at least one grapheme cluster.
-  std::vector<size_t> Ends(size_t begin) const {
-    const std::u32string& text = paragraph_.text.code_points;
-    std::vector<size_t> ends;
-    for (size_t end = begin + 1; end <= text.size(); ++end) {
-      if (end < text.size() &&
-          (breaks_[end - 1] != LINEBREAK_ALLOWBREAK || !paragraph_.grapheme_end[end - 1])) {
-        continue;
-      }
-      if (!Fits(begin, end)) {
-        break;
-      }
-      ends.push_back(end);
-    }
-    if (!ends.empty()) {
-      return ends;
-    }
-    // The first word alone is too wide, so it breaks between grapheme clusters.
-    for (size_t end = begin + 1; end <= text.size(); ++end) {
-      if (!paragraph_.grapheme_end[end - 1]) {
-        continue;
-      }
-      if (!ends.empty() && !Fits(begin, end)) {
-        break;
-      }
-      ends.push_back(end);
-    }
-    return ends;
-  }
-
- private:
-  bool Fits(size_t begin, size_t end) const {
-    return positions_[TrimSpaces(paragraph_.text.code_points, begin, end)] - positions_[begin] <=
-           max_width_;
-  }
-
-  const ItemizedText& paragraph_;
-  double max_width_;
-  std::vector<double> positions_;  // Float would be off by pixels far into a long paragraph.
-  std::vector<char> breaks_;
-};
-
-// Shapes and measures the code points from `begin` to `end`. The line is not placed yet.
-TextLine MakeLine(Shaper& shaper, const ItemizedText& paragraph, size_t begin, size_t end,
-                  float size) {
-  const std::vector<size_t>& offsets = paragraph.text.offsets;
-  TextLine line{.begin = offsets[begin],
-                .end = offsets[end],
-                .runs = shaper.ShapeLine(paragraph, begin, end, size)};
-  const size_t spaces = offsets[TrimSpaces(paragraph.text.code_points, begin, end)];
-  for (const ShapedRun& run : line.runs) {
-    line.ascent = std::max(line.ascent, run.metrics.ascent);
-    line.descent = std::max(line.descent, run.metrics.descent);
-    for (const ShapedGlyph& glyph : run.glyphs) {
-      if (glyph.cluster < spaces) {
-        line.width += glyph.advance;
-      }
-    }
-  }
-  if (line.runs.empty()) {
-    const FontMetrics metrics = shaper.Metrics(paragraph.primary, size);
-    line.ascent = metrics.ascent;
-    line.descent = metrics.descent;
-  }
-  return line;
-}
-
-float LineGap(Shaper& shaper, const ItemizedText& paragraph, const TextLine& line, float size) {
-  float gap = 0;
-  for (const ShapedRun& run : line.runs) {
-    gap = std::max(gap, run.metrics.line_gap);
-  }
-  return line.runs.empty() ? shaper.Metrics(paragraph.primary, size).line_gap : gap;
+// Returns whether a line may end before the code point at `end`, which is not the first.
+bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& breaks, size_t end) {
+  return end == text.text.code_points.size() ||
+         (breaks[end - 1] == LINEBREAK_ALLOWBREAK && text.grapheme_end[end - 1]);
 }
 
 // Puts a right-to-left line against the right edge and its hanging spaces left of it.
@@ -131,40 +29,7 @@ void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_widt
     return;
   }
   line.x = max_width ? *max_width - line.width : 0;
-  float advance = 0;
-  for (const ShapedRun& run : line.runs) {
-    advance += run.advance;
-  }
-  line.runs_x = line.x - (advance - line.width);
-}
-
-std::vector<TextLine> BreakParagraph(Shaper& shaper, const ItemizedText& paragraph, float size,
-                                     std::optional<float> max_width) {
-  const std::u32string& text = paragraph.text.code_points;
-  std::vector<TextLine> lines;
-  if (!max_width || text.empty()) {
-    lines.push_back(MakeLine(shaper, paragraph, 0, text.size(), size));
-    return lines;
-  }
-  const LineBreaker breaker(shaper, paragraph, size, *max_width);
-  for (size_t begin = 0; begin < text.size();) {
-    std::vector<size_t> ends = breaker.Ends(begin);
-    size_t end = 0;
-    TextLine line;
-    // Shaping a part on its own can make it wider than it was in the whole paragraph.
-    do {
-      end = ends.back();
-      ends.pop_back();
-      // Spaces never start the next line, unless a mark makes one part of a grapheme cluster.
-      while (end < text.size() && IsBreakingSpace(text[end]) && paragraph.grapheme_end[end]) {
-        ++end;
-      }
-      line = MakeLine(shaper, paragraph, begin, end, size);
-    } while (line.width > *max_width + kTolerance && !ends.empty());
-    lines.push_back(std::move(line));
-    begin = end;
-  }
-  return lines;
+  line.runs_x = line.x - (line.advance - line.width);
 }
 
 // Returns the code points from `begin` to `end`, with their offsets in the whole text.
@@ -176,37 +41,190 @@ DecodedText Slice(const DecodedText& text, size_t begin, size_t end) {
 
 }  // namespace
 
-std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_view text,
-                                                    const TextStyle& style,
-                                                    std::optional<float> max_width) {
+std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::string_view text,
+                                                        const TextStyle& style) {
   const DecodedText decoded = DecodeUtf8(text);
   const std::u32string& code_points = decoded.code_points;
-  TextLayout layout;
-  layout.color_ = style.color;
-  float top = 0;
+  PreparedText prepared(shaper, style);
   for (size_t begin = 0; begin <= code_points.size();) {
     const auto newline = std::find_if(code_points.begin() + static_cast<ptrdiff_t>(begin),
                                       code_points.end(), IsNewline);
     const auto end = static_cast<size_t>(newline - code_points.begin());
-    auto paragraph = shaper.Itemize(Slice(decoded, begin, end), style.font);
-    if (!paragraph) {
-      return std::unexpected(paragraph.error());
+    auto itemized = shaper.Itemize(Slice(decoded, begin, end), style.font);
+    if (!itemized) {
+      return std::unexpected(itemized.error());
     }
-    for (TextLine& line : BreakParagraph(shaper, *paragraph, style.size, max_width)) {
-      AlignLine(line, paragraph->base_level % 2 != 0, max_width);
-      line.baseline = top + line.ascent;
-      top = line.baseline + line.descent + LineGap(shaper, *paragraph, line, style.size);
-      layout.size_.width = std::max(layout.size_.width, line.width);
-      layout.size_.height = line.baseline + line.descent;
-      layout.lines_.push_back(std::move(line));
-    }
+    Paragraph paragraph{.text = *std::move(itemized)};
+    prepared.Measure(paragraph);
+    prepared.paragraphs_.push_back(std::move(paragraph));
     // One past the end of the text stops the loop; a newline at the end leaves an empty paragraph.
     begin = end + 1;
     if (code_points.substr(end, 2) == U"\r\n") {
       ++begin;
     }
   }
+  return prepared;
+}
+
+void PreparedText::Measure(Paragraph& paragraph) {
+  const std::u32string& text = paragraph.text.text.code_points;
+  const std::vector<size_t>& offsets = paragraph.text.text.offsets;
+  paragraph.items = shaper_->ShapeItems(paragraph.text, style_.size);
+  paragraph.positions.resize(text.size() + 1);
+  for (const std::vector<ShapedGlyph>& glyphs : paragraph.items) {
+    for (const ShapedGlyph& glyph : glyphs) {
+      const auto at = std::ranges::lower_bound(offsets, glyph.cluster);
+      paragraph.positions[at - offsets.begin() + 1] += glyph.advance;
+    }
+  }
+  paragraph.trimmed.resize(text.size() + 1);
+  for (size_t i = 1; i <= text.size(); ++i) {
+    paragraph.positions[i] += paragraph.positions[i - 1];
+    paragraph.trimmed[i] = IsBreakingSpace(text[i - 1]) ? paragraph.trimmed[i - 1] : i;
+  }
+  paragraph.breaks.resize(text.size());
+  if (!text.empty()) {
+    set_linebreaks_utf32(reinterpret_cast<const utf32_t*>(text.data()), text.size(), "",
+                         paragraph.breaks.data());
+  }
+
+  natural_width_ = std::max(
+    natural_width_, static_cast<float>(paragraph.positions[paragraph.trimmed[text.size()]]));
+  size_t word = 0;  // Where the text after the last break opportunity starts.
+  for (size_t end = 1; end <= text.size(); ++end) {
+    if (IsBreakOpportunity(paragraph.text, paragraph.breaks, end)) {
+      const size_t last = std::max(paragraph.trimmed[end], word);
+      min_width_ = std::max(
+        min_width_, static_cast<float>(paragraph.positions[last] - paragraph.positions[word]));
+      word = end;
+    }
+  }
+}
+
+// Returns the places where the line that starts at `begin` may end and should fit, the longest
+// last. Never empty: a line takes at least one grapheme cluster.
+std::vector<size_t> PreparedText::LineEnds(const Paragraph& paragraph, size_t begin,
+                                           double max_width) const {
+  const std::u32string& text = paragraph.text.text.code_points;
+  const auto fits = [&](size_t end) {
+    const size_t last = std::max(paragraph.trimmed[end], begin);
+    return paragraph.positions[last] - paragraph.positions[begin] <= max_width;
+  };
+  std::vector<size_t> ends;
+  for (size_t end = begin + 1; end <= text.size(); ++end) {
+    const bool opportunity = IsBreakOpportunity(paragraph.text, paragraph.breaks, end);
+    if (opportunity && !fits(end)) {
+      break;
+    }
+    if (opportunity) {
+      ends.push_back(end);
+    }
+  }
+  if (!ends.empty()) {
+    return ends;
+  }
+  // The first word alone is too wide, so it breaks between grapheme clusters.
+  for (size_t end = begin + 1; end <= text.size(); ++end) {
+    if (!paragraph.text.grapheme_end[end - 1]) {
+      continue;
+    }
+    if (!ends.empty() && !fits(end)) {
+      break;
+    }
+    ends.push_back(end);
+  }
+  return ends;
+}
+
+// Shapes and measures the code points from `begin` to `end`. The line is not placed yet.
+TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const {
+  const std::vector<size_t>& offsets = paragraph.text.text.offsets;
+  TextLine line{
+    .begin = offsets[begin],
+    .end = offsets[end],
+    .runs = shaper_->ShapeLine(paragraph.text, begin, end, style_.size, &paragraph.items)};
+  const size_t spaces = offsets[std::max(paragraph.trimmed[end], begin)];
+  for (const ShapedRun& run : line.runs) {
+    line.ascent = std::max(line.ascent, run.metrics.ascent);
+    line.descent = std::max(line.descent, run.metrics.descent);
+    line.advance += run.advance;
+    for (const ShapedGlyph& glyph : run.glyphs) {
+      if (glyph.cluster < spaces) {
+        line.width += glyph.advance;
+      }
+    }
+  }
+  if (line.runs.empty()) {
+    const FontMetrics metrics = shaper_->Metrics(paragraph.text.primary, style_.size);
+    line.ascent = metrics.ascent;
+    line.descent = metrics.descent;
+  }
+  return line;
+}
+
+std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
+                                          std::optional<float> max_width) const {
+  const std::u32string& text = paragraph.text.text.code_points;
+  std::vector<TextLine> lines;
+  if (!max_width || text.empty()) {
+    lines.push_back(MakeLine(paragraph, 0, text.size()));
+    return lines;
+  }
+  const double widest = static_cast<double>(*max_width) + kTolerance;
+  for (size_t begin = 0; begin < text.size();) {
+    std::vector<size_t> ends = LineEnds(paragraph, begin, widest);
+    size_t end = 0;
+    TextLine line;
+    // Shaping a part on its own can make it wider than it was in the whole paragraph.
+    do {
+      end = ends.back();
+      ends.pop_back();
+      // Spaces never start the next line, unless a mark makes one part of a grapheme cluster.
+      while (end < text.size() && IsBreakingSpace(text[end]) && paragraph.text.grapheme_end[end]) {
+        ++end;
+      }
+      line = MakeLine(paragraph, begin, end);
+    } while (line.width > widest && !ends.empty());
+    lines.push_back(std::move(line));
+    begin = end;
+  }
+  return lines;
+}
+
+TextLayout PreparedText::Wrap(std::optional<float> max_width) const {
+  TextLayout layout;
+  layout.color_ = style_.color;
+  float top = 0;
+  for (const Paragraph& paragraph : paragraphs_) {
+    for (TextLine& line : Break(paragraph, max_width)) {
+      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width);
+      line.baseline = top + line.ascent;
+      top = line.baseline + line.descent + LineGap(line, paragraph.text.primary);
+      layout.size_.width = std::max(layout.size_.width, line.width);
+      layout.size_.height = line.baseline + line.descent;
+      layout.lines_.push_back(std::move(line));
+    }
+  }
   return layout;
+}
+
+float PreparedText::LineGap(const TextLine& line,
+                            const std::shared_ptr<const FontFace>& primary) const {
+  float gap = 0;
+  for (const ShapedRun& run : line.runs) {
+    gap = std::max(gap, run.metrics.line_gap);
+  }
+  return line.runs.empty() ? shaper_->Metrics(primary, style_.size).line_gap : gap;
+}
+
+std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_view text,
+                                                    const TextStyle& style,
+                                                    std::optional<float> max_width) {
+  const auto prepared = PreparedText::Create(shaper, text, style);
+  if (!prepared) {
+    return std::unexpected(prepared.error());
+  }
+  return prepared->Wrap(max_width);
 }
 
 std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin) const {

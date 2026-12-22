@@ -6,8 +6,10 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "demo.hpp"
 #include "mimikit/geometry.hpp"
@@ -39,28 +41,46 @@ int main(int argc, char** argv) {
   std::cout << "fonts loaded in " << Milliseconds(Clock::now() - start).count() << " ms\n";
 
   mimikit::Shaper shaper(**fonts);
+  // As a widget would: the text is prepared once, and wrapped again only when its width changes.
+  struct Block {
+    mimikit::PreparedText text;
+    std::optional<mimikit::TextLayout> layout{};
+  };
+  std::vector<Block> blocks;
+  const Clock::time_point prepare = Clock::now();
+  for (const float text_size : {14.0F, 24.0F}) {
+    auto text = mimikit::PreparedText::Create(
+      shaper, kText, {.size = text_size, .color = {.red = 0.8F, .green = 0.84F, .blue = 0.96F}});
+    if (!text) {
+      std::cerr << text.error().message << '\n';
+      return EXIT_FAILURE;
+    }
+    blocks.push_back({.text = *std::move(text)});
+  }
+  std::cout << "text prepared in " << Milliseconds(Clock::now() - prepare).count() << " ms\n";
+
+  float wrapped_at = -1;
   bool first = true;
   const auto paint = [&](mimikit::Size size, float seconds, mimikit::Frame& frame) {
     const Clock::time_point begin = Clock::now();
     frame.background = {.red = 0.12F, .green = 0.12F, .blue = 0.18F};
     constexpr float kMargin = 16;
+    const float width = std::max(size.width - (2 * kMargin), 0.0F);
+    const bool resized = width != std::exchange(wrapped_at, width);
     float y = kMargin;
-    for (const float text_size : {14.0F, 24.0F}) {
-      const auto layout = mimikit::TextLayout::Create(
-        shaper, kText, {.size = text_size, .color = {.red = 0.8F, .green = 0.84F, .blue = 0.96F}},
-        std::max(size.width - (2 * kMargin), 0.0F));
-      if (!layout) {
-        std::cerr << layout.error().message << '\n';
-        return;
+    for (Block& block : blocks) {
+      if (resized) {
+        block.layout = block.text.Wrap(width);
       }
       for (mimikit::GlyphRun& run :
-           layout->GlyphRuns({.x = kMargin + (std::sin(seconds) * kMargin), .y = y})) {
+           block.layout->GlyphRuns({.x = kMargin + (std::sin(seconds) * kMargin), .y = y})) {
         frame.items.emplace_back(std::move(run));
       }
-      y += layout->size().height + kMargin;
+      y += block.layout->size().height + kMargin;
     }
     if (std::exchange(first, false)) {
-      std::cout << "first layout took " << Milliseconds(Clock::now() - begin).count() << " ms\n";
+      std::cout << "first frame laid out in " << Milliseconds(Clock::now() - begin).count()
+                << " ms\n";
     }
   };
   return demo::Run(argc, argv, {.name = "text", .paint = paint});

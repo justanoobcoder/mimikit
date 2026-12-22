@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "core/input.hpp"
@@ -36,23 +37,11 @@ class ScrollWidget : public Widget {
     if (!event.pressed || HasCommandModifier(event.modifiers)) {
       return false;
     }
-    const float page = std::max(bounds().height - style::kScrollLine, style::kScrollLine);
-    switch (event.key) {
-      case Key::kUp:
-        return ScrollTo(offset_ - style::kScrollLine);
-      case Key::kDown:
-        return ScrollTo(offset_ + style::kScrollLine);
-      case Key::kPageUp:
-        return ScrollTo(offset_ - page);
-      case Key::kPageDown:
-        return ScrollTo(offset_ + page);
-      case Key::kHome:
-        return ScrollTo(0);
-      case Key::kEnd:
-        return ScrollTo(MaxOffset());
-      default:
-        return false;
+    if (event.key == Key::kHome || event.key == Key::kEnd) {
+      return ScrollTo(event.key == Key::kHome ? 0 : MaxOffset());
     }
+    const std::optional<float> distance = KeyDistance(event.key, bounds().height);
+    return distance && ScrollTo(offset_ + *distance);
   }
 
   void OnFocusChange(bool /*focused*/, bool ring) override {
@@ -74,9 +63,7 @@ class ScrollWidget : public Widget {
     painter.PopClip();
     PaintScrollIndicator(painter, bounds(), content_height_, offset_);
     if (ring_) {
-      painter.DrawRect({.rect = bounds(),
-                        .border_width = style::kRingWidth,
-                        .border_color = painter.theme().ring});
+      PaintFocusRing(painter, bounds());
     }
   }
 

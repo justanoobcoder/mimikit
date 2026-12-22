@@ -140,9 +140,7 @@ class ListWidget : public Widget {
     painter.PopClip();
     PaintIndicator(painter);
     if (ring_) {
-      painter.DrawRect({.rect = bounds(),
-                        .border_width = style::kRingWidth,
-                        .border_color = painter.theme().ring});
+      PaintFocusRing(painter, bounds());
     }
   }
 
@@ -446,26 +444,15 @@ class ListWidget : public Widget {
   }
 
   bool OnScrollKey(Key key) {
-    const float page = std::max(bounds().height - style::kScrollLine, style::kScrollLine);
-    switch (key) {
-      case Key::kUp:
-        return ScrollBy(-style::kScrollLine);
-      case Key::kDown:
-        return ScrollBy(style::kScrollLine);
-      case Key::kPageUp:
-        return ScrollBy(-page);
-      case Key::kPageDown:
-        return ScrollBy(page);
-      case Key::kHome:
-      case Key::kEnd:
-        if (!CanScroll(key == Key::kHome ? -1 : 1)) {
-          return false;
-        }
-        GoTo(key == Key::kHome ? 0 : rows_->count() - 1);
-        return true;
-      default:
+    if (key == Key::kHome || key == Key::kEnd) {
+      if (!CanScroll(key == Key::kHome ? -1 : 1)) {
         return false;
+      }
+      GoTo(key == Key::kHome ? 0 : rows_->count() - 1);
+      return true;
     }
+    const std::optional<float> distance = KeyDistance(key, bounds().height);
+    return distance && ScrollBy(*distance);
   }
 
   bool OnSelectKey(const KeyEvent& event) {

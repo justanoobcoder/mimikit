@@ -193,6 +193,9 @@ class KeyedItems {
   // Reads the items, which subscribes the running effect to them.
   Change Read() {
     Change change{.items = items_.get()};
+    if (items_.is_constant()) {
+      items_ = std::vector<T>();  // Nobody reads them again.
+    }
     std::vector<T>& items = change.items;
     const UntrackedScope untracked;
     std::unordered_map<Key, std::size_t> places;

@@ -86,7 +86,9 @@ class SelectWidget : public Pressable {
                                    : placeholder.get();
       }).Take());
     chosen_effect_.emplace([this] {
-      chosen_ = Holds(items_.get(), selected_.get());
+      const std::vector<std::string> items = items_.get();
+      count_ = static_cast<int>(items.size());
+      chosen_ = Holds(items, selected_.get());
       RequestPaint();
     });
     open_effect_.emplace([this] {
@@ -100,9 +102,8 @@ class SelectWidget : public Pressable {
     if ((event.key != Key::kUp && event.key != Key::kDown) || HasCommandModifier(event.modifiers)) {
       return Pressable::OnKey(event);
     }
-    const int count = static_cast<int>(items_.get().size());
-    if (event.pressed && count > 0) {
-      const int last = count - 1;
+    if (event.pressed && count_ > 0) {
+      const int last = count_ - 1;
       const int now = selected_.Peek();
       const bool down = event.key == Key::kDown;
       if (now < 0 || now > last) {
@@ -148,12 +149,10 @@ class SelectWidget : public Pressable {
 
  protected:
   void OnClick() override {
-    if (Shaper* shaping = shaper()) {
-      LayoutContext context{.shaper = *shaping};
-      const Size size = PopupSize(context);
-      open_.set(true);
-      OpenPopup(size, MakeContent());
-    }
+    LayoutContext context{.shaper = *shaper()};  // There is one, as the click came through a Root.
+    const Size size = PopupSize(context);
+    open_.set(true);
+    OpenPopup(size, MakeContent());
   }
   bool clicks_on_enter() const override { return true; }
 
@@ -234,6 +233,7 @@ class SelectWidget : public Pressable {
   const Prop<std::vector<std::string>> items_;
   const Signal<int> selected_;
   const Signal<bool> open_{false};  // Set to false to close the popup.
+  int count_ = 0;                   // Of the items.
   bool chosen_ = false;             // Shows an item and not the placeholder.
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> chosen_effect_;

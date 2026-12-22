@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 #include "ui/style.hpp"
 
@@ -32,6 +33,28 @@ Rect PartInView(const Rect& area, const Rect& bounds, float offset) {
   const float shown = std::max(area.y - offset, bounds.y);
   const float end = std::min(area.y - offset + area.height, bounds.y + bounds.height);
   return {.x = area.x, .y = shown, .width = area.width, .height = std::max(end - shown, 0.0F)};
+}
+
+std::optional<float> KeyDistance(Key key, float height) {
+  // A page leaves a line of the last one in view.
+  const float page = std::max(height - style::kScrollLine, style::kScrollLine);
+  switch (key) {
+    case Key::kUp:
+      return -style::kScrollLine;
+    case Key::kDown:
+      return style::kScrollLine;
+    case Key::kPageUp:
+      return -page;
+    case Key::kPageDown:
+      return page;
+    default:
+      return std::nullopt;
+  }
+}
+
+void PaintFocusRing(Painter& painter, const Rect& bounds) {
+  painter.DrawRect(
+    {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
 void PaintScrollIndicator(Painter& painter, const Rect& bounds, float height, float offset) {

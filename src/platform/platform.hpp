@@ -72,7 +72,7 @@ class WindowDelegate {
   virtual void OnPaste(const std::string& text) = 0;
 };
 
-// A top-level window. Belongs to the UI thread.
+// A top-level window or a popup. Belongs to the UI thread.
 class PlatformWindow {
  public:
   PlatformWindow() = default;

@@ -92,6 +92,10 @@ Point Widget::FromWindow(Point point) const {
 
 Widget* Widget::HitTest(Point point) {
   for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
+    // Nothing of a child is outside of its extent.
+    if (!Contains(child->extent_, point)) {
+      continue;
+    }
     if (Widget* hit = child->HitTest(point)) {
       return hit;
     }

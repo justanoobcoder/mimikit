@@ -130,6 +130,32 @@ TEST_CASE("the hovered widget is the deepest one, and later children are on top"
   CHECK(log == Log{"second out"});
 }
 
+// Counts how often hit testing comes to it.
+class Asked : public Control {
+ public:
+  using Control::Control;
+
+  Widget* HitTest(Point point) override {
+    ++asked;
+    return Control::HitTest(point);
+  }
+
+  int asked = 0;
+};
+
+TEST_CASE("hit testing only goes where the point is") {
+  Log log;
+  auto first = std::make_unique<Asked>(&log, "first");
+  auto second = std::make_unique<Asked>(&log, "second");
+  const Asked* above = first.get();
+  const Asked* below = second.get();
+  TestWindow window(Column({}, Element(std::move(first)), Element(std::move(second))));
+  window.Paint();
+  Move(window, 5, 5);
+  CHECK(above->asked > 0);
+  CHECK(below->asked == 0);
+}
+
 TEST_CASE("a press captures the pointer until the release") {
   Pair pair;
   TestWindow& window = *pair.window;

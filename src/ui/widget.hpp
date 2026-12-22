@@ -91,7 +91,8 @@ class Widget {
 
   // Returns the widget at `point`, in the coordinates of bounds(): the deepest one whose bounds
   // contain it, later children on top, or null; never a transparent one. Children may reach past
-  // their parent; a parent that clips them overrides this.
+  // their parent; a parent that clips them overrides this. Children whose extent does not contain
+  // the point are not asked.
   virtual Widget* HitTest(Point point);
 
   // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy

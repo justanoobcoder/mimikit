@@ -149,8 +149,9 @@ A `Root` takes the pointer, key and focus events of its window and hands them to
 call opens a `Batch`, so effects, which may remove widgets, run after the handlers. A handler itself must not destroy its
 widget or one above it.
 
-- **Hit testing.** `Widget::HitTest` returns the deepest widget whose bounds contain the point, later children on top. A
-  widget overrides it to take the pointer from its children or, like `Scroll`, to limit them.
+- **Hit testing.** `Widget::HitTest` returns the deepest widget whose bounds contain the point, later children on top,
+  and skips the subtrees that `Arrange` computed to lie elsewhere. A widget overrides it to take the pointer from its
+  children or, like `Scroll`, to limit them.
 - **Hover.** The `Root` remembers where the pointer is and hit tests again on every pointer event and in `Paint`, after
   the layout and before painting. So a widget that moved under a still pointer is found in the same frame.
 - **Capture.** A press of the primary button captures the pointer: the pressed widget gets every pointer event until the

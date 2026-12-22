@@ -51,20 +51,34 @@ struct Letter {
   bool right_to_left = false;
 };
 
-// Returns the grapheme cluster that has the byte `offset`, which is on the line.
-auto LetterAt(std::vector<Letter>& letters, size_t offset) {
-  return std::ranges::upper_bound(letters, offset, {}, &Letter::begin) - 1;
+// Returns the index of the grapheme cluster that has the byte `offset`, which is on the line.
+size_t LetterAt(const std::vector<Letter>& letters, size_t offset) {
+  return static_cast<size_t>(std::ranges::upper_bound(letters, offset, {}, &Letter::begin) -
+                             letters.begin()) -
+         1;
+}
+
+// The same, found by going on from the one at `near`: the clusters of a run follow each other.
+size_t LetterNear(const std::vector<Letter>& letters, size_t offset, size_t near) {
+  while (letters[near].begin > offset) {
+    --near;
+  }
+  while (near + 1 < letters.size() && letters[near + 1].begin <= offset) {
+    ++near;
+  }
+  return near;
 }
 
 // Shares the advance of one HarfBuzz cluster, at `x` with the bytes from `begin` to `end`, evenly
-// among the grapheme clusters that it has a part of.
-void PlaceCluster(std::vector<Letter>& letters, size_t begin, size_t end, double x, double advance,
-                  bool right_to_left) {
-  const auto first = LetterAt(letters, begin);
-  const auto last = LetterAt(letters, end - 1);
-  const auto count = last - first + 1;
-  for (ptrdiff_t slot = 0; slot < count; ++slot) {  // From left to right.
-    Letter& letter = right_to_left ? *(last - slot) : *(first + slot);
+// among the grapheme clusters that it has a part of. Returns the index of the first of these, which
+// is close to `near`.
+size_t PlaceCluster(std::vector<Letter>& letters, size_t near, size_t begin, size_t end, double x,
+                    double advance, bool right_to_left) {
+  const size_t first = LetterNear(letters, begin, near);
+  const size_t last = LetterNear(letters, end - 1, first);
+  const size_t count = last - first + 1;
+  for (size_t slot = 0; slot < count; ++slot) {  // From left to right.
+    Letter& letter = letters[right_to_left ? last - slot : first + slot];
     letter.left =
       std::min(letter.left, x + (advance * static_cast<double>(slot) / static_cast<double>(count)));
     letter.right = std::max(
@@ -74,12 +88,14 @@ void PlaceCluster(std::vector<Letter>& letters, size_t begin, size_t end, double
       letter.right_to_left = right_to_left;
     }
   }
+  return first;
 }
 
 // Returns the grapheme clusters of a line in the order of the text. Made when asked for, so that
 // text without a caret costs no more than its boundaries.
 std::vector<Letter> PlaceLetters(const TextLine& line) {
   std::vector<Letter> letters;
+  letters.reserve(line.end - line.begin);
   for (size_t i = 0; i < line.end - line.begin; ++i) {
     if (line.boundaries[i]) {
       if (!letters.empty()) {
@@ -91,6 +107,10 @@ std::vector<Letter> PlaceLetters(const TextLine& line) {
   double x = line.runs_x;
   for (const ShapedRun& run : line.runs) {
     const std::vector<ShapedGlyph>& glyphs = run.glyphs;
+    size_t near = 0;
+    if (!glyphs.empty()) {
+      near = LetterAt(letters, glyphs.front().cluster);
+    }
     for (size_t first = 0, next = 0; first < glyphs.size(); first = next) {
       double advance = 0;
       for (; next < glyphs.size() && glyphs[next].cluster == glyphs[first].cluster; ++next) {
@@ -105,7 +125,7 @@ std::vector<Letter> PlaceLetters(const TextLine& line) {
       if (!ends_run) {
         end = glyphs[run.right_to_left ? first - 1 : next].cluster;
       }
-      PlaceCluster(letters, begin, end, x, advance, run.right_to_left);
+      near = PlaceCluster(letters, near, begin, end, x, advance, run.right_to_left);
       x += advance;
     }
   }
@@ -375,7 +395,7 @@ float TextLayout::CaretX(size_t offset) const {
     const Letter& last = letters.back();
     return static_cast<float>(last.right_to_left ? last.left : last.right);
   }
-  const Letter& after = *LetterAt(letters, start);
+  const Letter& after = letters[LetterAt(letters, start)];
   return static_cast<float>(after.right_to_left ? after.right : after.left);
 }
 

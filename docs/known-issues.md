@@ -23,6 +23,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   it by hand would need a cursor theme and libwayland-cursor.
 - **Actions, languages and preedit styles of text-input-v3 version 2 are ignored.** A preedit is always underlined, with
   its cursor or highlight.
+- **With version 2 of text-input-v3, the popup may start at an old place** if the input method starts while a text field
+  is already focused and the window idle: the cursor rectangle only applies with the next frame, which the first
+  composed letter causes.
 - **An edit that the input method made from an outdated state is reported late**, with its next `done` or the next change
   by the user, as the protocol asks. Until then the input method does not know the result.
 - **No kinetic scrolling.** A touchpad scroll stops when the fingers lift.
@@ -82,8 +85,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No context menu.** Copy, cut and paste are keys only; a menu needs popups.
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
 - **A drag after a double or triple click does nothing**, instead of extending by words or lines.
-- **The whole text is laid out again on each edit**, on the UI thread: about
-  30 microseconds for a keystroke and a frame with 100 letters, and 3 milliseconds with 10000 (release build).
+- **The whole text is laid out again on each edit**, on the UI thread. A keystroke and its frame take about 40
+  microseconds with 100 bytes and 2 milliseconds with 10000 (release build). A paste may bring up to 1 MiB, after which
+  every keystroke takes about 0.2 s. Nobody edits that much in one line, and a lower limit would cut texts silently.
 
 ## Vulkan
 

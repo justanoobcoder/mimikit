@@ -413,6 +413,24 @@ takes it back before the widget can go away. Edits, and the text of a paste, com
 so the `Root` runs them in a `Batch` of its own: effects of the app, which may remove the field, run after the field has
 returned. `RequestPaste` never waits, and its answer is dropped if the focus has moved meanwhile.
 
+## Popups
+
+A popup is a `PlatformWindow` like a toplevel. On Wayland both are `WaylandWindow`, with the surface, the scale, the
+frames and the input shared, and either an `xdg_toplevel` or an `xdg_popup` as its role.
+
+- **Place.** An `xdg_positioner` puts it below the anchor, starting at its left edge, and lets the compositor flip it
+  above, slide it sideways or make it less high. The anchor is rounded out to whole pixels and cut to the parent. The
+  compositor says the size; where the popup ends up is not read.
+- **Grab.** `xdg_popup.grab` carries the serial of the latest key or button press, which compositors check, and is sent
+  before the first commit. It gives the popup the keyboard. Compositors end the app over a grab that is not on top, so a
+  popup only grabs from a toplevel while no popup has the grab, or from the popup that has it. Otherwise, and without a
+  press or a seat, it opens without one.
+- **Closing.** `popup_done` calls `OnCloseRequested`. The app still destroys the popup.
+- **Order.** Popups are destroyed topmost first and before their parent. Posted tasks, which destroy them, run in order,
+  and what each owns goes before the next one runs.
+- **Scale.** A popup starts with its parent's scale until the compositor sends its own, so that its first frame is
+  likely to have the right one.
+
 ## Closing a window
 
 `~Window` does not wait for the GPU:

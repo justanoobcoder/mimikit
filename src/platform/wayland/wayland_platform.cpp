@@ -96,10 +96,7 @@ class WaylandPlatform final : public Platform {
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const PlatformWindowOptions& options, WindowDelegate* delegate) override;
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
-    PlatformWindow& /*parent*/, const PopupOptions& /*options*/,
-    WindowDelegate* /*delegate*/) override {
-    return std::unexpected(Error{"popups are not built yet"});
-  }
+    PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) override;
   void WatchColorScheme(std::function<void(bool dark)> handler) override;
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
@@ -112,6 +109,8 @@ class WaylandPlatform final : public Platform {
   static void HandlePing(void* /*data*/, xdg_wm_base* wm_base, uint32_t serial) {
     xdg_wm_base_pong(wm_base, serial);
   }
+
+  WindowGlobals window_globals();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
   // can go on, a key repeats or the session bus has something to do.
@@ -211,16 +210,26 @@ std::expected<void, Error> WaylandPlatform::Connect() {
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWindow(
   const PlatformWindowOptions& options, WindowDelegate* delegate) {
-  return WaylandWindow::Create({.display = display_.get(),
-                                .compositor = compositor_.get(),
-                                .wm_base = wm_base_.get(),
-                                .viewporter = viewporter_.get(),
-                                .fractional_scale_manager = fractional_scale_manager_.get(),
-                                .decoration_manager = decoration_manager_.get(),
-                                .seat = &seat_,
-                                .clipboard = &clipboard_,
-                                .gate = &gate_},
-                               options, delegate);
+  return WaylandWindow::Create(window_globals(), options, delegate);
+}
+
+std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreatePopup(
+  PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) {
+  // Every window of this platform is one of its own.
+  return WaylandWindow::CreatePopup(window_globals(), static_cast<WaylandWindow&>(parent), options,
+                                    delegate);
+}
+
+WindowGlobals WaylandPlatform::window_globals() {
+  return {.display = display_.get(),
+          .compositor = compositor_.get(),
+          .wm_base = wm_base_.get(),
+          .viewporter = viewporter_.get(),
+          .fractional_scale_manager = fractional_scale_manager_.get(),
+          .decoration_manager = decoration_manager_.get(),
+          .seat = &seat_,
+          .clipboard = &clipboard_,
+          .gate = &gate_};
 }
 
 void WaylandPlatform::WatchColorScheme(std::function<void(bool dark)> handler) {
@@ -269,6 +278,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   wl_display* display = display_.get();
   for (auto& task : tasks_->TakeAll()) {
     task();
+    // What a task owns goes in the order posted too: a popup before its parent.
+    task = nullptr;
     // Effects may change a text field in a task too.
     seat_.text_input().Flush();
   }

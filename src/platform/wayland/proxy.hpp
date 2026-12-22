@@ -57,6 +57,8 @@ struct ProxyDeleter {
   void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
   void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
   void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }
+  void operator()(xdg_positioner* object) const { xdg_positioner_destroy(object); }
+  void operator()(xdg_popup* object) const { xdg_popup_destroy(object); }
   void operator()(wp_viewporter* object) const { wp_viewporter_destroy(object); }
   void operator()(wp_viewport* object) const { wp_viewport_destroy(object); }
   void operator()(wp_fractional_scale_manager_v1* object) const {

@@ -1,6 +1,7 @@
 #include "platform/wayland/wayland_window.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -27,14 +28,50 @@
 #include "xdg-shell-client-protocol.h"
 
 namespace mimikit {
+namespace {
+
+struct Span {
+  int32_t start = 0;
+  int32_t length = 1;
+};
+
+// The whole pixels that cover `length` from `start`, within a side of `limit` pixels and at least
+// one of them, as xdg_positioner demands of an anchor rectangle.
+Span AnchorSpan(float start, float length, int32_t limit) {
+  const auto max = static_cast<float>(limit);
+  const auto first = static_cast<int32_t>(std::clamp(std::floor(start), 0.0F, max - 1));
+  const auto end =
+    static_cast<int32_t>(std::clamp(std::ceil(start + length), static_cast<float>(first) + 1, max));
+  return {.start = first, .length = end - first};
+}
+
+}  // namespace
 
 std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
   const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate) {
   std::unique_ptr<WaylandWindow> window(
     new WaylandWindow(globals, ToLogicalSize(options.size), delegate));
-  if (!window->Init(globals, options)) {
+  if (!window->InitSurface(globals) || !window->InitToplevel(globals, options)) {
     return std::unexpected(Error{"cannot create a Wayland window"});
   }
+  window->Commit();
+  return window;
+}
+
+std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::CreatePopup(
+  const WindowGlobals& globals, const WaylandWindow& parent, const PopupOptions& options,
+  WindowDelegate* delegate) {
+  if (!parent.configured_ || parent.dismissed_) {
+    return std::unexpected(Error{"cannot open a popup of a window that is not shown"});
+  }
+  std::unique_ptr<WaylandWindow> window(
+    new WaylandWindow(globals, ToLogicalSize(options.size), delegate));
+  // A good guess until the popup has its own, so that the first frame is likely to be right.
+  window->scale_ = parent.scale_;
+  if (!window->InitSurface(globals) || !window->InitPopup(globals, parent, options)) {
+    return std::unexpected(Error{"cannot create a Wayland popup"});
+  }
+  window->Commit();
   return window;
 }
 
@@ -66,15 +103,8 @@ void WaylandWindow::Configure() {
 }
 
 // Object creation only fails when memory runs out or a message cannot be built.
-bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptions& options) {
+bool WaylandWindow::InitSurface(const WindowGlobals& globals) {
   static constexpr xdg_surface_listener kSurfaceListener = {.configure = &HandleSurfaceConfigure};
-  // Only the events of version 1, which is what the platform binds.
-  static constexpr xdg_toplevel_listener kToplevelListener = {
-    .configure = &HandleToplevelConfigure,
-    .close = &HandleClose,
-    .configure_bounds = nullptr,
-    .wm_capabilities = nullptr,
-  };
   static constexpr wp_fractional_scale_v1_listener kScaleListener = {.preferred_scale =
                                                                        &HandlePreferredScale};
 
@@ -88,6 +118,29 @@ bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptio
     return false;
   }
   xdg_surface_add_listener(xdg_surface_.get(), &kSurfaceListener, this);
+
+  // A fractional scale is only usable if the viewport can map the buffer back to logical pixels.
+  if (globals.viewporter != nullptr && globals.fractional_scale_manager != nullptr) {
+    viewport_.reset(wp_viewporter_get_viewport(globals.viewporter, surface_.get()));
+    fractional_scale_.reset(wp_fractional_scale_manager_v1_get_fractional_scale(
+      globals.fractional_scale_manager, surface_.get()));
+    if (!viewport_ || !fractional_scale_) {
+      return false;
+    }
+    wp_fractional_scale_v1_add_listener(fractional_scale_.get(), &kScaleListener, this);
+  }
+  return true;
+}
+
+bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
+                                 const PlatformWindowOptions& options) {
+  // Only the events of version 1, which is what the platform binds.
+  static constexpr xdg_toplevel_listener kToplevelListener = {
+    .configure = &HandleToplevelConfigure,
+    .close = &HandleClose,
+    .configure_bounds = nullptr,
+    .wm_capabilities = nullptr,
+  };
   toplevel_.reset(xdg_surface_get_toplevel(xdg_surface_.get()));
   if (!toplevel_) {
     return false;
@@ -106,21 +159,48 @@ bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptio
     zxdg_toplevel_decoration_v1_set_mode(decoration_.get(),
                                          ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
   }
+  return true;
+}
 
-  // A fractional scale is only usable if the viewport can map the buffer back to logical pixels.
-  if (globals.viewporter != nullptr && globals.fractional_scale_manager != nullptr) {
-    viewport_.reset(wp_viewporter_get_viewport(globals.viewporter, surface_.get()));
-    fractional_scale_.reset(wp_fractional_scale_manager_v1_get_fractional_scale(
-      globals.fractional_scale_manager, surface_.get()));
-    if (!viewport_ || !fractional_scale_) {
-      return false;
-    }
-    wp_fractional_scale_v1_add_listener(fractional_scale_.get(), &kScaleListener, this);
+bool WaylandWindow::InitPopup(const WindowGlobals& globals, const WaylandWindow& parent,
+                              const PopupOptions& options) {
+  // Only the events of version 1, which is what the platform binds.
+  static constexpr xdg_popup_listener kPopupListener = {
+    .configure = &HandlePopupConfigure,
+    .popup_done = &HandlePopupDone,
+    .repositioned = nullptr,
+  };
+
+  const Proxy<xdg_positioner> positioner(xdg_wm_base_create_positioner(globals.wm_base));
+  if (!positioner) {
+    return false;
   }
+  // The window geometry is never set, so it is the whole surface, as large as the window.
+  const Span x = AnchorSpan(options.anchor.x, options.anchor.width, parent.size_.width);
+  const Span y = AnchorSpan(options.anchor.y, options.anchor.height, parent.size_.height);
+  xdg_positioner_set_size(positioner.get(), size_.width, size_.height);
+  xdg_positioner_set_anchor_rect(positioner.get(), x.start, y.start, x.length, y.length);
+  xdg_positioner_set_anchor(positioner.get(), XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+  xdg_positioner_set_gravity(positioner.get(), XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+  xdg_positioner_set_constraint_adjustment(positioner.get(),
+                                           XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
+                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_Y);
 
+  popup_.reset(
+    xdg_surface_get_popup(xdg_surface_.get(), parent.xdg_surface_.get(), positioner.get()));
+  if (!popup_) {
+    return false;
+  }
+  xdg_popup_add_listener(popup_.get(), &kPopupListener, this);
+  // Before the first commit, as the protocol demands.
+  seat_->GrabPopup(popup_.get(), this, &parent);
+  return true;
+}
+
+void WaylandWindow::Commit() {
   // The last commit from this thread: from here on presenting commits the surface.
   wl_surface_commit(surface_.get());
-  return true;
 }
 
 NativeSurface WaylandWindow::native_surface() const {
@@ -208,6 +288,25 @@ void WaylandWindow::HandleToplevelConfigure(void* data, xdg_toplevel* /*toplevel
 
 void WaylandWindow::HandleClose(void* data, xdg_toplevel* /*toplevel*/) {
   auto* window = static_cast<WaylandWindow*>(data);
+  if (window->delegate_ != nullptr) {
+    window->delegate_->OnCloseRequested();
+  }
+}
+
+// Where the popup is does not matter to it, only how large.
+void WaylandWindow::HandlePopupConfigure(void* data, xdg_popup* /*popup*/, int32_t /*x*/,
+                                         int32_t /*y*/, int32_t width, int32_t height) {
+  auto* window = static_cast<WaylandWindow*>(data);
+  window->pending_width_ = width;
+  window->pending_height_ = height;
+}
+
+void WaylandWindow::HandlePopupDone(void* data, xdg_popup* /*popup*/) {
+  auto* window = static_cast<WaylandWindow*>(data);
+  if (std::exchange(window->dismissed_, true)) {
+    return;
+  }
+  window->seat_->EndGrab(window);
   if (window->delegate_ != nullptr) {
     window->delegate_->OnCloseRequested();
   }

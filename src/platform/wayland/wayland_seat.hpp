@@ -52,6 +52,14 @@ class WaylandSeat {
   // response to input carry. 0 before the first.
   uint32_t input_serial() const { return input_serial_; }
 
+  // Gives `popup`, the window `window` of `parent`, the keyboard until the compositor closes it,
+  // if that may be asked for: after a press of a key or a button, and only for a popup of a
+  // toplevel, or of the popup that got it last. The compositor ends the app otherwise. Before the
+  // popup's first commit.
+  void GrabPopup(xdg_popup* popup, const WaylandWindow* window, const WaylandWindow* parent);
+  // The popup of `window` has the keyboard no more. `RemoveWindow` does this too.
+  void EndGrab(const WaylandWindow* window);
+
   // Events of `surface` go to `window` until it is removed, which it must be before it dies.
   void AddWindow(const wl_surface* surface, WaylandWindow* window);
   void RemoveWindow(const WaylandWindow* window);
@@ -154,6 +162,8 @@ class WaylandSeat {
 
   Proxy<wl_seat> seat_;
   uint32_t input_serial_ = 0;
+  uint32_t press_serial_ = 0;  // Of the latest key or button press; 0 before the first.
+  std::vector<const WaylandWindow*> grabs_;  // The popups that grabbed, the latest last.
   wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
   zwp_text_input_manager_v3* text_input_manager_ = nullptr;
   std::vector<std::pair<const wl_surface*, WaylandWindow*>> windows_;

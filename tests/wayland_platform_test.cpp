@@ -30,6 +30,7 @@
 #include "fake_compositor.hpp"
 #include "platform/platform.hpp"
 #include "text/text_editor.hpp"
+#include "xdg-shell-server-protocol.h"
 
 namespace mimikit {
 namespace {
@@ -226,8 +227,9 @@ struct Session {
   }
 
   // Does what the render thread does with a frame: the closure, then the commit of the present.
-  void Present(std::move_only_function<void()> before_present) const {
-    const NativeSurface native = window->native_surface();
+  void Present(std::move_only_function<void()> before_present,
+               const PlatformWindow* target = nullptr) const {
+    const NativeSurface native = (target != nullptr ? target : window.get())->native_surface();
     std::thread([&before_present, native] {
       before_present();
       wl_surface_commit(static_cast<wl_surface*>(native.surface));
@@ -1600,6 +1602,267 @@ TEST_CASE("without a data device manager or a seat the clipboard does nothing") 
   session.Sync();
   CHECK(session.compositor.state().selection_serials.empty());
   CHECK(session.pasted().empty());
+}
+
+// A window that has been configured, with input, and popups to open in it.
+struct PopupSession : InputSession {
+  struct Popup {
+    std::unique_ptr<Recorder> recorder;
+    std::unique_ptr<PlatformWindow> window;
+  };
+
+  using InputSession::InputSession;
+
+  // A press of the primary button in the window, returning its serial.
+  uint32_t Click() {
+    compositor.PointerEnter(1, 1);
+    const uint32_t serial = compositor.PointerButton(BTN_LEFT, true);
+    compositor.PointerButton(BTN_LEFT, false);
+    Frame();
+    return serial;
+  }
+
+  Popup Open(const PopupOptions& options = {.anchor = {0, 0, 10, 10}, .size = {80, 40}},
+             PlatformWindow* parent = nullptr) {
+    Popup popup{.recorder = std::make_unique<Recorder>(*platform), .window = nullptr};
+    auto made =
+      platform->CreatePopup(parent != nullptr ? *parent : *window, options, popup.recorder.get());
+    REQUIRE(made);
+    popup.window = std::move(*made);
+    Sync();
+    return popup;
+  }
+
+  // Configures the popup that the compositor's events go to.
+  void Shown(int32_t width = 80, int32_t height = 40) {
+    compositor.Configure(width, height);
+    Sync();
+  }
+};
+
+TEST_CASE("a popup is placed below its anchor, or where the compositor has room") {
+  PopupSession session;
+  const auto popup = session.Open({.anchor = {10.5F, 20.25F, 30, 10}, .size = {80, 40}});
+  const FakeState state = session.compositor.state();
+  REQUIRE(state.popups.size() == 1);
+  CHECK(state.popups[0].parent == 0);
+  CHECK(state.popups[0].size == std::pair<int32_t, int32_t>{80, 40});
+  CHECK(state.popups[0].anchor_rect == std::array<int32_t, 4>{10, 20, 31, 11});
+  CHECK(state.popups[0].anchor == XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+  CHECK(state.popups[0].gravity == XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+  CHECK(state.popups[0].constraint_adjustment == (XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
+                                                  XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+                                                  XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_Y));
+  CHECK(state.commits == 2);
+  CHECK(state.buffer_attaches == 0);
+  // The positioner is not needed once the popup is made.
+  CHECK(state.destroyed == std::vector<std::string>{"xdg_positioner"});
+}
+
+TEST_CASE("an anchor is cut to the parent, and nothing is empty") {
+  PopupSession session;
+  const auto wide = session.Open({.anchor = {-5, 40, 200, 30}, .size = {0, 0}});
+  const auto outside = session.Open({.anchor = {300, -20, 0, 0}, .size = {80, 40}});
+  const FakeState state = session.compositor.state();
+  REQUIRE(state.popups.size() == 2);
+  CHECK(state.popups[0].anchor_rect == std::array<int32_t, 4>{0, 40, 101, 11});
+  CHECK(state.popups[0].size == std::pair<int32_t, int32_t>{1, 1});
+  CHECK(state.popups[1].anchor_rect == std::array<int32_t, 4>{100, 0, 1, 1});
+}
+
+TEST_CASE("a popup has the size the compositor gives it") {
+  PopupSession session;
+  const auto popup = session.Open();
+  CHECK(popup.recorder->configures.empty());
+  const uint32_t serial = session.compositor.Configure(80, 25);
+  session.Sync();
+  REQUIRE(popup.recorder->configures.size() == 1);
+  CHECK(popup.recorder->configures[0] ==
+        WindowMetrics{.size = {80, 25}, .pixel_size = {80, 25}, .scale = 1});
+  CHECK(session.recorder->configures.size() == 1);
+
+  session.Present(popup.window->PrepareCommit(), popup.window.get());
+  REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 3; }));
+  CHECK(session.compositor.state().acked_serials == std::vector{serial});
+  CHECK(session.compositor.state().viewport_destination == std::pair<int32_t, int32_t>{80, 25});
+}
+
+TEST_CASE("a popup grabs with the serial of the latest press") {
+  PopupSession session;
+  uint32_t serial = 0;
+  SUBCASE("a button") { serial = session.Click(); }
+  SUBCASE("a key") {
+    session.compositor.KeyboardEnter();
+    serial = session.compositor.Key(KEY_SPACE, true);
+    session.compositor.Key(KEY_SPACE, false);
+  }
+  SUBCASE("not the keyboard's entry after it") {
+    serial = session.Click();
+    session.compositor.KeyboardEnter();
+  }
+  session.Sync();
+  const auto popup = session.Open();
+  REQUIRE(session.compositor.state().popups.size() == 1);
+  CHECK(session.compositor.state().popups[0].grab_serial == serial);
+}
+
+TEST_CASE("without a press or a seat a popup opens without a grab") {
+  testing::FakeOptions options{.keymap = kKeymap};
+  SUBCASE("no press yet") {}
+  SUBCASE("no seat") { options.seat_version = 0; }
+  PopupSession session(options);
+  session.compositor.KeyboardEnter();
+  session.Sync();
+  const auto popup = session.Open();
+  REQUIRE(session.compositor.state().popups.size() == 1);
+  CHECK(session.compositor.state().popups[0].grab_serial == 0);
+}
+
+TEST_CASE("a popup that the compositor closes is reported once") {
+  PopupSession session;
+  const auto popup = session.Open();
+  session.compositor.PopupDone();
+  session.compositor.PopupDone();
+  session.Sync();
+  CHECK(popup.recorder->close_requests == 1);
+  CHECK(session.recorder->close_requests == 0);
+}
+
+TEST_CASE("a detached popup is not told that it was closed") {
+  PopupSession session;
+  const auto popup = session.Open();
+  popup.window->DetachDelegate();
+  session.compositor.PopupDone();
+  session.Sync();
+  CHECK(popup.recorder->close_requests == 0);
+}
+
+TEST_CASE("nested popups grab in turn, and tasks destroy them topmost first") {
+  PopupSession session;
+  session.Click();
+  auto first = session.Open();
+  session.Shown();
+  auto second = session.Open({.anchor = {0, 0, 10, 10}, .size = {50, 30}}, first.window.get());
+  const FakeState opened = session.compositor.state();
+  REQUIRE(opened.popups.size() == 2);
+  CHECK(opened.popups[1].parent == 1);
+  CHECK(opened.popups[1].grab_serial != 0);
+
+  // As `Window` does, all in one turn of the loop.
+  for (auto* window : {&second.window, &first.window, &session.window}) {
+    session.platform->Post([owned = std::move(*window)] {});
+  }
+  session.platform->Post([&session] { session.platform->Quit(); });
+  CHECK(Run(*session.platform));
+  REQUIRE(session.compositor.WaitFor(
+    [](const FakeState& state) { return std::ranges::count(state.destroyed, "wl_surface") == 3; }));
+  std::vector<std::string> roles;
+  for (const std::string& name : session.compositor.state().destroyed) {
+    if (name == "xdg_popup" || name == "xdg_toplevel") {
+      roles.push_back(name);
+    }
+  }
+  CHECK(roles == std::vector<std::string>{"xdg_popup", "xdg_popup", "xdg_toplevel"});
+  // Fails if the compositor raised an error.
+  session.Sync();
+}
+
+TEST_CASE("a popup only grabs on top of the popup that has the grab") {
+  PopupSession session;
+  session.Click();
+  const auto first = session.Open();
+  SUBCASE("beside it, without a grab") {
+    const auto second = session.Open();
+    CHECK(session.compositor.state().popups[1].grab_serial == 0);
+  }
+  SUBCASE("beside it once it is closed, with one") {
+    session.compositor.PopupDone();
+    session.Sync();
+    const auto second = session.Open();
+    CHECK(session.compositor.state().popups[1].grab_serial != 0);
+  }
+  SUBCASE("on a popup without a grab, without one") {
+    session.Shown();
+    const auto beside = session.Open();
+    session.Shown();
+    const auto child =
+      session.Open({.anchor = {0, 0, 1, 1}, .size = {10, 10}}, beside.window.get());
+    CHECK(session.compositor.state().popups[2].grab_serial == 0);
+  }
+}
+
+TEST_CASE("a popup cannot be opened in a window that is not shown") {
+  Recorder* recorder = nullptr;
+  const PopupOptions options{.anchor = {0, 0, 10, 10}, .size = {80, 40}};
+  SUBCASE("before the parent's first configure") {
+    Session session;
+    recorder = session.recorder.get();
+    CHECK_FALSE(session.platform->CreatePopup(*session.window, options, recorder));
+  }
+  SUBCASE("in a popup that the compositor closed") {
+    PopupSession session;
+    const auto popup = session.Open();
+    session.Shown();
+    session.compositor.PopupDone();
+    session.Sync();
+    CHECK_FALSE(session.platform->CreatePopup(*popup.window, options, session.recorder.get()));
+  }
+}
+
+TEST_CASE("the keyboard and the pointer go to a popup and come back") {
+  PopupSession session;
+  session.compositor.KeyboardEnter();
+  session.Click();
+  auto popup = session.Open();
+  session.Shown();
+  const size_t parent_events = session.pointer().size();
+
+  session.compositor.KeyboardLeave();
+  session.compositor.PointerLeave();
+  session.compositor.Target(1);
+  session.compositor.KeyboardEnter();
+  session.compositor.PointerEnter(3, 4);
+  session.compositor.Key(KEY_DOWN, true);
+  session.Frame();
+  CHECK(session.focus() == std::vector{true, false});
+  CHECK(popup.recorder->focus_changes == std::vector{true});
+  CHECK(popup.recorder->key_events.size() == 1);
+  REQUIRE(popup.recorder->pointer_events.size() == 1);
+  CHECK(popup.recorder->pointer_events[0].position == Point{3, 4});
+  REQUIRE(session.pointer().size() == parent_events + 1);
+  CHECK(session.pointer().back().action == PointerAction::kLeave);
+
+  popup.window.reset();
+  SUBCASE("events that name the dead popup") {
+    session.compositor.KeyboardLeave();
+    session.compositor.PointerLeave();
+  }
+  SUBCASE("only the parent's") {}
+  session.compositor.Target(0);
+  session.compositor.KeyboardEnter();
+  session.compositor.PointerEnter(5, 6);
+  session.compositor.Key(KEY_TAB, true);
+  session.Frame();
+  CHECK(session.focus() == std::vector{true, false, true});
+  REQUIRE(session.keys().size() == 1);
+  CHECK(session.keys()[0].key == Key::kTab);
+  CHECK(session.pointer().back().position == Point{5, 6});
+}
+
+TEST_CASE("a popup starts with its parent's scale, until it has its own") {
+  PopupSession session;
+  session.compositor.PreferredScale(150);
+  session.Sync();
+  const auto popup = session.Open();
+  session.Shown();
+  REQUIRE(popup.recorder->configures.size() == 1);
+  CHECK(popup.recorder->configures[0] ==
+        WindowMetrics{.size = {80, 40}, .pixel_size = {100, 50}, .scale = 1.25F});
+  session.compositor.PreferredScale(180);
+  session.Sync();
+  REQUIRE(popup.recorder->configures.size() == 2);
+  CHECK(popup.recorder->configures[1].pixel_size == PixelSize{120, 60});
+  CHECK(session.recorder->configures.back().scale == 1.25F);
 }
 
 }  // namespace

@@ -33,6 +33,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it: on Wayland the owner serves every
   paste itself.
 - **The clipboard holds text only**, and a paste longer than 1 MiB is cut there.
+- **A popup does not follow its anchor** if the parent's content moves while it is open: `xdg_popup.reposition` needs
+  version 3 of `xdg_wm_base`, and version 1 is bound.
+- **A popup opened while another one is still closing gets no grab**, if it is not a popup of that one. It then has no
+  keyboard focus, and a click into another app does not close it.
 - **No primary selection** (select, then paste with the middle button) and no drag and drop.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
   its own text until another client takes the selection. The protocol sends no answer to `set_selection`.

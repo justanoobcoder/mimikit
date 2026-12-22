@@ -18,6 +18,7 @@
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/wayland_window.hpp"
 #include "platform/wayland/xkb_keyboard.hpp"
+#include "xdg-shell-client-protocol.h"
 
 namespace mimikit {
 namespace {
@@ -89,11 +90,24 @@ void WaylandSeat::BindTextInput() {
   }
 }
 
+void WaylandSeat::GrabPopup(xdg_popup* popup, const WaylandWindow* window,
+                            const WaylandWindow* parent) {
+  const bool topmost = grabs_.empty() ? !parent->is_popup() : grabs_.back() == parent;
+  if (!seat_ || press_serial_ == 0 || !topmost) {
+    return;
+  }
+  xdg_popup_grab(popup, seat_.get(), press_serial_);
+  grabs_.push_back(window);
+}
+
+void WaylandSeat::EndGrab(const WaylandWindow* window) { std::erase(grabs_, window); }
+
 void WaylandSeat::AddWindow(const wl_surface* surface, WaylandWindow* window) {
   windows_.emplace_back(surface, window);
 }
 
 void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
+  EndGrab(window);
   std::erase_if(windows_, [window](const auto& entry) { return entry.second == window; });
   std::erase_if(pending_, [window](const Pending& pending) { return pending.window == window; });
   for (WaylandWindow** held : {&pointer_focus_, &scroll_window_, &keyboard_focus_}) {
@@ -304,6 +318,7 @@ void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t ser
   const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
   if (pressed) {
     self->input_serial_ = serial;
+    self->press_serial_ = serial;
   }
   self->Queue({.action = pressed ? PointerAction::kPress : PointerAction::kRelease,
                .button = ToButton(button),
@@ -381,6 +396,7 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t seri
   const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
   if (pressed) {
     self->input_serial_ = serial;
+    self->press_serial_ = serial;
   }
   std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
   const auto held = std::ranges::find(self->pressed_, key, &std::pair<uint32_t, Key>::first);

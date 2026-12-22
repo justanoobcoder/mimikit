@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_TESTS_FAKE_COMPOSITOR_HPP_
 #define MIMIKIT_TESTS_FAKE_COMPOSITOR_HPP_
 
+#include <array>
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
@@ -33,6 +34,17 @@ struct FakeOptions {
   int32_t repeat_delay = 0;  // Milliseconds.
 };
 
+// An xdg_popup the client made, with what its xdg_positioner said.
+struct FakePopup {
+  int parent = -1;  // The surface it belongs to, counted as for `Target`.
+  std::pair<int32_t, int32_t> size = {0, 0};
+  std::array<int32_t, 4> anchor_rect = {0, 0, 0, 0};  // x, y, width, height.
+  uint32_t anchor = 0;
+  uint32_t gravity = 0;
+  uint32_t constraint_adjustment = 0;
+  uint32_t grab_serial = 0;  // 0 without a grab of the wl_seat.
+};
+
 // What the client asked for so far.
 struct FakeState {
   int commits = 0;
@@ -57,9 +69,11 @@ struct FakeState {
   std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.
   std::vector<std::string> received_types;  // Of each wl_data_offer.receive.
   int accepts = 0;                          // wl_data_offer.accept requests.
+  std::vector<FakePopup> popups;            // In the order made.
 };
 
-// A Wayland server with just enough of a compositor for one window, running on its own thread.
+// A Wayland server with just enough of a compositor for a window and its popups, running on its
+// own thread. It raises the protocol errors of xdg_popup that a compositor would.
 // Creating it points $WAYLAND_SOCKET at it, so the next `wl_display_connect` reaches this server
 // and never the user's compositor. All methods are for the test's thread.
 class FakeCompositor {
@@ -74,11 +88,17 @@ class FakeCompositor {
   // Waits until `done` accepts the state. Returns false after a few seconds without that.
   bool WaitFor(const std::function<bool(const FakeState&)>& done);
 
-  // Each sends events to the window the client made, which the server must have seen already.
+  // Events go to the window of one wl_surface, the newest one until told otherwise. This picks the
+  // `index`th made, from 0; a destroyed one is named as null.
+  void Target(int index);
+
+  // Each sends events to that window, which the server must have seen already.
   // Returns the serial of the xdg_surface.configure.
   uint32_t Configure(int32_t width, int32_t height);
   void PreferredScale(uint32_t scale);
   void Close();
+  // Closes the popup, which gives up its grab.
+  void PopupDone();
   void Ping(uint32_t serial);
   // Answers every frame request made so far.
   void FinishFrames();
@@ -152,17 +172,34 @@ class FakeCompositor {
 
   const FakeOptions options_;
 
+  // What was made for one wl_surface; null once destroyed.
+  struct Window {
+    wl_resource* surface = nullptr;
+    wl_resource* xdg_surface = nullptr;
+    wl_resource* toplevel = nullptr;
+    wl_resource* popup = nullptr;
+    wl_resource* fractional_scale = nullptr;
+    int parent = -1;  // Of a popup.
+    bool committed = false;
+  };
+
+  // The index of the window that has `resource` as its `member`, or -1.
+  int Find(wl_resource* Window::* member, const wl_resource* resource) const;
+  // Null if that window's is destroyed. Server thread only.
+  wl_resource* TargetSurface() const;
+
   // Server thread only.
   wl_client* client_ = nullptr;
   wl_resource* seat_ = nullptr;
-  wl_resource* surface_ = nullptr;  // The newest one.
+  std::vector<Window> windows_;  // In the order their surfaces were made.
+  int target_ = -1;              // The window that events go to.
+  std::vector<int> grabs_;       // The popups that grabbed, the latest last.
+  // By the resource of each, until it is used.
+  std::vector<std::pair<wl_resource*, FakePopup>> positioners_;
   wl_resource* pointer_ = nullptr;
   wl_resource* keyboard_ = nullptr;
   wl_resource* text_input_ = nullptr;
   wl_resource* wm_base_ = nullptr;
-  wl_resource* xdg_surface_ = nullptr;
-  wl_resource* toplevel_ = nullptr;
-  wl_resource* fractional_scale_ = nullptr;
   std::vector<wl_resource*> frames_;
   wl_resource* data_device_ = nullptr;
   wl_resource* source_ = nullptr;  // The selection.

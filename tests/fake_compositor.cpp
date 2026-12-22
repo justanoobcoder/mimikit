@@ -41,14 +41,22 @@ struct FakeCompositor::Handlers {
   // Forgets the pointers to a resource that is going away.
   static void OnDestroyed(wl_resource* resource) {
     FakeCompositor* self = Self(resource);
-    for (wl_resource** held :
-         {&self->wm_base_, &self->xdg_surface_, &self->toplevel_, &self->fractional_scale_,
-          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_, &self->text_input_,
-          &self->data_device_, &self->source_}) {
+    for (wl_resource** held : {&self->wm_base_, &self->seat_, &self->pointer_, &self->keyboard_,
+                               &self->text_input_, &self->data_device_, &self->source_}) {
       if (*held == resource) {
         *held = nullptr;
       }
     }
+    for (Window& window : self->windows_) {
+      for (wl_resource** held : {&window.surface, &window.xdg_surface, &window.toplevel,
+                                 &window.popup, &window.fractional_scale}) {
+        if (*held == resource) {
+          *held = nullptr;
+        }
+      }
+    }
+    std::erase_if(self->positioners_,
+                  [resource](const auto& entry) { return entry.first == resource; });
     std::erase(self->frames_, resource);
     self->Update([resource](FakeState& state) {
       state.destroyed.emplace_back(wl_resource_get_class(resource));
@@ -79,7 +87,11 @@ struct FakeCompositor::Handlers {
   }
 
   static void Commit(wl_client* /*client*/, wl_resource* resource) {
-    Self(resource)->Update([](FakeState& state) { ++state.commits; });
+    FakeCompositor* self = Self(resource);
+    if (const int index = self->Find(&Window::surface, resource); index >= 0) {
+      self->windows_[index].committed = true;
+    }
+    self->Update([](FakeState& state) { ++state.commits; });
   }
 
   static constexpr struct wl_surface_interface kSurface = {
@@ -87,8 +99,10 @@ struct FakeCompositor::Handlers {
 
   static void CreateSurface(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->surface_ =
-      Make(client, &wl_surface_interface, wl_resource_get_version(resource), id, &kSurface, self);
+    self->target_ = static_cast<int>(self->windows_.size());
+    self->windows_.push_back(
+      {.surface = Make(client, &wl_surface_interface, wl_resource_get_version(resource), id,
+                       &kSurface, self)});
   }
 
   static constexpr struct wl_compositor_interface kCompositor = {.create_surface = &CreateSurface};
@@ -103,33 +117,176 @@ struct FakeCompositor::Handlers {
     Self(resource)->Update([app_id](FakeState& state) { state.app_id = app_id; });
   }
 
+  // Raises the error of destroying a window before its popups.
+  static void CheckNoPopups(FakeCompositor* self, int parent) {
+    for (const Window& window : self->windows_) {
+      if (window.popup != nullptr && window.parent == parent) {
+        wl_resource_post_error(self->wm_base_, XDG_WM_BASE_ERROR_NOT_THE_TOPMOST_POPUP,
+                               "destroyed a window that has a popup");
+      }
+    }
+  }
+
+  static void DestroyToplevel(wl_client* /*client*/, wl_resource* resource) {
+    FakeCompositor* self = Self(resource);
+    CheckNoPopups(self, self->Find(&Window::toplevel, resource));
+    wl_resource_destroy(resource);
+  }
+
   static constexpr struct xdg_toplevel_interface kToplevel = {
-    .destroy = &Destroy, .set_title = &SetTitle, .set_app_id = &SetAppId};
+    .destroy = &DestroyToplevel, .set_title = &SetTitle, .set_app_id = &SetAppId};
 
   static void GetToplevel(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->toplevel_ = Make(client, &xdg_toplevel_interface, 1, id, &kToplevel, self);
+    self->windows_[self->Find(&Window::xdg_surface, resource)].toplevel =
+      Make(client, &xdg_toplevel_interface, 1, id, &kToplevel, self);
+  }
+
+  // xdg_positioner
+
+  static FakePopup* Positioner(wl_resource* resource) {
+    for (auto& [positioner, popup] : Self(resource)->positioners_) {
+      if (positioner == resource) {
+        return &popup;
+      }
+    }
+    std::abort();
+  }
+
+  static void SetSize(wl_client* /*client*/, wl_resource* resource, int32_t width, int32_t height) {
+    if (width <= 0 || height <= 0) {
+      wl_resource_post_error(resource, XDG_POSITIONER_ERROR_INVALID_INPUT, "empty size");
+    }
+    Positioner(resource)->size = {width, height};
+  }
+
+  static void SetAnchorRect(wl_client* /*client*/, wl_resource* resource, int32_t x, int32_t y,
+                            int32_t width, int32_t height) {
+    if (width <= 0 || height <= 0) {
+      wl_resource_post_error(resource, XDG_POSITIONER_ERROR_INVALID_INPUT, "empty anchor");
+    }
+    Positioner(resource)->anchor_rect = {x, y, width, height};
+  }
+
+  static void SetAnchor(wl_client* /*client*/, wl_resource* resource, uint32_t anchor) {
+    Positioner(resource)->anchor = anchor;
+  }
+
+  static void SetGravity(wl_client* /*client*/, wl_resource* resource, uint32_t gravity) {
+    Positioner(resource)->gravity = gravity;
+  }
+
+  static void SetAdjustment(wl_client* /*client*/, wl_resource* resource, uint32_t adjustment) {
+    Positioner(resource)->constraint_adjustment = adjustment;
+  }
+
+  static constexpr struct xdg_positioner_interface kPositioner = {
+    .destroy = &Destroy,
+    .set_size = &SetSize,
+    .set_anchor_rect = &SetAnchorRect,
+    .set_anchor = &SetAnchor,
+    .set_gravity = &SetGravity,
+    .set_constraint_adjustment = &SetAdjustment};
+
+  static void CreatePositioner(wl_client* client, wl_resource* resource, uint32_t id) {
+    FakeCompositor* self = Self(resource);
+    self->positioners_.emplace_back(
+      Make(client, &xdg_positioner_interface, 1, id, &kPositioner, self), FakePopup{});
+  }
+
+  // xdg_popup
+
+  // Its index in `FakeState::popups` is its place among the popups' surfaces.
+  static size_t PopupIndex(FakeCompositor* self, int window) {
+    return static_cast<size_t>(
+      std::ranges::count_if(self->windows_.begin(), self->windows_.begin() + window,
+                            [](const Window& made) { return made.parent >= 0; }));
+  }
+
+  static void DestroyPopup(wl_client* /*client*/, wl_resource* resource) {
+    FakeCompositor* self = Self(resource);
+    const int index = self->Find(&Window::popup, resource);
+    CheckNoPopups(self, index);
+    if (std::ranges::contains(self->grabs_, index)) {
+      if (self->grabs_.back() != index) {
+        wl_resource_post_error(self->wm_base_, XDG_WM_BASE_ERROR_NOT_THE_TOPMOST_POPUP,
+                               "destroyed a popup under the topmost one");
+      }
+      std::erase(self->grabs_, index);
+    }
+    wl_resource_destroy(resource);
+  }
+
+  static void Grab(wl_client* /*client*/, wl_resource* resource, wl_resource* seat,
+                   uint32_t serial) {
+    FakeCompositor* self = Self(resource);
+    const int index = self->Find(&Window::popup, resource);
+    const Window& window = self->windows_[index];
+    if (window.committed) {
+      wl_resource_post_error(resource, XDG_POPUP_ERROR_INVALID_GRAB, "grab after the commit");
+    }
+    const bool parent_is_popup = self->windows_[window.parent].parent >= 0;
+    if (self->grabs_.empty() ? parent_is_popup : self->grabs_.back() != window.parent) {
+      wl_resource_post_error(self->wm_base_, XDG_WM_BASE_ERROR_NOT_THE_TOPMOST_POPUP,
+                             "grab under the topmost popup");
+    }
+    self->grabs_.push_back(index);
+    if (seat == self->seat_) {
+      const size_t popup = PopupIndex(self, index);
+      self->Update([popup, serial](FakeState& state) { state.popups[popup].grab_serial = serial; });
+    }
+  }
+
+  static constexpr struct xdg_popup_interface kPopup = {.destroy = &DestroyPopup, .grab = &Grab};
+
+  static void GetPopup(wl_client* client, wl_resource* resource, uint32_t id, wl_resource* parent,
+                       wl_resource* positioner) {
+    FakeCompositor* self = Self(resource);
+    FakePopup popup = *Positioner(positioner);
+    if (popup.size.first == 0 || popup.anchor_rect[2] == 0) {
+      wl_resource_post_error(self->wm_base_, XDG_WM_BASE_ERROR_INVALID_POSITIONER, "incomplete");
+    }
+    popup.parent = self->Find(&Window::xdg_surface, parent);
+    Window& window = self->windows_[self->Find(&Window::xdg_surface, resource)];
+    window.parent = popup.parent;
+    window.popup = Make(client, &xdg_popup_interface, 1, id, &kPopup, self);
+    self->Update([&popup](FakeState& state) { state.popups.push_back(popup); });
   }
 
   static void AckConfigure(wl_client* /*client*/, wl_resource* resource, uint32_t serial) {
     Self(resource)->Update([serial](FakeState& state) { state.acked_serials.push_back(serial); });
   }
 
-  static constexpr struct xdg_surface_interface kXdgSurface = {
-    .destroy = &Destroy, .get_toplevel = &GetToplevel, .ack_configure = &AckConfigure};
+  static void DestroyXdgSurface(wl_client* /*client*/, wl_resource* resource) {
+    FakeCompositor* self = Self(resource);
+    const Window& window = self->windows_[self->Find(&Window::xdg_surface, resource)];
+    if (window.toplevel != nullptr || window.popup != nullptr) {
+      wl_resource_post_error(resource, XDG_SURFACE_ERROR_DEFUNCT_ROLE_OBJECT,
+                             "destroyed before its role object");
+    }
+    wl_resource_destroy(resource);
+  }
+
+  static constexpr struct xdg_surface_interface kXdgSurface = {.destroy = &DestroyXdgSurface,
+                                                               .get_toplevel = &GetToplevel,
+                                                               .get_popup = &GetPopup,
+                                                               .ack_configure = &AckConfigure};
 
   static void GetXdgSurface(wl_client* client, wl_resource* resource, uint32_t id,
-                            wl_resource* /*surface*/) {
+                            wl_resource* surface) {
     FakeCompositor* self = Self(resource);
-    self->xdg_surface_ = Make(client, &xdg_surface_interface, 1, id, &kXdgSurface, self);
+    self->windows_[self->Find(&Window::surface, surface)].xdg_surface =
+      Make(client, &xdg_surface_interface, 1, id, &kXdgSurface, self);
   }
 
   static void Pong(wl_client* /*client*/, wl_resource* resource, uint32_t serial) {
     Self(resource)->Update([serial](FakeState& state) { state.pongs.push_back(serial); });
   }
 
-  static constexpr struct xdg_wm_base_interface kWmBase = {
-    .destroy = &Destroy, .get_xdg_surface = &GetXdgSurface, .pong = &Pong};
+  static constexpr struct xdg_wm_base_interface kWmBase = {.destroy = &Destroy,
+                                                           .create_positioner = &CreatePositioner,
+                                                           .get_xdg_surface = &GetXdgSurface,
+                                                           .pong = &Pong};
 
   // xdg-decoration
 
@@ -172,9 +329,10 @@ struct FakeCompositor::Handlers {
   static constexpr struct wp_fractional_scale_v1_interface kScale = {.destroy = &Destroy};
 
   static void GetScale(wl_client* client, wl_resource* resource, uint32_t id,
-                       wl_resource* /*surface*/) {
+                       wl_resource* surface) {
     FakeCompositor* self = Self(resource);
-    self->fractional_scale_ = Make(client, &wp_fractional_scale_v1_interface, 1, id, &kScale, self);
+    self->windows_[self->Find(&Window::surface, surface)].fractional_scale =
+      Make(client, &wp_fractional_scale_v1_interface, 1, id, &kScale, self);
   }
 
   static constexpr struct wp_fractional_scale_manager_v1_interface kScaleManager = {
@@ -512,25 +670,56 @@ bool FakeCompositor::WaitFor(const std::function<bool(const FakeState&)>& done) 
   return changed_.wait_for(lock, std::chrono::seconds(5), [this, &done] { return done(state_); });
 }
 
+int FakeCompositor::Find(wl_resource* Window::* member, const wl_resource* resource) const {
+  for (size_t i = 0; i < windows_.size(); ++i) {
+    if (windows_[i].*member == resource) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+wl_resource* FakeCompositor::TargetSurface() const {
+  return target_ < 0 ? nullptr : windows_[target_].surface;
+}
+
+void FakeCompositor::Target(int index) {
+  Invoke([&] { target_ = index; });
+}
+
 uint32_t FakeCompositor::Configure(int32_t width, int32_t height) {
   uint32_t serial = 0;
   Invoke([&] {
     serial = wl_display_next_serial(display_);
-    wl_array states;
-    wl_array_init(&states);
-    xdg_toplevel_send_configure(toplevel_, width, height, &states);
-    wl_array_release(&states);
-    xdg_surface_send_configure(xdg_surface_, serial);
+    const Window& window = windows_[target_];
+    if (window.popup != nullptr) {
+      xdg_popup_send_configure(window.popup, 0, 0, width, height);
+    } else {
+      wl_array states;
+      wl_array_init(&states);
+      xdg_toplevel_send_configure(window.toplevel, width, height, &states);
+      wl_array_release(&states);
+    }
+    xdg_surface_send_configure(window.xdg_surface, serial);
   });
   return serial;
 }
 
 void FakeCompositor::PreferredScale(uint32_t scale) {
-  Invoke([&] { wp_fractional_scale_v1_send_preferred_scale(fractional_scale_, scale); });
+  Invoke([&] {
+    wp_fractional_scale_v1_send_preferred_scale(windows_[target_].fractional_scale, scale);
+  });
 }
 
 void FakeCompositor::Close() {
-  Invoke([this] { xdg_toplevel_send_close(toplevel_); });
+  Invoke([this] { xdg_toplevel_send_close(windows_[target_].toplevel); });
+}
+
+void FakeCompositor::PopupDone() {
+  Invoke([this] {
+    std::erase(grabs_, target_);
+    xdg_popup_send_popup_done(windows_[target_].popup);
+  });
 }
 
 void FakeCompositor::Ping(uint32_t serial) {
@@ -549,7 +738,8 @@ void FakeCompositor::FinishFrames() {
 }
 
 void FakeCompositor::PostSurfaceError(uint32_t code) {
-  Invoke([&] { wl_resource_post_error(xdg_surface_, code, "raised by the test"); });
+  Invoke(
+    [&] { wl_resource_post_error(windows_[target_].xdg_surface, code, "raised by the test"); });
 }
 
 void FakeCompositor::Disconnect() {
@@ -572,7 +762,7 @@ uint32_t FakeCompositor::PointerEnter(double x, double y) {
   uint32_t serial = 0;
   Send(pointer_, [&] {
     serial = wl_display_next_serial(display_);
-    wl_pointer_send_enter(pointer_, serial, surface_, wl_fixed_from_double(x),
+    wl_pointer_send_enter(pointer_, serial, TargetSurface(), wl_fixed_from_double(x),
                           wl_fixed_from_double(y));
   });
   return serial;
@@ -580,7 +770,7 @@ uint32_t FakeCompositor::PointerEnter(double x, double y) {
 
 void FakeCompositor::PointerLeave() {
   Send(pointer_,
-       [&] { wl_pointer_send_leave(pointer_, wl_display_next_serial(display_), surface_); });
+       [&] { wl_pointer_send_leave(pointer_, wl_display_next_serial(display_), TargetSurface()); });
 }
 
 void FakeCompositor::PointerMotion(double x, double y) {
@@ -633,15 +823,16 @@ uint32_t FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
       *added = key;
     }
     serial = wl_display_next_serial(display_);
-    wl_keyboard_send_enter(keyboard_, serial, surface_, &keys);
+    wl_keyboard_send_enter(keyboard_, serial, TargetSurface(), &keys);
     wl_array_release(&keys);
   });
   return serial;
 }
 
 void FakeCompositor::KeyboardLeave() {
-  Send(keyboard_,
-       [&] { wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), surface_); });
+  Send(keyboard_, [&] {
+    wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), TargetSurface());
+  });
 }
 
 uint32_t FakeCompositor::Key(uint32_t key, bool pressed) {
@@ -655,11 +846,11 @@ uint32_t FakeCompositor::Key(uint32_t key, bool pressed) {
 }
 
 void FakeCompositor::TextInputEnter() {
-  Send(text_input_, [&] { zwp_text_input_v3_send_enter(text_input_, surface_); });
+  Send(text_input_, [&] { zwp_text_input_v3_send_enter(text_input_, TargetSurface()); });
 }
 
 void FakeCompositor::TextInputLeave() {
-  Send(text_input_, [&] { zwp_text_input_v3_send_leave(text_input_, surface_); });
+  Send(text_input_, [&] { zwp_text_input_v3_send_leave(text_input_, TargetSurface()); });
 }
 
 void FakeCompositor::Preedit(const char* text, int32_t cursor_begin, int32_t cursor_end) {
@@ -705,7 +896,7 @@ void FakeCompositor::OfferSelection(const std::vector<std::string>& types) {
 void FakeCompositor::DragEnter(const std::vector<std::string>& types) {
   Send(data_device_, [&] {
     wl_resource* offer = MakeOffer(types);
-    wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), surface_, 0, 0,
+    wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), TargetSurface(), 0, 0,
                               offer);
   });
 }

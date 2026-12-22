@@ -48,8 +48,8 @@ struct WindowGlobals {
   ConfigureGate* gate = nullptr;          // Never null.
 };
 
-// An xdg_toplevel window. Belongs to the UI thread; only the closures from `PrepareCommit` run on
-// the render thread. Must be destroyed before its platform.
+// An xdg_toplevel window, or an xdg_popup of another window. Belongs to the UI thread; only the
+// closures from `PrepareCommit` run on the render thread. Must be destroyed before its platform.
 //
 // A delegate may destroy the window from a task given to `Platform::Post`, but not from inside a
 // call to the delegate: the window is still handling the event that caused it.
@@ -58,8 +58,15 @@ class WaylandWindow final : public PlatformWindow {
   // Creates the surface and makes the initial commit, without a buffer.
   static std::expected<std::unique_ptr<WaylandWindow>, Error> Create(
     const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate);
+  // Likewise for a popup, as `Platform::CreatePopup` says. Fails if `parent` was not configured
+  // yet, or is a popup that the compositor has closed.
+  static std::expected<std::unique_ptr<WaylandWindow>, Error> CreatePopup(
+    const WindowGlobals& globals, const WaylandWindow& parent, const PopupOptions& options,
+    WindowDelegate* delegate);
 
   ~WaylandWindow() override;
+
+  bool is_popup() const { return popup_ != nullptr; }
 
   // Where the seat sends input: null before the first configure and once detached.
   WindowDelegate* input_delegate() const { return configured_ ? delegate_ : nullptr; }
@@ -95,10 +102,18 @@ class WaylandWindow final : public PlatformWindow {
   static void HandleToplevelConfigure(void* data, xdg_toplevel* toplevel, int32_t width,
                                       int32_t height, wl_array* states);
   static void HandleClose(void* data, xdg_toplevel* toplevel);
+  static void HandlePopupConfigure(void* data, xdg_popup* popup, int32_t x, int32_t y,
+                                   int32_t width, int32_t height);
+  static void HandlePopupDone(void* data, xdg_popup* popup);
   static void HandlePreferredScale(void* data, wp_fractional_scale_v1* object, uint32_t scale);
   static void HandleFrameDone(void* data, wl_callback* callback, uint32_t time);
 
-  bool Init(const WindowGlobals& globals, const PlatformWindowOptions& options);
+  // What both kinds of window have, then the role of one of them, then `Commit`.
+  bool InitSurface(const WindowGlobals& globals);
+  bool InitToplevel(const WindowGlobals& globals, const PlatformWindowOptions& options);
+  bool InitPopup(const WindowGlobals& globals, const WaylandWindow& parent,
+                 const PopupOptions& options);
+  void Commit();
   WindowMetrics metrics() const;
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size);
@@ -107,11 +122,12 @@ class WaylandWindow final : public PlatformWindow {
   WaylandSeat* const seat_;            // UI thread only.
   WaylandClipboard* const clipboard_;  // UI thread only.
   ConfigureGate* const gate_;          // UI thread only.
-  // Set by `Init` and constant afterwards, so both threads may use them. Declared in creation
-  // order: the protocols require the reverse order for destruction.
+  // Set while the window is made and constant afterwards, so both threads may use them. A window
+  // has a toplevel or a popup. The protocols require destruction from the last to the first.
   Proxy<wl_surface> surface_;
   Proxy<xdg_surface> xdg_surface_;
   Proxy<xdg_toplevel> toplevel_;
+  Proxy<xdg_popup> popup_;
   Proxy<zxdg_toplevel_decoration_v1> decoration_;
   Proxy<wp_viewport> viewport_;
   Proxy<wp_fractional_scale_v1> fractional_scale_;
@@ -122,7 +138,8 @@ class WaylandWindow final : public PlatformWindow {
   CursorShape cursor_ = CursorShape::kDefault;
   TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;
-  int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
+  bool dismissed_ = false;     // The compositor has closed the popup.
+  int32_t pending_width_ = 0;  // From the role's configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;
   std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure; empty before the first.
   bool configured_ = false;         // The delegate has had `OnConfigure`.

@@ -4,6 +4,7 @@ mimikit_sources = files(
   'core/font_face.cpp',
   'core/geometry.cpp',
   'platform/linux/fontconfig_provider.cpp',
+  'reactive/signal.cpp',
   'renderer/shelf_packer.cpp',
   'text/glyph_rasterizer.cpp',
   'text/shaper.cpp',

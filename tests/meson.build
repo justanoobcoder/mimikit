@@ -13,12 +13,13 @@ unit_tests = executable(
   'scale_test.cpp',
   'shaper_test.cpp',
   'shelf_packer_test.cpp',
+  'signal_test.cpp',
   'task_queue_test.cpp',
   'test_fonts.cpp',
   'test_main.cpp',
   'text_layout_test.cpp',
   'window_test.cpp',
-  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig')],
+  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('threads')],
 )
 test('unit', unit_tests)
 

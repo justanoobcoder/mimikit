@@ -6,8 +6,9 @@ How the code works today. Why it was built this way, and what comes next, is in 
 
 | Directory | What it holds | May use |
 |---|---|---|
-| `include/mimikit` | Public headers: geometry, colors, errors | The standard library |
+| `include/mimikit` | Public headers: geometry, colors, errors, signals and `Prop` | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events. `FontFace`: a font file in memory, shared by both threads without a lock | |
+| `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -32,6 +33,21 @@ Wayland header and the Wayland backend no Vulkan header.
   synchronization and gain nothing.
 - The render thread creates the renderer itself, so loading the GPU driver overlaps with setting up the window.
 - `Platform::Post` is the only way back to the UI thread, and callable from anywhere.
+
+## Signals
+
+`signal.hpp` has the templates, which only hold values. The graph is in `src/reactive`, one per thread: a node for each
+signal, computed and effect, with an edge to everything it read in its last run. Each run drops the edges and collects
+them again. An edge knows its place at both ends, so removing it takes constant time however many read a signal.
+
+A change marks, then pulls. `set` gives the signal a new version, marks everything that depends on it as stale and
+queues the effects among it. When a queued effect's turn comes, it first brings the computeds it read up to date, and
+runs only if something it read has a new version. So it never sees a value that is only partly updated, and does not run
+for a computed that came out equal. Computeds are otherwise computed only when read.
+
+The queue is ordered by the age of the effects and drained when the outermost `Batch` ends, or at once without one.
+Running effects and the first run of a new one count as inside a batch, so what they change takes effect after them.
+A node destroyed while it runs, or while its sources are being checked, is unlinked at once and deleted afterwards.
 
 ## The life of a frame
 

@@ -40,7 +40,7 @@ app code
    |
 ui         widgets, layout, focus, style, accessibility roles
    |
-reactive   Signal, Computed, effects, scopes      (UI thread only)
+reactive   Signal, Computed, Effect, Batch        (UI thread only)
 text       shaping, line layout, editing model
 scene      immutable display list
    |                              |
@@ -88,8 +88,10 @@ int main() {
 
 - `Signal<T>` is a cheap shared handle, so capturing it by value in a lambda cannot dangle.
 - `App::Create` returns `std::expected<App, Error>`, because connecting to the compositor or Vulkan can fail.
-- `Prop<T>` accepts a value, a `Signal<T>` or a function. Reading a signal inside the function subscribes to it.
-- Each widget owns its effects. Destroying the widget unsubscribes them.
+- `Prop<T>` accepts a value, a `Signal<T>`, a `Computed<T>` or a function. Reading a signal inside the function
+  subscribes to it.
+- Each widget owns its effects. Destroying the widget unsubscribes them, so there is no separate scope type.
+- Debug builds assert that signals are used on the thread that made them, the UI thread.
 - Several `set` calls in one event handler are batched into one update.
 - Changing structure is explicit: `If(condition, builder)`, `For(items, key, builder)`, and `ListView` for long lists,
   which only creates visible rows.
@@ -111,7 +113,6 @@ Implemented, so described in [architecture.md](architecture.md). Decided but not
 
 - A small pool of worker threads for image decoding, shaping of long text and the app's own background jobs.
   `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
-- Debug builds will assert that signals are touched on the UI thread.
 - Glyph rasterising may move to the workers if measurements call for it.
 - Version 2 of text-input-v3 applies the cursor rectangle on the next surface commit, so moving the caret must always
   produce a frame. Umbriel offers version 1 today; both must work.

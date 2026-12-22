@@ -61,6 +61,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Format and present mode are queried again on every resize.** Caching them saved 0.4 ms per resize on lavapipe and
   nothing on NVIDIA, which is not worth the state.
 
+## Signals
+
+- **Reading a signal or a computed copies the value**, so that no reference can dangle. A large list costs a copy at
+  every read; a `shared_ptr` to it in the signal avoids that.
+- **A type that declares `==` without being able to compare does not compile** in a signal. Containers are checked one
+  level down through their `value_type`, but not a `std::map` or `std::pair` of values without `==`.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the

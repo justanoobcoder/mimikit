@@ -7,8 +7,8 @@
 #include <string>
 #include <string_view>
 
+#include "core/font_face.hpp"
 #include "mimikit/error.hpp"
-#include "text/font_face.hpp"
 
 namespace mimikit {
 

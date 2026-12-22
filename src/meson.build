@@ -1,10 +1,10 @@
 mimikit_sources = files(
   'app/render_thread.cpp',
   'app/window.cpp',
+  'core/font_face.cpp',
   'core/geometry.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'renderer/shelf_packer.cpp',
-  'text/font_face.cpp',
   'text/glyph_rasterizer.cpp',
   'text/shaper.cpp',
   'text/text_layout.cpp',

@@ -10,8 +10,8 @@
 
 #include <fontconfig/fontconfig.h>
 
+#include "core/font_face.hpp"
 #include "mimikit/error.hpp"
-#include "text/font_face.hpp"
 #include "text/font_provider.hpp"
 
 namespace mimikit {

@@ -9,7 +9,7 @@
 
 #include <doctest/doctest.h>
 
-#include "font_file.hpp"
+#include "test_fonts.hpp"
 
 namespace mimikit {
 namespace {
@@ -124,20 +124,6 @@ TEST_CASE("a broken font is an error") {
     CHECK_FALSE(rasterizer->IsScalable(face).has_value());
     CHECK_FALSE(rasterizer->Rasterize(face, 1, 20, 0).has_value());
   }
-}
-
-TEST_CASE("an unused face is forgotten") {
-  const auto rasterizer = MakeRasterizer();
-  int released = 0;
-  const auto source = LoadTestFont("DejaVuSans.ttf");
-  auto face = FontFace::Create(source->data(), [&released] { ++released; }, {});
-  Rasterize(*rasterizer, face, kDejaVuM, 12);
-  rasterizer->ForgetUnused();
-  CHECK(released == 0);
-  face.reset();
-  CHECK(released == 0);
-  rasterizer->ForgetUnused();
-  CHECK(released == 1);
 }
 
 }  // namespace

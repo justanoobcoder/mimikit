@@ -14,8 +14,7 @@ namespace {
 
 TextLayout Layout(std::string_view text, std::optional<float> max_width = std::nullopt,
                   const TextStyle& style = {.size = 20}) {
-  REQUIRE(TestFonts() != nullptr);
-  Shaper shaper(*TestFonts());
+  Shaper shaper(TestFonts());
   auto layout = TextLayout::Create(shaper, text, style, max_width);
   REQUIRE(layout.has_value());
   return *std::move(layout);

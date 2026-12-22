@@ -6,9 +6,9 @@
 #include <memory>
 #include <vector>
 
+#include "core/font_face.hpp"
+#include "core/pixel_size.hpp"
 #include "mimikit/error.hpp"
-#include "scene/frame.hpp"
-#include "text/font_face.hpp"
 
 namespace mimikit {
 
@@ -27,7 +27,8 @@ struct GlyphBitmap {
 };
 
 // Turns glyphs into bitmaps with FreeType, with grayscale antialiasing and without hinting. It
-// keeps every face it has opened. Not thread-safe: the render thread owns it.
+// keeps every face it has opened, as the font provider does. Not thread-safe: the render thread
+// owns it.
 class GlyphRasterizer {
  public:
   static std::expected<std::unique_ptr<GlyphRasterizer>, Error> Create();
@@ -44,9 +45,6 @@ class GlyphRasterizer {
   // and for a glyph with a side longer than `kMaxGlyphSide`.
   std::expected<GlyphBitmap, Error> Rasterize(const std::shared_ptr<const FontFace>& face,
                                               uint32_t glyph, float size, int quarter);
-
-  // Closes the faces that nothing else holds any more, which releases their data.
-  void ForgetUnused();
 
  private:
   struct Impl;

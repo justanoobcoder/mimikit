@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <unordered_map>
@@ -13,13 +12,13 @@
 
 #include <vulkan/vulkan.h>
 
+#include "core/font_face.hpp"
 #include "mimikit/error.hpp"
 #include "renderer/shelf_packer.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/vulkan_renderer.hpp"
-#include "text/font_face.hpp"
 #include "text/glyph_rasterizer.hpp"
 
 namespace mimikit {

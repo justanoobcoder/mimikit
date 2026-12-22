@@ -14,7 +14,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Text
 
 - **COLRv1 and SVG color glyphs are not drawn** in color: FreeType only hands out their layers and documents, and
-  drawing them needs a 2D vector renderer. Such a font shows its plain outlines, or nothing. COLRv0 is left to
+  drawing them needs a 2D vector renderer. Such a font shows its plain outlines, or nothing if it has none. COLRv0 is left to
   FreeType and untested, because no fixed font has it.
 - **Glyphs with a side over 1024 pixels are not drawn**, so that a huge font size cannot take unbounded memory.
   Drawing them as paths would need a second renderer.
@@ -33,6 +33,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   Package managers replace files instead, which is safe. Copying every font into memory would cost tens of megabytes for
   CJK and emoji fonts.
 - **Fonts installed or removed while the app runs are not noticed.** Lookups are cached for the life of the provider.
+- **Every font used stays open and mapped** until the app ends, in the font provider, the shaper and the renderer. The
+  kernel can drop the pages of a mapped file, so this costs little.
 - **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
 - **No tab stops.** A tab is as wide as a space, and other control characters are invisible or spaces.
 - **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such

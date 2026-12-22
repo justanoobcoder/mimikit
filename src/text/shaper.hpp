@@ -12,9 +12,9 @@
 #include <string_view>
 #include <vector>
 
+#include "core/font_face.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
-#include "text/font_face.hpp"
 #include "text/font_provider.hpp"
 #include "text/unicode.hpp"
 

@@ -37,9 +37,7 @@ Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float s
                              static_cast<uint32_t>(std::lround(kSize.height * scale))},
               .scale = scale,
               .background = {1, 1, 1, 1}};
-  FontconfigProvider* fonts = TestFonts();
-  REQUIRE(fonts != nullptr);
-  Shaper shaper(*fonts);
+  Shaper shaper(TestFonts());
   constexpr float kMargin = 8;
   const auto layout = TextLayout::Create(shaper, text, {.size = 16}, kSize.width - (2 * kMargin));
   REQUIRE(layout.has_value());

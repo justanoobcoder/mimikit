@@ -7,9 +7,9 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | Directory | What it holds | May use |
 |---|---|---|
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
-| `src/core` | Implementation of the public headers | |
+| `src/core` | Implementation of the public headers, and small types that every part uses. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -93,7 +93,7 @@ outside the frame are not rasterized.
 `GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a
 quarter-pixel subpixel position, or premultiplied RGBA for color glyphs. Fonts that only have bitmaps, such as Noto
 Color Emoji, are scaled from the nearest strike by averaging areas, and have no subpixel positions. A face stays open,
-and its file mapped, until `ForgetUnused`, which the atlas calls when it replaces an image.
+and its file mapped, for the life of the renderer.
 
 ### The glyph atlas
 

@@ -1,10 +1,10 @@
 #ifndef MIMIKIT_SCENE_FRAME_HPP_
 #define MIMIKIT_SCENE_FRAME_HPP_
 
-#include <cstdint>
 #include <variant>
 #include <vector>
 
+#include "core/pixel_size.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/color.hpp"
 #include "scene/glyph_run.hpp"
@@ -18,13 +18,6 @@ struct RoundedRect {
   Color fill{};
   float border_width = 0;
   Color border_color{};
-};
-
-struct PixelSize {
-  uint32_t width = 0;
-  uint32_t height = 0;
-
-  bool operator==(const PixelSize&) const = default;
 };
 
 // One thing to draw.

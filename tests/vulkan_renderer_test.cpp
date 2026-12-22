@@ -13,12 +13,12 @@
 #include <doctest/doctest.h>
 #include <vulkan/vulkan.h>
 
-#include "font_file.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
 #include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/pipeline.hpp"
+#include "test_fonts.hpp"
 #include "validated_renderer.hpp"
 
 namespace mimikit {

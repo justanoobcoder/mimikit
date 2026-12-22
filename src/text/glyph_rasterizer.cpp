@@ -306,9 +306,4 @@ std::expected<GlyphBitmap, Error> GlyphRasterizer::Rasterize(
   return RasterizeStrike(*opened, *face, glyph, size);
 }
 
-void GlyphRasterizer::ForgetUnused() {
-  // A count of one is ours: nothing else can make a new reference from it.
-  std::erase_if(impl_->faces, [](const auto& entry) { return entry.second.font.use_count() == 1; });
-}
-
 }  // namespace mimikit

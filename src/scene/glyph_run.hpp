@@ -5,9 +5,9 @@
 #include <memory>
 #include <vector>
 
+#include "core/font_face.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/color.hpp"
-#include "text/font_face.hpp"
 
 namespace mimikit {
 

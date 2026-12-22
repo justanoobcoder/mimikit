@@ -20,8 +20,7 @@ std::vector<ShapedRun> Shape(Shaper& shaper, std::string_view text, const FontQu
 }
 
 std::vector<ShapedRun> Shape(std::string_view text) {
-  REQUIRE(TestFonts() != nullptr);
-  Shaper shaper(*TestFonts());
+  Shaper shaper(TestFonts());
   return Shape(shaper, text);
 }
 
@@ -43,10 +42,6 @@ std::vector<size_t> Clusters(const ShapedRun& run) {
   std::vector<size_t> clusters(run.glyphs.size());
   std::ranges::transform(run.glyphs, clusters.begin(), &ShapedGlyph::cluster);
   return clusters;
-}
-
-bool IsFont(const ShapedRun& run, std::string_view file) {
-  return run.font->options().name.ends_with(file);
 }
 
 TEST_CASE("precomposed and decomposed Vietnamese letters shape alike") {
@@ -106,26 +101,26 @@ TEST_CASE("an emoji sequence is one glyph of the emoji font") {
     CAPTURE(text);
     const auto runs = Shape(text);
     REQUIRE(runs.size() == 1);
-    CHECK(IsFont(runs[0], "/NotoColorEmoji.ttf"));
+    CHECK(IsFile(runs[0].font, "NotoColorEmoji.ttf"));
     CHECK(runs[0].glyphs.size() == 1);
     CHECK(runs[0].advance > 0);
   }
 }
 
 TEST_CASE("presentation chooses between the text and the emoji font") {
-  CHECK(IsFont(Shape("\u2614")[0], "/NotoColorEmoji.ttf"));
-  CHECK(IsFont(Shape("\u2614\uFE0E")[0], "/DejaVuSans.ttf"));
-  CHECK(IsFont(Shape("\u263A")[0], "/DejaVuSans.ttf"));
-  CHECK(IsFont(Shape("\u263A\uFE0F")[0], "/NotoColorEmoji.ttf"));
+  CHECK(IsFile(Shape("\u2614")[0].font, "NotoColorEmoji.ttf"));
+  CHECK(IsFile(Shape("\u2614\uFE0E")[0].font, "DejaVuSans.ttf"));
+  CHECK(IsFile(Shape("\u263A")[0].font, "DejaVuSans.ttf"));
+  CHECK(IsFile(Shape("\u263A\uFE0F")[0].font, "NotoColorEmoji.ttf"));
   const auto digits = Shape("0123 #*");
   REQUIRE(digits.size() == 1);
-  CHECK(IsFont(digits[0], "/DejaVuSans.ttf"));
+  CHECK(IsFile(digits[0].font, "DejaVuSans.ttf"));
 }
 
 TEST_CASE("text in several fonts is split between them") {
   const auto runs = Shape("a \U0001F600 b");
   REQUIRE(runs.size() == 3);
-  CHECK(IsFont(runs[1], "/NotoColorEmoji.ttf"));
+  CHECK(IsFile(runs[1].font, "NotoColorEmoji.ttf"));
   CHECK(Clusters(runs[1]) == std::vector<size_t>{2});
   CHECK(Clusters(runs[2]) == std::vector<size_t>{6, 7});
 }
@@ -133,13 +128,12 @@ TEST_CASE("text in several fonts is split between them") {
 TEST_CASE("a character no font has is the primary font's missing glyph") {
   const auto runs = Shape("\U0010FFF0");
   REQUIRE(runs.size() == 1);
-  CHECK(IsFont(runs[0], "/DejaVuSans.ttf"));
+  CHECK(IsFile(runs[0].font, "DejaVuSans.ttf"));
   CHECK(Ids(runs[0]) == std::vector<uint32_t>{0});
 }
 
 TEST_CASE("brackets take the script of the text around them") {
-  REQUIRE(TestFonts() != nullptr);
-  Shaper shaper(*TestFonts());
+  Shaper shaper(TestFonts());
   const auto text = shaper.Itemize(DecodeUtf8("(a \u0431 (c) \u0434)"), {});
   REQUIRE(text.has_value());
   // Latin "(a ", Cyrillic, Latin "c" in its brackets after it, Cyrillic up to the last bracket.
@@ -168,8 +162,7 @@ TEST_CASE("a tab is as wide as a space") {
 }
 
 TEST_CASE("the variable font is shaped at its weight") {
-  REQUIRE(TestFonts() != nullptr);
-  Shaper shaper(*TestFonts());
+  Shaper shaper(TestFonts());
   const auto width = [&shaper](int weight) {
     return Advance(Shape(shaper, "minimum", {.family = "Inter Variable", .weight = weight}));
   };
@@ -178,8 +171,7 @@ TEST_CASE("the variable font is shaped at its weight") {
 }
 
 TEST_CASE("shaped items are cached and the least recently used is dropped") {
-  REQUIRE(TestFonts() != nullptr);
-  Shaper shaper(*TestFonts(), 2);
+  Shaper shaper(TestFonts(), 2);
   const auto first = Shape(shaper, "one");
   CHECK(shaper.cache_misses() == 1);
   CHECK(Shape(shaper, "one")[0].glyphs == first[0].glyphs);

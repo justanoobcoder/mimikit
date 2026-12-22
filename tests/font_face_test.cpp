@@ -1,4 +1,4 @@
-#include "text/font_face.hpp"
+#include "core/font_face.hpp"
 
 #include <array>
 #include <cstddef>

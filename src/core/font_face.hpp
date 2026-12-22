@@ -1,5 +1,5 @@
-#ifndef MIMIKIT_TEXT_FONT_FACE_HPP_
-#define MIMIKIT_TEXT_FONT_FACE_HPP_
+#ifndef MIMIKIT_CORE_FONT_FACE_HPP_
+#define MIMIKIT_CORE_FONT_FACE_HPP_
 
 #include <cstddef>
 #include <cstdint>
@@ -61,4 +61,4 @@ class FontFace {
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_TEXT_FONT_FACE_HPP_
+#endif  // MIMIKIT_CORE_FONT_FACE_HPP_

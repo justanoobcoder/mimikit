@@ -6,6 +6,7 @@
 #include "renderer/vulkan/check.hpp"
 
 namespace mimikit {
+
 void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& before,
                      const ImageUse& after) {
   const VkImageMemoryBarrier2 barrier{

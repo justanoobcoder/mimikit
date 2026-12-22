@@ -1,6 +1,7 @@
 #include "renderer/vulkan/glyph_atlas.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <span>
 #include <utility>
 
@@ -217,8 +218,6 @@ std::expected<void, Error> GlyphAtlas::Replace(bool color, uint32_t side) {
   ++stats_.replacements;
   std::erase_if(
     glyphs_, [color](const auto& entry) { return !entry.second || entry.second->color == color; });
-  // A good moment to close fonts that are gone, since their glyphs are rarely needed again.
-  rasterizer_->ForgetUnused();
   return {};
 }
 

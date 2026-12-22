@@ -119,12 +119,16 @@ Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kC
 
 ## Threads and frames
 
-Implemented, so described in [architecture.md](architecture.md). Decided but not built yet:
+Implemented, so described in [architecture.md](architecture.md). The jobs of `App::Spawn` have these rules of ownership:
 
-- A small pool of worker threads for the app's own background jobs, and later for image decoding and shaping of long
-  text. `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. A job has no owner that cancels it:
-  `done` holds signals, which cannot dangle, and an app that wants only the newest result counts its requests. `~App`
-  drops the jobs that wait and waits for those that run, because a thread that outlives the app could use what is gone.
+- A job has no owner that cancels it: `done` holds signals, which cannot dangle, and an app that wants only the newest
+  result counts its requests.
+- `~App` drops the jobs that wait and waits for those that run, because a thread that outlives the app could use what is
+  gone.
+
+Decided but not built yet:
+
+- The workers also decode images and shape long text.
 - Glyph rasterising may move to the workers if measurements call for it.
 
 ## Text input and surrounding text

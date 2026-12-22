@@ -124,6 +124,12 @@ class FakePlatform final : public Platform {
   void Post(std::move_only_function<void()> task) override {
     const std::scoped_lock lock(mutex_);
     tasks_.push_back(std::move(task));
+    posted_.notify_one();
+  }
+  // Blocks until a task waits, for those that another thread posts.
+  void WaitForTask() {
+    std::unique_lock lock(mutex_);
+    posted_.wait(lock, [this] { return !tasks_.empty(); });
   }
 
   // Of the windows in the order they were created, also the closed ones.
@@ -160,6 +166,7 @@ class FakePlatform final : public Platform {
   int commits_ = 0;
   std::vector<CursorShape> cursors_;
   std::mutex mutex_;
+  std::condition_variable posted_;
   std::deque<std::move_only_function<void()>> tasks_;
 };
 

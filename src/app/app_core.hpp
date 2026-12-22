@@ -10,6 +10,7 @@
 
 #include "app/render_thread.hpp"
 #include "app/window.hpp"
+#include "app/worker_pool.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/app.hpp"
@@ -27,7 +28,8 @@
 namespace mimikit {
 
 // What an App does, over a platform, a render thread and fonts that it is given, so that tests can
-// give it fakes. UI thread only, except Post. The public functions are those of App.
+// give it fakes. UI thread only, except Post. The public functions are those of App, and Spawn
+// takes the job that App::Spawn makes.
 class AppCore {
  public:
   AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
@@ -41,6 +43,7 @@ class AppCore {
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);
+  void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
 
  private:
   // What the Root of the window with this id asks of the app.
@@ -105,8 +108,10 @@ class AppCore {
   // Until a closed popup is gone from the window system, which allows no other one before.
   bool popup_exists_ = false;
   // Destroyed bottom up: the platform outlives the render thread, which outlives every Window, and
-  // the fonts outlive the shaper, which outlives every Root. A WindowHost outlives its Root.
+  // the workers, which post to it. The fonts outlive the shaper, which outlives every Root. A
+  // WindowHost outlives its Root.
   std::unique_ptr<Platform> platform_;
+  WorkerPool workers_;
   std::unique_ptr<FontProvider> fonts_;
   Shaper shaper_;
   std::unique_ptr<RenderThread> render_thread_;

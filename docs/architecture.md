@@ -17,7 +17,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/platform/linux` | `FontconfigProvider`, `PortalSettings` | fontconfig and sd-bus headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
-| `src/app` | `RenderThread` and `Window`, which connect the interfaces; `App` and `AppCore` | |
+| `src/app` | `RenderThread` and `Window`, which connect the interfaces; `WorkerPool`; `App` and `AppCore` | |
 
 `tests/check_includes.py` enforces the last column. The renderer receives a native window as two `void*`, so it needs no
 Wayland header and the Wayland backend no Vulkan header.
@@ -28,12 +28,24 @@ Wayland header and the Wayland backend no Vulkan header.
 |---|---|
 | UI (the main thread) | The event loop, `Window`, `PlatformWindow`, the widgets, `Root`, signals, the `Shaper` |
 | Render (one per process) | The Vulkan device, swapchains, the glyph atlas, every `wl_surface.commit` after the first |
+| Workers (at most 4) | The `work` of a [background job](#background-jobs) while it runs |
 
 - The UI thread is the main thread because macOS requires it, and Windows ties windows to the thread that made them.
 - One render thread is enough: a GUI frame is a few draw calls, so recording commands in parallel would add
   synchronization and gain nothing.
 - The render thread creates the renderer itself, so loading the GPU driver overlaps with setting up the window.
 - `Platform::Post` is the only way back to the UI thread, and callable from anywhere.
+
+### Background jobs
+
+`App::Spawn` wraps `work` and `done` in a `detail::Job`, which also keeps the result, and queues it on the `WorkerPool`.
+A thread starts only when more jobs wait than threads are free, up to four, then stays and sleeps on a condition
+variable. Workers take jobs in the order queued.
+
+A job has one owner at a time: the queue, the worker that runs it, then the task that the worker posts, which finishes
+it in a `Batch`. So it needs no lock of its own, and it is always destroyed on the UI thread, as `done` may hold
+signals: by that task, by the platform if the task never runs, or by the pool's destructor if no worker took it. That
+destructor first drops the jobs that wait and then joins the threads.
 
 ## App
 
@@ -53,12 +65,13 @@ tasks hold the id, never the window:
 
 ### Where code of the app runs
 
-All of it on the UI thread, inside a `Batch`, so effects run before the dispatch ends:
+All of it on the UI thread, inside a `Batch`, so effects run before the dispatch ends. The one exception is the `work`
+of `Spawn`, which runs on a worker:
 
 | Code | Called from |
 |---|---|
 | The builder of a window | `OpenWindow`, untracked, before it creates the window |
-| A task given to `Post` | `Platform::Run` |
+| A task given to `Post`, the `done` of `Spawn` | `Platform::Run` |
 | `on_error` | Wherever the error is found: `OpenWindow`, a callback of a window, `Run` |
 | Effects and the functions of props | The end of the batch that changed what they read, or the call that made them |
 

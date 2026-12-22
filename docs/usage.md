@@ -220,9 +220,40 @@ their state and the focus. A row reads its item through the signal it gets, whic
 close button closes that window, and `Run` returns when the last one has closed, or after `Quit`. Open a window before
 `Run`: without one it returns at once. A signal captured by the builders of two windows keeps both up to date.
 
+## Background work
+
+The UI thread must not wait for files, the network or long computations. `App::Spawn(work, done)` runs `work` on one of
+a few worker threads and then `done` on the UI thread, with what `work` returned:
+
+```cpp
+const auto latest = std::make_shared<int>(0);
+const auto search = [&app = *app, latest, matches](std::string query) {
+  const int request = ++*latest;
+  app.Spawn([query] { return Find(query); },
+            [latest, request, matches](std::vector<std::string> found) {
+              if (request == *latest) {
+                matches.set(std::move(found));
+              }
+            });
+};
+```
+
+`work` must not touch signals or the `App`: hand it copies of what it reads. `done` may use both. A job cannot be
+cancelled, so an app that wants only the newest result counts its requests, as above. A job does not keep `Run` from
+returning, but destroying the `App` waits for the jobs that are running, so long work needs a flag of its own that ends
+it:
+
+```cpp
+const auto stop = std::make_shared<std::atomic<bool>>(false);
+app->Spawn([stop] { Index(*stop); }, [] {});  // `Index` returns soon after the flag is set.
+const int code = app->Run();
+*stop = true;
+return code;
+```
+
 ## Threads
 
-Everything belongs to the UI thread, which is the main thread. Work on other threads hands its results back with
+Everything belongs to the UI thread, which is the main thread. A thread of the app's own hands its results back with
 `App::Post`, the only function that any thread may call:
 
 ```cpp

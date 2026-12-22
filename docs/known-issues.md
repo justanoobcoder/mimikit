@@ -7,6 +7,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A window closed last stays on screen until the `App` is destroyed or `Run` runs again**, because the task that
   destroys it may still be waiting when `Run` returns. A program that goes on working after `Run` would have to destroy
   its `App` first.
+- **Destroying the `App` waits for the running jobs while its windows stay on screen**, frozen, for the same reason. A
+  thread cannot be stopped from outside, so a long job needs a flag of the app that ends it.
 
 ## Wayland
 

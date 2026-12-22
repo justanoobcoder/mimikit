@@ -46,4 +46,6 @@ void App::Quit() { core_->Quit(); }
 
 void App::Post(std::move_only_function<void()> task) { core_->Post(std::move(task)); }
 
+void App::SpawnJob(std::unique_ptr<detail::Job> job) { core_->Spawn(std::move(job)); }
+
 }  // namespace mimikit

@@ -3,11 +3,15 @@
 
 // The application: the connection to the window system, its windows and the event loop.
 
+#include <concepts>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <type_traits>
+#include <utility>
 
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
@@ -19,6 +23,60 @@ namespace mimikit {
 
 // The library's side of an App. Apps only see App.
 class AppCore;
+
+namespace detail {
+
+// What App::Spawn hands to the library. Run is called on a worker thread, then Finish on the UI
+// thread, where the job is also destroyed, whether or not they were called.
+class Job {
+ public:
+  Job() = default;
+  Job(const Job&) = delete;
+  Job& operator=(const Job&) = delete;
+  virtual ~Job() = default;
+
+  virtual void Run() = 0;
+  virtual void Finish() = 0;
+};
+
+// Whether `Done` can be called with what a work function returned, which is nothing for void.
+template <typename Done, typename Result>
+concept TakesResult =
+  (std::is_void_v<Result> && std::invocable<Done>) ||
+  (std::move_constructible<std::decay_t<Result>> && std::invocable<Done, std::decay_t<Result>>);
+
+template <typename Work, typename Done>
+class FunctionJob final : public Job {
+ public:
+  template <typename W, typename D>
+  FunctionJob(W&& work, D&& done) : work_(std::forward<W>(work)), done_(std::forward<D>(done)) {}
+
+  void Run() override {
+    if constexpr (std::is_void_v<Result>) {
+      std::invoke(std::move(work_));
+    } else {
+      result_.emplace(std::invoke(std::move(work_)));
+    }
+  }
+
+  void Finish() override {
+    if constexpr (std::is_void_v<Result>) {
+      std::invoke(std::move(done_));
+    } else {
+      std::invoke(std::move(done_), std::move(*result_));
+    }
+  }
+
+ private:
+  using Result = std::invoke_result_t<Work>;
+  struct Nothing {};
+
+  Work work_;
+  Done done_;
+  std::conditional_t<std::is_void_v<Result>, Nothing, std::optional<std::decay_t<Result>>> result_;
+};
+
+}  // namespace detail
 
 // Whether the widgets are drawn light or dark.
 enum class ColorScheme : uint8_t {
@@ -48,8 +106,8 @@ struct WindowOptions {
 // thread, and apart from Post only it may use the App, its signals and its Elements. A moved-from
 // App may only be assigned to or destroyed.
 //
-// Handlers, tasks given to Post and effects run on the UI thread, inside a Batch: what they change
-// takes effect together, before the next event is handled.
+// Handlers, tasks given to Post, the `done` of Spawn and effects run on the UI thread, inside a
+// Batch: what they change takes effect together, before the next event is handled.
 class App {
  public:
   // Connects to the window system and loads the list of fonts, while the GPU driver starts on the
@@ -60,8 +118,9 @@ class App {
   App& operator=(App&& other) noexcept;
   App(const App&) = delete;
   App& operator=(const App&) = delete;
-  // Closes the windows that are still open. Tasks still waiting are dropped. Must not be called
-  // from a handler, task or effect that the App runs.
+  // Closes the windows that are still open. Tasks and jobs still waiting are dropped, and jobs that
+  // are running are waited for. Must not be called from a handler, task or effect that the App
+  // runs.
   ~App();
 
   // Opens a window with the content that `build` returns. `build` is called before this returns,
@@ -90,8 +149,30 @@ class App {
   // copy of a signal, which belongs to the UI thread.
   void Post(std::move_only_function<void()> task);
 
+  // Runs `work` on a worker thread, and then `done` on the UI thread with what `work` returned, or
+  // without arguments if it returned void. UI thread only, also before Run. There are a few
+  // workers, so jobs start in the order spawned, and wait while all of them are busy.
+  //
+  // `work` must not use signals or the App, and what it shares with the UI thread needs a lock. It
+  // is not run at all if the App is destroyed first. `done` runs while Run runs. Both functions and
+  // the result are destroyed on the UI thread, so `done` may hold signals.
+  //
+  // A job cannot be cancelled and does not keep Run from returning, but ~App waits for it: a long
+  // one needs a flag of the app that ends it.
+  template <typename Work, typename Done>
+    requires std::constructible_from<std::decay_t<Work>, Work> &&
+             std::constructible_from<std::decay_t<Done>, Done> &&
+             std::invocable<std::decay_t<Work>> &&
+             detail::TakesResult<std::decay_t<Done>, std::invoke_result_t<std::decay_t<Work>>>
+  void Spawn(Work&& work, Done&& done) {
+    SpawnJob(std::make_unique<detail::FunctionJob<std::decay_t<Work>, std::decay_t<Done>>>(
+      std::forward<Work>(work), std::forward<Done>(done)));
+  }
+
  private:
   explicit App(std::unique_ptr<AppCore> core);
+
+  void SpawnJob(std::unique_ptr<detail::Job> job);
 
   std::unique_ptr<AppCore> core_;
 };

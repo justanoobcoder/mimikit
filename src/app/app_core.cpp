@@ -16,6 +16,7 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
         return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
       }),
       platform_(std::move(platform)),
+      workers_(*platform_),
       fonts_(std::move(fonts)),
       shaper_(*fonts_),
       render_thread_(std::move(render_thread)) {

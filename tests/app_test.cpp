@@ -1,7 +1,10 @@
+#include <condition_variable>
 #include <cstdlib>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -70,6 +73,20 @@ struct Fixture {
     Finish(*render_thread);
     platform->delegate(window).OnFrameDone();
     return log.backgrounds.back();
+  }
+
+  // Runs what is posted, waiting for the workers, until `done`.
+  void RunUntil(const std::function<bool()>& done) const {
+    while (!done()) {
+      platform->WaitForTask();
+      CHECK(app->Run() == EXIT_SUCCESS);
+    }
+  }
+
+  // Spawns as App::Spawn does.
+  template <typename Work, typename Done>
+  void Spawn(Work work, Done done) const {
+    app->Spawn(std::make_unique<detail::FunctionJob<Work, Done>>(std::move(work), std::move(done)));
   }
 
   DrawLog log;
@@ -670,6 +687,212 @@ TEST_CASE("an app that ends with an open popup destroys it before its window") {
                 [](const std::string& event) { return event != "window" && event != "popup"; });
   REQUIRE(gone.size() == 3);
   CHECK(gone.front() == "popup");
+}
+
+// Jobs wait at it until the test lets them through.
+class Gate {
+ public:
+  void Pass() {
+    std::unique_lock lock(mutex_);
+    ++arrived_;
+    changed_.notify_all();
+    changed_.wait(lock, [this] { return open_ > 0; });
+    --open_;
+  }
+  void Open(int jobs) {
+    const std::scoped_lock lock(mutex_);
+    open_ += jobs;
+    changed_.notify_all();
+  }
+  void AwaitArrivals(int jobs) {
+    std::unique_lock lock(mutex_);
+    changed_.wait(lock, [this, jobs] { return arrived_ >= jobs; });
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  int arrived_ = 0;
+  int open_ = 0;
+};
+
+// Calls a function when the job that holds it is destroyed.
+class OnDestroy {
+ public:
+  explicit OnDestroy(std::function<void()> run) : run_(std::move(run)) {}
+  OnDestroy(OnDestroy&& other) noexcept : run_(std::exchange(other.run_, nullptr)) {}
+  OnDestroy(const OnDestroy&) = delete;
+  OnDestroy& operator=(const OnDestroy&) = delete;
+  OnDestroy& operator=(OnDestroy&&) = delete;
+  ~OnDestroy() {
+    if (run_) {
+      run_();
+    }
+  }
+
+ private:
+  std::function<void()> run_;
+};
+
+TEST_CASE("the result of a job reaches done on the UI thread, inside a Batch") {
+  Fixture f;
+  f.Open();
+  const Signal<int> first(0);
+  const Signal<int> second(0);
+  std::vector<int> sums;
+  const Effect watch([&sums, first, second] { sums.push_back(first.get() + second.get()); });
+  std::thread::id worker;
+  std::thread::id finisher;
+  f.Spawn([] { return std::this_thread::get_id(); },
+          [&](std::thread::id id) {
+            worker = id;
+            finisher = std::this_thread::get_id();
+            first.set(1);
+            second.set(2);
+          });
+  f.RunUntil([&finisher] { return finisher != std::thread::id(); });
+  CHECK(finisher == std::this_thread::get_id());
+  CHECK(worker != finisher);
+  CHECK(sums == std::vector{0, 3});
+}
+
+TEST_CASE("done of a job without a result takes no argument") {
+  Fixture f;
+  f.Open();
+  bool worked = false;
+  bool finished = false;
+  f.Spawn([&worked] { worked = true; }, [&finished] { finished = true; });
+  f.RunUntil([&finished] { return finished; });
+  CHECK(worked);
+}
+
+TEST_CASE("the functions and the result of a job need only be movable") {
+  struct Result {
+    explicit Result(int number) : value(std::make_unique<int>(number)) {}
+    std::unique_ptr<int> value;
+  };
+  Fixture f;
+  f.Open();
+  int got = 0;
+  f.Spawn(
+    [number = std::make_unique<int>(2)] { return Result(*number); },
+    [&got, factor = std::make_unique<int>(3)](Result result) { got = *result.value * *factor; });
+  f.RunUntil([&got] { return got != 0; });
+  CHECK(got == 6);
+}
+
+TEST_CASE("at most four jobs run at once, and the others start in the order spawned") {
+  Fixture f;
+  f.Open();
+  Gate busy;
+  Gate last;
+  std::mutex mutex;
+  std::set<std::thread::id> threads;  // Guarded by `mutex`.
+  std::vector<int> started;           // Guarded by `mutex`.
+  int finished = 0;
+  const auto spawn = [&](Gate* gate, int number) {
+    f.Spawn(
+      [&, gate, number] {
+        {
+          const std::scoped_lock lock(mutex);
+          threads.insert(std::this_thread::get_id());
+          started.push_back(number);
+        }
+        if (gate != nullptr) {
+          gate->Pass();
+        }
+      },
+      [&finished] { ++finished; });
+  };
+  spawn(&busy, 0);
+  spawn(&busy, 0);
+  spawn(&busy, 0);
+  spawn(&last, 0);
+  busy.AwaitArrivals(3);
+  last.AwaitArrivals(1);
+  for (int number = 1; number <= 5; ++number) {
+    spawn(nullptr, number);
+  }
+  // One thread is free for the jobs that wait.
+  last.Open(1);
+  f.RunUntil([&finished] { return finished == 6; });
+  {
+    const std::scoped_lock lock(mutex);
+    CHECK(started == std::vector{0, 0, 0, 0, 1, 2, 3, 4, 5});
+    CHECK(threads.size() == 4);
+  }
+  busy.Open(3);
+  f.RunUntil([&finished] { return finished == 9; });
+}
+
+TEST_CASE("a job spawned from done runs on the thread that is idle") {
+  Fixture f;
+  f.Open();
+  std::vector<std::thread::id> threads;
+  std::function<void()> spawn = [&] {
+    f.Spawn([] { return std::this_thread::get_id(); },
+            [&](std::thread::id id) {
+              threads.push_back(id);
+              if (threads.size() < 3) {
+                spawn();
+              }
+            });
+  };
+  spawn();
+  f.RunUntil([&threads] { return threads.size() == 3; });
+  CHECK(std::set(threads.begin(), threads.end()).size() == 1);
+}
+
+TEST_CASE("destroying the app waits for the jobs that run, and drops those that wait") {
+  Gate gate;
+  int finished = 0;
+  std::mutex mutex;
+  bool ran_queued = false;
+  Fixture f;
+  for (int i = 0; i < 4; ++i) {
+    f.Spawn(
+      [&] {
+        gate.Pass();
+        const std::scoped_lock lock(mutex);
+        ++finished;
+      },
+      [] {});
+  }
+  gate.AwaitArrivals(4);
+  // Lets the running ones go only once the app drops this one.
+  f.Spawn([&ran_queued] { ran_queued = true; }, [open = OnDestroy([&gate] { gate.Open(4); })] {});
+  f.app.reset();
+  CHECK(finished == 4);
+  CHECK_FALSE(ran_queued);
+}
+
+TEST_CASE("a job is destroyed on the UI thread, whether or not it ran") {
+  Gate gate;
+  std::mutex mutex;
+  std::vector<std::thread::id> destroyed;  // Guarded by `mutex`.
+  const auto probe = [&] {
+    return OnDestroy([&] {
+      const std::scoped_lock lock(mutex);
+      destroyed.push_back(std::this_thread::get_id());
+    });
+  };
+  Fixture f;
+  f.Open();
+  bool finished = false;
+  f.Spawn([held = probe()] {}, [&finished, held = probe()] { finished = true; });
+  f.RunUntil([&finished] { return finished; });
+  // One that has finished, but whose done never runs.
+  f.Spawn([held = probe()] {}, [held = probe()] {});
+  f.platform->WaitForTask();
+  // Four that run while the app is destroyed, and one that waits.
+  for (int i = 0; i < 4; ++i) {
+    f.Spawn([&gate, held = probe()] { gate.Pass(); }, [held = probe()] {});
+  }
+  gate.AwaitArrivals(4);
+  f.Spawn([held = probe()] {}, [held = probe(), open = OnDestroy([&gate] { gate.Open(4); })] {});
+  f.app.reset();
+  const std::scoped_lock lock(mutex);
+  CHECK(destroyed == std::vector(14, std::this_thread::get_id()));
 }
 
 }  // namespace

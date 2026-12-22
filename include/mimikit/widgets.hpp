@@ -558,8 +558,9 @@ struct MenuItem {
 };
 
 // Shows `child` as it is, with a menu on it. A press of the secondary button on it opens the menu
-// at the pointer, and the Menu key or Shift+F10, while the focus is in it, at the focused widget,
-// or at the caret of a focused text field. In the menu the arrow keys, Home, End, Page Up, Page
+// at the pointer, and the Menu key or Shift+F10, while the focus is in it, at the focused widget:
+// at the caret of a text field, at the selected row of a ListView, and at the corner of a Scroll or
+// of a ListView without a selected row. In the menu the arrow keys, Home, End, Page Up, Page
 // Down, typing and Enter, or a click, choose, and Escape or a click elsewhere closes it.
 //
 // `items` is called each time the menu is about to open, on the UI thread, and what it reads is not

@@ -177,7 +177,7 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
     const std::optional<size_t> index = chosen.Peek();
     const std::function<void()> on_click =
       index ? std::move(items[*index].on_click) : std::function<void()>();
-    // Destroys this function and the items, which may hold a lot.
+    // Has this function and the items, which may hold a lot, destroyed once it returns.
     menu_effect_.reset();
     if (on_click) {
       const detail::UntrackedScope untracked;

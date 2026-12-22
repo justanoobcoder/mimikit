@@ -209,7 +209,7 @@ without that. It does not scroll by itself: put content that may be higher than 
 ## Context menus
 
 `ContextMenu` puts a menu on a widget. A press of the secondary button opens it at the pointer, and the Menu key or
-Shift+F10 at the focused widget. Its items are asked for each time, so they can fit the state of the app:
+Shift+F10 at the focused widget, or at its caret or selected row. Its items are asked for each time, so they can fit the state of the app:
 
 ```cpp
 ui::ContextMenu(ui::Text(name), [name] {

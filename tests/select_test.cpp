@@ -106,6 +106,25 @@ TEST_CASE("a click opens a popup as wide as the Select and as high as the items"
   CHECK(popup.size.height <= (3 * RowHeight()) + (2 * style::kPopupPadding) + 1);
 }
 
+TEST_CASE("a popup that a key opens ends the hover of the pointer elsewhere") {
+  Log log;
+  TestWindow window(Column({.align = Align::kStart}, Element(std::make_unique<Control>(&log, "a")),
+                           Select({.items = Texts{"one"}, .selected = Signal<int>(0)})));
+  window.root.OnFocusChange(true);
+  window.Paint(300, 200);
+  Send(window, PointerAction::kMove, 5, 5);
+  Down(window, Key::kTab);
+  Down(window, Key::kTab);
+  window.Paint(300, 200);
+  log.clear();
+  window.host.invalidations = 0;
+  Down(window, Key::kEnter);
+  REQUIRE(window.host.popups.size() == 1);
+  CHECK(window.host.invalidations == 1);
+  window.Paint(300, 200);
+  CHECK(log == Log{"a out"});
+}
+
 TEST_CASE("the popup of a Select with many items has a limit and shows the chosen one") {
   Texts many;
   for (int i = 0; i < 1000; ++i) {

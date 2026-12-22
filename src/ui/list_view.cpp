@@ -325,7 +325,10 @@ class ListWidget : public Widget {
     Arrange(bounds(), context);
     const auto found = std::ranges::find(indices_, *selected_);
     Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
-    request.anchor = widget->PlaceInWindow(widget->bounds());
+    // A row as high as the list may leave no room beside it, so the corner of the list is better.
+    if (widget->bounds().height < bounds().height) {
+      request.anchor = widget->PlaceInWindow(widget->bounds());
+    }
     ContextRequest of_row = request;
     while (widget != nullptr && !widget->focusable()) {
       of_row.target = widget;

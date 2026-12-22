@@ -68,6 +68,9 @@ Rect MenuAnchor(Widget& target, const Rect& window) {
   }
   // It can be as large as the screen, with no room for a menu above or below it.
   Rect corner = SeenPart(target, std::nullopt, window);
+  if (IsEmpty(corner)) {
+    corner = target.PlaceInWindow(target.bounds());
+  }
   corner.width = 1;
   corner.height = 1;
   return corner;
@@ -313,6 +316,7 @@ bool Root::OpenPopup(Widget& owner, Size size, Element content, const std::optio
   }
   // Its release will not come here.
   CancelPress();
+  Invalidate();  // Nothing is hovered from now on.
   popup_owner_ = &owner;
   UpdateTextInput();
   popup_area_ = anchor;

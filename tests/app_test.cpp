@@ -575,6 +575,30 @@ TEST_CASE("a press in its window closes a popup and does nothing else") {
   CHECK(f.clicks == 1);
 }
 
+TEST_CASE("a window knows where the pointer went while it had a popup") {
+  PopupFixture f;
+  f.Open([&f] {
+    return Column({.align = Align::kStart},
+                  Select({.items = std::vector<std::string>{"a", "b"}, .selected = f.selected}),
+                  TextField({.value = Signal<std::string>(std::string())}));
+  });
+  f.Show(1);
+  WindowDelegate& window = f.platform->delegate(1);
+  window.OnFocusChange(true);
+  window.OnKey({.key = Key::kTab});
+  window.OnKey({.key = Key::kEnter});
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(2);
+  window.OnPointer({.position = {.x = 10, .y = 45}});  // On the field.
+  f.Settle();
+  window.OnFrameDone();
+  CHECK(f.platform->cursors().empty());
+  window.OnKey({.key = Key::kEscape});
+  f.Settle();
+  window.OnFrameDone();
+  CHECK(f.platform->cursors() == std::vector{CursorShape::kText});
+}
+
 TEST_CASE("the wheel scrolls a window with a popup, which follows what opened it") {
   PopupFixture f;
   // A window of 200 by 100 with more below the Select, so that it scrolls.

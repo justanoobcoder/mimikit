@@ -45,7 +45,8 @@ struct TextInputEdit {
 // Who changed the text, the cursor or the selection.
 enum class TextChangeCause : uint8_t { kInputMethod, kOther };
 
-// The document of a text field, as an input method sees it. UI thread only.
+// The document of a text field, as an input method reads it. What the input method changes comes as
+// an event of the window instead, like all other input. UI thread only.
 class TextInputClient {
  public:
   TextInputClient() = default;
@@ -60,7 +61,6 @@ class TextInputClient {
   virtual Rect GetCaretRect() const = 0;
   // Whether the text is secret: input methods are told so, and do not get the text.
   virtual bool password() const = 0;
-  virtual void ApplyEdit(const TextInputEdit& edit) = 0;
 };
 
 }  // namespace mimikit

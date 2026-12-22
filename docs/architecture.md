@@ -265,6 +265,20 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Clicks.** The seat numbers the presses of one button that follow each other within 400 ms and 4 logical pixels.
   Pointer events carry the modifiers only while a window of the app has the keyboard, the only time they are known.
 
+## Input methods
+
+`TextInputState` decides what a `zwp_text_input_v3` is told and when, and collects its events. It knows no Wayland, so
+the unit tests replay the event sequences of real input methods against it. It follows the
+[rules in design.md](design.md#rules-for-the-wayland-backend); this is how:
+
+- **One report per event.** The focused text field only notes that something changed. `Flush`, at the end of each event
+  and task, compares the state with the last report and sends all of it, or nothing. So a key and what the app does in
+  response make one commit. A needless commit would make the serial of the next `done` old, and a done with an old
+  serial must not be answered: its edit is then only reported after the next one, or after a change by the user.
+- **Two commits for another field.** `disable` goes out on its own before the new `enable`, or the input method would
+  carry its composition over. A `done` from before that `enable` was meant for the old field and is dropped.
+- **Leaving.** When the input method or the focus goes away, the preedit stays as text where it is.
+
 ## Closing a window
 
 `~Window` does not wait for the GPU:

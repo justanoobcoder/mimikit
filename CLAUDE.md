@@ -4,8 +4,12 @@ mimikit is a C++23 GUI library for native desktop apps, written from scratch. Li
 platforms must stay possible, but no code is written for them yet. The first target is utility apps: forms, lists,
 settings, dialogs.
 
-`docs/design.md` is the source of truth for architecture, threading, input-method rules and milestones. Read the
-relevant section before a change, and update it in the same commit when a decision changes.
+Docs, each the source of truth for its topic. Read the relevant one before a change:
+
+- `docs/architecture.md`: how the code works: modules, threads, the life of a frame, lifetimes
+- `docs/design.md`: goals, decisions with their reasons, what is not built yet, input-method rules, milestones
+- `docs/development.md`: building, testing, sanitizers, trying things in a private compositor
+- `docs/known-issues.md`: what is missing, and why
 
 ## Commands
 
@@ -21,11 +25,6 @@ nix fmt flake.nix nix/package.nix
 nix develop -c ./build/demo/boxes --animate --validate   # a window, on the running compositor
 ```
 
-Meson remembers the dev shell it was set up in: after a change to the flake's dependencies, delete `build` and set it up
-again. Tests render on lavapipe with the validation layers; the dev shell sets the variables they need.
-
-For ASan and UBSan, set up a second directory with `-Db_sanitize=address,undefined -Db_lundef=false`.
-
 ## Priorities
 
 When two goals conflict, the earlier one wins:
@@ -39,12 +38,11 @@ When two goals conflict, the earlier one wins:
 
 - **One commit per small task**, as soon as its checks pass (format, lint, tests). Conventional Commits in English,
   scope = module: `feat(wayland): ...`, `fix(text): ...`, `perf(renderer): ...`. No unrelated changes in a commit.
-- **Docs are part of the task, in the same commit as the code**: how it works and why in `docs/design.md`, gaps in
-  `docs/known-issues.md`, commands and rules in this file. Public headers document every type and function for app
-  authors. When a topic has enough real content, give it its own file without asking, for example `docs/usage.md` for
-  app authors or `docs/architecture.md` once it outgrows the design, and link it from `README.md`. Each fact lives in
-  one file; the others link to it. A task whose docs are missing or outdated is not done; say so in
-  prompts to subagents too.
+- **Docs are part of the task, in the same commit as the code**: how it works in `docs/architecture.md`, decisions and
+  plans in `docs/design.md`, gaps in `docs/known-issues.md`, working rules in this file. Public headers document every
+  type and function for app authors. When a topic has enough real content, give it its own file without asking, for
+  example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the others link
+  to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
 - **After every large task** (a milestone, or a feature branch), before proposing a merge:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
   2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.

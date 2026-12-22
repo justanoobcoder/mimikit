@@ -1,0 +1,88 @@
+# Architecture
+
+How the code works today. Why it was built this way, and what comes next, is in [design.md](design.md).
+
+## Modules
+
+| Directory | What it holds | May use |
+|---|---|---|
+| `include/mimikit` | Public headers: geometry, errors | The standard library |
+| `src/core` | Implementation of the public headers | |
+| `src/scene` | `Frame`: everything needed to draw a window once | |
+| `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
+| `src/platform/wayland` | The Wayland backend | Wayland headers |
+| `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface | |
+| `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
+| `src/app` | `RenderThread` and `Window`, which connect the interfaces | |
+
+`tests/check_includes.py` enforces the last column. The renderer receives a native window as two `void*`, so it needs no
+Wayland header and the Wayland backend no Vulkan header.
+
+## Threads
+
+| Thread | Owns |
+|---|---|
+| UI (the main thread) | The event loop, `Window`, `PlatformWindow` |
+| Render (one per process) | The Vulkan device, swapchains, every `wl_surface.commit` after the first |
+
+- The UI thread is the main thread because macOS requires it, and Windows ties windows to the thread that made them.
+- One render thread is enough: a GUI frame is a few draw calls, so recording commands in parallel would add
+  synchronization and gain nothing.
+- The render thread creates the renderer itself, so loading the GPU driver overlaps with setting up the window.
+- `Platform::Post` is the only way back to the UI thread, and callable from anywhere.
+
+## The life of a frame
+
+1. `Window::Invalidate` or a configure from the compositor marks the window dirty. Nothing is drawn while nothing
+   changes.
+2. On the UI thread, `Window` calls `paint` to fill in a `Frame`, and `PlatformWindow::PrepareCommit` returns a closure
+   with the surface state that belongs to this frame.
+3. `RenderThread::Submit` queues both. The render thread draws, runs the closure, and presents.
+4. The compositor's frame callback reaches `Window::OnFrameDone`, which allows the next frame. Until then changes only
+   mark the window dirty, so one frame per window is in flight, and any number of changes become one frame.
+
+Every frame redraws the whole window. Damage tracking is left out until a measurement shows that it pays off.
+
+### Surface state
+
+Wayland applies surface state on `wl_surface.commit`, and `vkQueuePresentKHR` makes that commit. The closure from step 2
+therefore runs right before the present. It sends `xdg_surface.ack_configure`, the viewport size and the request for the
+next frame callback, all captured when the frame was laid out: a newer configure must not be acked with an older buffer.
+The UI thread commits a surface once, without a buffer, when it creates the window.
+
+### Presenting
+
+The present mode is `MAILBOX`. Together with the pacing by frame callbacks, a hidden window never blocks the render
+thread. Where only `FIFO` exists, the same pacing keeps it from blocking, because a frame is only drawn after the
+previous one was shown.
+
+A swapchain is replaced when the size changes or the driver calls it out of date. The old one is destroyed when its
+presents are done (present fences if the driver has them, otherwise an idle queue). Other Vulkan objects wait in a
+deletion queue for the timeline semaphore to pass the last frame that used them.
+
+## Closing a window
+
+`~Window` does not wait for the GPU:
+
+1. It detaches the delegate, so that no event reaches the dead `Window`.
+2. The render thread drops the window's queued frames and destroys its target.
+3. It posts the `PlatformWindow` to the UI thread, which destroys it. Only now does the window disappear.
+
+This needs a fixed order of lifetimes: **the platform outlives the render thread, which outlives every `Window`**. A
+task
+given to `Post` must not own a `Window`, because tasks that are still waiting are dropped with the platform, after the
+render thread is gone.
+
+## Drawing
+
+`Frame` lists rounded rectangles, back to front, in logical pixels. The renderer scales them to physical pixels and
+draws
+all of them with one instanced call. The fragment shader computes the distance to the rounded outline, which gives
+antialiased edges at any scale. Colors are blended in sRGB space, as browsers do, with premultiplied alpha.
+
+## Errors
+
+Everything that can fail returns `std::expected<T, Error>`. Failures on the render thread, such as a renderer that
+cannot
+start, reach the window's `on_error` on the UI thread. `Platform::Run` returns an error when the connection to the
+compositor is lost.

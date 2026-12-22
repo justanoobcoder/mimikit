@@ -1,6 +1,7 @@
 # mimikit design
 
-Status: milestones 0 and 1 are done; see "Milestones". What is known to be missing is in `known-issues.md`.
+Goals, decisions, and the design of what is not built yet. Milestones 0 and 1 are done: how they work is in
+[architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
 possible without building for them now. The first target is a utility app: forms, lists, settings, dialogs.
@@ -104,48 +105,15 @@ Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kC
 - `Signal<T>` uses `std::shared_ptr`, because widgets and callbacks share the value and none of them outlives the
   others in a fixed order.
 
-## Threads
+## Threads and frames
 
-| Thread | Owns |
-|---|---|
-| UI (the main thread) | Platform event loop, widgets, signals, layout, text editing, input methods |
-| Render (one per process) | Vulkan device, swapchains, glyph atlas, every `wl_surface.commit` |
-| Workers (a small pool) | Image decoding, shaping of long text, the app's own background jobs |
+Implemented, so described in [architecture.md](architecture.md). Decided but not built yet:
 
-- Widgets and signals are not locked. Another thread hands work back with `App::Post(fn)`. Debug builds assert that
-  signals are touched on the UI thread.
-- `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
-- The UI thread stays the main thread because macOS requires it, and Windows ties windows to the thread that made them.
-- One render thread is enough: a GUI frame is a few draw calls, so recording commands in parallel would add
-  synchronisation and gain nothing. Glyph rasterising may move to the workers if measurements call for it.
-
-### A frame
-
-1. An event or signal marks widgets dirty. Nothing is drawn while nothing changes.
-2. The UI thread runs effects, lays out, and builds an immutable `Frame`: the display list and the buffer size. The
-   surface state goes along as a closure that the render thread runs right before it presents.
-3. The render thread draws and presents.
-4. The compositor's frame callback allows the next frame. Until then changes only mark the window dirty, so at most one
-   frame per window is in flight, and any number of changes become one frame.
-
-Closing a window does not wait either. The render thread first finishes the window's queued frames and destroys its
-target, then hands the platform's window back to the UI thread, which destroys it. The platform must therefore outlive
-the render thread, and the render thread the windows.
-
-Every frame redraws the whole window. Damage tracking is left out until a measurement shows that it pays off.
-
-The surface state travels with the frame because Wayland applies it on `wl_surface.commit`, which happens inside
-`vkQueuePresentKHR`:
-
-- `xdg_surface.ack_configure`, the viewport size and the request for the next frame callback are sent by the render thread right before the
-  present of the frame laid out for them.
+- A small pool of worker threads for image decoding, shaping of long text and the app's own background jobs.
+  `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
+- Glyph rasterising may move to the workers if measurements call for it.
 - Version 2 of text-input-v3 applies the cursor rectangle on the next surface commit, so moving the caret must always
   produce a frame. Umbriel offers version 1 today; both must work.
-- The UI thread never calls `wl_surface.commit` on a window that has a swapchain.
-
-Present mode is `MAILBOX`, paced by frame callbacks, so a hidden window cannot block the render thread. The NVIDIA
-driver on the development machine offers it on Wayland, along with premultiplied alpha. If only `FIFO` exists, a frame
-is presented only after its frame callback arrived, for the same reason.
 
 ## Text input and surrounding text
 
@@ -257,11 +225,11 @@ worst), and every configure was answered about one frame later.
 
 ## Risks
 
-- **Vulkan start-up time and memory** may be high for a small utility. Milestone 1 measured 130 to 160 ms
-  from start to the first frame shown (240 to 580 ms with cold caches) and 111 MiB of peak memory, the driver included.
-  About 35 ms and 41 MiB of that is the Vulkan loader opening every installed driver. An app must not choose a driver
-  for its user, but `VK_LOADER_DRIVERS_SELECT='*nvidia*'` in the environment avoids it, at the price of hiding all other
-  GPUs and lavapipe. Video memory is 17 MiB for the 640x400 demo. If it is unacceptable, an OpenGL ES backend fits behind the same renderer interface.
+- **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend
+  fits behind the same renderer interface. Milestone 1 measured, with the driver included: 130 to 160 ms from start to
+  the first frame shown (240 to 580 ms with cold caches), 111 MiB of peak memory and 17 MiB of video memory. About 35 ms
+  and 41 MiB of that is the Vulkan loader opening every installed driver. An app must not choose a driver for its user,
+  but `VK_LOADER_DRIVERS_SELECT='*nvidia*'` in the session avoids it, and hides all other GPUs and lavapipe.
 - **Compositors without server-side decorations** (GNOME) need a title bar drawn by mimikit. Umbriel does not, so v1
   only requests server-side decorations and records the gap.
 - **Swapchain resizing** can show a stale frame or stutter while dragging. Milestone 1 tests this first.

@@ -49,3 +49,17 @@ test(
   find_program('python3'),
   args: [files('check_includes.py'), meson.project_source_root()],
 )
+
+vulkan_renderer_tests = executable(
+  'vulkan_renderer_tests',
+  'test_main.cpp',
+  'vulkan_renderer_test.cpp',
+  dependencies: [mimikit_dep, doctest_dep],
+)
+test(
+  'vulkan_renderer',
+  vulkan_renderer_tests,
+  # Unloading the driver loses its global pointers, which LeakSanitizer then reports as leaks. The
+  # loader reads this when the process starts, so the test cannot set it.
+  env: {'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1'},
+)

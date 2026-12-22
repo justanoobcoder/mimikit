@@ -13,6 +13,9 @@ project(
   ],
 )
 
+# Vulkan and other C structs are filled with designated initializers, which zero the rest on purpose.
+add_project_arguments('-Wno-missing-field-initializers', language: 'cpp')
+
 include_dirs = include_directories('include', 'src')
 
 subdir('src')

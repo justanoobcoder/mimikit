@@ -1,0 +1,32 @@
+#version 450
+
+// One quad per rectangle, all in physical pixels.
+
+layout(push_constant) uniform Constants {
+  vec2 viewport;
+}
+constants;
+
+layout(location = 0) in vec4 in_rect;  // x, y, width, height
+layout(location = 1) in vec4 in_fill;  // premultiplied
+layout(location = 2) in vec4 in_border;  // premultiplied
+layout(location = 3) in vec2 in_shape;  // radius, border width
+
+layout(location = 0) out vec2 out_position;  // relative to the center of the rectangle
+layout(location = 1) flat out vec2 out_half_size;
+layout(location = 2) flat out vec4 out_fill;
+layout(location = 3) flat out vec4 out_border;
+layout(location = 4) flat out vec2 out_shape;
+
+void main() {
+  // The corners of a triangle strip: (0,0), (1,0), (0,1), (1,1).
+  vec2 corner = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);
+  out_half_size = in_rect.zw * 0.5;
+  // Antialiasing covers half a pixel outside the edge, so the quad is a pixel larger.
+  out_position = (corner * 2.0 - 1.0) * (out_half_size + 1.0);
+  out_fill = in_fill;
+  out_border = in_border;
+  out_shape = in_shape;
+  vec2 pixel = in_rect.xy + out_half_size + out_position;
+  gl_Position = vec4(pixel / constants.viewport * 2.0 - 1.0, 0.0, 1.0);
+}

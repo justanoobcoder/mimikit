@@ -104,6 +104,19 @@ void WaylandWindow::SetCursor(CursorShape shape) {
   seat_->UpdateCursor(this);
 }
 
+void WaylandWindow::SetTextInput(TextInputClient* client) { text_input_ = client; }
+
+void WaylandWindow::TextInputChanged(TextChangeCause /*cause*/) {}
+
+void WaylandWindow::SetClipboard(std::string /*text*/) {}
+
+void WaylandWindow::RequestPaste() {}
+
+void WaylandWindow::DetachDelegate() {
+  delegate_ = nullptr;
+  SetTextInput(nullptr);
+}
+
 std::move_only_function<void()> WaylandWindow::PrepareCommit() {
   return [this, serial = *serial_, size = size_] { ApplySurfaceState(serial, size); };
 }

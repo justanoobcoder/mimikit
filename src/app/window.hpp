@@ -4,9 +4,11 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <string>
 
 #include "app/render_thread.hpp"
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/platform.hpp"
@@ -27,6 +29,9 @@ struct WindowCallbacks {
   std::function<void(const ScrollEvent&)> on_scroll{};
   std::function<void(const KeyEvent&)> on_key{};
   std::function<void(bool focused)> on_focus_change{};
+  std::function<void(const TextInputEdit&)> on_text_input{};
+  std::function<void()> on_text_input_lost{};
+  std::function<void(const std::string&)> on_paste{};
 
   // The window cannot be drawn any more.
   std::function<void(const Error&)> on_error;
@@ -57,6 +62,12 @@ class Window final : public WindowDelegate {
   // Passes the shape of the pointer over this window on to the platform.
   void SetCursor(CursorShape shape);
 
+  // These go to the platform's window as they are.
+  void SetTextInput(TextInputClient* client);
+  void TextInputChanged(TextChangeCause cause);
+  void SetClipboard(std::string text);
+  void RequestPaste();
+
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;
   void OnCloseRequested() override;
@@ -64,6 +75,9 @@ class Window final : public WindowDelegate {
   void OnScroll(const ScrollEvent& event) override;
   void OnKey(const KeyEvent& event) override;
   void OnFocusChange(bool focused) override;
+  void OnTextInput(const TextInputEdit& edit) override;
+  void OnTextInputLost() override;
+  void OnPaste(const std::string& text) override;
 
  private:
   Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks);

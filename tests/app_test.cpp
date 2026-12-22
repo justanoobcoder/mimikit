@@ -12,6 +12,7 @@
 
 #include "app/app_core.hpp"
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "fakes.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
@@ -115,6 +116,66 @@ TEST_CASE("the shape a widget wants for the pointer reaches its window") {
   f.Show(0);
   f.platform->delegate().OnPointer({.position = {.x = 5, .y = 5}});
   CHECK(f.platform->cursors() == std::vector{CursorShape::kText});
+}
+
+// A field that asks for whatever it is told to by key, and records what it gets.
+class FakeField : public Control, public TextInputClient {
+ public:
+  explicit FakeField(Log* log) : Control(log, "field"), log_(log) {}
+
+  TextInputClient* text_input() override { return this; }
+  bool OnKey(const KeyEvent& event) override {
+    if (event.key == Key::kC) {
+      SetClipboard("copied");
+    } else if (event.key == Key::kV) {
+      RequestPaste();
+    } else {
+      TextInputChanged(TextChangeCause::kOther);
+    }
+    return true;
+  }
+  void OnTextInput(const TextInputEdit& edit) override { log_->push_back("edit " + edit.commit); }
+  void OnTextInputLost() override { log_->emplace_back("lost"); }
+  void OnPaste(std::string_view text) override { log_->push_back("got " + std::string(text)); }
+
+  const std::string& text() const override { return text_; }
+  TextSelection selection() const override { return {}; }
+  Rect GetCaretRect() const override { return {}; }
+  bool password() const override { return false; }
+
+ private:
+  Log* log_;
+  std::string text_;
+};
+
+TEST_CASE("a text field reaches its window, and what the window sends reaches the field") {
+  Log log;
+  Fixture f;
+  f.Open([&log] {
+    return Column({}, Element(std::make_unique<FakeField>(&log)),
+                  Element(std::make_unique<Control>(&log, "other")));
+  });
+  f.Show(0);
+  f.log.events.Take();
+  WindowDelegate& window = f.platform->delegate(0);
+  window.OnTextInput({.commit = "nobody"});
+  window.OnKey({.key = Key::kTab});
+  window.OnKey({.key = Key::kC});
+  window.OnKey({.key = Key::kV});
+  window.OnKey({.key = Key::kLeft});
+  CHECK(f.log.events.Take() == Log{"text input", "copy copied", "paste", "text changed"});
+  log.clear();
+  window.OnTextInput({.commit = "a"});
+  window.OnPaste("b");
+  window.OnTextInputLost();
+  CHECK(log == Log{"edit a", "got b", "lost"});
+  // The answer comes after the focus has moved on.
+  window.OnKey({.key = Key::kV});
+  window.OnKey({.key = Key::kTab});
+  CHECK(f.log.events.Take() == Log{"paste", "no text input"});
+  log.clear();
+  window.OnPaste("late");
+  CHECK(log.empty());
 }
 
 TEST_CASE("Run ends when the last window has closed") {

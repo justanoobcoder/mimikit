@@ -4,11 +4,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <unordered_map>
 
 #include "app/render_thread.hpp"
 #include "app/window.hpp"
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
@@ -44,9 +46,16 @@ class AppCore {
 
     void Invalidate() override;
     void SetCursor(CursorShape shape) override;
+    void SetTextInput(TextInputClient* client) override;
+    void TextInputChanged(TextChangeCause cause) override;
+    void SetClipboard(std::string text) override;
+    void RequestPaste() override;
     void OnError(const Error& error) override;
 
    private:
+    // The window, or null while it is not in the list, as after it was closed.
+    Window* window() const;
+
     AppCore& app_;
     const uint64_t id_;
   };

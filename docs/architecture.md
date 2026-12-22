@@ -279,6 +279,11 @@ the unit tests replay the event sequences of real input methods against it. It f
   carry its composition over. A `done` from before that `enable` was meant for the old field and is dropped.
 - **Leaving.** When the input method or the focus goes away, the preedit stays as text where it is.
 
+The focused widget hands out its `TextInputClient`, which only reads. `Root` passes it down to the `PlatformWindow`, and
+takes it back before the widget can go away. Edits, and the text of a paste, come up through `WindowDelegate` like keys,
+so the `Root` runs them in a `Batch` of its own: effects of the app, which may remove the field, run after the field has
+returned. `RequestPaste` never waits, and its answer is dropped if the focus has moved meanwhile.
+
 ## Closing a window
 
 `~Window` does not wait for the GPU:

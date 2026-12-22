@@ -19,6 +19,7 @@
 #include <doctest/doctest.h>
 #include <wayland-client.h>
 
+#include "core/text_input.hpp"
 #include "fake_compositor.hpp"
 #include "platform/platform.hpp"
 
@@ -61,6 +62,18 @@ class Recorder final : public WindowDelegate {
     focus_changes.push_back(focused);
     platform_.Quit();
   }
+  void OnTextInput(const TextInputEdit& edit) override {
+    edits.push_back(edit);
+    platform_.Quit();
+  }
+  void OnTextInputLost() override {
+    ++text_inputs_lost;
+    platform_.Quit();
+  }
+  void OnPaste(const std::string& text) override {
+    pasted.push_back(text);
+    platform_.Quit();
+  }
 
   std::vector<WindowMetrics> configures;
   int frames_done = 0;
@@ -69,6 +82,9 @@ class Recorder final : public WindowDelegate {
   std::vector<ScrollEvent> scroll_events;
   std::vector<KeyEvent> key_events;
   std::vector<bool> focus_changes;
+  std::vector<TextInputEdit> edits;
+  int text_inputs_lost = 0;
+  std::vector<std::string> pasted;
 
  private:
   Platform& platform_;

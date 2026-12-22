@@ -112,6 +112,27 @@ void Root::OnFocusChange(bool focused) {
   SetFocus(focused_, ring_);
 }
 
+void Root::OnTextInput(const TextInputEdit& edit) {
+  const Batch batch;
+  if (focused_ != nullptr) {
+    focused_->OnTextInput(edit);
+  }
+}
+
+void Root::OnTextInputLost() {
+  const Batch batch;
+  if (focused_ != nullptr) {
+    focused_->OnTextInputLost();
+  }
+}
+
+void Root::OnPaste(std::string_view text) {
+  const Batch batch;
+  if (focused_ != nullptr && focused_->id() == paste_target_) {
+    focused_->OnPaste(text);
+  }
+}
+
 void Root::Paint(Size size, Frame& frame) {
   const Batch batch;
   // What changes before the widgets are painted needs no other frame.
@@ -142,6 +163,19 @@ void Root::Invalidate() {
     invalid_ = true;
     host_.Invalidate();
   }
+}
+
+void Root::TextInputChanged(const Widget& widget, TextChangeCause cause) {
+  if (&widget == focused_) {
+    host_.TextInputChanged(cause);
+  }
+}
+
+void Root::SetClipboard(std::string text) { host_.SetClipboard(std::move(text)); }
+
+void Root::RequestPaste(const Widget& widget) {
+  paste_target_ = widget.id();
+  host_.RequestPaste();
 }
 
 void Root::DropInput(const Widget& top) {
@@ -193,6 +227,12 @@ void Root::SetFocus(Widget* widget, bool ring) {
   Widget* old = std::exchange(focused_, widget);
   if (old != nullptr && old != widget) {
     old->OnFocusChange(false, false);
+  }
+  // After the old field has ended its composition.
+  TextInputClient* client = focused_ != nullptr ? focused_->text_input() : nullptr;
+  if (client != text_input_) {
+    text_input_ = client;
+    host_.SetTextInput(client);
   }
   if (focused_ != nullptr) {
     focused_->OnFocusChange(window_focused_, window_focused_ && ring_);

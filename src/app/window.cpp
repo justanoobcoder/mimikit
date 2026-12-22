@@ -50,6 +50,14 @@ void Window::Invalidate() {
 
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 
+void Window::SetTextInput(TextInputClient* client) { platform_window_->SetTextInput(client); }
+
+void Window::TextInputChanged(TextChangeCause cause) { platform_window_->TextInputChanged(cause); }
+
+void Window::SetClipboard(std::string text) { platform_window_->SetClipboard(std::move(text)); }
+
+void Window::RequestPaste() { platform_window_->RequestPaste(); }
+
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
   configured_ = true;
@@ -84,6 +92,24 @@ void Window::OnKey(const KeyEvent& event) {
 void Window::OnFocusChange(bool focused) {
   if (callbacks_.on_focus_change) {
     callbacks_.on_focus_change(focused);
+  }
+}
+
+void Window::OnTextInput(const TextInputEdit& edit) {
+  if (callbacks_.on_text_input) {
+    callbacks_.on_text_input(edit);
+  }
+}
+
+void Window::OnTextInputLost() {
+  if (callbacks_.on_text_input_lost) {
+    callbacks_.on_text_input_lost();
+  }
+}
+
+void Window::OnPaste(const std::string& text) {
+  if (callbacks_.on_paste) {
+    callbacks_.on_paste(text);
   }
 }
 

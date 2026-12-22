@@ -7,11 +7,13 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <wayland-client.h>
 
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/error.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
@@ -52,9 +54,16 @@ class WaylandWindow final : public PlatformWindow {
   // What the pointer is to look like over this window.
   CursorShape cursor() const { return cursor_; }
 
+  // The focused text field, or null.
+  TextInputClient* text_input() const { return text_input_; }
+
   NativeSurface native_surface() const override;
   void SetCursor(CursorShape shape) override;
-  void DetachDelegate() override { delegate_ = nullptr; }
+  void SetTextInput(TextInputClient* client) override;
+  void TextInputChanged(TextChangeCause cause) override;
+  void SetClipboard(std::string text) override;
+  void RequestPaste() override;
+  void DetachDelegate() override;
   std::move_only_function<void()> PrepareCommit() override;
 
  private:
@@ -88,6 +97,7 @@ class WaylandWindow final : public PlatformWindow {
   WindowDelegate* delegate_;  // Null once detached.
   LogicalSize size_;
   CursorShape cursor_ = CursorShape::kDefault;
+  TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;
   int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;

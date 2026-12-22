@@ -17,6 +17,7 @@
 
 #include "app/render_thread.hpp"
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/error.hpp"
 #include "platform/platform.hpp"
 #include "renderer/renderer.hpp"
@@ -52,6 +53,12 @@ class FakePlatformWindow final : public PlatformWindow {
   NativeSurface native_surface() const override { return {}; }
   void DetachDelegate() override { events_->Add("delegate"); }
   void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
+  void SetTextInput(TextInputClient* client) override {
+    events_->Add(client != nullptr ? "text input" : "no text input");
+  }
+  void TextInputChanged(TextChangeCause /*cause*/) override { events_->Add("text changed"); }
+  void SetClipboard(std::string text) override { events_->Add("copy " + text); }
+  void RequestPaste() override { events_->Add("paste"); }
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }

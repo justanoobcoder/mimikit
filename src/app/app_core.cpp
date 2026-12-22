@@ -48,9 +48,39 @@ void AppCore::WindowHost::Invalidate() {
   });
 }
 
+Window* AppCore::WindowHost::window() const {
+  const auto it = app_.windows_.find(id_);
+  return it != app_.windows_.end() ? it->second.window.get() : nullptr;
+}
+
 void AppCore::WindowHost::SetCursor(CursorShape shape) {
-  // A Root tells this for events and Paint only, which its window asks for while it is in the list.
-  app_.windows_.find(id_)->second.window->SetCursor(shape);
+  if (Window* shown = window()) {
+    shown->SetCursor(shape);
+  }
+}
+
+void AppCore::WindowHost::SetTextInput(TextInputClient* client) {
+  if (Window* shown = window()) {
+    shown->SetTextInput(client);
+  }
+}
+
+void AppCore::WindowHost::TextInputChanged(TextChangeCause cause) {
+  if (Window* shown = window()) {
+    shown->TextInputChanged(cause);
+  }
+}
+
+void AppCore::WindowHost::SetClipboard(std::string text) {
+  if (Window* shown = window()) {
+    shown->SetClipboard(std::move(text));
+  }
+}
+
+void AppCore::WindowHost::RequestPaste() {
+  if (Window* shown = window()) {
+    shown->RequestPaste();
+  }
 }
 
 void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
@@ -105,6 +135,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     .on_key = [this, id](const KeyEvent& event) { windows_.find(id)->second.root->OnKey(event); },
     .on_focus_change =
       [this, id](bool focused) { windows_.find(id)->second.root->OnFocusChange(focused); },
+    .on_text_input =
+      [this, id](const TextInputEdit& edit) { windows_.find(id)->second.root->OnTextInput(edit); },
+    .on_text_input_lost = [this, id] { windows_.find(id)->second.root->OnTextInputLost(); },
+    .on_paste = [this,
+                 id](const std::string& text) { windows_.find(id)->second.root->OnPaste(text); },
     .on_error =
       [this, id](const Error& error) {
         // One report is enough for a window that is about to close.

@@ -4,9 +4,12 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
@@ -35,12 +38,22 @@ class Root {
   void OnKey(const KeyEvent& event);
   // Whether the window has the keyboard focus; it does not until this says so.
   void OnFocusChange(bool focused);
+  // These go to the focused widget.
+  void OnTextInput(const TextInputEdit& edit);
+  void OnTextInputLost();
+  // Only if it still is the one that asked.
+  void OnPaste(std::string_view text);
 
   // Lays the content out in a window of `size`, if something changed, and adds it to `frame`, which
   // must have its scale.
   void Paint(Size size, Frame& frame);
   // For the widgets: the content no longer matches the last Paint.
   void Invalidate();
+  Shaper& shaper() { return shaper_; }
+  // For the widgets: see Widget. `widget` is the one that calls.
+  void TextInputChanged(const Widget& widget, TextChangeCause cause);
+  void SetClipboard(std::string text);
+  void RequestPaste(const Widget& widget);
   // For the widgets: ends a press on `top` or below, and clears the focus if it is there.
   void DropInput(const Widget& top);
   // For the widgets: `top` and all below it are about to leave the tree.
@@ -75,6 +88,8 @@ class Root {
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
+  TextInputClient* text_input_ = nullptr;  // Of `focused_`, as the host was last told.
+  uint64_t paste_target_ = 0;  // The id of the widget that last asked for the clipboard.
   std::optional<Place> lost_;  // Only while there is no focus because it was lost.
   bool ring_ = false;          // The focus was last moved with the keyboard.
   bool reveal_focus_ = false;  // The next Paint scrolls to the focused widget.

@@ -15,6 +15,7 @@
 #include <doctest/doctest.h>
 
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "test_fonts.hpp"
@@ -154,10 +155,18 @@ class TestHost final : public RootHost {
  public:
   void Invalidate() override { ++invalidations; }
   void SetCursor(CursorShape shape) override { cursors.push_back(shape); }
+  void SetTextInput(TextInputClient* client) override { text_input = client; }
+  void TextInputChanged(TextChangeCause cause) override { changes.push_back(cause); }
+  void SetClipboard(std::string text) override { clipboard = std::move(text); }
+  void RequestPaste() override { ++paste_requests; }
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
   int invalidations = 0;
   std::vector<CursorShape> cursors;
+  TextInputClient* text_input = nullptr;
+  std::vector<TextChangeCause> changes;
+  std::string clipboard;
+  int paste_requests = 0;
   std::vector<std::string> errors;
 };
 

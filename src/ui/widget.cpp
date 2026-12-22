@@ -178,6 +178,29 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildren(std::vector<std::unique
   return removed;
 }
 
+void Widget::TextInputChanged(TextChangeCause cause) {
+  if (Root* root = FindRoot()) {
+    root->TextInputChanged(*this, cause);
+  }
+}
+
+void Widget::SetClipboard(std::string text) {
+  if (Root* root = FindRoot()) {
+    root->SetClipboard(std::move(text));
+  }
+}
+
+void Widget::RequestPaste() {
+  if (Root* root = FindRoot()) {
+    root->RequestPaste(*this);
+  }
+}
+
+Shaper* Widget::shaper() const {
+  Root* root = FindRoot();
+  return root != nullptr ? &root->shaper() : nullptr;
+}
+
 void Widget::DropInput() {
   if (Root* root = FindRoot()) {
     root->DropInput(*this);

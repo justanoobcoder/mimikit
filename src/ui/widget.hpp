@@ -7,9 +7,12 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "text/shaper.hpp"
@@ -121,6 +124,17 @@ class Widget {
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
 
+  // Text input, for a focused widget that takes text.
+
+  // What input methods read, for as long as the widget has the focus. Null for other widgets.
+  virtual TextInputClient* text_input() { return nullptr; }
+  // An input method changes the text.
+  virtual void OnTextInput(const TextInputEdit& /*edit*/) {}
+  // The input method went away: what is being composed stays as text.
+  virtual void OnTextInputLost() {}
+  // The answer to RequestPaste, unless the focus moved meanwhile.
+  virtual void OnPaste(std::string_view /*text*/) {}
+
   // Forgets the measurements of this widget and of those above it, and asks for a new frame.
   void RequestLayout();
   // Asks for a new frame.
@@ -142,6 +156,15 @@ class Widget {
   // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
   // stops taking input.
   void DropInput();
+
+  // For a widget with a text_input(): its text, selection or cursor may have changed. Every change
+  // must be told, whatever caused it, but only counts while the widget has the focus.
+  void TextInputChanged(TextChangeCause cause);
+  void SetClipboard(std::string text);
+  // Asks for the text of the clipboard, for OnPaste.
+  void RequestPaste();
+  // What shapes the text of the window; null while no Root shows the widget.
+  Shaper* shaper() const;
 
   // Returns the size the widget would like. Measure limits it to the constraints.
   virtual Size OnMeasure(const Constraints& constraints, LayoutContext& context) = 0;

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "renderer/renderer.hpp"
@@ -53,6 +54,15 @@ class WindowDelegate {
   virtual void OnKey(const KeyEvent& event) = 0;
   // The window got or lost the keyboard focus. Keys held down at that moment send no release.
   virtual void OnFocusChange(bool focused) = 0;
+
+  // Text input, in one order with the keys. Only while the window has a text input client.
+
+  // An input method changes the text. The client is asked for the result after this returns.
+  virtual void OnTextInput(const TextInputEdit& edit) = 0;
+  // The input method went away. What was being composed becomes text.
+  virtual void OnTextInputLost() = 0;
+  // The answer to `RequestPaste`: valid UTF-8 is not guaranteed.
+  virtual void OnPaste(const std::string& text) = 0;
 };
 
 // A top-level window. Belongs to the UI thread.
@@ -65,12 +75,25 @@ class PlatformWindow {
 
   virtual NativeSurface native_surface() const = 0;
 
-  // Stops calling the delegate, which may then be destroyed before the window.
+  // Stops calling the delegate, which may then be destroyed before the window, and the text input
+  // client.
   virtual void DetachDelegate() = 0;
 
   // The shape of the pointer over this window, now if it is there and every time it comes back.
   // kDefault until told.
   virtual void SetCursor(CursorShape shape) = 0;
+
+  // The text field that has the focus in this window, or null for none. Used until it is replaced.
+  // Input methods are told at the end of the event or task that calls this.
+  virtual void SetTextInput(TextInputClient* client) = 0;
+  // The text, selection or cursor of the client may have changed; told likewise.
+  virtual void TextInputChanged(TextChangeCause cause) = 0;
+
+  // Puts `text` on the clipboard. Only works in response to input, where the window system says so.
+  virtual void SetClipboard(std::string text) = 0;
+  // Asks for the text on the clipboard. Never waits: `OnPaste` follows in a later event, or never
+  // if there is no text, the owner does not answer, or this is called again first.
+  virtual void RequestPaste() = 0;
 
   // Only after the first `OnConfigure`. Captures the surface state that belongs to a frame drawn
   // for the metrics last sent to `OnConfigure`. The render thread runs the result right before it

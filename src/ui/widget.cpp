@@ -55,13 +55,27 @@ void Widget::Paint(Painter& painter) {
   }
 }
 
+void Widget::Enclose() {
+  if (!transparent()) {
+    return;
+  }
+  Rect around{};
+  for (const std::unique_ptr<Widget>& child : children_) {
+    child->Enclose();
+    // Ignores empty ones, such as that of a hidden If.
+    around = Unite(around, child->bounds_);
+  }
+  bounds_ = around;
+  needs_layout_ = false;
+}
+
 Widget* Widget::HitTest(Point point) {
   for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
     if (Widget* hit = child->HitTest(point)) {
       return hit;
     }
   }
-  return Contains(bounds_, point) ? this : nullptr;
+  return !transparent() && Contains(bounds_, point) ? this : nullptr;
 }
 
 void Widget::RequestLayout() {
@@ -97,6 +111,44 @@ std::unique_ptr<Widget> Widget::Remove(const Widget& child) {
   std::unique_ptr<Widget> removed = std::move(*found);
   children_.erase(found);
   removed->parent_ = nullptr;
+  RequestLayout();
+  return removed;
+}
+
+std::vector<std::unique_ptr<Widget>> Widget::SetChildren(std::vector<std::unique_ptr<Widget>> added,
+                                                         std::span<const size_t> order) {
+  const size_t old_count = children_.size();
+  if (added.empty() && std::ranges::equal(order, std::views::iota(size_t{0}, old_count))) {
+    return {};
+  }
+  std::vector<bool> stays(old_count + added.size());
+  for (const size_t from : order) {
+    stays[from] = true;
+  }
+  if (Root* root = FindRoot()) {
+    for (size_t i = 0; i < old_count; ++i) {
+      if (!stays[i]) {
+        root->Detach(*children_[i]);
+      }
+    }
+  }
+  for (std::unique_ptr<Widget>& child : added) {
+    child->parent_ = this;
+    children_.push_back(std::move(child));
+  }
+  std::vector<std::unique_ptr<Widget>> next;
+  next.reserve(order.size());
+  for (const size_t from : order) {
+    next.push_back(std::move(children_[from]));
+  }
+  std::vector<std::unique_ptr<Widget>> removed;
+  for (std::unique_ptr<Widget>& child : children_) {
+    if (child != nullptr) {
+      child->parent_ = nullptr;
+      removed.push_back(std::move(child));
+    }
+  }
+  children_ = std::move(next);
   RequestLayout();
   return removed;
 }

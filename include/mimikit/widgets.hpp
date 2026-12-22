@@ -5,16 +5,21 @@
 // content of a window. Lengths are logical pixels.
 
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "mimikit/color.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/prop.hpp"
+#include "mimikit/signal.hpp"
 
 namespace mimikit {
 
@@ -84,7 +89,132 @@ std::vector<Element> Collect(Children&&... children) {
   return list;
 }
 
+// The items of a For and their rows, whatever the types.
+class KeyedRows {
+ public:
+  static constexpr std::size_t kNewRow = static_cast<std::size_t>(-1);
+
+  KeyedRows() = default;
+  KeyedRows(const KeyedRows&) = delete;
+  KeyedRows& operator=(const KeyedRows&) = delete;
+  virtual ~KeyedRows() = default;
+
+  virtual bool is_constant() const = 0;
+  // Reads the items, which subscribes the running effect to them, and matches them by key with the
+  // rows of the last call. A row that stays gets its new item. Returns for each row of the new list
+  // where it was in the old one, or kNewRow.
+  virtual std::vector<std::size_t> Update() = 0;
+  // Returns the element of the new row at `index`.
+  virtual Element Build(std::size_t index) = 0;
+};
+
+Element MakeFor(std::unique_ptr<KeyedRows> rows);
+
+template <typename T, typename KeyFunction, typename Builder>
+class Rows final : public KeyedRows {
+ public:
+  Rows(Prop<std::vector<T>> items, KeyFunction key, Builder builder)
+      : items_(std::move(items)), key_(std::move(key)), builder_(std::move(builder)) {}
+
+  bool is_constant() const override { return items_.is_constant(); }
+
+  std::vector<std::size_t> Update() override {
+    std::vector<T> items = items_.get();
+    const UntrackedScope untracked;
+    // Where the row of a key is; kNewRow once an item has taken the key.
+    std::unordered_map<Key, std::size_t> places;
+    places.reserve(rows_.size() + items.size());
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+      places.emplace(rows_[i].key, i);
+    }
+    std::vector<Row> next;
+    std::vector<std::size_t> from;
+    next.reserve(items.size());
+    from.reserve(items.size());
+    for (auto&& item : items) {
+      Key key = std::invoke(key_, std::as_const(item));
+      const auto [place, added] = places.try_emplace(key, kNewRow);
+      if (added) {
+        next.push_back({.key = std::move(key), .item = Signal<T>(std::move(item))});
+      } else if (place->second != kNewRow) {
+        next.push_back(rows_[place->second]);
+        next.back().item.set(std::move(item));
+      } else {
+        continue;  // A second item with this key.
+      }
+      from.push_back(std::exchange(place->second, kNewRow));
+    }
+    rows_ = std::move(next);
+    return from;
+  }
+
+  Element Build(std::size_t index) override { return std::invoke(builder_, rows_[index].item); }
+
+ private:
+  using Key = std::remove_cvref_t<std::invoke_result_t<KeyFunction&, const T&>>;
+
+  struct Row {
+    Key key;
+    Signal<T> item;
+  };
+
+  Prop<std::vector<T>> items_;
+  KeyFunction key_;
+  Builder builder_;
+  std::vector<Row> rows_;
+};
+
+// The std::vector that `items` of a For gives: that of a signal, a computed, a Prop or a function,
+// or the vector itself.
+template <typename Items>
+auto ListOf(const Items& items) {
+  if constexpr (requires { items.get(); }) {
+    return std::type_identity<std::remove_cvref_t<decltype(items.get())>>{};
+  } else if constexpr (std::invocable<const Items&>) {
+    return std::type_identity<std::remove_cvref_t<std::invoke_result_t<const Items&>>>{};
+  } else {
+    return std::type_identity<Items>{};
+  }
+}
+
 }  // namespace detail
+
+// Shows what `builder` returns while `condition` is true: the content is built each time it becomes
+// true, and destroyed, with its state, when it becomes false. `condition` is a bool, or a signal,
+// computed or function that the widget follows. What `builder` reads is not followed.
+//
+// A Column or Row places the content as its own child, so a hidden If leaves no gap, and Grow works
+// on the content; Grow on the If itself does nothing there. Elsewhere it is a Column without a gap.
+//
+//   ui::If([name] { return name.get().empty(); }, [] { return ui::Text("Type a name"); })
+Element If(Prop<bool> condition, std::function<Element()> builder);
+
+// Shows a row for each item of a list. `items` is a std::vector<T>, or a signal, computed, Prop or
+// function that gives one and that the widget follows. `key(const T&)` returns what tells an item
+// apart from the others: a value, not a reference into the item, that has == and std::hash.
+// `builder(Signal<T>)` returns the Element of one row.
+//
+// A row lives as long as its key is in the list. It moves with its key, keeping its state and the
+// focus, and when its item changes its signal is set, without building it again. (If T has no ==,
+// the signal of every row is set whenever the list is read.) Of items with the same key only the
+// first has a row. What `key` and `builder` read is not followed.
+//
+// Like those of an If, the rows are placed by the Column or Row around the For.
+//
+//   ui::For(files, [](const File& file) { return file.path; },
+//           [](ui::Signal<File> file) {
+//             return ui::Text([file] { return file.get().name; });
+//           })
+template <typename Items, typename KeyFunction, typename Builder,
+          typename T = typename decltype(detail::ListOf(
+            std::declval<const std::remove_cvref_t<Items>&>()))::type::value_type>
+  requires std::constructible_from<Prop<std::vector<T>>, Items> &&
+           std::invocable<KeyFunction&, const T&> &&
+           std::is_invocable_r_v<Element, Builder&, Signal<T>>
+Element For(Items&& items, KeyFunction key, Builder builder) {
+  return detail::MakeFor(std::make_unique<detail::Rows<T, KeyFunction, Builder>>(
+    std::forward<Items>(items), std::move(key), std::move(builder)));
+}
 
 // Places its children below each other. A child gets the height it needs, unless it was made to
 // grow, see Grow. Children that do not fit reach past the bottom edge.

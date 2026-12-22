@@ -103,6 +103,23 @@ starting from nothing, not from their own size. Without a bound on the length, t
 growing child at least its own size when shared by factor, because it is arranged in a bounded length afterwards.
 Children that do not fit reach past the end, and nothing clips them.
 
+### Changing structure
+
+`If` and `For` are widgets that answer `transparent()`. A `Column` or `Row` places what is inside them as its own
+children, through any depth of them, and then gives each a rectangle around its content with `Enclose`, which also marks
+it as laid out, so that `RequestLayout` from a row passes it. Elsewhere, such as the content of a window, they are a
+column without a gap. Hit testing never returns them, so a gap between rows belongs to the container. Painting, Tab
+order and detaching walk the tree and need nothing special.
+
+The template of `For` keeps a key and a `Signal` for each row, in the order of the widget's children. When the effect
+runs, it matches the new items with them through a hash map, sets the signals of the rows that stay and reports where
+each row was. The widget builds the new ones and hands the order to `Widget::SetChildren`, which moves the rows without
+detaching them, detaches the others while the tree is still whole, and asks for a layout only if something changed. All
+of it is linear in the number of rows. The rows that are gone are destroyed last.
+
+The effect of an `If` or a `For` is older than any effect in its content, so it runs first, and a row that goes in an
+update does not run its effects in it. Builders and keys run untracked.
+
 ### Text
 
 A text widget keeps a `PreparedText`, which it makes again only when the text changes, and its `TextLayout`, which it

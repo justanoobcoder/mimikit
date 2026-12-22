@@ -74,6 +74,24 @@ ui::Row({.gap = 8},
 
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.
 
+## Changing structure
+
+Props change what a widget shows. To add and remove widgets, use `If` and `For`:
+
+```cpp
+const ui::Signal<std::vector<std::string>> names({"An", "Bình"});
+
+ui::Column({.gap = 8},
+           ui::If([names] { return names.get().empty(); }, [] { return ui::Text("Nobody yet"); }),
+           ui::For(names, [](const std::string& name) { return name; },
+                   [](ui::Signal<std::string> name) { return ui::Text(name); }));
+```
+
+`If` builds its content each time the condition becomes true and destroys it when it becomes false. `For` keeps one row
+for each key: rows are built for new keys, destroyed with keys that are gone, and moved with the others, which keep
+their state and the focus. A row reads its item through the signal it gets, which follows changes of the item. In a
+`Column` or `Row` the content takes part in the layout as if it stood there itself.
+
 ## Windows
 
 `App::OpenWindow` calls the builder at once, and may be called before `Run` and from handlers, tasks and effects. The

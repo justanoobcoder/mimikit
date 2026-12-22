@@ -1,12 +1,15 @@
-// Column, Row and Grow.
+// Column, Row and Grow, and If and For, which place their children like a Column without a gap.
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/widget.hpp"
 
@@ -56,6 +59,9 @@ class Flex : public Widget {
                                     context);
       main += length + options_.gap;
     }
+    for (const std::unique_ptr<Widget>& child : this->children()) {
+      child->Enclose();
+    }
   }
 
  private:
@@ -82,13 +88,22 @@ class Flex : public Widget {
                                       : Size{.width = cross, .height = main};
   }
 
+  // Adds what a Column or Row places for the children of `widget`.
+  static void CollectPlaced(const Widget& widget, std::vector<Widget*>& list) {
+    for (const std::unique_ptr<Widget>& child : widget.children()) {
+      if (child->transparent()) {
+        CollectPlaced(*child, list);
+      } else {
+        list.push_back(child.get());
+      }
+    }
+  }
+
   // The widgets that this one places. Everything that lays out gets them from here.
   std::vector<Widget*> LayoutChildren() const {
     std::vector<Widget*> list;
     list.reserve(children().size());
-    for (const std::unique_ptr<Widget>& child : children()) {
-      list.push_back(child.get());
-    }
+    CollectPlaced(*this, list);
     return list;
   }
 
@@ -146,6 +161,78 @@ class Flex : public Widget {
   const FlexOptions options_;
 };
 
+// A widget that a Column or Row sees through. Anywhere else it is a Column without a gap.
+class Transparent : public Flex {
+ public:
+  Transparent() : Flex(Axis::kVertical, {}, {}) {}
+
+  bool transparent() const override { return true; }
+};
+
+class IfWidget : public Transparent {
+ public:
+  IfWidget(Prop<bool> condition, std::function<Element()> builder) : builder_(std::move(builder)) {
+    if (condition.is_constant()) {
+      Show(condition.get());
+    } else {
+      effect_.emplace([this, condition = std::move(condition)] { Show(condition.get()); });
+    }
+  }
+
+ private:
+  void Show(bool shown) {
+    if (shown != children().empty()) {
+      return;
+    }
+    if (shown) {
+      Append(Untracked(builder_).Take());
+    } else {
+      // Destroyed here, once it is out of the tree.
+      Remove(*children()[0]);
+    }
+  }
+
+  const std::function<Element()> builder_;
+  // Last, so that it stops before what it uses is destroyed.
+  std::optional<Effect> effect_;
+};
+
+class ForWidget : public Transparent {
+ public:
+  explicit ForWidget(std::unique_ptr<detail::KeyedRows> rows) : rows_(std::move(rows)) {
+    if (rows_->is_constant()) {
+      Sync();
+    } else {
+      effect_.emplace([this] { Sync(); });
+    }
+  }
+
+ private:
+  // Makes the children follow the items. The rows are the children, in the same order.
+  void Sync() {
+    const std::vector<size_t> from = rows_->Update();
+    const size_t old_count = children().size();
+    std::vector<std::unique_ptr<Widget>> added;
+    std::vector<size_t> order;
+    order.reserve(from.size());
+    const detail::UntrackedScope untracked;
+    for (size_t i = 0; i < from.size(); ++i) {
+      if (from[i] == detail::KeyedRows::kNewRow) {
+        order.push_back(old_count + added.size());
+        added.push_back(rows_->Build(i).Take());
+      } else {
+        order.push_back(from[i]);
+      }
+    }
+    // The rows that are gone are destroyed here, once they are out of the tree.
+    SetChildren(std::move(added), order);
+  }
+
+  const std::unique_ptr<detail::KeyedRows> rows_;
+  // Last, so that it stops before what it uses is destroyed.
+  std::optional<Effect> effect_;
+};
+
 }  // namespace
 
 namespace detail {
@@ -158,7 +245,15 @@ Element MakeRow(FlexOptions options, std::vector<Element> children) {
   return Element(std::make_unique<Flex>(Axis::kHorizontal, options, std::move(children)));
 }
 
+Element MakeFor(std::unique_ptr<KeyedRows> rows) {
+  return Element(std::make_unique<ForWidget>(std::move(rows)));
+}
+
 }  // namespace detail
+
+Element If(Prop<bool> condition, std::function<Element()> builder) {
+  return Element(std::make_unique<IfWidget>(std::move(condition), std::move(builder)));
+}
 
 Element Grow(Element element, float factor) {
   std::unique_ptr<Widget> widget = std::move(element).Take();

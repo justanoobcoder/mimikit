@@ -95,7 +95,10 @@ int main() {
 - Debug builds assert that signals are used on the thread that made them, the UI thread.
 - Several `set` calls in one event handler are batched into one update.
 - Changing structure is explicit: `If(condition, builder)`, `For(items, key, builder)`, and `ListView` for long lists,
-  which only creates visible rows.
+  which only creates visible rows. The builder of a `For` gets a `Signal<T>` of its item, so an item that changes but
+  keeps its key updates its row in place instead of building it again.
+- `If` and `For` are transparent: a `Column` or `Row` places their content as its own children, so a hidden `If` leaves
+  no gap. There is no else branch; a second `If` does that.
 - Container functions are thin templates that collect children and call a non-template function.
 - Known trap: a signal whose value captures its own handle is a reference cycle and leaks.
 
@@ -208,7 +211,7 @@ interfaces honest until then.
 | 0 | Flake, Meson, formatter, linter, doctest, include-rule test | `nix build` and `nix flake check` pass |
 | 1 | Wayland window, render thread, Vulkan, rounded rectangles | Resizing is smooth at scale 1.25; hiding the window does not stall; validation layers are silent |
 | 2 | Font lookup, shaping, atlas, text drawing | Golden images on lavapipe match, including Vietnamese and an emoji fallback |
-| 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll` | The example above runs, apart from `TextField`; ASan and UBSan are clean |
+| 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll`, `If`, `For` | The example above runs, apart from `TextField`; ASan and UBSan are clean |
 | 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
 | 5 | `ListView`, `Checkbox`, `Switch`, `Select` with popup, dialog, light and dark theme | A sample settings app uses all of them |
 

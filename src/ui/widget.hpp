@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_WIDGET_HPP_
 #define MIMIKIT_UI_WIDGET_HPP_
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -68,8 +69,15 @@ class Widget {
   // Draws the widget and its children, after Arrange.
   virtual void Paint(Painter& painter);
 
+  // Whether a Column or Row places the children of this widget as its own, as for If and For.
+  virtual bool transparent() const { return false; }
+  // For such a Column or Row, after it arranged those children: gives the transparent widgets in
+  // this subtree bounds around what they hold. Does nothing for other widgets.
+  void Enclose();
+
   // Returns the widget at `point`: the deepest one whose bounds contain it, later children on top,
-  // or null. Children may reach past their parent; a parent that clips them overrides this.
+  // or null; never a transparent one. Children may reach past their parent; a parent that clips
+  // them overrides this.
   virtual Widget* HitTest(Point point);
 
   // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy
@@ -103,6 +111,11 @@ class Widget {
   // Takes out `child`, which must be one of the children, and returns it. The only way for a widget
   // to leave a tree that stays, so that the Root forgets what was in it.
   std::unique_ptr<Widget> Remove(const Widget& child);
+  // Makes the children those that `order` names, by their places in the children followed by
+  // `added`, none twice. A child that stays, moved or not, keeps the focus, hover and press.
+  // Returns the old children that are left out, detached. Does nothing if the order is the same.
+  std::vector<std::unique_ptr<Widget>> SetChildren(std::vector<std::unique_ptr<Widget>> added,
+                                                   std::span<const std::size_t> order);
   // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
   // stops taking input.
   void DropInput();

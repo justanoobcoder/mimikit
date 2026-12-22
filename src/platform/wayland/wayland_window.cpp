@@ -10,6 +10,7 @@
 
 #include <wayland-client.h>
 
+#include "core/input.hpp"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -96,6 +97,11 @@ bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptio
 
 NativeSurface WaylandWindow::native_surface() const {
   return {.display = display_, .surface = surface_.get()};
+}
+
+void WaylandWindow::SetCursor(CursorShape shape) {
+  cursor_ = shape;
+  seat_->UpdateCursor(this);
 }
 
 std::move_only_function<void()> WaylandWindow::PrepareCommit() {

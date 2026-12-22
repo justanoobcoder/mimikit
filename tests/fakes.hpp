@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "app/render_thread.hpp"
+#include "core/input.hpp"
 #include "mimikit/error.hpp"
 #include "platform/platform.hpp"
 #include "renderer/renderer.hpp"
@@ -42,19 +43,22 @@ class EventLog {
 
 class FakePlatformWindow final : public PlatformWindow {
  public:
-  FakePlatformWindow(int* commits, EventLog* events) : commits_(commits), events_(events) {}
+  FakePlatformWindow(int* commits, std::vector<CursorShape>* cursors, EventLog* events)
+      : commits_(commits), cursors_(cursors), events_(events) {}
   FakePlatformWindow(const FakePlatformWindow&) = delete;
   FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
   ~FakePlatformWindow() override { events_->Add("window"); }
 
   NativeSurface native_surface() const override { return {}; }
   void DetachDelegate() override { events_->Add("delegate"); }
+  void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }
 
  private:
   int* commits_;
+  std::vector<CursorShape>* cursors_;
   EventLog* events_;
 };
 
@@ -70,7 +74,7 @@ class FakePlatform final : public Platform {
     }
     windows_.push_back(options);
     delegates_.push_back(delegate);
-    return std::make_unique<FakePlatformWindow>(&commits_, events_);
+    return std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_);
   }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
   std::expected<void, Error> Run() override {
@@ -108,6 +112,8 @@ class FakePlatform final : public Platform {
   WindowDelegate& delegate() { return *delegates_.back(); }
   const std::vector<PlatformWindowOptions>& windows() const { return windows_; }
   int commits() const { return commits_; }  // Read after `Finish`.
+  // The shapes that all windows were given.
+  const std::vector<CursorShape>& cursors() const { return cursors_; }
 
   bool fail_create = false;
   bool lose_connection = false;
@@ -120,6 +126,7 @@ class FakePlatform final : public Platform {
   std::vector<WindowDelegate*> delegates_;
   bool quit_ = false;
   int commits_ = 0;
+  std::vector<CursorShape> cursors_;
   std::mutex mutex_;
   std::deque<std::move_only_function<void()>> tasks_;
 };

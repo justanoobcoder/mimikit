@@ -104,6 +104,19 @@ TEST_CASE("a click reaches the widget, and its effects run before the dispatch e
   CHECK(seen == 2);
 }
 
+TEST_CASE("the shape a widget wants for the pointer reaches its window") {
+  Log log;
+  const Fixture f;
+  f.Open([&log] {
+    auto widget = std::make_unique<Control>(&log, "text");
+    widget->shape = CursorShape::kText;
+    return Element(std::move(widget));
+  });
+  f.Show(0);
+  f.platform->delegate().OnPointer({.position = {.x = 5, .y = 5}});
+  CHECK(f.platform->cursors() == std::vector{CursorShape::kText});
+}
+
 TEST_CASE("Run ends when the last window has closed") {
   Fixture f;
   f.Open();

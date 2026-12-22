@@ -102,6 +102,9 @@ class Widget {
 
   // Whether the widget can get the keyboard focus now.
   virtual bool focusable() const { return false; }
+  // The shape of the pointer over this widget, not over its children, and during a press on it. The
+  // Root asks after pointer events and in Paint, so a widget that changes it asks for a repaint.
+  virtual CursorShape cursor() const { return CursorShape::kDefault; }
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}

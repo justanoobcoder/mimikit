@@ -80,6 +80,7 @@ class Control : public Widget {
       : Widget(Role::kGroup), log_(log), name_(std::move(name)), on_key_(std::move(on_key)) {}
 
   bool focusable() const override { return can_focus; }
+  CursorShape cursor() const override { return shape; }
   void OnPointer(const PointerEvent& event) override {
     constexpr const char* kActions[] = {"move", "press", "release", "leave"};
     Note(kActions[static_cast<int>(event.action)]);
@@ -103,6 +104,7 @@ class Control : public Widget {
 
   bool can_focus = true;
   bool handles_keys = true;
+  CursorShape shape = CursorShape::kDefault;
 
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
@@ -151,9 +153,11 @@ class CountingProvider : public FontProvider {
 class TestHost final : public RootHost {
  public:
   void Invalidate() override { ++invalidations; }
+  void SetCursor(CursorShape shape) override { cursors.push_back(shape); }
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
   int invalidations = 0;
+  std::vector<CursorShape> cursors;
   std::vector<std::string> errors;
 };
 

@@ -25,9 +25,8 @@ class Root {
   Root& operator=(const Root&) = delete;
   ~Root() = default;
 
-  // Input of the window, after which the host may have been asked to
-  // invalidate. Each runs in a Batch, so
-  // that effects run once the widgets have handled it.
+  // Input of the window, after which the host may have been asked to invalidate. Each runs in a
+  // Batch, so that effects run once the widgets have handled it.
 
   void OnPointer(const PointerEvent& event);
   // Goes to the widget under the pointer, and up until one uses it.
@@ -55,7 +54,7 @@ class Root {
     std::vector<uint64_t> before{};  // All that came before it in the tree, sorted.
   };
 
-  // Finds the widget under the pointer again.
+  // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.
   void UpdateHover();
   void SetHover(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
@@ -71,7 +70,8 @@ class Root {
   RootHost& host_;
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
-  std::optional<Point> pointer_;  // While it is in the window.
+  std::optional<Point> pointer_;                // While it is in the window.
+  CursorShape cursor_ = CursorShape::kDefault;  // What the host was last told.
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;

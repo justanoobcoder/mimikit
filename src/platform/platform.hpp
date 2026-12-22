@@ -68,6 +68,10 @@ class PlatformWindow {
   // Stops calling the delegate, which may then be destroyed before the window.
   virtual void DetachDelegate() = 0;
 
+  // The shape of the pointer over this window, now if it is there and every time it comes back.
+  // kDefault until told.
+  virtual void SetCursor(CursorShape shape) = 0;
+
   // Only after the first `OnConfigure`. Captures the surface state that belongs to a frame drawn
   // for the metrics last sent to `OnConfigure`. The render thread runs the result right before it
   // presents that frame, in the order the frames were prepared; the window must still exist then.

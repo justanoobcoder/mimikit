@@ -11,6 +11,7 @@
 
 #include <wayland-client.h>
 
+#include "core/input.hpp"
 #include "mimikit/error.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
@@ -48,7 +49,11 @@ class WaylandWindow final : public PlatformWindow {
   // Where the seat sends input: null before the first configure and once detached.
   WindowDelegate* input_delegate() const { return serial_ ? delegate_ : nullptr; }
 
+  // What the pointer is to look like over this window.
+  CursorShape cursor() const { return cursor_; }
+
   NativeSurface native_surface() const override;
+  void SetCursor(CursorShape shape) override;
   void DetachDelegate() override { delegate_ = nullptr; }
   std::move_only_function<void()> PrepareCommit() override;
 
@@ -82,6 +87,7 @@ class WaylandWindow final : public PlatformWindow {
   // UI thread only.
   WindowDelegate* delegate_;  // Null once detached.
   LogicalSize size_;
+  CursorShape cursor_ = CursorShape::kDefault;
   uint32_t scale_ = kScaleDenominator;
   int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;

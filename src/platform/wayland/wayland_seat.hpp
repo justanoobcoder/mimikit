@@ -48,6 +48,9 @@ class WaylandSeat {
   // Sends the held key again if it is due at `now`: once, however many intervals have passed.
   void Repeat(Clock::time_point now);
 
+  // Sets the cursor to the shape of `window`, if the pointer is over it.
+  void UpdateCursor(const WaylandWindow* window);
+
  private:
   // An event that waits for the end of its wl_pointer.frame.
   struct Pending {
@@ -114,6 +117,8 @@ class WaylandSeat {
   void AddKeyboard();
   void RemoveKeyboard();
 
+  // Sets the cursor with the serial of the latest entry, if the compositor has cursor-shape.
+  void SendCursorShape(CursorShape shape);
   // Null for a surface that is null, as for one destroyed by this client, or not a window's.
   WaylandWindow* Find(const wl_surface* surface) const;
   // Returns which press in a row this one of `button` is.
@@ -137,7 +142,8 @@ class WaylandSeat {
   Proxy<wl_pointer> pointer_;
   Proxy<wp_cursor_shape_device_v1> cursor_shape_;  // Of `pointer_`.
   WaylandWindow* pointer_focus_ = nullptr;
-  Point position_{};  // Of the pointer in `pointer_focus_`.
+  Point position_{};           // Of the pointer in `pointer_focus_`.
+  uint32_t enter_serial_ = 0;  // Of the latest wl_pointer.enter.
   std::vector<Pending> pending_;
   WaylandWindow* scroll_window_ = nullptr;  // Null while the frame has not scrolled.
   std::array<Axis, 2> axes_{};              // Indexed by wl_pointer.axis.

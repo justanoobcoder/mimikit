@@ -166,6 +166,9 @@ its widget or one above it.
 - **Capture.** A press of the primary button captures the pointer: the pressed widget gets every pointer event until the
   release, and nothing else is hovered. `kLeave`, the window losing the focus, and the widget being detached or calling
   `DropInput` end the press early, which the widget learns as a `kLeave`.
+- **Cursor shape.** A widget says what the pointer looks like over it in `cursor()`; its children speak for themselves.
+  The `Root` asks the hovered widget, or the pressed one for as long as the press lasts, also outside of it, and tells
+  its host when the shape changes. Without a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
   widget and then up its ancestors until one handles them.
@@ -243,8 +246,9 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Scrolling.** A frame makes one `ScrollEvent` with both axes. A wheel scrolls 48 logical pixels per notch, counted
   by `axis_value120` or, before version 8, `axis_discrete`; the axis value it sends as well is ignored. Without
   notches, as from a touchpad, the axis value is the distance.
-- **Cursor.** It is undefined on each entry until set, so every `wl_pointer.enter` asks cursor-shape-v1 for the default
-  arrow.
+- **Cursor.** It is undefined on each entry until set, so every `wl_pointer.enter` asks cursor-shape-v1 for the shape of
+  the window it enters. `PlatformWindow::SetCursor` is sent at once, with the serial of the latest entry, only for the
+  window under the pointer; another window remembers it.
 - **Keyboard.** `XkbKeyboard` compiles the keymap the compositor sends, without reading installed files, and turns key
   codes into `Key`s. The modifiers reported are those held, also when the layout used them to pick the symbol, so that
   Shift+Tab is `kTab` with shift. A release is only reported for a key pressed while the window had the focus, and as

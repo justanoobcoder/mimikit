@@ -48,6 +48,8 @@ void Window::Invalidate() {
   DrawIfNeeded();
 }
 
+void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
+
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
   configured_ = true;

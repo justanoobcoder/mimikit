@@ -8,6 +8,7 @@
 
 #include "app/render_thread.hpp"
 #include "app/window.hpp"
+#include "core/input.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
@@ -42,6 +43,7 @@ class AppCore {
     WindowHost(AppCore& app, uint64_t id) : app_(app), id_(id) {}
 
     void Invalidate() override;
+    void SetCursor(CursorShape shape) override;
     void OnError(const Error& error) override;
 
    private:

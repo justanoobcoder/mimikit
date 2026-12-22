@@ -52,6 +52,16 @@ PointerButton ToButton(uint32_t button) {
   }
 }
 
+uint32_t ToShape(CursorShape shape) {
+  switch (shape) {
+    case CursorShape::kDefault:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+    case CursorShape::kText:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT;
+  }
+  return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+}
+
 }  // namespace
 
 void WaylandSeat::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
@@ -81,6 +91,25 @@ void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
   }
   if (last_click_.window == window) {
     last_click_ = {};
+  }
+}
+
+void WaylandSeat::UpdateCursor(const WaylandWindow* window) {
+  if (window == pointer_focus_) {
+    SendCursorShape(window->cursor());
+  }
+}
+
+void WaylandSeat::SendCursorShape(CursorShape shape) {
+  if (cursor_shape_manager_ == nullptr) {
+    return;
+  }
+  if (!cursor_shape_) {
+    cursor_shape_.reset(
+      wp_cursor_shape_manager_v1_get_pointer(cursor_shape_manager_, pointer_.get()));
+  }
+  if (cursor_shape_) {
+    wp_cursor_shape_device_v1_set_shape(cursor_shape_.get(), enter_serial_, ToShape(shape));
   }
 }
 
@@ -225,21 +254,14 @@ void WaylandSeat::Scroll(uint32_t axis, float value, std::optional<float> notche
   }
 }
 
-void WaylandSeat::HandlePointerEnter(void* data, wl_pointer* pointer, uint32_t serial,
+void WaylandSeat::HandlePointerEnter(void* data, wl_pointer* /*pointer*/, uint32_t serial,
                                      wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
   auto* self = static_cast<WaylandSeat*>(data);
-  // The cursor is undefined on every entry until it is set with that entry's serial.
-  if (self->cursor_shape_manager_ != nullptr) {
-    if (!self->cursor_shape_) {
-      self->cursor_shape_.reset(
-        wp_cursor_shape_manager_v1_get_pointer(self->cursor_shape_manager_, pointer));
-    }
-    if (self->cursor_shape_) {
-      wp_cursor_shape_device_v1_set_shape(self->cursor_shape_.get(), serial,
-                                          WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
-    }
-  }
   self->pointer_focus_ = self->Find(surface);
+  // The cursor is undefined on every entry until it is set with that entry's serial.
+  self->enter_serial_ = serial;
+  self->SendCursorShape(self->pointer_focus_ != nullptr ? self->pointer_focus_->cursor()
+                                                        : CursorShape::kDefault);
   self->position_ = ToPoint(x, y);
   self->Queue({.action = PointerAction::kMove});
   self->FinishUnframed();

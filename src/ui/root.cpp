@@ -166,6 +166,13 @@ void Root::UpdateHover() {
     hit = nullptr;
   }
   SetHover(hit);
+  // A press keeps the shape of its widget, also while the pointer is outside of it.
+  const Widget* shaping = pressed_ != nullptr ? pressed_ : hovered_;
+  const CursorShape cursor = shaping != nullptr ? shaping->cursor() : CursorShape::kDefault;
+  if (cursor != cursor_) {
+    cursor_ = cursor;
+    host_.SetCursor(cursor);
+  }
 }
 
 void Root::SetHover(Widget* widget) {

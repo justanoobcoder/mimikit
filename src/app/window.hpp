@@ -54,6 +54,9 @@ class Window final : public WindowDelegate {
   // Asks for a new frame, because the content changed.
   void Invalidate();
 
+  // Passes the shape of the pointer over this window on to the platform.
+  void SetCursor(CursorShape shape);
+
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;
   void OnCloseRequested() override;

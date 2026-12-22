@@ -54,6 +54,12 @@ struct ScrollEvent {
   Point delta{};
 };
 
+// What the pointer looks like.
+enum class CursorShape : uint8_t {
+  kDefault,  // The arrow.
+  kText,     // Over text that can be selected or edited.
+};
+
 // The keys that widgets act on, after the keyboard layout was applied.
 enum class Key : uint8_t {
   kUnknown,

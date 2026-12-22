@@ -132,6 +132,50 @@ TEST_CASE("another button neither captures nor is lost during a press") {
   CHECK(pair.Take() == Log{"b out", "b press"});
 }
 
+TEST_CASE("the host is told the shape of the hovered widget when it changes") {
+  using enum CursorShape;
+  Pair pair;
+  pair.b->shape = kText;
+  TestWindow& window = *pair.window;
+  const std::vector<CursorShape>& cursors = window.host.cursors;
+  Move(window, 5, 5);
+  CHECK(cursors.empty());
+  Move(window, 5, 25);
+  Move(window, 6, 25);
+  CHECK(cursors == std::vector{kText});
+  Leave(window);
+  CHECK(cursors == std::vector{kText, kDefault});
+  // The next entry is told anew.
+  Move(window, 5, 25);
+  CHECK(cursors == std::vector{kText, kDefault, kText});
+  // Without an event, a change under a still pointer is found by the next Paint.
+  pair.b->shape = kDefault;
+  window.Paint();
+  CHECK(cursors == std::vector{kText, kDefault, kText, kDefault});
+}
+
+TEST_CASE("a press keeps the shape of its widget until it ends") {
+  using enum CursorShape;
+  Pair pair;
+  pair.a->shape = kText;
+  TestWindow& window = *pair.window;
+  const std::vector<CursorShape>& cursors = window.host.cursors;
+  Press(window, 5, 5);
+  Move(window, 5, 25);
+  Move(window, 500, 500);
+  window.Paint();
+  CHECK(cursors == std::vector{kText});
+  Release(window, 5, 25);
+  CHECK(cursors == std::vector{kText, kDefault});
+
+  // Nor does a press elsewhere take the shape of what it comes over.
+  Press(window, 5, 25);
+  Move(window, 5, 5);
+  CHECK(cursors == std::vector{kText, kDefault});
+  Release(window, 5, 5);
+  CHECK(cursors == std::vector{kText, kDefault, kText});
+}
+
 TEST_CASE("a press focuses what it is on, or nothing") {
   Pair pair;
   TestWindow& window = *pair.window;

@@ -48,6 +48,11 @@ void AppCore::WindowHost::Invalidate() {
   });
 }
 
+void AppCore::WindowHost::SetCursor(CursorShape shape) {
+  // A Root tells this for events and Paint only, which its window asks for while it is in the list.
+  app_.windows_.find(id_)->second.window->SetCursor(shape);
+}
+
 void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
 
 int AppCore::Run() {

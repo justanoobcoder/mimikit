@@ -80,6 +80,21 @@ TEST_CASE("a word wider than the line breaks between grapheme clusters") {
   CHECK(Lines("", 0.0F) == Strings{""});
 }
 
+TEST_CASE("a line never starts inside a grapheme cluster") {
+  // The mark belongs to the space before it, so the space cannot hang on the first line.
+  CHECK(Lines("mm \u0301x", Width("mm"))[0] == "mm");
+}
+
+TEST_CASE("wrapping stays exact far into a long paragraph") {
+  const std::string text(60000, 'm');
+  const TextLayout layout = Layout(text, Width("mmmmmmm"));
+  size_t wrong = 0;
+  for (const TextLine& line : layout.lines().first(layout.lines().size() - 1)) {
+    wrong += line.end - line.begin != 7 ? 1 : 0;
+  }
+  CHECK(wrong == 0);
+}
+
 TEST_CASE("an emoji makes its line as high as its font") {
   const TextLayout layout = Layout("a \U0001F600\nb");
   REQUIRE(layout.lines().size() == 2);

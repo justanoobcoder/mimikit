@@ -30,7 +30,7 @@ class LineBreaker {
  public:
   LineBreaker(Shaper& shaper, const ItemizedText& paragraph, float size, float max_width)
       : paragraph_(paragraph),
-        max_width_(max_width + kTolerance),
+        max_width_(static_cast<double>(max_width) + kTolerance),
         positions_(paragraph.text.code_points.size() + 1),
         breaks_(paragraph.text.code_points.size()) {
     const std::u32string& text = paragraph.text.code_points;
@@ -87,8 +87,8 @@ class LineBreaker {
   }
 
   const ItemizedText& paragraph_;
-  float max_width_;
-  std::vector<float> positions_;
+  double max_width_;
+  std::vector<double> positions_;  // Float would be off by pixels far into a long paragraph.
   std::vector<char> breaks_;
 };
 
@@ -155,8 +155,8 @@ std::vector<TextLine> BreakParagraph(Shaper& shaper, const ItemizedText& paragra
     do {
       end = ends.back();
       ends.pop_back();
-      // Spaces never start the next line.
-      while (end < text.size() && IsBreakingSpace(text[end])) {
+      // Spaces never start the next line, unless a mark makes one part of a grapheme cluster.
+      while (end < text.size() && IsBreakingSpace(text[end]) && paragraph.grapheme_end[end]) {
         ++end;
       }
       line = MakeLine(shaper, paragraph, begin, end, size);

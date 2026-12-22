@@ -394,7 +394,7 @@ TEST_CASE("a removed widget is forgotten") {
   std::unique_ptr<Widget> taken = parent->Remove(*removed);
   CHECK(log == Log{"grandchild leave", "grandchild blur", "grandchild out"});
   CHECK(taken->parent() == nullptr);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   taken.reset();
   log.clear();
   Down(window, Key::kEnter);
@@ -469,7 +469,7 @@ TEST_CASE("a button has its role and follows its label") {
   TestWindow window(Column({.align = Align::kStart}, Button({.label = label})));
   const Frame before = window.Paint();
   label.set("aaaa");
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   const Frame after = window.Paint();
   CHECK(std::get<RoundedRect>(after.items.at(0)).rect.width >
         std::get<RoundedRect>(before.items.at(0)).rect.width);
@@ -676,7 +676,7 @@ TEST_CASE("no frame is asked for when nothing changes") {
   TestWindow& window = buttons.window;
   Move(window, 5, buttons.Middle(0));
   buttons.Paint();
-  const int invalidations = window.invalidations;
+  const int invalidations = window.host.invalidations;
   Move(window, 6, buttons.Middle(0));
   buttons.disabled[1].set(false);
   window.root.OnFocusChange(true);
@@ -684,7 +684,7 @@ TEST_CASE("no frame is asked for when nothing changes") {
   Move(window, 7, buttons.Middle(0));
   buttons.Paint();
   buttons.Paint();
-  CHECK(window.invalidations == invalidations);
+  CHECK(window.host.invalidations == invalidations);
 }
 
 // Holds buttons and takes one out when told, as If and For will.

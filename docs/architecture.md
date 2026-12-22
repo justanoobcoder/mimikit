@@ -42,14 +42,14 @@ that it is given, so that tests give it fakes. `App::Create` makes the Wayland p
 fontconfig provider; the renderer starts on the render thread while the fonts load. All windows share one provider and
 one `Shaper`. `AppCore` keeps its members in the order that [closing a window](#closing-a-window) needs.
 
-Each window is a `Window` and the `Root` that paints it, found by an id. Callbacks and posted tasks hold the id, never
+Each window is a `Window`, the `Root` that paints it and the host of that `Root`, found by an id. Callbacks and posted tasks hold the id, never
 the window:
 
 - The close button, and a window that cannot be drawn, post a task that destroys that window and its `Root`. Without
   windows left, the platform is told to quit. `Run` enters it again if a later task of the same turn opened one.
 - `Quit` tells the platform only while `Run` is in it, so that no request stays behind for a later `Run`.
-- A `Root` that changed posts a task that invalidates its `Window`. It may change in the middle of an update, where
-  nothing must be painted.
+- The host of a `Root` that changed posts a task that invalidates its `Window`. The change may come in the middle of
+  an update, where nothing must be painted.
 
 ### Where code of the app runs
 
@@ -94,14 +94,15 @@ unsubscribes it. A constant prop gets no effect. An effect only stores what it r
 so building a tree needs neither a window nor fonts.
 
 A `Root` holds the tree of one window. `Root::Paint` lays it out in the window's size and appends it to a `Frame`
-through a `Painter`. It reports the first error of a widget, such as text for which there is no font.
+through a `Painter`. What it needs from outside, it asks of its `RootHost` (`src/ui/root_host.hpp`): to be painted
+again, and to report the first error of a widget, such as text for which there is no font.
 
 ### Layout
 
 `Measure` returns the size a widget takes within constraints, whose maximum may be infinite; `Arrange` gives it its
 place. A widget keeps its latest few measurements. `RequestLayout` clears them on the way up to the first widget that is
-already waiting, `RequestPaint` clears nothing, and both tell the `Root`, which calls `on_invalidate` once until the
-next `Paint`. `Arrange` returns at once for a widget that did not move, change
+already waiting, `RequestPaint` clears nothing, and both tell the `Root`, which calls `Invalidate` of its host once
+until the next `Paint`. `Arrange` returns at once for a widget that did not move, change
 or get measured anew since the last time. So a new color lays out nothing, and a new label measures only itself and its
 ancestors.
 

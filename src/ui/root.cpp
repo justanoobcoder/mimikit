@@ -38,12 +38,8 @@ void ScrollIntoView(const Widget& widget) {
 
 }  // namespace
 
-Root::Root(Shaper& shaper, Element content, std::function<void()> on_invalidate,
-           std::function<void(const Error&)> on_error)
-    : shaper_(shaper),
-      on_invalidate_(std::move(on_invalidate)),
-      on_error_(std::move(on_error)),
-      content_(std::move(content).Take()) {
+Root::Root(Shaper& shaper, RootHost& host, Element content)
+    : shaper_(shaper), host_(host), content_(std::move(content).Take()) {
   content_->set_root(this);
 }
 
@@ -124,7 +120,7 @@ void Root::Paint(Size size, Frame& frame) {
   content_->Arrange({.width = size.width, .height = size.height}, context);
   if (context.error && !error_reported_) {
     error_reported_ = true;
-    on_error_(*context.error);
+    host_.OnError(*context.error);
   }
   // Layout may have left the focused widget nothing to do with it, as a Scroll that now fits.
   if (focused_ != nullptr && !focused_->focusable()) {
@@ -144,7 +140,7 @@ void Root::Paint(Size size, Frame& frame) {
 void Root::Invalidate() {
   if (!invalid_) {
     invalid_ = true;
-    on_invalidate_();
+    host_.Invalidate();
   }
 }
 

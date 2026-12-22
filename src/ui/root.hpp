@@ -2,17 +2,16 @@
 #define MIMIKIT_UI_ROOT_HPP_
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
 
 #include "core/input.hpp"
 #include "mimikit/element.hpp"
-#include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
 #include "text/shaper.hpp"
+#include "ui/root_host.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -20,17 +19,14 @@ namespace mimikit {
 // The widgets of one window. UI thread only.
 class Root {
  public:
-  // `shaper` must outlive the root. `on_invalidate` is called when the content no longer matches
-  // the last Paint, once until the next one; it must not paint right away, as it may run in the
-  // middle of a change. The first Paint is not asked for. `on_error` is told the first thing that
-  // goes wrong in a widget, during Paint.
-  Root(Shaper& shaper, Element content, std::function<void()> on_invalidate,
-       std::function<void(const Error&)> on_error);
+  // `shaper` and `host` must outlive the root. The host is not called while the root is made.
+  Root(Shaper& shaper, RootHost& host, Element content);
   Root(const Root&) = delete;
   Root& operator=(const Root&) = delete;
   ~Root() = default;
 
-  // Input of the window, after which `on_invalidate` may have been called. Each runs in a Batch, so
+  // Input of the window, after which the host may have been asked to
+  // invalidate. Each runs in a Batch, so
   // that effects run once the widgets have handled it.
 
   void OnPointer(const PointerEvent& event);
@@ -72,8 +68,7 @@ class Root {
   void CancelPress();
 
   Shaper& shaper_;
-  std::function<void()> on_invalidate_;
-  std::function<void(const Error&)> on_error_;
+  RootHost& host_;
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
   std::optional<Point> pointer_;  // While it is in the window.

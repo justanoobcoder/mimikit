@@ -67,7 +67,7 @@ TEST_CASE("an If builds its content when shown and destroys it when hidden") {
   CHECK(builds == 0);
   CHECK(below.probe->bounds().y == 15);
   shown.set(true);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   window.Paint();
   CHECK(builds == 1);
   const float height = TextSize("0").height;
@@ -95,7 +95,7 @@ TEST_CASE("an If whose condition stays the same does nothing") {
   window.Paint();
   count.set(2);
   CHECK(builds == 1);
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 TEST_CASE("an If with a constant condition") {
@@ -486,7 +486,7 @@ TEST_CASE("an equal list, or the same keys in the same order, asks for no layout
   items.set({1, 2});
   items.Update([](Ints&) {});
   files.set({{.id = 1, .name = "b"}});
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 // A key that counts how often it is compared.
@@ -545,13 +545,13 @@ TEST_CASE("a thousand rows are reversed and removed without quadratic work") {
   CHECK(builds == kRows);
   CHECK(keys == kRows);
   CHECK(comparisons < 3 * kRows);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   CHECK(probes.back()->bounds().y == 0);
   CHECK(std::ranges::all_of(probes, [](const Probe* probe) { return probe->measures() == 1; }));
   keys = 0;
   items.set({});
   CHECK(keys == 0);
-  CHECK(window.invalidations == 2);
+  CHECK(window.host.invalidations == 2);
   CHECK(window.Paint().items.empty());
 }
 

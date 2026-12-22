@@ -217,7 +217,7 @@ TEST_CASE("an unchanged tree is not laid out again") {
   window.Paint();
   CHECK(probe->measures() == measures);
   CHECK(probe->arranges() == 1);
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 TEST_CASE("a changed text lays out only what it must") {
@@ -233,9 +233,9 @@ TEST_CASE("a changed text lays out only what it must") {
   const int sibling_arranged = other->arranges();
 
   name.set("b");
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   name.set("c");
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   window.Paint();
   CHECK(above->measures() == measured + 1);
   CHECK(other->measures() == sibling_measured);
@@ -244,7 +244,7 @@ TEST_CASE("a changed text lays out only what it must") {
   CHECK(window.fonts.matches == 2);
 
   name.set("c\nd");
-  CHECK(window.invalidations == 2);
+  CHECK(window.host.invalidations == 2);
   window.Paint();
   CHECK(other->measures() == sibling_measured);
   CHECK(other->arranges() == sibling_arranged + 1);
@@ -260,7 +260,7 @@ TEST_CASE("an equal value changes nothing") {
   window.Paint();
   name.set("a");
   number.set(2);
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 TEST_CASE("a new color only paints") {
@@ -273,7 +273,7 @@ TEST_CASE("a new color only paints") {
   const int matches = window.fonts.matches;
 
   color.set(kRed);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   CHECK(Runs(window.Paint())[0].color == kRed);
   CHECK(probe->measures() == measures);
   CHECK(probe->arranges() == 1);
@@ -315,7 +315,7 @@ TEST_CASE("text that cannot be shaped is reported once and not drawn") {
   CHECK(Runs(window.Paint()).empty());
   name.set("c");
   CHECK(Runs(window.Paint()).empty());
-  CHECK(window.errors == std::vector<std::string>{"no fonts"});
+  CHECK(window.host.errors == std::vector<std::string>{"no fonts"});
 }
 
 TEST_CASE("the window gets the background of the style") {

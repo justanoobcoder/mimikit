@@ -119,16 +119,16 @@ TEST_CASE("the wheel scrolls and stops at both ends") {
   CHECK(view.offset() == 0);
   Wheel(window, 48);
   CHECK(view.offset() == 48);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   CHECK(Rects(window.Paint()).at(0).rect.y == 30 - 48);
   Wheel(window, 1000);
   CHECK(view.offset() == 200);
   window.Paint();
-  window.invalidations = 0;
+  window.host.invalidations = 0;
   Wheel(window, 1);
   window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.x = -48}});
   CHECK(view.offset() == 200);
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 TEST_CASE("the offset follows content that shrinks and a window that grows") {
@@ -404,13 +404,13 @@ TEST_CASE("what a new window size brings under the pointer is hovered in the sam
   window.Paint();
   Send(window, PointerAction::kMove, 10, 50);
   window.Paint();
-  window.invalidations = 0;
+  window.host.invalidations = 0;
   // The content stays at its end, so a higher window moves it down.
   const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100 + ButtonHeight()));
   const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
   REQUIRE(hovered != rects.end());
   CHECK(Contains(hovered->rect, {.x = 10, .y = 50}));
-  CHECK(window.invalidations == 0);
+  CHECK(window.host.invalidations == 0);
 }
 
 TEST_CASE("a press stays on its button while the Scroll scrolls") {
@@ -566,9 +566,9 @@ TEST_CASE("Tab brings the only focusable widget back into view") {
   Wheel(window, 200);
   window.Paint();
   CHECK(view.offset() == 200);
-  window.invalidations = 0;
+  window.host.invalidations = 0;
   Down(window, Key::kTab);
-  CHECK(window.invalidations == 1);
+  CHECK(window.host.invalidations == 1);
   window.Paint();
   CHECK(view.offset() == 0);
 }

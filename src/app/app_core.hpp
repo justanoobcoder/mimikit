@@ -15,6 +15,7 @@
 #include "text/font_provider.hpp"
 #include "text/shaper.hpp"
 #include "ui/root.hpp"
+#include "ui/root_host.hpp"
 
 namespace mimikit {
 
@@ -34,8 +35,23 @@ class AppCore {
   void Post(std::move_only_function<void()> task);
 
  private:
+  // What the Root of the window with this id asks of the app.
+  class WindowHost final : public RootHost {
+   public:
+    // `app` must outlive the host.
+    WindowHost(AppCore& app, uint64_t id) : app_(app), id_(id) {}
+
+    void Invalidate() override;
+    void OnError(const Error& error) override;
+
+   private:
+    AppCore& app_;
+    const uint64_t id_;
+  };
+
   struct AppWindow {
-    std::unique_ptr<Root> root;
+    std::unique_ptr<WindowHost> host;
+    std::unique_ptr<Root> root;      // Destroyed before the host, which it uses.
     std::unique_ptr<Window> window;  // Destroyed first: its callbacks use the root.
     bool closing = false;            // A task that closes it is waiting.
   };
@@ -55,7 +71,7 @@ class AppCore {
   bool last_window_closed_ = false;  // Since the platform's Run was entered.
   uint64_t last_window_id_ = 0;
   // Destroyed bottom up: the platform outlives the render thread, which outlives every Window, and
-  // the fonts outlive the shaper, which outlives every Root.
+  // the fonts outlive the shaper, which outlives every Root. A WindowHost outlives its Root.
   std::unique_ptr<Platform> platform_;
   std::unique_ptr<FontProvider> fonts_;
   Shaper shaper_;

@@ -19,6 +19,7 @@
 #include "mimikit/widgets.hpp"
 #include "test_fonts.hpp"
 #include "ui/root.hpp"
+#include "ui/root_host.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -146,12 +147,20 @@ class CountingProvider : public FontProvider {
   bool broken = false;
 };
 
+// Records what a Root asks of its host.
+class TestHost final : public RootHost {
+ public:
+  void Invalidate() override { ++invalidations; }
+  void OnError(const Error& error) override { errors.push_back(error.message); }
+
+  int invalidations = 0;
+  std::vector<std::string> errors;
+};
+
 // A window that shows `content`.
 struct TestWindow {
   explicit TestWindow(Element content, bool broken = false)
-      : root(
-          shaper, std::move(content), [this] { ++invalidations; },
-          [this](const Error& error) { errors.push_back(error.message); }) {
+      : root(shaper, host, std::move(content)) {
     fonts.broken = broken;
   }
 
@@ -163,8 +172,7 @@ struct TestWindow {
 
   CountingProvider fonts;
   Shaper shaper{fonts};
-  int invalidations = 0;
-  std::vector<std::string> errors;
+  TestHost host;
   Root root;
 };
 

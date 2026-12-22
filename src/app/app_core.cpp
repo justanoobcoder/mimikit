@@ -24,18 +24,8 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   // Ends after the window is in the list.
   const Batch batch;
   const uint64_t id = ++last_window_id_;
-  // A change only asks for a frame in a later task: it may come in the middle of an update, where
-  // nothing must be painted.
-  auto root = std::make_unique<Root>(
-    shaper_, Untracked(build),
-    [this, id] {
-      Post([this, id] {
-        if (const auto it = windows_.find(id); it != windows_.end()) {
-          it->second.window->Invalidate();
-        }
-      });
-    },
-    [this](const Error& error) { Report(error); });
+  auto host = std::make_unique<WindowHost>(*this, id);
+  auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
   auto window =
     Window::Create(*platform_, *render_thread_,
                    {.app_id = options_.id, .title = std::move(options.title), .size = options.size},
@@ -44,8 +34,21 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     Report(window.error());
     return;
   }
-  windows_.emplace(id, AppWindow{.root = std::move(root), .window = std::move(*window)});
+  windows_.emplace(
+    id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
 }
+
+void AppCore::WindowHost::Invalidate() {
+  // A change only asks for a frame in a later task: it may come in the middle of an update, where
+  // nothing must be painted.
+  app_.Post([&app = app_, id = id_] {
+    if (const auto it = app.windows_.find(id); it != app.windows_.end()) {
+      it->second.window->Invalidate();
+    }
+  });
+}
+
+void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
 
 int AppCore::Run() {
   while (!quit_ && !windows_.empty()) {

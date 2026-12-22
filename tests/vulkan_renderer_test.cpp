@@ -31,6 +31,8 @@ constexpr Pixel kWhitePixel{255, 255, 255, 255};
 void PrepareEnvironment() {
   if (const char* icd = getenv("MIMIKIT_TEST_ICD"); icd != nullptr) {
     setenv("VK_DRIVER_FILES", icd, 1);
+    // A session may set this to hide drivers such as lavapipe.
+    unsetenv("VK_LOADER_DRIVERS_SELECT");
   }
   setenv("VK_LOADER_LAYERS_DISABLE", "~implicit~", 1);
   setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);

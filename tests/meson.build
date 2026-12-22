@@ -22,6 +22,7 @@ unit_tests = executable(
   'shaper_test.cpp',
   'shelf_packer_test.cpp',
   'signal_test.cpp',
+  'slider_test.cpp',
   'structure_test.cpp',
   'task_queue_test.cpp',
   'test_fonts.cpp',

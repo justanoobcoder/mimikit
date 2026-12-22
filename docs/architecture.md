@@ -269,6 +269,10 @@ a `Text`. The box is centred on the first line of the label, whose height the `T
 Strokes are not moved to pixels, so what goes inside a box is placed in the box as `Painter::Snapped` returns it, which
 keeps the tick and the knob in the same place in it at any scale.
 
+`Slider` (`src/ui/slider.cpp`) is a `Pressable` without a click. It drags for as long as the press that started on it
+lasts, and writes the signal from the pointer and the keys only: what is painted is the value clamped to the range. A
+value of a step is computed from the number of the step, so that no rounding errors add up.
+
 ### Layers
 
 A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it

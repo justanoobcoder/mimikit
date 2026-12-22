@@ -1,0 +1,220 @@
+// Slider: a knob on a track that chooses a number of a range.
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <utility>
+
+#include "core/input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
+#include "ui/pressable.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+namespace {
+
+// Around the knob, for the focus ring.
+constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
+// The knob with that room.
+constexpr float kSlot = style::kSliderKnobSize + (2 * kRingSpace);
+// Of a step: less than this is rounding.
+constexpr double kStepSlack = 1e-9;
+// Without a step, the keys move by this part of the range.
+constexpr double kKeyParts = 100;
+
+class SliderWidget final : public Pressable {
+ public:
+  explicit SliderWidget(SliderOptions options)
+      : Pressable(Role::kSlider, std::move(options.disabled)),
+        value_(options.value),
+        min_(options.min),
+        max_(options.max),
+        step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0) {
+    Follow(value_effect_, Prop<double>(value_), [this](double value) {
+      if (const float way = WayOf(value); way != way_) {
+        way_ = way;
+        RequestPaint();
+      }
+    });
+  }
+
+  void OnPointer(const PointerEvent& event) override {
+    Pressable::OnPointer(event);
+    const bool primary = event.button == PointerButton::kPrimary;
+    if (event.action == PointerAction::kPress && primary) {
+      dragging_ = look().state != State::kDisabled;
+    }
+    if (!dragging_) {
+      return;
+    }
+    if (event.action != PointerAction::kLeave) {
+      DragTo(event.position.x);
+    }
+    if (event.action == PointerAction::kLeave ||
+        (event.action == PointerAction::kRelease && primary)) {
+      dragging_ = false;
+    }
+    RequestPaint();
+  }
+
+  bool OnKey(const KeyEvent& event) override {
+    if (!event.pressed || HasCommandModifier(event.modifiers) || look().state == State::kDisabled) {
+      return false;
+    }
+    int steps = 0;
+    switch (event.key) {
+      case Key::kLeft:
+      case Key::kDown:
+        steps = -1;
+        break;
+      case Key::kRight:
+      case Key::kUp:
+        steps = 1;
+        break;
+      case Key::kPageDown:
+        steps = -10;
+        break;
+      case Key::kPageUp:
+        steps = 10;
+        break;
+      case Key::kHome:
+      case Key::kEnd:
+        break;
+      default:
+        return false;
+    }
+    // Also at an end, so that a Scroll around the slider does not move instead.
+    if (usable()) {
+      if (event.key == Key::kHome || event.key == Key::kEnd) {
+        value_.set(event.key == Key::kHome ? min_ : max_);
+      } else {
+        value_.set(Moved(value_.Peek(), steps));
+      }
+    }
+    return true;
+  }
+
+  void Paint(Painter& painter) override {
+    const Theme& theme = painter.theme();
+    const float travel = std::max(bounds().width - kSlot, 0.0F);
+    const Rect knob =
+      painter.Snapped({.x = bounds().x + kRingSpace + (way_ * travel),
+                       .y = bounds().y + std::max((bounds().height - kSlot) / 2, 0.0F) + kRingSpace,
+                       .width = style::kSliderKnobSize,
+                       .height = style::kSliderKnobSize});
+    // The same number of pixels above and below the track.
+    const float inset =
+      painter.Snapped({.height = (style::kSliderKnobSize - style::kTrackHeight) / 2}).height;
+    Rect track{.x = bounds().x + kRingSpace,
+               .y = knob.y + inset,
+               .width = std::max(bounds().width - (2 * kRingSpace), 0.0F),
+               .height = knob.height - (2 * inset)};
+    const bool disabled = look().state == State::kDisabled;
+    painter.DrawRect({.rect = track,
+                      .radius = track.height / 2,
+                      .fill = disabled ? theme.button_disabled : theme.field_border});
+    track.width = std::max(knob.x + (knob.width / 2) - track.x, 0.0F);
+    painter.DrawRect({.rect = track,
+                      .radius = track.height / 2,
+                      .fill = disabled ? theme.disabled_text : theme.accent});
+    painter.DrawRect({.rect = knob, .radius = knob.width / 2, .fill = KnobColor(theme)});
+    if (look().ring) {
+      painter.DrawRect({.rect = {.x = knob.x - kRingSpace,
+                                 .y = knob.y - kRingSpace,
+                                 .width = knob.width + (2 * kRingSpace),
+                                 .height = knob.height + (2 * kRingSpace)},
+                        .radius = (knob.width / 2) + kRingSpace,
+                        .border_width = style::kRingWidth,
+                        .border_color = theme.ring});
+    }
+  }
+
+ protected:
+  void OnClick() override {}
+
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    return {.width = style::kSliderWidth, .height = kSlot};
+  }
+
+ private:
+  // Whether there is a range to choose from. Not with an end that is NaN or infinite, or ends so
+  // far apart that their distance is.
+  bool usable() const { return std::isfinite(max_ - min_) && max_ > min_; }
+
+  // Returns `value` within the range, and the start of it for NaN.
+  double Clamped(double value) const {
+    return std::isnan(value) ? min_ : std::clamp(value, min_, max_);
+  }
+
+  // Returns how far along the track `value` is, from 0 to 1.
+  float WayOf(double value) const {
+    return usable() ? static_cast<float>((Clamped(value) - min_) / (max_ - min_)) : 0;
+  }
+
+  double KeyStep() const { return step_ > 0 ? step_ : (max_ - min_) / kKeyParts; }
+
+  // Returns the value `steps` of `step` above the start, computed from their number so that no
+  // rounding errors add up. The end is one too, also where the steps do not come to it.
+  double At(double steps, double step) const {
+    if (steps <= 0) {
+      return min_;
+    }
+    const double value = min_ + (steps * step);
+    return value >= max_ - (step * kStepSlack) ? max_ : value;
+  }
+
+  // Returns the value `steps` of the keys away from `value`.
+  double Moved(double value, int steps) const {
+    const double step = KeyStep();
+    const double from = (Clamped(value) - min_) / step;
+    // From between two steps, the first one goes to the next of them.
+    const double whole = steps > 0 ? std::floor(from + kStepSlack) : std::ceil(from - kStepSlack);
+    return At(whole + steps, step);
+  }
+
+  // Chooses the value whose place on the track is at `x`.
+  void DragTo(float x) {
+    const float travel = bounds().width - kSlot;
+    if (!usable() || travel <= 0) {
+      return;
+    }
+    const float way = std::clamp((x - bounds().x - (kSlot / 2)) / travel, 0.0F, 1.0F);
+    double value = way >= 1 ? max_ : min_ + (static_cast<double>(way) * (max_ - min_));
+    if (step_ > 0 && way < 1) {
+      const double nearest = At(std::round((value - min_) / step_), step_);
+      value = max_ - value < std::abs(nearest - value) ? max_ : nearest;
+    }
+    value_.set(value);
+  }
+
+  Color KnobColor(const Theme& theme) const {
+    if (look().state == State::kDisabled) {
+      return theme.disabled_text;
+    }
+    if (dragging_) {
+      return theme.accent_pressed;
+    }
+    return look().state == State::kHovered ? theme.accent_hovered : theme.accent;
+  }
+
+  const Signal<double> value_;
+  const double min_;
+  const double max_;
+  const double step_;  // 0 for none.
+  float way_ = 0;      // Of the knob, from 0 to 1.
+  bool dragging_ = false;
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> value_effect_;
+};
+
+}  // namespace
+
+Element Slider(SliderOptions options) {
+  return Element(std::make_unique<SliderWidget>(std::move(options)));
+}
+
+}  // namespace mimikit

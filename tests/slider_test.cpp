@@ -1,0 +1,235 @@
+// Slider.
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/widgets.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// The window is 200 wide, and the knob is 16 with room of 4 around it: the middle of the knob goes
+// from 12 to 188.
+constexpr float kStart = 12;
+constexpr float kTravel = 176;
+constexpr float kMiddle = 12;  // Across.
+
+float At(float way) { return kStart + (way * kTravel); }
+
+struct SliderWindow {
+  explicit SliderWindow(SliderOptions options)
+      : value(options.value), window(Column({}, Slider(std::move(options)))) {
+    window.Paint();
+    window.root.OnFocusChange(true);
+  }
+
+  // Presses `key` and returns the value.
+  double After(Key key) {
+    Down(window, key);
+    return value.Peek();
+  }
+
+  Signal<double> value;
+  TestWindow window;
+};
+
+std::vector<RoundedRect> Rects(const Frame& frame) {
+  std::vector<RoundedRect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      rects.push_back(*rect);
+    }
+  }
+  return rects;
+}
+
+// The track, its filled part, the knob and, with the focus ring, the ring.
+Rect Knob(const Frame& frame) { return Rects(frame)[2].rect; }
+
+TEST_CASE("a press moves the knob there, and a drag moves it, also outside") {
+  const Signal<double> value(0);
+  SliderWindow slider({.value = value, .max = 100});
+  Press(slider.window, At(0.5F), kMiddle);
+  CHECK(value.Peek() == doctest::Approx(50));
+  Send(slider.window, PointerAction::kMove, At(0.25F), 90);
+  CHECK(value.Peek() == doctest::Approx(25));
+  Send(slider.window, PointerAction::kMove, 500, -20);
+  CHECK(value.Peek() == 100);
+  Send(slider.window, PointerAction::kMove, -500, 50);
+  CHECK(value.Peek() == 0);
+  Release(slider.window, At(0.75F), 90);
+  CHECK(value.Peek() == doctest::Approx(75));
+  Send(slider.window, PointerAction::kMove, At(0.1F), kMiddle);
+  CHECK(value.Peek() == doctest::Approx(75));
+}
+
+TEST_CASE("only the primary button moves the knob, and leaving the window ends the drag") {
+  const Signal<double> value(0.5);
+  SliderWindow slider({.value = value});
+  Send(slider.window, PointerAction::kPress, At(1), kMiddle, PointerButton::kSecondary);
+  Send(slider.window, PointerAction::kMove, At(1), kMiddle);
+  CHECK(value.Peek() == 0.5);
+  Press(slider.window, At(0), kMiddle);
+  Send(slider.window, PointerAction::kLeave, At(0), kMiddle);
+  Send(slider.window, PointerAction::kMove, At(1), kMiddle);
+  CHECK(value.Peek() == 0);
+}
+
+TEST_CASE("steps count from the start of the range, and its end can be reached") {
+  const Signal<double> value(1);
+  SliderWindow slider({.value = value, .min = 1, .max = 11, .step = 3});
+  Down(slider.window, Key::kTab);
+  CHECK(slider.After(Key::kRight) == 4);
+  CHECK(slider.After(Key::kUp) == 7);
+  CHECK(slider.After(Key::kRight) == 10);
+  CHECK(slider.After(Key::kRight) == 11);
+  CHECK(slider.After(Key::kRight) == 11);
+  CHECK(slider.After(Key::kLeft) == 10);
+  CHECK(slider.After(Key::kDown) == 7);
+  CHECK(slider.After(Key::kHome) == 1);
+  CHECK(slider.After(Key::kLeft) == 1);
+  CHECK(slider.After(Key::kEnd) == 11);
+  // Off the grid, to the next step in that direction.
+  value.set(5);
+  CHECK(slider.After(Key::kRight) == 7);
+  value.set(5);
+  CHECK(slider.After(Key::kLeft) == 4);
+  // The nearest to the pointer: 1, 4, 7, 10 or 11.
+  Press(slider.window, At(0.34F), kMiddle);
+  CHECK(value.Peek() == 4);
+  Send(slider.window, PointerAction::kMove, At(0.96F), kMiddle);
+  CHECK(value.Peek() == 11);
+  Send(slider.window, PointerAction::kMove, At(0.91F), kMiddle);
+  CHECK(value.Peek() == 10);
+}
+
+TEST_CASE("steps add up no rounding errors, and pages are ten of them") {
+  const Signal<double> value(0);
+  SliderWindow slider({.value = value, .max = 1, .step = 0.1});
+  Down(slider.window, Key::kTab);
+  for (int i = 0; i < 3; ++i) {
+    Down(slider.window, Key::kRight);
+  }
+  CHECK(value.Peek() == 3 * 0.1);
+  for (int i = 0; i < 7; ++i) {
+    Down(slider.window, Key::kRight);
+  }
+  CHECK(value.Peek() == 1);
+  CHECK(slider.After(Key::kPageDown) == 0);
+  CHECK(slider.After(Key::kPageUp) == 1);
+}
+
+TEST_CASE("without a step the keys move by a hundredth of the range") {
+  const Signal<double> value(0);
+  SliderWindow slider({.value = value, .min = -100, .max = 100});
+  Down(slider.window, Key::kTab);
+  CHECK(slider.After(Key::kRight) == 2);
+  CHECK(slider.After(Key::kPageUp) == 22);
+  CHECK(slider.After(Key::kPageDown) == 2);
+  for (int i = 0; i < 49; ++i) {
+    Down(slider.window, Key::kRight);
+  }
+  CHECK(value.Peek() == 100);
+}
+
+TEST_CASE("a value out of range is shown at an end and not written back") {
+  const Signal<double> value(500);
+  SliderWindow slider({.value = value, .max = 100});
+  CHECK(Knob(slider.window.Paint()).x == doctest::Approx(At(1) - 8));
+  CHECK(value.Peek() == 500);
+  value.set(std::numeric_limits<double>::quiet_NaN());
+  CHECK(Knob(slider.window.Paint()).x == doctest::Approx(At(0) - 8));
+  Down(slider.window, Key::kTab);
+  CHECK(slider.After(Key::kRight) == 1);
+  value.set(-std::numeric_limits<double>::infinity());
+  CHECK(Knob(slider.window.Paint()).x == doctest::Approx(At(0) - 8));
+}
+
+TEST_CASE("a slider without a usable range writes nothing") {
+  constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInfinity = std::numeric_limits<double>::infinity();
+  constexpr double kHuge = std::numeric_limits<double>::max();
+  const std::pair<double, double> ranges[] = {
+    {1, 1}, {2, 1}, {kNan, 1}, {0, kNan}, {0, kInfinity}, {-kInfinity, 0}, {-kHuge, kHuge}};
+  for (const auto& [min, max] : ranges) {
+    const Signal<double> value(0.5);
+    SliderWindow slider({.value = value, .min = min, .max = max, .step = kNan});
+    Down(slider.window, Key::kTab);
+    for (const Key key : {Key::kLeft, Key::kRight, Key::kPageUp, Key::kHome, Key::kEnd}) {
+      CHECK(slider.After(key) == 0.5);
+    }
+    Press(slider.window, At(1), kMiddle);
+    Release(slider.window, At(1), kMiddle);
+    CHECK(value.Peek() == 0.5);
+    CHECK(Knob(slider.window.Paint()).x == doctest::Approx(At(0) - 8));
+  }
+}
+
+TEST_CASE("the wheel over a slider scrolls what is around it") {
+  const Signal<double> value(0.5);
+  TestWindow window(Scroll(Column({}, Slider({.value = value}), Box(10, 500).element)));
+  window.Paint();
+  window.root.OnScroll({.position = {.x = 100, .y = kMiddle}, .delta = {.y = 10}});
+  CHECK(value.Peek() == 0.5);
+  CHECK(Knob(window.Paint()).y < 0);
+}
+
+TEST_CASE("a slider that is disabled during a drag stops, and takes no input") {
+  const Signal<double> value(0);
+  const Signal<bool> disabled(false);
+  SliderWindow slider({.value = value, .disabled = disabled});
+  Down(slider.window, Key::kTab);
+  Press(slider.window, At(0.5F), kMiddle);
+  disabled.set(true);
+  Send(slider.window, PointerAction::kMove, At(1), kMiddle);
+  CHECK(value.Peek() == doctest::Approx(0.5));
+  CHECK(Rects(slider.window.Paint())[2].fill == kLightTheme.disabled_text);
+  Release(slider.window, At(1), kMiddle);
+  Press(slider.window, At(1), kMiddle);
+  Down(slider.window, Key::kEnd);
+  CHECK(value.Peek() == doctest::Approx(0.5));
+}
+
+TEST_CASE("a slider that is removed during a drag stops") {
+  const Signal<double> value(0);
+  const Signal<bool> shown(true);
+  TestWindow window(Column({}, If(shown, [value] { return Slider({.value = value}); })));
+  window.Paint();
+  // The app may remove it for the value it is dragged to.
+  const Effect hide([value, shown] {
+    if (value.get() > 0.4) {
+      shown.set(false);
+    }
+  });
+  Press(window, At(0.5F), kMiddle);
+  CHECK_FALSE(shown.Peek());
+  Send(window, PointerAction::kMove, At(1), kMiddle);
+  Release(window, At(1), kMiddle);
+  CHECK(value.Peek() == doctest::Approx(0.5));
+}
+
+TEST_CASE("the knob of a slider is on whole pixels, with its track in the middle") {
+  const Signal<double> value(0.3);
+  SliderWindow slider({.value = value});
+  Down(slider.window, Key::kTab);
+  const std::vector<RoundedRect> rects = Rects(slider.window.Paint(200, 100, 1.25F));
+  REQUIRE(rects.size() == 4);
+  const Rect track = rects[0].rect;
+  const Rect knob = rects[2].rect;
+  CHECK(knob.width * 1.25F == doctest::Approx(20));
+  CHECK(knob.height * 1.25F == doctest::Approx(20));
+  CHECK(knob.x * 1.25F == doctest::Approx(std::round(knob.x * 1.25F)));
+  CHECK(track.y - knob.y == doctest::Approx(knob.y + knob.height - track.y - track.height));
+  CHECK(rects[1].rect.x + rects[1].rect.width ==
+        doctest::Approx(knob.x + (knob.width / 2)).epsilon(0.01));
+}
+
+}  // namespace
+}  // namespace mimikit

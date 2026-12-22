@@ -63,6 +63,7 @@ enum class Role : uint8_t {
   kCheckbox,
   kSwitch,
   kSelect,
+  kSlider,
 };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.

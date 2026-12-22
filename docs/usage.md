@@ -97,6 +97,20 @@ ui::Column({.gap = 8},
 
 The box and the pill are a few pixels in from the edge of their widget, which leaves room for the focus ring.
 
+## Sliders
+
+`Slider` shows a `Signal<double>` in a range and changes it. A press anywhere on it moves the knob there, and it can be
+dragged, also outside of the slider. With the focus, the arrow keys move by a step, Page Up and Page Down by ten, and
+Home and End go to the ends. The wheel scrolls what is around it.
+
+```cpp
+const ui::Signal<double> volume(50);
+ui::Slider({.value = volume, .max = 100, .step = 1})
+```
+
+With a `step`, the values are `min` plus whole steps, and `max`. Without one any value can be dragged to, and the keys
+move by a hundredth of the range. A value of the app that is out of range is shown at an end and not changed.
+
 ## Choosing from a list
 
 `Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:

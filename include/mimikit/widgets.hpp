@@ -114,6 +114,29 @@ struct SwitchOptions {
 //   ui::Switch({.on = wifi, .label = "Wi-Fi"})
 Element Switch(SwitchOptions options);
 
+struct SliderOptions {
+  // Where the knob is. Every move by the user sets it, and setting it moves the knob. A value
+  // outside of the range is shown at the nearer end and left as it is.
+  Signal<double> value{0.0};
+  // The range. With `min` not below `max`, or an end that is not a finite number, the knob stays at
+  // the left and nothing is written.
+  double min = 0;
+  double max = 1;
+  // The values to choose from are `min` plus whole steps, and `max`. 0 means any value.
+  double step = 0;
+  // As for a Checkbox.
+  Prop<bool> disabled{false};
+};
+
+// A knob on a track, to choose a number. A press anywhere on it moves the knob there, and a drag
+// moves it along, also outside of the slider. Left and Down, and Right and Up, move by a step (a
+// hundredth of the range without one), Page Down and Page Up by ten, Home and End go to the ends.
+// The wheel is left to the Scroll around it. It takes the width it is given.
+//
+//   const ui::Signal<double> volume{50.0};
+//   ui::Slider({.value = volume, .max = 100, .step = 1})
+Element Slider(SliderOptions options);
+
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
   // while the list is open.

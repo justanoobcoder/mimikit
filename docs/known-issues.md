@@ -18,9 +18,17 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A lost device is not recovered.** The window reports an error.
 - **Out-of-date and suboptimal swapchains are handled but not tested**, because nothing in the tests can cause them.
 
+- **Three swapchain images, where two may do.** Two would save about 16 MiB of video memory at 2560x1440. On a real
+  output with direct scanout the compositor may hold a buffer until the next refresh, which would block the render
+  thread, so this needs a measurement in fullscreen first.
+- **Format and present mode are queried again on every resize.** Caching them saved 0.4 ms per resize on lavapipe and
+  nothing on NVIDIA, which is not worth the state.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the
-  scale.
+  scale. It could run against a headless compositor on lavapipe.
+- Nothing tests a full Wayland socket (`EAGAIN` when flushing), because the test would have to stop the compositor from
+  reading for long enough.
 - LeakSanitizer and ThreadSanitizer do not see inside lavapipe; `tests/meson.build` and `tests/tsan.supp` explain what is
   left out.

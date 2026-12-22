@@ -1,1 +1,3 @@
-executable('boxes', 'boxes.cpp', dependencies: mimikit_dep)
+foreach name : ['boxes', 'text']
+  executable(name, name + '.cpp', 'demo.cpp', dependencies: [mimikit_dep, dependency('fontconfig')])
+endforeach

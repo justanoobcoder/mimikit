@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 and 1 are done: how they work is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 2 are done: how they work is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -179,11 +179,8 @@ nested compositor tests the real protocol path. fcitx5 with a Vietnamese input m
 
 ## Text rendering
 
-- Glyphs are rasterised at the physical scale (so 1.25 is sharp) into an atlas, with grayscale antialiasing and
-  subpixel horizontal positions. No LCD subpixel antialiasing.
+Implemented, so described in [architecture.md](architecture.md). Decided but not built yet:
 
-- Itemise by script, direction and font; shape with HarfBuzz; break lines with libunibreak.
-- Shaped runs are cached by text, font and size.
 - Caret movement and deletion work on grapheme clusters, so decomposed Vietnamese text behaves as one letter.
 
 ## Room for other platforms
@@ -224,6 +221,11 @@ Targets, not measurements. Checked from milestone 1 on the development machine:
 Measured at milestone 1 (RTX 4050, driver 620.85, debug build): clean build 5.4 s, rebuild 1.7 s with linking, idle
 window 0 CPU ticks in 1.5 s. While resizing at scale 1.25 and 144 Hz, frames were 6.9 ms apart (median, 10.6 ms at
 worst), and every configure was answered about one frame later.
+
+Measured at milestone 2, with a debug build in a headless compositor and the installed fonts: loading the fontconfig
+configuration took 8 to 10 ms and the first layout of `demo/text` 6 to 13 ms. Its first frame came about 15 ms after that
+of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold caches). A window without text costs the same as
+before.
 
 ## Risks
 

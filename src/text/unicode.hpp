@@ -39,7 +39,7 @@ std::vector<WordSegment> WordSegments(std::string_view text);
 bool IsEmojiPresentation(std::u32string_view cluster);
 
 // Returns `text` in the form that a search compares: canonically decomposed, so that precomposed
-// and decomposed text come out alike, without the diacritics of Latin letters and with "\u0111" as
+// and decomposed text come out alike, without the diacritics of Latin letters and with "đ" as
 // "d". Capitals of Latin, Greek and Cyrillic letters are made small. No locale is asked.
 std::u32string FoldForSearch(std::string_view text);
 

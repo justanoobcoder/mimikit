@@ -128,7 +128,7 @@ struct SelectOptions {
 // without opening it. Tab moves the focus to it.
 //
 // Typing goes to the item that starts with what was typed, ignoring case and the diacritics of
-// Latin letters: "d" finds "\u0110\u00e0", and so does a letter with another diacritic. The same
+// Latin letters: "d" finds "Đà Nẵng", and so does a letter with another diacritic. The same
 // letter again goes to the next item that starts with it, and what was typed is forgotten a second
 // after the last letter. With the list open the item is marked for Enter, and else it is chosen at
 // once. Within that second Space is typed too, and does not open the list.

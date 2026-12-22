@@ -1,14 +1,18 @@
 // Shows rounded rectangles in a window, to try resizing, scaling and hiding by hand and to measure
-// start-up. Options: --animate, --validate (Vulkan validation layers), --seconds=N.
+// start-up. Options: --animate, --validate (Vulkan validation layers, with synchronization checks),
+// --seconds=N.
 
 #include <sys/resource.h>
 
 #include <charconv>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <mutex>
+#include <stop_token>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -74,6 +78,10 @@ int main(int argc, char** argv) {
   const Clock::time_point start = Clock::now();
   const Options options = ParseOptions(argc, argv);
 
+  if (options.validate) {
+    // The layer checks synchronization only on request.
+    setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);
+  }
   auto platform = mimikit::CreateWaylandPlatform();
   if (!platform) {
     std::cerr << platform.error().message << '\n';
@@ -121,13 +129,15 @@ int main(int argc, char** argv) {
   }
   window = std::move(*created);
 
+  std::jthread timer;  // The platform has no timers yet.
   if (options.seconds > 0) {
-    // The platform has no timers yet. Detached, because it may outlast the window by design; the
-    // process ends with main.
-    std::thread([&platform, seconds = options.seconds] {
-      std::this_thread::sleep_for(std::chrono::seconds(seconds));
+    timer = std::jthread([&platform, seconds = options.seconds](const std::stop_token& stop) {
+      std::mutex mutex;
+      std::condition_variable_any stopped;
+      std::unique_lock lock(mutex);
+      stopped.wait_for(lock, stop, std::chrono::seconds(seconds), [] { return false; });
       (*platform)->Post([&platform] { (*platform)->Quit(); });
-    }).detach();
+    });
   }
 
   if (const auto run = (*platform)->Run(); !run) {

@@ -39,6 +39,9 @@ When two goals conflict, the earlier one wins:
 
 - **One commit per small task**, as soon as its checks pass (format, lint, tests). Conventional Commits in English,
   scope = module: `feat(wayland): ...`, `fix(text): ...`, `perf(renderer): ...`. No unrelated changes in a commit.
+- **Docs are part of the task, in the same commit as the code**: how it works and why in `docs/design.md`, gaps in
+  `docs/known-issues.md`, commands and rules in this file. Public headers document every type and function for app
+  authors. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
 - **After every large task** (a milestone, or a feature branch), before proposing a merge:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
   2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.

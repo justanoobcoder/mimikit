@@ -39,8 +39,16 @@ RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
 }
 
 void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_removed) {
+  {
+    const std::scoped_lock lock(mutex_);
+    closing_.insert(id);
+  }
   Enqueue([this, id, on_removed = std::move(on_removed)]() mutable {
     targets_.erase(id);
+    {
+      const std::scoped_lock lock(mutex_);
+      closing_.erase(id);
+    }
     on_removed();
   });
 }
@@ -49,6 +57,13 @@ void RenderThread::Submit(TargetId id, Frame frame,
                           std::move_only_function<void()> before_present) {
   Enqueue(
     [this, id, frame = std::move(frame), before_present = std::move(before_present)]() mutable {
+      {
+        // A window that was closed must not flash up.
+        const std::scoped_lock lock(mutex_);
+        if (closing_.contains(id)) {
+          return;
+        }
+      }
       const auto it = targets_.find(id);
       if (it == targets_.end() || !it->second.target) {
         return;

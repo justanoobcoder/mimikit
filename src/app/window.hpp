@@ -29,7 +29,9 @@ struct WindowCallbacks {
 // frame is in flight: the next one is painted when the window system reports that the previous one
 // was shown. A hidden window therefore draws nothing, and an unchanged one neither.
 //
-// Belongs to the UI thread. Must not be destroyed from inside its own callbacks; post a task.
+// Belongs to the UI thread. Must not be destroyed from inside its own callbacks: post a task that
+// refers to its owner. The task must not own the window, because tasks may be dropped after the
+// render thread is gone.
 class Window final : public WindowDelegate {
  public:
   // `render_thread` must outlive the window, and `platform` must outlive `render_thread`.

@@ -10,6 +10,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "mimikit/error.hpp"
 #include "renderer/renderer.hpp"
@@ -40,8 +41,8 @@ class RenderThread {
   // target or draw a frame.
   TargetId AddTarget(const NativeSurface& surface, ErrorCallback on_error);
 
-  // Destroys the target after its queued frames, then runs `on_removed` on the render thread. The
-  // native surface must live until then.
+  // Drops the target's queued frames and destroys it, then runs `on_removed` on the render thread.
+  // The native surface must live until then.
   void RemoveTarget(TargetId id, std::move_only_function<void()> on_removed);
 
   // Draws `frame`. See `RenderTarget::Draw` for `before_present`, which runs on the render thread.
@@ -66,7 +67,9 @@ class RenderThread {
 
   std::mutex mutex_;
   std::condition_variable wake_;
-  std::deque<Job> jobs_;   // Guarded by `mutex_`.
+  std::deque<Job> jobs_;  // Guarded by `mutex_`.
+  // Targets with a removal in the queue. Guarded by `mutex_`.
+  std::unordered_set<TargetId> closing_;
   bool stopping_ = false;  // Guarded by `mutex_`.
 
   std::thread thread_;  // Last, so that it starts when everything above exists.

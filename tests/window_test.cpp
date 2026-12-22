@@ -1,6 +1,5 @@
 #include "app/window.hpp"
 
-#include <algorithm>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -25,34 +24,50 @@ constexpr WindowMetrics kSmall = {
 constexpr WindowMetrics kLarge = {
   .size = {.width = 200, .height = 80}, .pixel_size = {.width = 250, .height = 100}, .scale = 1.25};
 
+// What happened to the fakes, in order. Both threads add to it.
+class EventLog {
+ public:
+  void Add(std::string event) {
+    const std::scoped_lock lock(mutex_);
+    events_.push_back(std::move(event));
+  }
+  std::vector<std::string> Take() {
+    const std::scoped_lock lock(mutex_);
+    return std::exchange(events_, {});
+  }
+
+ private:
+  std::mutex mutex_;
+  std::vector<std::string> events_;  // Guarded by `mutex_`.
+};
+
 class FakePlatformWindow final : public PlatformWindow {
  public:
-  FakePlatformWindow(int* commits, std::vector<std::string>* destroyed)
-      : commits_(commits), destroyed_(destroyed) {}
+  FakePlatformWindow(int* commits, EventLog* events) : commits_(commits), events_(events) {}
   FakePlatformWindow(const FakePlatformWindow&) = delete;
   FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
-  ~FakePlatformWindow() override { destroyed_->emplace_back("window"); }
+  ~FakePlatformWindow() override { events_->Add("window"); }
 
   NativeSurface native_surface() const override { return {}; }
-  void DetachDelegate() override {}
+  void DetachDelegate() override { events_->Add("delegate"); }
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }
 
  private:
   int* commits_;
-  std::vector<std::string>* destroyed_;
+  EventLog* events_;
 };
 
 // A window system driven by the test, which calls the delegate itself.
 class FakePlatform final : public Platform {
  public:
-  explicit FakePlatform(std::vector<std::string>* destroyed) : destroyed_(destroyed) {}
+  explicit FakePlatform(EventLog* events) : events_(events) {}
 
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const WindowOptions& /*options*/, WindowDelegate* delegate) override {
     delegate_ = delegate;
-    return std::make_unique<FakePlatformWindow>(&commits_, destroyed_);
+    return std::make_unique<FakePlatformWindow>(&commits_, events_);
   }
   std::expected<void, Error> Run() override {
     std::deque<std::move_only_function<void()>> tasks;
@@ -75,7 +90,7 @@ class FakePlatform final : public Platform {
   int commits() const { return commits_; }  // Read after `Fixture::Finish`.
 
  private:
-  std::vector<std::string>* destroyed_;
+  EventLog* events_;
   WindowDelegate* delegate_ = nullptr;
   int commits_ = 0;
   std::mutex mutex_;
@@ -87,7 +102,7 @@ struct DrawLog {
   std::vector<PixelSize> sizes;
   std::vector<std::thread::id> threads;
   bool fail = false;
-  std::vector<std::string> destroyed;  // Targets and windows, in order.
+  EventLog events;
 };
 
 class FakeTarget final : public RenderTarget {
@@ -95,7 +110,7 @@ class FakeTarget final : public RenderTarget {
   explicit FakeTarget(DrawLog* log) : log_(log) {}
   FakeTarget(const FakeTarget&) = delete;
   FakeTarget& operator=(const FakeTarget&) = delete;
-  ~FakeTarget() override { log_->destroyed.emplace_back("target"); }
+  ~FakeTarget() override { log_->events.Add("target"); }
 
   std::expected<void, Error> Draw(const Frame& frame,
                                   std::move_only_function<void()> before_present) override {
@@ -169,7 +184,7 @@ struct Fixture {
   }
 
   DrawLog log;
-  FakePlatform platform{&log.destroyed};
+  FakePlatform platform{&log.events};
   bool animate = false;
   int paints = 0;
   int closes = 0;
@@ -272,17 +287,17 @@ TEST_CASE("a change made while painting draws another frame") {
   CHECK(f.paints == 2);
 }
 
-TEST_CASE("closing a window destroys its target, then the platform's window on the UI thread") {
+TEST_CASE("closing a window detaches the delegate, then destroys the target, then the window") {
   Fixture f;
   f.Finish();
-  f.log.destroyed.clear();  // Of the target `Finish` made.
+  f.log.events.Take();
   f.window.reset();
   f.Finish();
-  REQUIRE_FALSE(f.log.destroyed.empty());
-  CHECK(f.log.destroyed.front() == "target");
-  CHECK_FALSE(std::ranges::contains(f.log.destroyed, "window"));
+  // The second target is the one `Finish` makes.
+  CHECK(f.log.events.Take() == std::vector<std::string>{"delegate", "target", "target"});
+  // The platform's window belongs to the UI thread.
   REQUIRE(f.platform.Run().has_value());
-  CHECK(f.log.destroyed.back() == "window");
+  CHECK(f.log.events.Take() == std::vector<std::string>{"window"});
 }
 
 TEST_CASE("closing a window does not wait for the render thread") {
@@ -292,9 +307,13 @@ TEST_CASE("closing a window does not wait for the render thread") {
   // Occupies the render thread until the window is gone; a wait would never end.
   f.render_thread.RemoveTarget(f.render_thread.AddTarget({}, [](const Error&) {}),
                                [&busy] { const std::scoped_lock wait(busy); });
+  f.platform.delegate().OnConfigure(kSmall);
   f.window.reset();
   lock.unlock();
   f.Finish();
+  // The frame still in the queue is not drawn, or the closed window would flash up.
+  CHECK(f.paints == 1);
+  CHECK(f.log.sizes.empty());
 }
 
 }  // namespace

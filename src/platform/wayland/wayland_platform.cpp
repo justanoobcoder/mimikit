@@ -73,7 +73,8 @@ class WaylandPlatform final : public Platform {
   // Runs the waiting tasks, then sleeps until there are events or more tasks.
   std::expected<void, Error> Iterate();
 
-  // Destroyed bottom up: waiting tasks may own windows, which need the globals and the connection.
+  // Destroyed bottom up: waiting tasks may own a PlatformWindow, which need the globals and the
+  // connection.
   Proxy<wl_display> display_;
   Proxy<wl_registry> registry_;
   Proxy<wl_compositor> compositor_;

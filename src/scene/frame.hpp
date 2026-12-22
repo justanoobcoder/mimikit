@@ -16,7 +16,7 @@ namespace mimikit {
 struct RoundedRect {
   Rect rect{};
   float radius = 0;  // Clamped to half of the shorter side.
-  Color fill{};
+  Color fill{.alpha = 0};
   float border_width = 0;
   Color border_color{};
 };

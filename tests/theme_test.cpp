@@ -91,7 +91,8 @@ TEST_CASE("another theme repaints the widgets with its colors and lays nothing o
   CHECK(frame.background == dark.background);
   CHECK(TextColors(frame) ==
         std::vector{dark.disabled_text, dark.text, dark.text, kRed, dark.placeholder});
-  CHECK(Fills(frame) == std::vector{dark.button_disabled, dark.button, dark.field, Color{}});
+  CHECK(Fills(frame) ==
+        std::vector{dark.button_disabled, dark.button, dark.field, RoundedRect{}.fill});
   CHECK(probe->measures() == measures);
   CHECK(probe->arranges() == arranges);
   CHECK(window.fonts.matches == matches);

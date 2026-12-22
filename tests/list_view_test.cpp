@@ -502,5 +502,23 @@ TEST_CASE("a ListView far down keeps its precision") {
   CHECK(numbers.Shown().front() == static_cast<int>(90100 / 30.4));
 }
 
+TEST_CASE("the focus ring does not cover what it is around") {
+  const Signal<Ints> items(Range(3));
+  const auto row = [](const Signal<int>&) { return Text("row"); };
+  bool list = false;
+  SUBCASE("of a ListView") { list = true; }
+  SUBCASE("of a Scroll") {}
+  TestWindow window(list ? ListView(items, std::identity(), row)
+                         : Scroll(For(items, std::identity(), row)));
+  window.root.OnFocusChange(true);
+  window.Paint(100, 40);
+  Down(window, Key::kTab);
+  const Frame frame = window.Paint(100, 40);
+  const auto* ring = std::get_if<RoundedRect>(&frame.items.back());
+  REQUIRE(ring != nullptr);
+  CHECK(ring->border_width == style::kRingWidth);
+  CHECK(ring->fill.alpha == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

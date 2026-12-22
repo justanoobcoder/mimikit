@@ -47,7 +47,6 @@ class ToggleWidget : public Pressable {
                                  .width = indicator.width + (2 * kRingSpace),
                                  .height = indicator.height + (2 * kRingSpace)},
                         .radius = Radius() + kRingSpace,
-                        .fill = {.alpha = 0},
                         .border_width = style::kRingWidth,
                         .border_color = theme.ring});
     }

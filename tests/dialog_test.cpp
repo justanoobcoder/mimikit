@@ -582,5 +582,18 @@ TEST_CASE("no frame is asked for while an open dialog does not change") {
   CHECK(s.window.host.invalidations == invalidations);
 }
 
+TEST_CASE("a key before the first frame of a dialog goes to its first widget") {
+  const Signal<bool> open{false};
+  int clicks = 0;
+  TestWindow window(Dialog({.open = open}, [&clicks] {
+    return Button({.label = "x", .on_click = [&clicks] { ++clicks; }});
+  }));
+  window.root.OnFocusChange(true);
+  window.Paint(400, 300);
+  open.set(true);
+  Down(window, Key::kEnter);
+  CHECK(clicks == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

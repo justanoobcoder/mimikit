@@ -245,5 +245,31 @@ TEST_CASE("items that change while the popup is open change in it") {
   CHECK(f.closed() == 1);
 }
 
+TEST_CASE("the keys work before the first frame of the popup") {
+  Fixture f;
+  f.Click();
+  f.popup.emplace(std::move(f.window.host.popups.back().content));
+  f.popup->root.set_popup();
+  Down(*f.popup, Key::kDown);
+  Down(*f.popup, Key::kEnter);
+  CHECK(f.selected.Peek() == 2);
+}
+
+TEST_CASE("the popup closes when the page of its dialog goes away") {
+  const Signal<bool> shown{true};
+  const Signal<bool> open{true};
+  TestWindow window(Column({}, If(shown, [open] {
+                             return Dialog({.open = open},
+                                           [] { return Select({.items = Texts{"one", "two"}}); });
+                           })));
+  window.root.OnFocusChange(true);
+  window.Paint(400, 300);
+  Down(window, Key::kEnter);
+  REQUIRE(window.host.popups.size() == 1);
+  shown.set(false);
+  CHECK(window.host.popups_closed == 1);
+  window.Paint(400, 300);
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -109,8 +109,9 @@ class Root {
   void CloseLayers(const Widget& removed);
   // Gives the focus back after the top layer has gone.
   void Restore(const Below& below, const Widget& removed);
-  // Focuses the first widget of a popup or a layer that has not been painted yet.
-  void FocusFirst();
+  // Focuses the first widget of a popup or a layer that is new. Without one, tries again the next
+  // time, unless it is `arranged`.
+  void FocusFirst(bool arranged);
   // Closes the popup because of what happened here, and tells its owner.
   void DismissPopup();
   // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.

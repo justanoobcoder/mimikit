@@ -94,6 +94,8 @@ void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
   if (event.pressed) {
     keyboard_ = true;
+    // The key may come before the first frame of a layer or popup.
+    FocusFirst(false);
   }
   if (event.key == Key::kTab && !HasCommandModifier(event.modifiers)) {
     if (event.pressed) {
@@ -165,7 +167,7 @@ void Root::Paint(Size size, Frame& frame) {
   if (focused_ != nullptr && !focused_->focusable()) {
     LoseFocus();
   }
-  FocusFirst();
+  FocusFirst(true);
   if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
     ScrollIntoView(*focused_);
     // A ListView may now show rows that it has not arranged.
@@ -326,6 +328,9 @@ void Root::CloseLayers(const Widget& removed) {
   // The top layer goes, and with it all that has input.
   if (below) {
     CancelPress();
+    if (popup_owner_ != nullptr) {
+      ClosePopup(*popup_owner_);  // It is in the top layer, as opening one closes the popup.
+    }
     SetFocus(nullptr, false);
     SetHover(nullptr);
     lost_.reset();
@@ -353,17 +358,23 @@ void Root::Restore(const Below& below, const Widget& removed) {
   lost_ = below.place;
 }
 
-void Root::FocusFirst() {
+void Root::FocusFirst(bool arranged) {
   if (layers_.empty() && !popup_) {
     return;
   }
   bool& pending = layers_.empty() ? focus_pending_ : layers_.back().focus_pending;
-  if (!std::exchange(pending, false) || focused_ != nullptr) {
+  if (!pending) {
+    return;
+  }
+  if (focused_ != nullptr) {
+    pending = false;
     return;
   }
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
   const auto first = std::ranges::find_if(tree, &Widget::focusable);
+  // A Scroll does not know before it is arranged.
+  pending = !arranged && first == tree.end();
   if (first != tree.end()) {
     lost_.reset();
     SetFocus(*first, keyboard_);

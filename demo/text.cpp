@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "demo.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/linux/fontconfig_provider.hpp"
 #include "scene/frame.hpp"
@@ -26,6 +27,8 @@ constexpr std::string_view kText =
   "Emoji: 👋🏽 👨‍👩‍👧 ❤️ 🇻🇳\n"
   "日本語のテキスト、한국어, 中文\n"
   "مرحبا بالعالم (123)";
+
+constexpr mimikit::Color kTextColor{.red = 0.8F, .green = 0.84F, .blue = 0.96F};
 
 }  // namespace
 
@@ -49,8 +52,7 @@ int main(int argc, char** argv) {
   std::vector<Block> blocks;
   const Clock::time_point prepare = Clock::now();
   for (const float text_size : {14.0F, 24.0F}) {
-    auto text = mimikit::PreparedText::Create(
-      shaper, kText, {.size = text_size, .color = {.red = 0.8F, .green = 0.84F, .blue = 0.96F}});
+    auto text = mimikit::PreparedText::Create(shaper, kText, {.size = text_size});
     if (!text) {
       std::cerr << text.error().message << '\n';
       return EXIT_FAILURE;
@@ -72,8 +74,8 @@ int main(int argc, char** argv) {
       if (resized) {
         block.layout = block.text.Wrap(width);
       }
-      for (mimikit::GlyphRun& run :
-           block.layout->GlyphRuns({.x = kMargin + (std::sin(seconds) * kMargin), .y = y})) {
+      for (mimikit::GlyphRun& run : block.layout->GlyphRuns(
+             {.x = kMargin + (std::sin(seconds) * kMargin), .y = y}, kTextColor)) {
         frame.items.emplace_back(std::move(run));
       }
       y += block.layout->size().height + kMargin;

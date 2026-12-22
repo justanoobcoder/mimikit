@@ -23,7 +23,6 @@ namespace mimikit {
 struct TextStyle {
   FontQuery font{};
   float size = 14;  // Pixels per em.
-  Color color{};
 };
 
 // One line of a layout. Positions are relative to the layout's top left corner.
@@ -54,8 +53,8 @@ class TextLayout {
   // At least one, also for empty text.
   std::span<const TextLine> lines() const { return lines_; }
 
-  // Returns the glyphs to draw, with the layout's top left corner at `origin`.
-  std::vector<GlyphRun> GlyphRuns(Point origin) const;
+  // Returns the glyphs to draw in `color`, with the layout's top left corner at `origin`.
+  std::vector<GlyphRun> GlyphRuns(Point origin, Color color) const;
 
  private:
   friend class PreparedText;
@@ -63,7 +62,6 @@ class TextLayout {
 
   std::vector<TextLine> lines_;
   Size size_{};
-  Color color_{};
 };
 
 // Text analysed and measured, which only depends on the text and its style, so that wrapping it to

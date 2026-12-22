@@ -42,7 +42,7 @@ Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float s
   const auto layout = TextLayout::Create(shaper, text, {.size = 16}, kSize.width - (2 * kMargin));
   REQUIRE(layout.has_value());
   CHECK(layout->size().height <= kSize.height - (2 * kMargin));
-  for (GlyphRun& run : layout->GlyphRuns({kMargin, kMargin})) {
+  for (GlyphRun& run : layout->GlyphRuns({kMargin, kMargin}, Color{})) {
     frame.items.emplace_back(std::move(run));
   }
   return renderer.Draw(frame);

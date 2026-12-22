@@ -66,7 +66,7 @@ TEST_CASE("every newline ends a line, and empty lines have the font's height") {
   CHECK(empty.size().width == 0);
   CHECK(empty.size().height == doctest::Approx(Layout("a").size().height));
   CHECK(Layout("\n\n").size().height == doctest::Approx(3 * empty.size().height));
-  CHECK(empty.GlyphRuns({}).empty());
+  CHECK(empty.GlyphRuns({}, Color{}).empty());
 }
 
 TEST_CASE("a word wider than the line breaks between grapheme clusters") {
@@ -183,13 +183,13 @@ TEST_CASE("a long line fits its own width") {
   }
 }
 
-TEST_CASE("glyph runs carry the style and start at the origin") {
-  const TextStyle style{.size = 20, .color = {.red = 1}};
-  const TextLayout layout = Layout("ab\ncd", std::nullopt, style);
-  const std::vector<GlyphRun> runs = layout.GlyphRuns({.x = 10, .y = 30});
+TEST_CASE("glyph runs carry the size and color and start at the origin") {
+  const TextLayout layout = Layout("ab\ncd");
+  const Color red{.red = 1};
+  const std::vector<GlyphRun> runs = layout.GlyphRuns({.x = 10, .y = 30}, red);
   REQUIRE(runs.size() == 2);
   CHECK(runs[0].size == 20);
-  CHECK(runs[0].color == style.color);
+  CHECK(runs[0].color == red);
   CHECK(runs[0].origin == Point{.x = 10, .y = 30 + layout.lines()[0].baseline});
   CHECK(runs[1].origin.y == 30 + layout.lines()[1].baseline);
   REQUIRE(runs[0].glyphs.size() == 2);
@@ -200,7 +200,7 @@ TEST_CASE("glyph runs carry the style and start at the origin") {
 
 TEST_CASE("a combining mark keeps its offset from the pen") {
   // DejaVu has no precomposed q with a circumflex, so the mark is placed by its offset.
-  const std::vector<GlyphRun> runs = Layout("q\u0302").GlyphRuns({});
+  const std::vector<GlyphRun> runs = Layout("q\u0302").GlyphRuns({}, Color{});
   REQUIRE(runs.size() == 1);
   REQUIRE(runs[0].glyphs.size() == 2);
   CHECK(runs[0].glyphs[1].position.x < Width("q"));

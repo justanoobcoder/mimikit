@@ -159,6 +159,8 @@ whole on a line keeps its glyphs; one that a break cuts is shaped again, so no g
 the break, and a line that came out wider than estimated gives up its last word. A line is as high as the tallest font
 on it, and an empty one as the matched font. `TextLayout::Create` does both steps for text that is laid out once.
 
+Color is not part of a layout: `GlyphRuns` takes it, so a change of color shapes nothing again.
+
 ## Errors
 
 Everything that can fail returns `std::expected<T, Error>`. Failures on the render thread, such as a renderer that

@@ -200,7 +200,6 @@ std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
 
 TextLayout PreparedText::Wrap(std::optional<float> max_width) const {
   TextLayout layout;
-  layout.color_ = style_.color;
   float top = 0;
   for (const Paragraph& paragraph : paragraphs_) {
     for (TextLine& line : Break(paragraph, max_width)) {
@@ -234,7 +233,7 @@ std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_
   return prepared->Wrap(max_width);
 }
 
-std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin) const {
+std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color) const {
   std::vector<GlyphRun> runs;
   for (const TextLine& line : lines_) {
     float x = origin.x + line.runs_x;
@@ -242,7 +241,7 @@ std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin) const {
       GlyphRun run{.font = shaped.font,
                    .size = shaped.size,
                    .origin = {.x = x, .y = origin.y + line.baseline},
-                   .color = color_};
+                   .color = color};
       run.glyphs.reserve(shaped.glyphs.size());
       float pen = 0;
       for (const ShapedGlyph& glyph : shaped.glyphs) {

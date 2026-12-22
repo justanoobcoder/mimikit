@@ -32,14 +32,23 @@ void Painter::DrawRect(RoundedRect rect) {
   frame_.items.emplace_back(rect);
 }
 
+void Painter::DrawStroke(Stroke stroke) {
+  stroke.from = Scrolled(stroke.from);
+  stroke.to = Scrolled(stroke.to);
+  frame_.items.emplace_back(stroke);
+}
+
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
-  const Point offset = states_.back().offset;
-  const Point shown{.x = origin.x - (offset.x / frame_.scale),
-                    .y = origin.y - (offset.y / frame_.scale)};
+  const Point shown = Scrolled(origin);
   const Rect& clip = states_.back().clip;
   for (GlyphRun& run : layout.GlyphRuns(shown, color, clip.y, clip.y + clip.height)) {
     frame_.items.emplace_back(std::move(run));
   }
+}
+
+Point Painter::Scrolled(Point point) const {
+  const Point offset = states_.back().offset;
+  return {.x = point.x - (offset.x / frame_.scale), .y = point.y - (offset.y / frame_.scale)};
 }
 
 Rect Painter::Shown(const Rect& rect) const {

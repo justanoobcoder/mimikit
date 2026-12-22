@@ -570,6 +570,140 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   CHECK(list.batches[2].scissor.extent.width == 64);
 }
 
+// A white stroke on black, so that a pixel's red is its coverage.
+Image DrawStroke(const ValidatedRenderer& renderer, const Stroke& stroke, float scale = 1) {
+  Frame frame = TextFrame({stroke}, Color{.alpha = 1}, 32, 32);
+  frame.scale = scale;
+  return renderer.Draw(frame);
+}
+
+Pixel Gray(int value) { return {value, value, value, 255}; }
+
+TEST_CASE("a stroke is a line with round ends, antialiased over a pixel") {
+  const ValidatedRenderer renderer;
+  // 4 pixels wide around y = 16, from x = 8 to 24.
+  const Image flat = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite});
+  CheckPixel(flat, 16, 14, kWhitePixel);
+  CheckPixel(flat, 16, 17, kWhitePixel);
+  CheckPixel(flat, 16, 13, Gray(0));
+  CheckPixel(flat, 16, 18, Gray(0));
+  // The round end reaches 2 past x = 8, and leaves the corner of its square out.
+  CheckPixel(flat, 6, 15, Gray(234));
+  CheckPixel(flat, 6, 14, Gray(97));
+  CheckPixel(flat, 5, 15, Gray(0));
+  CheckPixel(flat, 25, 16, Gray(234));
+  CheckPixel(flat, 26, 16, Gray(0));
+
+  const Image upright = DrawStroke(renderer, {{16, 8}, {16, 24}, 4, kWhite});
+  CheckPixel(upright, 14, 16, kWhitePixel);
+  CheckPixel(upright, 17, 16, kWhitePixel);
+  CheckPixel(upright, 13, 16, Gray(0));
+  CheckPixel(upright, 18, 16, Gray(0));
+  CheckPixel(upright, 15, 6, Gray(234));
+
+  // An edge through the middle of a pixel covers half of it.
+  const Image half = DrawStroke(renderer, {{8, 16.5F}, {24, 16.5F}, 4, kWhite});
+  CheckPixel(half, 16, 14, Gray(128));
+  CheckPixel(half, 16, 15, kWhitePixel);
+  CheckPixel(half, 16, 18, Gray(128));
+}
+
+TEST_CASE("a diagonal stroke follows its line, in either direction") {
+  const ValidatedRenderer renderer;
+  const Image image = DrawStroke(renderer, {{4, 4}, {28, 28}, 4, kWhite});
+  for (const uint32_t i : {5U, 16U, 26U}) {
+    CheckPixel(image, i, i, kWhitePixel);
+    CheckPixel(image, i + 4, i - 4, Gray(0));
+  }
+  CheckPixel(image, 1, 1, Gray(0));
+  CheckPixel(image, 30, 30, Gray(0));
+  // The centre of this pixel is 1.41 from the line, so 0.59 inside it.
+  CheckPixel(image, 17, 15, kWhitePixel);
+  // 2.12 from the line: just outside, where only the antialiasing reaches.
+  CheckPixel(image, 18, 15, Gray(97));
+  const Image back = DrawStroke(renderer, {{28, 28}, {4, 4}, 4, kWhite});
+  CHECK((back.rgba == image.rgba));
+}
+
+TEST_CASE("a stroke without a length is a dot, and one without a width is nothing") {
+  const ValidatedRenderer renderer;
+  const Image dot = DrawStroke(renderer, {{16, 16}, {16, 16}, 8, kWhite});
+  const Ink ink = FindInk(dot);
+  CHECK(ink.left == 12);
+  CHECK(ink.right == 19);
+  CHECK(ink.top == 12);
+  CHECK(ink.bottom == 19);
+  CheckPixel(dot, 16, 16, kWhitePixel);
+  CheckPixel(dot, 12, 12, Gray(0));
+
+  constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+  for (const float width : {0.0F, -4.0F, kNan}) {
+    CHECK(FindInk(DrawStroke(renderer, {{4, 16}, {28, 16}, width, kWhite})).count == 0);
+  }
+}
+
+TEST_CASE("a stroke thinner than a pixel is faint") {
+  const ValidatedRenderer renderer;
+  const Image image = DrawStroke(renderer, {{4, 16.5F}, {28, 16.5F}, 0.2F, kWhite});
+  CheckPixel(image, 16, 16, Gray(51));
+  CheckPixel(image, 16, 15, Gray(0));
+  CheckPixel(image, 16, 17, Gray(0));
+}
+
+TEST_CASE("a stroke is scaled, and antialiased over one physical pixel") {
+  const ValidatedRenderer renderer;
+  // At 1.25 it is 5 pixels wide around y = 20, from x = 10 to 30.
+  const Image image = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite}, 1.25F);
+  CheckPixel(image, 20, 16, Gray(0));
+  CheckPixel(image, 20, 17, Gray(128));
+  CheckPixel(image, 20, 18, kWhitePixel);
+  CheckPixel(image, 20, 21, kWhitePixel);
+  CheckPixel(image, 20, 22, Gray(128));
+  CheckPixel(image, 20, 23, Gray(0));
+  CHECK(FindInk(image).left == 7);
+}
+
+TEST_CASE("strokes keep their order between rectangles") {
+  const ValidatedRenderer renderer;
+  const Image image = renderer.Draw(TextFrame({
+    RoundedRect{.rect = {0, 0, 32, 32}, .fill = kRed},
+    Stroke{{0, 16}, {32, 16}, 8, kWhite},
+    RoundedRect{.rect = {12, 0, 8, 32}, .fill = kGreen},
+    Stroke{{16, 0}, {16, 8}, 4, {0, 0, 1, 0.5F}},
+  }));
+  CheckPixel(image, 4, 4, kRedPixel);
+  CheckPixel(image, 4, 16, kWhitePixel);
+  CheckPixel(image, 13, 16, kGreenPixel);
+  CheckPixel(image, 16, 4, {0, 127, 128, 255});
+}
+
+TEST_CASE("a clip cuts strokes, and what is outside it is not drawn") {
+  const ValidatedRenderer renderer;
+  const Stroke stroke{{4, 4}, {28, 28}, 6, kRed};
+  const Image whole = renderer.Draw(TextFrame({stroke}));
+  const Image clipped = renderer.Draw(TextFrame({SetClip{Rect{10, 8, 12, 16}}, stroke}));
+  CHECK(IsCut(clipped, whole, 10, 8, 22, 24));
+  CHECK(FindInk(clipped).count > 20);
+
+  PrepareEnvironment();
+  auto device = Device::Create({});
+  REQUIRE(device.has_value());
+  GlyphAtlas atlas(**device);
+  DrawList list;
+  // Beyond the frame on each side, then in the frame but outside the clip.
+  Frame frame = TextFrame({Stroke{{-9, 0}, {-4, 9}, 6, kRed}, Stroke{{0, -9}, {9, -4}, 6, kRed},
+                           Stroke{{68, 0}, {70, 9}, 6, kRed}, Stroke{{0, 68}, {9, 70}, 6, kRed},
+                           SetClip{Rect{40, 40, 8, 8}}, stroke});
+  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  CHECK(list.strokes.empty());
+  CHECK(list.batches.empty());
+  // Only its round end is in the frame; neighbours share a batch.
+  frame.items = {Stroke{{-9, 8}, {-2, 8}, 6, kRed}, stroke};
+  REQUIRE(BuildDrawList(frame, atlas, list).has_value());
+  REQUIRE(list.batches.size() == 1);
+  CHECK(list.batches[0].count == 2);
+}
+
 // `DrawToImage` waits for the GPU, so this drives two slots by hand, as a window target does.
 TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight") {
   PrepareEnvironment();

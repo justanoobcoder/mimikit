@@ -83,6 +83,27 @@ void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scis
   AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
 }
 
+void AddStroke(const Frame& frame, const Stroke& source, const VkRect2D& scissor, DrawList& list) {
+  const float from_x = source.from.x * frame.scale;
+  const float from_y = source.from.y * frame.scale;
+  const float to_x = source.to.x * frame.scale;
+  const float to_y = source.to.y * frame.scale;
+  const float radius = source.width * frame.scale / 2;
+  // Also false for NaN.
+  const bool drawable = radius > 0;
+  if (!drawable ||
+      !Overlaps(scissor, std::min(from_x, to_x) - radius, std::min(from_y, to_y) - radius,
+                std::abs(to_x - from_x) + (2 * radius), std::abs(to_y - from_y) + (2 * radius))) {
+    return;
+  }
+  list.strokes.push_back({
+    .ends = {from_x, from_y, to_x, to_y},
+    .color = Premultiply(source.color),
+    .radius = radius,
+  });
+  AddToBatch(list, DrawBatchKind::kStroke, scissor, list.strokes.size());
+}
+
 // Returns false if the atlas replaced an image, so that the list must be built again.
 std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const VkRect2D& scissor,
                                   GlyphAtlas& atlas, DrawList& list) {
@@ -167,6 +188,7 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
   for (bool complete = false; !complete;) {
     complete = true;
     list.rects.clear();
+    list.strokes.clear();
     list.glyphs.clear();
     list.batches.clear();
     VkRect2D scissor = Scissor(frame, {});
@@ -180,6 +202,10 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
       }
       if (const auto* rect = std::get_if<RoundedRect>(&item)) {
         AddRect(frame, *rect, scissor, list);
+        continue;
+      }
+      if (const auto* stroke = std::get_if<Stroke>(&item)) {
+        AddStroke(frame, *stroke, scissor, list);
         continue;
       }
       auto added = AddRun(frame, std::get<GlyphRun>(item), scissor, atlas, list);

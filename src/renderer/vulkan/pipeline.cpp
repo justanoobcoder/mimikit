@@ -17,6 +17,12 @@ constexpr uint32_t kRectVertexShader[] = {
 constexpr uint32_t kRectFragmentShader[] = {
 #include "renderer/vulkan/rect.frag.inc"
 };
+constexpr uint32_t kStrokeVertexShader[] = {
+#include "renderer/vulkan/stroke.vert.inc"
+};
+constexpr uint32_t kStrokeFragmentShader[] = {
+#include "renderer/vulkan/stroke.frag.inc"
+};
 constexpr uint32_t kGlyphVertexShader[] = {
 #include "renderer/vulkan/glyph.vert.inc"
 };
@@ -29,6 +35,11 @@ constexpr std::array<VkVertexInputAttributeDescription, 4> kRectAttributes = {{
   {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill)},
   {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, border_color)},
   {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RectInstance, shape)},
+}};
+constexpr std::array<VkVertexInputAttributeDescription, 3> kStrokeAttributes = {{
+  {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(StrokeInstance, ends)},
+  {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(StrokeInstance, color)},
+  {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(StrokeInstance, radius)},
 }};
 constexpr std::array<VkVertexInputAttributeDescription, 4> kGlyphAttributes = {{
   {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, position)},
@@ -215,6 +226,22 @@ std::expected<const QuadPipeline*, Error> Pipelines::Rect(VkFormat format) {
                                          .fragment = kRectFragmentShader,
                                          .stride = sizeof(RectInstance),
                                          .attributes = kRectAttributes});
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    pipeline = std::move(*created);
+  }
+  return pipeline.get();
+}
+
+std::expected<const QuadPipeline*, Error> Pipelines::Stroke(VkFormat format) {
+  std::unique_ptr<QuadPipeline>& pipeline = Of(format).stroke;
+  if (!pipeline) {
+    auto created = QuadPipeline::Create(device_, format,
+                                        {.vertex = kStrokeVertexShader,
+                                         .fragment = kStrokeFragmentShader,
+                                         .stride = sizeof(StrokeInstance),
+                                         .attributes = kStrokeAttributes});
     if (!created) {
       return std::unexpected(created.error());
     }

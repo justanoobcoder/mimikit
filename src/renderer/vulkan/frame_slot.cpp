@@ -71,6 +71,12 @@ std::expected<void, Error> FrameSlot::Prepare(const Frame& frame) {
       !written) {
     return written;
   }
+  if (auto written =
+        WriteGrowing(strokes_, device_->allocator(), std::as_bytes(std::span(list_.strokes)),
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+      !written) {
+    return written;
+  }
   return WriteGrowing(glyphs_, device_->allocator(), std::as_bytes(std::span(list_.glyphs)),
                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
 }
@@ -97,7 +103,15 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
   if (!rect) {
     return std::unexpected(rect.error());
   }
-  // Made only for a frame with text, so that other apps pay nothing for it.
+  // Made only for a frame with strokes or text, so that other apps pay nothing for them.
+  const QuadPipeline* stroke = nullptr;
+  if (!list_.strokes.empty()) {
+    auto created = pipelines.Stroke(format);
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    stroke = *created;
+  }
   const QuadPipeline* glyph = nullptr;
   if (!list_.glyphs.empty()) {
     auto created = pipelines.Glyph(format, atlas_->set_layout());
@@ -130,6 +144,9 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
     if (batch.kind == DrawBatchKind::kRect) {
       (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, batch.scissor,
                     VK_NULL_HANDLE);
+    } else if (batch.kind == DrawBatchKind::kStroke) {
+      stroke->Draw(commands_, strokes_.handle(), batch.first, batch.count, extent, batch.scissor,
+                   VK_NULL_HANDLE);
     } else {
       glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.scissor,
                   atlas_->set(batch.kind == DrawBatchKind::kColorGlyph));

@@ -58,6 +58,7 @@ class FrameSlot {
   VkCommandBuffer commands_ = VK_NULL_HANDLE;  // Freed with its pool.
   DrawList list_;
   GpuBuffer rects_;
+  GpuBuffer strokes_;
   GpuBuffer glyphs_;
   GpuBuffer staging_;
   uint64_t submitted_ = 0;

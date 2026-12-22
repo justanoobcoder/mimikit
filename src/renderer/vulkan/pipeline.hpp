@@ -49,6 +49,8 @@ class Pipelines {
 
   // Draws `RectInstance`s.
   std::expected<const QuadPipeline*, Error> Rect(VkFormat format);
+  // Draws `StrokeInstance`s.
+  std::expected<const QuadPipeline*, Error> Stroke(VkFormat format);
   // Draws `GlyphInstance`s with the image in a set of `set_layout`.
   std::expected<const QuadPipeline*, Error> Glyph(VkFormat format,
                                                   VkDescriptorSetLayout set_layout);
@@ -57,6 +59,7 @@ class Pipelines {
   struct PerFormat {
     VkFormat format = VK_FORMAT_UNDEFINED;
     std::unique_ptr<QuadPipeline> rect{};
+    std::unique_ptr<QuadPipeline> stroke{};
     std::unique_ptr<QuadPipeline> glyph{};
   };
 

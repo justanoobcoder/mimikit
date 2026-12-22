@@ -81,6 +81,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes
   about 2 microseconds, and 700 bytes about 80 (release build). Long documents would need incremental layout.
 
+## Drawing
+
+- **Strokes that share an end overlap there**, so a translucent tick is darker at its joint. Joined lines would need a
+  path of their own.
+
 ## Text fields
 
 - **No context menu.** Copy, cut and paste are keys only; a menu needs popups.

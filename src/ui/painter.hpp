@@ -40,6 +40,8 @@ class Painter {
   // Draws a rectangle with its edges moved to the nearest physical pixels, so that they are sharp
   // at any scale. Rectangles that share an edge still do.
   void DrawRect(RoundedRect rect);
+  // Draws `stroke`. Its ends are not moved to pixels, so that its direction stays what it says.
+  void DrawStroke(Stroke stroke);
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
   // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);
@@ -53,6 +55,8 @@ class Painter {
   // Returns `rect` where it is shown in the window, on whole physical pixels. Its edges are rounded
   // before the offset is taken off, so that it keeps its size while it scrolls.
   Rect Shown(const Rect& rect) const;
+  // Returns where `point` is shown in the window, without moving it to a pixel.
+  Point Scrolled(Point point) const;
   // Returns the physical pixel edge nearest to the logical `length`.
   float Pixel(float length) const;
 

@@ -16,6 +16,7 @@
 #include "scene/frame.hpp"
 #include "ui/painter.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
 
@@ -340,6 +341,30 @@ TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
   CHECK(std::get<SetClip>(frame.items.at(2)).rect == rect);
   // What ends where the clip begins has no pixel in it.
   CHECK_FALSE(painter.Visible({.y = 2.7F, .width = 50, .height = 10.3F}));
+}
+
+TEST_CASE("a stroke scrolls by whole physical pixels and keeps its shape") {
+  Frame frame{.scale = 1.25F};
+  Painter painter(frame, {.width = 100, .height = 100}, kLightTheme);
+  const Stroke stroke{.from = {.x = 10.3F, .y = 20}, .to = {.x = 30, .y = 40.7F}, .width = 2};
+  painter.DrawStroke(stroke);
+  // 3 logical pixels are 3.75 physical ones, which are moved by as 4.
+  painter.PushClip({.width = 100, .height = 100}, {.x = 3, .y = 3});
+  painter.DrawStroke(stroke);
+  painter.PopClip();
+  painter.DrawStroke(stroke);
+
+  const auto still = std::get<Stroke>(frame.items.at(0));
+  CHECK(still.from == stroke.from);
+  CHECK(still.to == stroke.to);
+  CHECK(std::get<SetClip>(frame.items.at(1)).rect == Rect{.width = 100, .height = 100});
+  const auto moved = std::get<Stroke>(frame.items.at(2));
+  CHECK(moved.from.x == doctest::Approx(10.3F - 3.2F));
+  CHECK(moved.from.y == doctest::Approx(20 - 3.2F));
+  CHECK(moved.to.x == doctest::Approx(30 - 3.2F));
+  CHECK(moved.to.y == doctest::Approx(40.7F - 3.2F));
+  CHECK(moved.width == 2);
+  CHECK(std::get<Stroke>(frame.items.at(4)).from == stroke.from);
 }
 
 TEST_CASE("what is scrolled out of a Scroll cannot be hit") {

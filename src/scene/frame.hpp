@@ -21,6 +21,15 @@ struct RoundedRect {
   Color border_color{};
 };
 
+// A straight line with round ends, antialiased over one physical pixel. Without a length it is a
+// dot. Strokes that share an end overlap there, which a translucent color shows.
+struct Stroke {
+  Point from{};
+  Point to{};
+  float width = 1;
+  Color color{};
+};
+
 // Limits the items after it to `rect`, whose edges are rounded to physical pixels, until the next
 // SetClip. It replaces the clip before it rather than narrowing it; without a `rect`, it ends it.
 struct SetClip {
@@ -28,7 +37,7 @@ struct SetClip {
 };
 
 // One thing to draw, or the clip for what follows.
-using FrameItem = std::variant<RoundedRect, GlyphRun, SetClip>;
+using FrameItem = std::variant<RoundedRect, Stroke, GlyphRun, SetClip>;
 
 // Everything needed to draw one window once. The UI thread builds it and never touches it again,
 // so the render thread reads it without a lock.

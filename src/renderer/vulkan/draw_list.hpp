@@ -24,6 +24,13 @@ struct RectInstance {
   std::array<float, 2> shape;  // radius, border width
 };
 
+// One stroke as the shaders read it: physical pixels, a premultiplied color.
+struct StrokeInstance {
+  std::array<float, 4> ends;  // from x, y, to x, y
+  std::array<float, 4> color;
+  float radius;  // Half of the width.
+};
+
 // One glyph as the shaders read it: whole physical pixels and atlas texels.
 struct GlyphInstance {
   std::array<float, 2> position;  // Top left.
@@ -32,12 +39,12 @@ struct GlyphInstance {
   std::array<float, 4> tint;   // Multiplies the texel.
 };
 
-enum class DrawBatchKind { kRect, kCoverageGlyph, kColorGlyph };
+enum class DrawBatchKind { kRect, kStroke, kCoverageGlyph, kColorGlyph };
 
 // Neighbouring instances of one kind and clip, drawn with one call.
 struct DrawBatch {
   DrawBatchKind kind = DrawBatchKind::kRect;
-  uint32_t first = 0;  // In `rects` or `glyphs`, depending on `kind`.
+  uint32_t first = 0;  // In `rects`, `strokes` or `glyphs`, depending on `kind`.
   uint32_t count = 0;
   VkRect2D scissor{};  // Physical pixels inside the frame, never empty.
 };
@@ -45,6 +52,7 @@ struct DrawBatch {
 // A frame as instances, with the batches back to front.
 struct DrawList {
   std::vector<RectInstance> rects{};
+  std::vector<StrokeInstance> strokes{};
   std::vector<GlyphInstance> glyphs{};
   std::vector<DrawBatch> batches{};
 };

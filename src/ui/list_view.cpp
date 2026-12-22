@@ -132,8 +132,9 @@ class ListWidget : public Widget {
     painter.PopClip();
     PaintIndicator(painter);
     if (ring_) {
-      painter.DrawRect(
-        {.rect = bounds(), .border_width = style::kRingWidth, .border_color = painter.theme().ring});
+      painter.DrawRect({.rect = bounds(),
+                        .border_width = style::kRingWidth,
+                        .border_color = painter.theme().ring});
     }
   }
 

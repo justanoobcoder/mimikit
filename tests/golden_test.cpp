@@ -113,6 +113,25 @@ TEST_CASE("text matches the golden images") {
   }
 }
 
+// A tick and the arrow of a select, whose joints and slanted edges single pixels do not show.
+TEST_CASE("strokes match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  for (const auto& [name, scale] : {std::pair{"strokes-1.00", 1.0F}, {"strokes-1.25", 1.25F}}) {
+    const auto side = [scale](float length) {
+      return static_cast<uint32_t>(std::lround(length * scale));
+    };
+    Frame frame{.pixel_size = {side(48), side(24)}, .scale = scale, .background = {1, 1, 1, 1}};
+    frame.items = {Stroke{{6, 12}, {10, 16}, 2, {.alpha = 1}},
+                   Stroke{{10, 16}, {18, 8}, 2, {.alpha = 1}},
+                   Stroke{{30, 10}, {35, 15}, 1.5F, {.alpha = 1}},
+                   Stroke{{35, 15}, {40, 10}, 1.5F, {.alpha = 1}}};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
 TEST_CASE("decomposed Vietnamese looks the same as composed") {
   const ValidatedRenderer renderer;
   if (renderer.get() == nullptr) {

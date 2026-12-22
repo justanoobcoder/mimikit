@@ -58,7 +58,7 @@ Listing List(const fs::path& directory) {
 
 struct Total {
   uintmax_t bytes = 0;
-  bool complete = true;  // Everything could be read.
+  bool complete = true;  // The walk came to its end.
 };
 
 // Runs on a worker, until it is done or `stop` is set.

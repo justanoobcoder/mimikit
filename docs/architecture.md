@@ -43,6 +43,9 @@ Wayland header and the Wayland backend no Vulkan header.
 A thread starts only when more jobs wait than threads are free, up to four, then stays and sleeps on a condition
 variable. Workers take jobs in the order queued.
 
+A widget's jobs take the same way, see [Widgets](#widgets) of images, but without `App::Spawn`: they hold what they
+need themselves.
+
 A job has one owner at a time: the queue, the worker that runs it, then the task that the worker posts, which finishes
 it in a `Batch`. So it needs no lock of its own, and it is always destroyed on the UI thread, as `done` may hold
 signals: by that task, by the platform if the task never runs, or by the pool's destructor if no worker took it. That
@@ -484,6 +487,23 @@ signal changes, so that an effect that asked runs again.
   size that it would be decoded at.
 - A mask is small and stays with the state.
 - A failure is remembered for the source and not tried again.
+
+### Widgets
+
+A widget hands a job to the workers with `Widget::RunJob`, which goes through the `Root` to its `RootHost`, and in an
+app to the `WorkerPool`.
+
+`Image` (`src/ui/image.cpp`) asks its source only while it is painted, so what is scrolled out of view decodes
+nothing. It asks for the physical size of its bounds, to fit or to cover them, and keeps the bitmap it has until the
+new one is there, stretched. A size that differs from the last one asked for is only asked for once it has stayed the
+same for 150 ms, with a frame requested for then: a resize would else draw an SVG again for each of its frames.
+
+It follows its source with two effects. The first one follows the `Prop` and puts the source into a signal; the second
+one follows that signal and the source's own, and asks for a layout or a frame. With one effect for both, a function
+that makes a new source would be called for each finished job, and so decode for ever. `Paint` asks untracked.
+
+An image without a size is 0 x 0 until its source knows its own, but must be painted to learn it. So culling goes by
+`Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image.
 
 An SVG is drawn by lunasvg at exactly the size that is shown, in its own shape. lunasvg trusts its input, so `GuardSvg`
 (`src/image/svg_guard.hpp`) reads the document first:

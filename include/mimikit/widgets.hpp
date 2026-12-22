@@ -18,6 +18,8 @@
 
 #include "mimikit/color.hpp"
 #include "mimikit/element.hpp"
+#include "mimikit/geometry.hpp"
+#include "mimikit/image.hpp"
 #include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 
@@ -153,6 +155,36 @@ struct ProgressBarOptions {
 //   const ui::Signal<std::optional<double>> done{std::nullopt};
 //   ui::ProgressBar({.value = done})
 Element ProgressBar(ProgressBarOptions options);
+
+// How an Image puts its picture into its bounds.
+enum class Fit : uint8_t {
+  kContain,  // As large as fits, in its shape, in the middle.
+  kCover,    // As small as covers them, in its shape, in the middle; what reaches past is cut off.
+  kFill,     // Stretched to them.
+};
+
+struct ImageOptions {
+  // What the image takes in the layout, whatever it holds, so that nothing moves when it arrives.
+  // Without it, the size of the image, its pixels counting as logical ones, which is 0 until it
+  // has been decoded. With less width than that it keeps its shape.
+  std::optional<Size> size{};
+  Fit fit = Fit::kContain;
+  // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty.
+  Prop<std::string> alt{};
+};
+
+// Shows the image of `source`: an ImageSource, or a signal, computed or function that gives one.
+// It is decoded on a worker when it is first painted, at the size it is shown at, so an image that
+// is scrolled out of view costs nothing. A failure is not an error of the app. When `source` gives
+// another image, the old one goes at once. An empty one shows nothing. In a Row that is short of
+// room, it shrinks down to nothing.
+//
+// Keep the ImageSource: each one is decoded for itself, so a function that makes a new one does so
+// every time it is called.
+//
+//   const ui::ImageSource photo = ui::ImageSource::File("/usr/share/backgrounds/a.jpg");
+//   ui::Image(photo, {.size = ui::Size{160, 90}, .fit = ui::Fit::kCover, .alt = "A lake"})
+Element Image(Prop<ImageSource> source, ImageOptions options = {});
 
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
@@ -463,9 +495,9 @@ Element Column(FlexOptions options, Children... children) {
 // Places its children beside each other, from left to right. A child gets the width it needs,
 // unless it was made to grow, see Grow. If they are too wide together, those that can be narrower
 // shrink, each by its share of what they can give up: text to its longest word, or with max_lines
-// to the ellipsis; a TextField or Select to a small width; a ListView to nothing; a Column or Row
-// to what its children need. Others, such as buttons, keep their width. What still does not fit
-// reaches past the right edge.
+// to the ellipsis; a TextField or Select to a small width; a ListView or Image to nothing; a Column
+// or Row to what its children need. Others, such as buttons, keep their width. What still does not
+// fit reaches past the right edge.
 template <std::same_as<Element>... Children>
 Element Row(FlexOptions options, Children... children) {
   return detail::MakeRow(options, detail::Collect(std::move(children)...));

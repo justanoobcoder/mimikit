@@ -2,10 +2,12 @@
 #define MIMIKIT_UI_ROOT_HOST_HPP_
 
 #include <chrono>
+#include <memory>
 #include <string>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -56,6 +58,9 @@ class RootHost {
   virtual bool MovePopup(const Rect& anchor) = 0;
   // Closes it soon, which Root::OnPopupClosed follows too.
   virtual void ClosePopup() = 0;
+
+  // Runs `job` on a worker, and its Finish back on the UI thread, in a Batch.
+  virtual void RunJob(std::unique_ptr<detail::Job> job) = 0;
 
   // The first thing that goes wrong in a widget, told during Paint.
   virtual void OnError(const Error& error) = 0;

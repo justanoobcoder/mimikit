@@ -107,6 +107,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   truncated file only gets a warning. A CMYK JPEG is refused as well.
 - **The EXIF orientation of a PNG is ignored**; that of a JPEG is followed.
 - **An image is reduced only by halving**, so it can be up to twice as wide as shown, and is then scaled when drawn.
+- **A color image is freed with the last widget that shows it**, so one that was scrolled out of a `ListView` and comes
+  back is decoded again, and is blank until then. A failed or changed file is only read again by a new `ImageSource`,
+  or for a new size.
+- **An `Image` without a size is decoded in its own size first**, and again if it is shown much smaller. In a `Scroll`,
+  such images that have not arrived take no height, so more of them are decoded than end up in view.
 - **SVG text, `<image>` and `<pattern>` are not drawn**, see [why](architecture.md#images). An icon needs its text as
   paths. `.svgz` is not read.
 - **A crafted SVG can still keep a worker busy, or use much memory**: references that a `<style>` sheet adds are not

@@ -1,0 +1,305 @@
+#include "mimikit/image.hpp"
+
+#include <chrono>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+#include <png.h>
+
+#include "core/pixel_size.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "scene/bitmap.hpp"
+#include "scene/frame.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+using std::chrono_literals::operator""ms;
+
+// 40 by 20.
+constexpr std::string_view kWide =
+  R"(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><path d="M0 0H20V20H0Z"/></svg>)";
+
+ImageSource Wide() { return ImageSource::Bytes(kWide); }
+
+ImageSource Png(uint32_t width, uint32_t height) {
+  png_image image{};
+  image.version = PNG_IMAGE_VERSION;
+  image.width = width;
+  image.height = height;
+  image.format = PNG_FORMAT_RGBA;
+  const std::vector<uint8_t> pixels(size_t{width} * height * 4, 200);
+  png_alloc_size_t size = 0;
+  REQUIRE(png_image_write_to_memory(&image, nullptr, &size, 0, pixels.data(), 0, nullptr) != 0);
+  std::vector<std::byte> png(size);
+  REQUIRE(png_image_write_to_memory(&image, png.data(), &size, 0, pixels.data(), 0, nullptr) != 0);
+  png.resize(size);
+  return ImageSource::Bytes(std::move(png));
+}
+
+std::vector<Picture> Pictures(const Frame& frame) {
+  std::vector<Picture> pictures;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* picture = std::get_if<Picture>(&item)) {
+      pictures.push_back(*picture);
+    }
+  }
+  return pictures;
+}
+
+// Paints, runs the jobs and paints again until no job is left, and returns the last frame.
+Frame Settle(TestWindow& window, float width = 200, float height = 100, float scale = 1) {
+  Frame frame = window.Paint(width, height, scale);
+  while (window.host.RunJobs() > 0) {
+    frame = window.Paint(width, height, scale);
+  }
+  return frame;
+}
+
+// The one picture of a settled window.
+Picture Shown(TestWindow& window, float width = 200, float height = 100, float scale = 1) {
+  const std::vector<Picture> pictures = Pictures(Settle(window, width, height, scale));
+  REQUIRE(pictures.size() == 1);
+  return pictures.front();
+}
+
+// A Row keeps the widget at the width it wants.
+Element InRow(Element element) { return Row({.align = Align::kStart}, std::move(element)); }
+
+TEST_CASE("an image is decoded once it is painted, and then asks for no more frames") {
+  TestWindow window(InRow(Image(Wide())));
+  CHECK(window.host.jobs.empty());
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(window.host.jobs.size() == 1);
+  window.Paint();
+  CHECK(window.host.jobs.size() == 1);
+
+  const int invalidations = window.host.invalidations;
+  window.host.RunJobs();
+  CHECK(window.host.invalidations == invalidations + 1);
+  const std::vector<Picture> pictures = Pictures(window.Paint());
+  REQUIRE(pictures.size() == 1);
+  CHECK(pictures.front().rect == Rect{.width = 40, .height = 20});
+  CHECK(pictures.front().bitmap->size() == PixelSize{40, 20});
+  window.Paint();
+  CHECK(window.host.invalidations == invalidations + 1);
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.empty());
+}
+
+TEST_CASE("an image with a size takes it before and after it arrives") {
+  Box below(10, 10);
+  TestWindow window(Column({.align = Align::kStart},
+                           Image(Wide(), {.size = Size{.width = 60, .height = 60}}),
+                           std::move(below.element)));
+  window.Paint();
+  CHECK(below.probe->bounds().y == 60);
+  const int arranges = below.probe->arranges();
+  // In the middle of the size, in the shape of the image.
+  CHECK(Shown(window).rect == Rect{.y = 15, .width = 60, .height = 30});
+  CHECK(below.probe->arranges() == arranges);
+}
+
+TEST_CASE("an image without a size takes that of the image, and keeps its shape when narrower") {
+  Box below(10, 10);
+  TestWindow window(Column({.align = Align::kStart}, Image(Wide()), std::move(below.element)));
+  window.Paint();
+  CHECK(below.probe->bounds().y == 0);
+  Settle(window);
+  CHECK(below.probe->bounds().y == 20);
+  CHECK(Shown(window).rect == Rect{.width = 40, .height = 20});
+
+  Shown(window, 30);
+  CHECK(below.probe->bounds().y == 15);
+}
+
+TEST_CASE("an image without a size is found under an If, in a Scroll that is scrolled") {
+  TestWindow window(Scroll(
+    Column({}, Box(10, 300).element, If(true, [] { return Image(Wide()); }), Box(10, 10).element)));
+  window.Paint();
+  CHECK(window.host.jobs.empty());
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
+  CHECK(Pictures(Settle(window)).size() == 1);
+}
+
+TEST_CASE("an image out of view decodes nothing") {
+  TestWindow window(Scroll(
+    Column({}, Box(10, 300).element, Image(Wide(), {.size = Size{.width = 40, .height = 20}}))));
+  window.Paint();
+  CHECK(window.host.jobs.empty());
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
+  window.Paint();
+  CHECK(window.host.jobs.size() == 1);
+}
+
+TEST_CASE("contain, cover and fill put the picture into the bounds") {
+  const Size square{.width = 40, .height = 40};
+  SUBCASE("contain") {
+    TestWindow window(InRow(Image(Wide(), {.size = square})));
+    const Picture picture = Shown(window);
+    CHECK(picture.rect == Rect{.y = 10, .width = 40, .height = 20});
+    CHECK(picture.bitmap->size() == PixelSize{40, 20});
+  }
+  SUBCASE("cover") {
+    TestWindow window(InRow(Image(Wide(), {.size = square, .fit = Fit::kCover})));
+    const Frame frame = Settle(window);
+    const Picture picture = Pictures(frame).at(0);
+    CHECK(picture.rect == Rect{.x = -20, .width = 80, .height = 40});
+    CHECK(picture.bitmap->size() == PixelSize{80, 40});
+    const auto& clip = std::get<SetClip>(frame.items.at(0));
+    CHECK(clip.rect == Rect{.width = 40, .height = 40});
+  }
+  SUBCASE("fill") {
+    TestWindow window(InRow(Image(Wide(), {.size = square, .fit = Fit::kFill})));
+    const Picture picture = Shown(window);
+    CHECK(picture.rect == Rect{.width = 40, .height = 40});
+    CHECK(picture.bitmap->size() == PixelSize{80, 40});
+  }
+}
+
+TEST_CASE("a PNG is reduced to what is shown of it") {
+  TestWindow window(InRow(Image(Png(400, 200), {.size = Size{.width = 100, .height = 100}})));
+  CHECK(Shown(window).bitmap->size() == PixelSize{100, 50});
+}
+
+TEST_CASE("one source at one size is decoded once for all that show it") {
+  const ImageSource source = Wide();
+  TestWindow window(Column({.align = Align::kStart},
+                           Image(source, {.size = Size{.width = 40, .height = 20}}),
+                           Image(source, {.size = Size{.width = 40, .height = 20}})));
+  window.Paint();
+  CHECK(window.host.jobs.size() == 1);
+  const std::vector<Picture> pictures = Pictures(Settle(window));
+  REQUIRE(pictures.size() == 2);
+  CHECK(pictures[0].bitmap == pictures[1].bitmap);
+}
+
+TEST_CASE("a new size is asked for once it is still, with the old picture stretched") {
+  TestWindow window(Column({}, Image(Wide(), {.fit = Fit::kFill})));
+  Settle(window, 40);
+  const std::shared_ptr<const Bitmap> first = Shown(window, 40).bitmap;
+
+  for (const float wider : {50.0F, 60.0F}) {
+    const std::vector<Picture> pictures = Pictures(window.Paint(wider));
+    CHECK(pictures.at(0).bitmap == first);
+    CHECK(pictures.at(0).rect.width == wider);
+    CHECK(window.host.jobs.empty());
+    window.host.now += 100ms;
+  }
+  REQUIRE(window.host.wakeups.size() == 2);
+  window.Paint(60);
+  CHECK(window.host.jobs.empty());
+  window.host.now = window.host.wakeups.back();
+  window.Paint(60);
+  CHECK(window.host.jobs.size() == 1);
+}
+
+TEST_CASE("a new scale is followed") {
+  TestWindow window(InRow(Image(Wide())));
+  Shown(window);
+  window.Paint(200, 100, 2);
+  CHECK(window.host.jobs.empty());
+  window.host.now += 150ms;
+  CHECK(Shown(window, 200, 100, 2).bitmap->size() == PixelSize{80, 40});
+}
+
+TEST_CASE("another source replaces the picture at once") {
+  const Signal<ImageSource> source(Wide());
+  TestWindow window(InRow(Image(source, {.size = Size{.width = 40, .height = 20}})));
+  Shown(window);
+  source.set(Png(8, 4));
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(window.host.jobs.size() == 1);
+  CHECK(Shown(window).bitmap->size() == PixelSize{8, 4});
+
+  source.set(ImageSource());
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(window.host.jobs.empty());
+}
+
+TEST_CASE("a source that changes while it is decoded shows only the new one") {
+  const Signal<ImageSource> source(Wide());
+  TestWindow window(InRow(Image(source, {.size = Size{.width = 40, .height = 20}})));
+  window.Paint();
+  source.set(Png(8, 4));
+  CHECK(window.host.RunJobs() == 1);
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(Shown(window).bitmap->size() == PixelSize{8, 4});
+}
+
+TEST_CASE("a function that makes a source is not called again for each decode") {
+  const Signal<int> side(4);
+  TestWindow window(InRow(Image([side] { return Png(side.get(), side.get()); })));
+  CHECK(Shown(window).bitmap->size() == PixelSize{4, 4});
+  CHECK(window.host.jobs.empty());
+  side.set(8);
+  CHECK(Shown(window).bitmap->size() == PixelSize{8, 8});
+}
+
+TEST_CASE("an image may go while its job runs") {
+  const Signal<bool> shown(true);
+  const ImageSource source = Wide();
+  auto window =
+    std::make_unique<TestWindow>(Column({}, If(shown, [source] { return Image(source); })));
+  window->Paint();
+  SUBCASE("the widget") {
+    shown.set(false);
+    CHECK(window->host.RunJobs() == 1);
+    CHECK(Pictures(window->Paint()).empty());
+  }
+  SUBCASE("the window") {
+    std::vector<std::unique_ptr<detail::Job>> jobs = std::move(window->host.jobs);
+    window.reset();
+    jobs.at(0)->Run();
+    const Batch batch;
+    jobs.at(0)->Finish();
+  }
+}
+
+TEST_CASE("a failed image shows its alt text, cut to the width") {
+  const std::string alt = "A picture of a lake in the morning";
+  TestWindow window(InRow(
+    Image(ImageSource::Bytes("broken"), {.size = Size{.width = 80, .height = 40}, .alt = alt})));
+  const Frame frame = Settle(window);
+  CHECK(Pictures(frame).empty());
+  const std::vector<GlyphRun> runs = Runs(frame);
+  REQUIRE_FALSE(runs.empty());
+  CHECK(runs.front().color == kLightTheme.placeholder);
+  CHECK(runs.back().origin.x + runs.back().glyphs.back().position.x < 80);
+  CHECK(window.host.errors.empty());
+  CHECK(window.host.jobs.empty());
+}
+
+TEST_CASE("a failed image without a size is as large as its alt text, or nothing") {
+  Box below(10, 10);
+  const Signal<std::string> alt("");
+  TestWindow window(Column({.align = Align::kStart},
+                           Image(ImageSource::File("/nonexistent"), {.alt = alt}),
+                           std::move(below.element)));
+  CHECK(Runs(Settle(window)).empty());
+  CHECK(below.probe->bounds().y == 0);
+  alt.set("Lake");
+  CHECK_FALSE(Runs(window.Paint()).empty());
+  CHECK(below.probe->bounds().y == TextSize("Lake").height);
+}
+
+TEST_CASE("images shrink in a row, down to nothing") {
+  Box beside(100, 10);
+  TestWindow window(Row({.align = Align::kStart}, Image(Wide()), std::move(beside.element)));
+  Shown(window);
+  CHECK(Shown(window, 120).rect == Rect{.width = 20, .height = 10});
+  window.Paint(90);
+  CHECK(beside.probe->bounds().x == 0);
+}
+
+}  // namespace
+}  // namespace mimikit

@@ -19,6 +19,8 @@
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "fakes.hpp"
+#include "image/image_state.hpp"
+#include "mimikit/image.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/style.hpp"
@@ -808,6 +810,18 @@ TEST_CASE("the result of a job reaches done on the UI thread, inside a Batch") {
   CHECK(finisher == std::this_thread::get_id());
   CHECK(worker != finisher);
   CHECK(sums == std::vector{0, 3});
+}
+
+TEST_CASE("an image is decoded by the workers, and then drawn") {
+  Fixture f;
+  const ImageSource source =
+    ImageSource::Bytes(R"(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>)");
+  f.Open([source] { return Image(source); });
+  f.Show(0);
+  CHECK(f.Frames() == 1);
+  f.RunUntil([&f] { return f.Frames() == 2; });
+  CHECK(source.state()->natural_size() == PixelSize{4, 4});
+  CHECK(f.errors.empty());
 }
 
 TEST_CASE("done of a job without a result takes no argument") {

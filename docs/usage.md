@@ -121,6 +121,23 @@ const ui::Signal<std::optional<double>> done(std::nullopt);
 ui::ProgressBar({.value = done})
 ```
 
+## Images
+
+`Image` shows a PNG, JPEG or SVG, told apart by their content, from a file or from memory:
+
+```cpp
+const ui::ImageSource photo = ui::ImageSource::File("/usr/share/backgrounds/a.jpg");
+ui::Image(photo, {.size = ui::Size{.width = 160, .height = 90}, .fit = ui::Fit::kCover, .alt = "A lake"});
+```
+
+An `ImageSource` is a cheap handle: its copies share what has been decoded. So keep one for an image that is shown many
+times, such as an icon in a list, and it is decoded once for each size. Every call of `File` or `Bytes` makes a new
+source, which reads and decodes again. SVG text, `<image>` and `<pattern>` are not drawn.
+
+Decoding happens on a worker, when the image is first painted, at the size it is shown at. Give an image a `size`, so
+that nothing around it moves when it arrives, and so that only those in view are decoded. If it cannot be decoded, the
+`alt` text is shown in its place; the app is not told of an error.
+
 ## Choosing from a list
 
 `Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:
@@ -181,8 +198,8 @@ ui::Text(file.path, {.max_lines = 1});
 start, center, end, stretch) and `justify` (along: start, center, end). `Grow(element, factor)` lets a child take the
 space that its siblings leave. All lengths are logical pixels.
 
-In a `Row` that is too narrow, text, text fields, `Select`s and lists become narrower, so that buttons keep their size:
-a text down to its longest word, or to the ellipsis if it has `max_lines`. A `Column` shrinks nothing.
+In a `Row` that is too narrow, text, text fields, `Select`s, images and lists become narrower, so that buttons keep
+their size: a text down to its longest word, or to the ellipsis if it has `max_lines`. A `Column` shrinks nothing.
 
 ```cpp
 ui::Row({.gap = 8},

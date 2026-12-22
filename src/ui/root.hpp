@@ -75,6 +75,7 @@ class Root {
   // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
+  void RunJob(std::unique_ptr<detail::Job> job) { host_.RunJob(std::move(job)); }
   void RequestPaste(const Widget& widget);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);

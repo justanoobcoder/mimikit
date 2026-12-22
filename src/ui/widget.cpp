@@ -102,7 +102,7 @@ void Widget::Enclose() {
 }
 
 void Widget::UpdateExtent() {
-  extent_ = bounds_;
+  extent_ = DrawnArea();
   if (!clips_children()) {
     for (const std::unique_ptr<Widget>& child : children_) {
       extent_ = Unite(extent_, child->extent_);
@@ -271,6 +271,12 @@ void Widget::RevealFocus() {
 void Widget::SetClipboard(std::string text) {
   if (Root* root = FindRoot()) {
     root->SetClipboard(std::move(text));
+  }
+}
+
+void Widget::RunJob(std::unique_ptr<detail::Job> job) {
+  if (Root* root = FindRoot()) {
+    root->RunJob(std::move(job));
   }
 }
 

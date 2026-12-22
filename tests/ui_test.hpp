@@ -17,6 +17,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "test_fonts.hpp"
@@ -183,7 +184,21 @@ class TestHost final : public RootHost {
     return can_move;
   }
   void ClosePopup() override { ++popups_closed; }
+  void RunJob(std::unique_ptr<detail::Job> job) override { jobs.push_back(std::move(job)); }
   void OnError(const Error& error) override { errors.push_back(error.message); }
+
+  // Runs and finishes the jobs, as the workers and the event loop do. Returns how many.
+  size_t RunJobs() {
+    const std::vector<std::unique_ptr<detail::Job>> running = std::exchange(jobs, {});
+    for (const std::unique_ptr<detail::Job>& job : running) {
+      job->Run();
+      const Batch batch;
+      job->Finish();
+    }
+    return running.size();
+  }
+
+  std::vector<std::unique_ptr<detail::Job>> jobs;
 
   int invalidations = 0;
   std::chrono::steady_clock::time_point now{};  // Moved on by the test.

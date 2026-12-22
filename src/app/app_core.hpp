@@ -66,6 +66,7 @@ class AppCore {
     void OpenPopup(const Rect& anchor, Size size, Element content) override;
     bool MovePopup(const Rect& anchor) override;
     void ClosePopup() override;
+    void RunJob(std::unique_ptr<detail::Job> job) override { app_.Spawn(std::move(job)); }
     void OnError(const Error& error) override;
 
    private:

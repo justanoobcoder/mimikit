@@ -14,6 +14,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -65,6 +66,7 @@ enum class Role : uint8_t {
   kSelect,
   kSlider,
   kProgressBar,
+  kImage,
 };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
@@ -233,6 +235,9 @@ class Widget {
   // Has the next Paint scroll to this widget, if it has the focus.
   void RevealFocus();
   void SetClipboard(std::string text);
+  // Hands `job` to the workers, whose end runs on the UI thread, also if the widget is gone by
+  // then. Only while a Root shows the widget: else the job is dropped.
+  void RunJob(std::unique_ptr<detail::Job> job);
   // Asks for the text of the clipboard, for OnPaste.
   void RequestPaste();
   // Shows `content` in a popup of `size` below `anchor` or, without room there, above it. `anchor`
@@ -251,6 +256,10 @@ class Widget {
   std::chrono::steady_clock::time_point Now() const;
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;
+
+  // Where the widget itself may be painted, after Arrange: its bounds. One that must be painted
+  // while they are empty returns more.
+  virtual Rect DrawnArea() const { return bounds_; }
 
   // Returns the size the widget would like. Measure limits it to the constraints.
   virtual Size OnMeasure(const Constraints& constraints, LayoutContext& context) = 0;

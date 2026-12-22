@@ -62,7 +62,8 @@ All of it on the UI thread, inside a `Batch`, so effects run before the dispatch
 | `on_error` | Wherever the error is found: `OpenWindow`, a callback of a window, `Run` |
 | Effects and the functions of props | The end of the batch that changed what they read, or the call that made them |
 
-Window callbacks that reach code of the app open their own `Batch`; `AppCore::CallbacksFor` has all of them.
+Window callbacks that reach code of the app run in a `Batch`, which the `Root` or `Report` opens;
+`AppCore::CallbacksFor` has all of them.
 
 ## Signals
 

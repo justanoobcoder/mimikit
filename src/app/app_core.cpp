@@ -86,13 +86,10 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // A window calls these only while it is in the list. Each one that can reach code of the app runs
   // in a Batch.
   return {
-    .paint =
-      [this, id](Size size, Frame& frame) {
-        const Batch batch;
-        windows_.find(id)->second.root->Paint(size, frame);
-      },
+    .paint = [this, id](Size size,
+                        Frame& frame) { windows_.find(id)->second.root->Paint(size, frame); },
     .on_close_requested = [this, id] { CloseSoon(id); },
-    // A Root opens a Batch for each event itself.
+    // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
       [this, id](const PointerEvent& event) { windows_.find(id)->second.root->OnPointer(event); },
     .on_scroll =

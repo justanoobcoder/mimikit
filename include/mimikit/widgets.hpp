@@ -137,6 +137,20 @@ struct SliderOptions {
 //   ui::Slider({.value = volume, .max = 100, .step = 1})
 Element Slider(SliderOptions options);
 
+struct ProgressBarOptions {
+  // How much is done, from 0 to 1; values outside are shown at the nearer end. std::nullopt, the
+  // default, means that it is unknown.
+  Prop<std::optional<double>> value{};
+};
+
+// A bar that fills up as something goes on. While the value is unknown, a part of it moves back and
+// forth, which draws a frame after another for as long as the bar is in view. It takes the width it
+// is given, and no input.
+//
+//   const ui::Signal<std::optional<double>> done{std::nullopt};
+//   ui::ProgressBar({.value = done})
+Element ProgressBar(ProgressBarOptions options);
+
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
   // while the list is open.

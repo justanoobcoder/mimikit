@@ -330,6 +330,9 @@ starts when the value changes, told by an effect and `Widget::Now`, not at the n
 painted meanwhile is simply at its target later, and a change back in the middle starts from where it is. The first
 paint of a widget shows it at its target.
 
+A `ProgressBar` without a value never ends: it asks for the next frame whenever it is painted, and takes the place of its
+moving part from the time of the frame. Out of view it is not painted, so it costs nothing.
+
 ## The event loop
 
 `Platform::Run` turns one loop on the UI thread. Each turn runs the waiting tasks, then sleeps in `poll` until there is

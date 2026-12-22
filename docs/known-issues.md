@@ -109,7 +109,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Checkboxes and switches
 
 - **No mixed state** for a checkbox that stands for several.
-- **The reduced-motion setting of the desktop is not read**: the knob of a switch always slides.
+- **The reduced-motion setting of the desktop is not read**: the knob of a switch always slides, and
+  a `ProgressBar` of unknown progress always moves.
 
 ## Select
 

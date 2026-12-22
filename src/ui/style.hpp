@@ -36,7 +36,8 @@ inline constexpr float kToggleLabelGap = 4;  // After the focus ring.
 
 // A Slider. The knob and the space around it are multiples of 4, as for a Switch.
 inline constexpr float kSliderKnobSize = 16;
-inline constexpr float kSliderWidth = 200;  // Unless the layout says otherwise.
+inline constexpr float kSliderWidth = 200;       // Unless the layout says otherwise.
+inline constexpr float kProgressBarWidth = 200;  // Unless the layout says otherwise.
 // Of a Slider and a ProgressBar.
 inline constexpr float kTrackHeight = 4;
 

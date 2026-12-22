@@ -111,6 +111,16 @@ ui::Slider({.value = volume, .max = 100, .step = 1})
 With a `step`, the values are `min` plus whole steps, and `max`. Without one any value can be dragged to, and the keys
 move by a hundredth of the range. A value of the app that is out of range is shown at an end and not changed.
 
+## Progress
+
+`ProgressBar` shows how much of something is done, from 0 to 1. Give it a `std::optional<double>`: `std::nullopt`
+means that the amount is unknown, and shows a part that moves back and forth.
+
+```cpp
+const ui::Signal<std::optional<double>> done(std::nullopt);
+ui::ProgressBar({.value = done})
+```
+
 ## Choosing from a list
 
 `Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:

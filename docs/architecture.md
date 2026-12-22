@@ -233,6 +233,12 @@ its widget or one above it.
   `Root::Detach`, which closes the [layers](#layers) that go with it and forgets the
   hovered, pressed and focused widgets that are in what was removed.
 
+`Pressable` (`src/ui/pressable.hpp`) is the base of the widgets that are clicked as a whole. It overrides `HitTest`, so
+the pointer is never on a child, handles the press, Space and, if the subclass wants it, Enter, and calls `DropInput`
+when disabled. Hover, press and focus change only what is drawn, so it asks for a repaint, and only when the look
+differs from the last one. A `Button` is a `Pressable` around a `Text`, which it centers and paints in the disabled color
+when disabled.
+
 ### Layers
 
 A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it
@@ -251,10 +257,6 @@ Opening a layer cancels a press, takes the focus at once and remembers where it 
 focusable widget, after the layout, which decides whether a `Scroll` is one. It shows the ring if a key went down last,
 not a pointer button. Closing the top layer gives the focus back, or leaves it lost at that place if the widget is gone
 or cannot take it. A layer closed below another hands that memory to the one above.
-
-A `Button` is a widget around a `Text`, which it centers and paints in the disabled color when disabled. It overrides `HitTest`,
-so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and
-only when its look differs from the last one. When disabled it calls `DropInput`.
 
 ### Painting
 

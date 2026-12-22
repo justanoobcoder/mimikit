@@ -121,15 +121,7 @@ std::expected<void, Error> Swapchain::CreateImages(const Device& device) {
   for (VkImage image : *images) {
     SwapchainImage& entry = images_.emplace_back();
     entry.image = image;
-    const VkImageViewCreateInfo view_info{
-      .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-      .image = image,
-      .viewType = VK_IMAGE_VIEW_TYPE_2D,
-      .format = format_,
-      .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
-    };
-    auto view = CreateHandle<UniqueImageView>(vkCreateImageView, device.handle(), view_info,
-                                              "vkCreateImageView");
+    auto view = CreateColorView(device.handle(), image, format_);
     if (!view) {
       return std::unexpected(view.error());
     }

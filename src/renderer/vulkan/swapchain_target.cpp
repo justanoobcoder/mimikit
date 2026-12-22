@@ -91,7 +91,8 @@ std::expected<void, Error> SwapchainTarget::Draw(const Frame& frame,
       return std::unexpected(outcome.error());
     }
     if (*outcome == Outcome::kPresented) {
-      return {};
+      // Frees a swapchain that this frame replaced, since the next frame may be hours away.
+      return device_.CollectGarbage();
     }
     stale_ = true;
   }
@@ -230,7 +231,8 @@ void SwapchainTarget::Retire(std::unique_ptr<Swapchain> swapchain) {
   // The timeline does not cover presentation, so it needs a wait of its own: for the present
   // fences, or without them for the whole queue.
   if (!device_.has_present_fences() || !swapchain->WaitForPresents(device_.handle())) {
-    // A failure means the device is lost, and then everything may be destroyed.
+    // After a present that did not finish within the timeout this is the best that is left: it does
+    // not cover the presentation itself, but waiting longer could hang for good.
     vkQueueWaitIdle(device_.queue());
   }
   device_.deletion_queue().Push(device_.last_submitted(), std::move(swapchain));

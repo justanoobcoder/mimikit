@@ -258,7 +258,10 @@ worst), and every configure was answered about one frame later.
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. Milestone 1 measured 130 to 160 ms
-  from start to the first frame shown (240 to 580 ms with cold caches) and 111 MiB of peak memory, the driver included. If it is unacceptable, an OpenGL ES backend fits behind the same renderer interface.
+  from start to the first frame shown (240 to 580 ms with cold caches) and 111 MiB of peak memory, the driver included.
+  About 35 ms and 41 MiB of that is the Vulkan loader opening every installed driver. An app must not choose a driver
+  for its user, but `VK_LOADER_DRIVERS_SELECT='*nvidia*'` in the environment avoids it, at the price of hiding all other
+  GPUs and lavapipe. Video memory is 17 MiB for the 640x400 demo. If it is unacceptable, an OpenGL ES backend fits behind the same renderer interface.
 - **Compositors without server-side decorations** (GNOME) need a title bar drawn by mimikit. Umbriel does not, so v1
   only requests server-side decorations and records the gap.
 - **Swapchain resizing** can show a stale frame or stutter while dragging. Milestone 1 tests this first.

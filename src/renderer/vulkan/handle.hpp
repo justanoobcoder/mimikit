@@ -63,6 +63,19 @@ std::expected<Unique, Error> CreateHandle(VkResult (*create)(VkDevice, const Inf
   return Unique(device, handle);
 }
 
+// Creates a view of the whole of a plain 2D color image.
+inline std::expected<UniqueImageView, Error> CreateColorView(VkDevice device, VkImage image,
+                                                             VkFormat format) {
+  const VkImageViewCreateInfo info{
+    .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+    .image = image,
+    .viewType = VK_IMAGE_VIEW_TYPE_2D,
+    .format = format,
+    .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
+  };
+  return CreateHandle<UniqueImageView>(vkCreateImageView, device, info, "vkCreateImageView");
+}
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_RENDERER_VULKAN_HANDLE_HPP_

@@ -49,12 +49,6 @@ std::expected<std::vector<VkExtensionProperties>, Error> DeviceExtensions(VkPhys
                                           });
 }
 
-bool HasExtension(const std::vector<VkExtensionProperties>& extensions, std::string_view name) {
-  return std::ranges::any_of(extensions, [name](const VkExtensionProperties& extension) {
-    return name == extension.extensionName;
-  });
-}
-
 }  // namespace
 
 std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendererOptions& options) {
@@ -74,6 +68,9 @@ std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendere
   const VmaAllocatorCreateInfo allocator_info{
     .physicalDevice = self->physical_device_,
     .device = self->handle(),
+    // VMA reserves an eighth of this at first. Its default of 256 MiB would take 32 MiB of video
+    // memory for a few kilobytes of rectangles.
+    .preferredLargeHeapBlockSize = VkDeviceSize{4} * 1024 * 1024,
     .instance = self->instance(),
     .vulkanApiVersion = VK_API_VERSION_1_3,
   };
@@ -127,10 +124,7 @@ std::expected<void, Error> Device::PickPhysicalDevice() {
     }
     const std::optional<uint32_t> family = FindGraphicsFamily(device);
     auto extensions = DeviceExtensions(device);
-    if (!extensions) {
-      return std::unexpected(extensions.error());
-    }
-    if (!family || !HasExtension(*extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+    if (!family || !extensions || !HasExtension(*extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
       continue;
     }
     const int rank = Rank(properties.deviceType);

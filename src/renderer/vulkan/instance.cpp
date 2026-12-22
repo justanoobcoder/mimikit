@@ -21,12 +21,6 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnDebugMessage(VkDebugUtilsMessageSeverityFlagBit
   return VK_FALSE;
 }
 
-bool HasExtension(const std::vector<VkExtensionProperties>& extensions, std::string_view name) {
-  return std::ranges::any_of(extensions, [name](const VkExtensionProperties& extension) {
-    return name == extension.extensionName;
-  });
-}
-
 }  // namespace
 
 std::expected<std::unique_ptr<Instance>, Error> Instance::Create(

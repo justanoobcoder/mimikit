@@ -28,15 +28,7 @@ std::expected<Surfaces, Error> CreateSurfaces(const Device& device, VkExtent2D e
   if (!image) {
     return std::unexpected(image.error());
   }
-  const VkImageViewCreateInfo view_info{
-    .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-    .image = image->handle(),
-    .viewType = VK_IMAGE_VIEW_TYPE_2D,
-    .format = kFormat,
-    .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
-  };
-  auto view = CreateHandle<UniqueImageView>(vkCreateImageView, device.handle(), view_info,
-                                            "vkCreateImageView");
+  auto view = CreateColorView(device.handle(), image->handle(), kFormat);
   if (!view) {
     return std::unexpected(view.error());
   }

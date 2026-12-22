@@ -119,7 +119,7 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     key <RTRN> { [ Return ] };
     key <LFSH> { [ Shift_L ] };
     key <AC01> { type = "TWO_LEVEL", symbols[Group1] = [ a, A ] };
-    key <SPCE> { [ space ] };
+    key <SPCE> { type = "TWO_LEVEL", symbols[Group1] = [ space, nobreakspace ] };
     key <KP7> { [ KP_Home ] };
     key <KP8> { [ KP_Up ] };
     key <KP9> { [ KP_Prior ] };
@@ -653,6 +653,20 @@ TEST_CASE("the focus comes and goes, and keys held when it came are not reported
   session.Sync();
   CHECK(session.focus() == std::vector{true, false, true});
   CHECK(session.keys().size() == 1);
+}
+
+TEST_CASE("a key is released as the key it was pressed as") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.Key(KEY_SPACE, true);
+  // Space gives another symbol with shift, which is not a key of its own.
+  session.compositor.Modifiers(kShift);
+  session.compositor.Key(KEY_SPACE, false);
+  session.Sync();
+  REQUIRE(session.keys().size() == 2);
+  CHECK(session.keys()[1].key == Key::kSpace);
+  CHECK_FALSE(session.keys()[1].pressed);
+  CHECK(session.keys()[1].modifiers == KeyModifiers{.shift = true});
 }
 
 TEST_CASE("without a keymap that compiles there is focus but no keys") {

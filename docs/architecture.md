@@ -231,8 +231,9 @@ queue like all others, so the delegates get them in the order the compositor sen
   arrow.
 - **Keyboard.** `XkbKeyboard` compiles the keymap the compositor sends, without reading installed files, and turns key
   codes into `Key`s. The modifiers reported are those held, also when the layout used them to pick the symbol, so that
-  Shift+Tab is `kTab` with shift. A release is only reported for a key pressed while the window had the focus. No text
-  is produced yet.
+  Shift+Tab is `kTab` with shift. A release is only reported for a key pressed while the window had the focus, and as
+  the `Key` of that press, even if a modifier changed meanwhile and the code now means something else. No text is
+  produced yet.
 
 ## Closing a window
 

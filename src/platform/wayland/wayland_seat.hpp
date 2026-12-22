@@ -118,7 +118,9 @@ class WaylandSeat {
   Proxy<wl_keyboard> keyboard_;
   XkbKeyboard xkb_;
   WaylandWindow* keyboard_focus_ = nullptr;
-  std::vector<uint32_t> pressed_;  // Keys pressed since the focus came, which may be released.
+  // The evdev codes of the keys pressed since the focus came, which may be released, and what each
+  // was pressed as.
+  std::vector<std::pair<uint32_t, Key>> pressed_;
 };
 
 }  // namespace mimikit

@@ -304,12 +304,22 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*se
     return;
   }
   const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+  std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
   if (pressed) {
-    self->pressed_.push_back(key);
-  } else if (std::erase(self->pressed_, key) == 0) {
-    return;  // Held since before the focus came.
+    if (event) {
+      self->pressed_.emplace_back(key, event->key);
+    }
+  } else {
+    const auto held = std::ranges::find(self->pressed_, key, &std::pair<uint32_t, Key>::first);
+    if (held == self->pressed_.end()) {
+      return;  // Held since before the focus came.
+    }
+    // What the key would be now may differ, if a modifier changed while it was down.
+    if (event) {
+      event->key = held->second;
+    }
+    self->pressed_.erase(held);
   }
-  const std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
   WindowDelegate* delegate = self->keyboard_focus_->input_delegate();
   if (event && delegate != nullptr) {
     delegate->OnKey(*event);

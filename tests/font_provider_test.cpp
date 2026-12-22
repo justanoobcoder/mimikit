@@ -1,5 +1,9 @@
 #include "text/font_provider.hpp"
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+
 #include <doctest/doctest.h>
 
 #include "test_fonts.hpp"
@@ -63,6 +67,37 @@ TEST_CASE("fallback finds the font that has all the code points") {
 TEST_CASE("fallback returns null when no font has the code points") {
   CHECK(TestFonts().Fallback({}, U"\U000E000F", false) == nullptr);
   CHECK(TestFonts().Fallback({}, U"a\U000E000F", false) == nullptr);
+}
+
+// A provider that sees a bitmap font in a temporary directory, and with `test_fonts` also those.
+// Only that font, family "Tiny", has U+F0000.
+std::unique_ptr<FontconfigProvider> WithBitmapFont(bool test_fonts) {
+  const auto directory = std::filesystem::temp_directory_path() / "mimikit-test-bitmap-font";
+  std::filesystem::create_directories(directory);
+  std::ofstream(directory / "tiny.bdf") << "STARTFONT 2.1\n"
+                                           "FONT tiny\nSIZE 8 75 75\nFONTBOUNDINGBOX 8 8 0 0\n"
+                                           "STARTPROPERTIES 3\nFAMILY_NAME \"Tiny\"\n"
+                                           "FONT_ASCENT 8\nFONT_DESCENT 0\nENDPROPERTIES\n"
+                                           "CHARS 1\nSTARTCHAR a\nENCODING 983040\n"
+                                           "SWIDTH 500 0\nDWIDTH 8 0\nBBX 8 1 0 0\n"
+                                           "BITMAP\nFF\nENDCHAR\nENDFONT\n";
+  std::string xml = "<fontconfig><cachedir>" + (directory / "cache").string() + "</cachedir><dir>" +
+                    directory.string() + "</dir>";
+  if (test_fonts) {
+    xml += "<dir>" + std::string(std::getenv("MIMIKIT_TEST_FONTS")) + "</dir>";
+  }
+  auto provider = FontconfigProvider::Create(xml + "</fontconfig>");
+  REQUIRE(provider.has_value());
+  return *std::move(provider);
+}
+
+TEST_CASE("a font that is not SFNT is never used, since HarfBuzz cannot read it") {
+  const auto provider = WithBitmapFont(true);
+  const auto face = provider->Match({.family = "Tiny"});
+  REQUIRE(face.has_value());
+  CHECK(!IsFile(*face, "tiny.bdf"));
+  CHECK(provider->Fallback({}, U"\U000F0000", false) == nullptr);
+  CHECK(!WithBitmapFont(false)->Match({}).has_value());
 }
 
 TEST_CASE("a broken configuration is an error") {

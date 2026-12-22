@@ -113,7 +113,8 @@ because a frame can be prepared and then not drawn, when the swapchain is out of
 ## Fonts
 
 `FontProvider` turns a family, weight and slant into a `FontFace`, and finds another face for characters the first one
-lacks. The fontconfig implementation maps each font file once, and hands out one `FontFace` per file, face index and
+lacks. Only SFNT files (TrueType, OpenType) are used: HarfBuzz reads no others.
+The fontconfig implementation maps each font file once, and hands out one `FontFace` per file, face index and
 variations, so that the id of a face can be a cache key. It caches every answer, including "no font has this", because
 sorting all installed fonts takes too long to repeat.
 

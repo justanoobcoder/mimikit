@@ -18,7 +18,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   FreeType and untested, because no fixed font has it.
 - **Glyphs with a side over 1024 pixels are not drawn**, so that a huge font size cannot take unbounded memory.
   Drawing them as paths would need a second renderer.
-- **Monochrome bitmap fonts** (PCF, BDF) are not drawn.
+- **PCF, BDF, Type 1 and WOFF fonts are not used**, because HarfBuzz cannot read them. A family installed only in such
+  a format is replaced by another.
 - **A frame that needs more glyphs than a 4096x4096 image holds** leaves the rest out, and rasterizes all of them again
   in every frame. Text that fits a 4K screen is far below that, unless it overlaps itself. Drawing in several passes
   would fix it.

@@ -54,6 +54,9 @@ std::string Family(const FontQuery& query) {
   return query.family.empty() ? "sans-serif" : query.family;
 }
 
+// HarfBuzz only reads SFNT files: TrueType and OpenType, not WOFF, PCF, BDF or Type 1.
+bool IsSfnt(const FcPattern* font) { return GetString(font, FC_FONT_WRAPPER) == "SFNT"; }
+
 bool Covers(const FcPattern* font, std::u32string_view code_points) {
   FcCharSet* charset = nullptr;
   if (FcPatternGetCharSet(font, FC_CHARSET, 0, &charset) != FcResultMatch) {
@@ -127,12 +130,17 @@ std::expected<std::shared_ptr<const FontFace>, Error> FontconfigProvider::Match(
   if (const auto found = matches_.find(query); found != matches_.end()) {
     return found->second;
   }
-  const Pattern pattern = MakePattern(query.family.empty() ? "sans-serif" : query.family, query);
+  const Pattern pattern = MakePattern(Family(query), query);
   FcResult result = FcResultNoMatch;
   const Pattern font(FcFontMatch(config_.get(), pattern.get(), &result));
-  auto face = font ? Load(font.get())
-                   : std::expected<std::shared_ptr<const FontFace>, Error>(
-                       std::unexpected(Error{"no fonts are installed"}));
+  std::expected<std::shared_ptr<const FontFace>, Error> face =
+    std::unexpected(Error{"no usable font is installed"});
+  if (font && IsSfnt(font.get())) {
+    face = Load(font.get());
+  } else if (auto first = FindFallback(query, {}, false)) {
+    // The closest font is of a kind that cannot be read, so the closest one that can.
+    face = std::move(first);
+  }
   return matches_.emplace(query, std::move(face)).first->second;
 }
 
@@ -165,7 +173,8 @@ std::shared_ptr<const FontFace> FontconfigProvider::FindFallback(const FontQuery
   // First the fonts with the presentation asked for, then any.
   for (const bool any : {false, true}) {
     for (const FcPattern* candidate : fonts) {
-      if ((!any && HasColor(candidate) != emoji) || !Covers(candidate, code_points)) {
+      if ((!any && HasColor(candidate) != emoji) || !IsSfnt(candidate) ||
+          !Covers(candidate, code_points)) {
         continue;
       }
       const Pattern font(

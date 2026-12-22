@@ -139,6 +139,7 @@ class SliderWidget final : public Pressable {
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
     return {.width = style::kSliderWidth, .height = kSlot};
   }
+  float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
 
  private:
   // Whether there is a range to choose from. Not with an end that is NaN or infinite, or ends so

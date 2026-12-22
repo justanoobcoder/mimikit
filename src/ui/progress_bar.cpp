@@ -64,6 +64,7 @@ class ProgressBarWidget final : public Widget {
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
     return {.width = style::kProgressBarWidth, .height = style::kTrackHeight};
   }
+  float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
 
  private:
   std::optional<double> value_;

@@ -231,5 +231,14 @@ TEST_CASE("the knob of a slider is on whole pixels, with its track in the middle
         doctest::Approx(knob.x + (knob.width / 2)).epsilon(0.01));
 }
 
+TEST_CASE("a slider and a progress bar shrink in a row that is short of room") {
+  const Signal<double> value(1);
+  TestWindow window(Row({}, Slider({.value = value}), ProgressBar({.value = 0.5})));
+  window.Paint(200);
+  // Its middle is now in the left half of the window.
+  Press(window, 50, 10);
+  CHECK(value.get() == doctest::Approx(0.5).epsilon(0.02));
+}
+
 }  // namespace
 }  // namespace mimikit

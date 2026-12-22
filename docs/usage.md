@@ -75,8 +75,9 @@ ui::Button({.label = "Clear",
             .disabled = [name] { return name.get().empty(); }});
 ```
 
-Tab and Shift+Tab move the focus through buttons, checkboxes, switches and text fields in the order they were given, skipping disabled ones.
-When the focused widget is disabled or removed, the next Tab goes on from where it was.
+Tab and Shift+Tab move the focus through the widgets that take input, in the order they were given, skipping disabled
+ones. A list is one stop, in which the arrow keys move. When the focused widget is disabled or removed, the next Tab goes
+on from where it was.
 
 ## Checkboxes and switches
 

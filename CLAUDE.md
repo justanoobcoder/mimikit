@@ -1,0 +1,97 @@
+# CLAUDE.md
+
+mimikit is a C++23 GUI library for native desktop apps, written from scratch. Linux on Wayland comes first; other
+platforms must stay possible, but no code is written for them yet. The first target is utility apps: forms, lists,
+settings, dialogs.
+
+`docs/design.md` is the source of truth for architecture, threading, input-method rules and milestones. Read the
+relevant section before a change, and update it in the same commit when a decision changes.
+
+## Status
+
+Design only: there is no build and no source yet. Milestone 0 adds the flake, Meson and tests;
+replace this section with the build, test, format and lint commands then.
+
+## Priorities
+
+When two goals conflict, the earlier one wins:
+
+1. Correct text input. Vietnamese through fcitx5 with surrounding text must work, at any scale.
+2. A responsive UI thread: it never waits for the GPU, the compositor or I/O.
+3. Light builds. This is why the library is C++ and not Rust; budgets are in `docs/design.md`.
+4. Portability.
+
+## Workflow
+
+- **One commit per small task**, as soon as its checks pass (format, lint, tests). Conventional Commits in English,
+  scope = module: `feat(wayland): ...`, `fix(text): ...`, `perf(renderer): ...`. No unrelated changes in a commit.
+- **After every large task** (a milestone, or a feature branch), before proposing a merge:
+  1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
+  2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.
+  3. Fix every finding, in small commits like any other task. Ask the user about those that need their decision, and
+     fix the others meanwhile.
+  4. Repeat from step 1 with the same reviewer: are the findings fixed, and did the fixes add new ones? Stop when
+     nothing is left, or only a few nits. This replaces the 3-round limit in the global instructions; if a finding
+     comes back after two attempts to fix it, ask the user instead of trying again.
+  5. Record what is left in `docs/known-issues.md` with the reason.
+  6. Run `nix build`. If it needs a code change, go back to step 1.
+  7. Report to the user: what was fixed, what is left, and the `nix build` result.
+- The agent's own checklist does not cover everything wanted here, so the prompt must ask for:
+  1. Bugs: memory, lifetime, data races, protocol order, unhandled errors.
+  2. Dead code: unused functions, parameters, includes, options and branches that cannot run.
+  3. Duplicated code that should be shared.
+  4. Wrong docs: `docs/`, `CLAUDE.md` and comments that no longer match the code.
+  5. Speed: better algorithms or data structures, caching, work that could move to the workers or the render thread.
+  6. Resources: less VRAM (atlas, swapchain images, buffers), RAM, CPU, wakeups and power use.
+- Findings of kinds 5 and 6 state the expected gain and its cost in complexity. Measure before and after, and drop the
+  change if the gain does not show. More threads is not a gain by itself.
+
+## Architecture rules
+
+- Public headers (`include/mimikit/`) include only the standard library and each other. Never Wayland, Vulkan or
+  FreeType.
+- Platform headers stay in `src/platform/<name>/`, Vulkan headers in the Vulkan renderer. `ui`, `text`, `reactive` and
+  `scene` do not know which platform or renderer runs.
+- Widgets and signals belong to the UI thread and have no locks. Other threads use `App::Post`.
+- Only the render thread commits a `wl_surface` that has a swapchain, because `vkQueuePresentKHR` commits it. Surface
+  state (`ack_configure`, geometry, viewport) travels with the frame it belongs to.
+- Vulkan objects are owned by RAII wrappers, but a destructor must not destroy an object the GPU may still use. It hands
+  the handle to the render thread's deletion queue, which destroys it once the last frame that used it has finished.
+- Nothing dirty, nothing drawn: an idle window uses no CPU and submits no frames.
+- Text offsets are UTF-8 bytes on code point boundaries. Caret movement and deletion work on grapheme clusters.
+
+## Input methods
+
+Follow "Rules for the Wayland backend" in `docs/design.md` exactly; each rule prevents a bug seen in a real app. The
+ones easiest to break:
+
+- Apply a `done` in the protocol's order, as one edit and one undo step.
+- Delete lengths are bytes of the real document, never converted through an old snapshot.
+- Report every change to text, cursor or selection in the same event dispatch, whatever caused it.
+- text-input-v3 versions 1 and 2 must both work. Umbriel offers version 1.
+
+An input-method bug fix starts with a unit test that replays the event sequence.
+
+## Dependencies
+
+- System libraries found through pkg-config. No Skia, Boost, Pango, Qt or GTK.
+- Ask before adding a dependency. A header-only one may be included from a single `.cpp` only.
+- A new C library's headers also go in the first `IncludeCategories` regex in `.clang-format`.
+
+## Code style
+
+Google C++ Style with the user's deviations (`~/.claude/rules/cpp-style.md`), checked by `.clang-format` (100 columns)
+and `.clang-tidy`. Built with `-fno-exceptions -fno-rtti`; anything that can fail returns `std::expected`.
+
+- Two deliberate exceptions: `Prop<T>` has implicit constructors (`NOLINT(google-explicit-constructor)`), and
+  `Signal<T>` holds a `std::shared_ptr`.
+- clang-tidy accepts any `snake_case` method, because it cannot recognise accessors. Only accessors and mutators may
+  use it; everything else is `PascalCase`.
+- Prefer fixing a clang-tidy finding to silencing it. A `NOLINT` names its check and gives the reason.
+
+## Reference code
+
+Read these for how a problem was solved; mimikit is written from scratch, so do not copy code from them:
+
+- `../noctalia/lib`: a C++ Wayland UI library (GLES, Pango), including a text-input-v3 client.
+- `../umbriel`: the compositor in daily use; `src/input/text_input.cpp` is the other end of the input-method protocol.

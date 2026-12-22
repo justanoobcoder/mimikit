@@ -1,0 +1,38 @@
+BasedOnStyle: Google
+
+Language: Cpp
+Standard: Latest
+
+DerivePointerAlignment: false
+PointerAlignment: Left
+
+ColumnLimit: 100
+IndentWidth: 2
+ContinuationIndentWidth: 2
+BreakBeforeBraces: Attach
+
+IncludeBlocks: Regroup
+IncludeIsMainRegex: '([_a-zA-Z0-9]+(_test|_impl)?)|$'
+
+IncludeCategories:
+  # Other libraries' .h headers; without this they sort with the C system headers.
+  - Regex: '^<(wayland-|xkbcommon/|vulkan/|vk_mem_alloc|hb|ft2build|freetype/|fribidi|fontconfig/|doctest/)'
+    Priority: 3
+    SortPriority: 3
+  - Regex: '^<.*\.h>'
+    Priority: 1
+    SortPriority: 1
+  - Regex: '^<[^.]*>'
+    Priority: 2
+    SortPriority: 2
+  - Regex: '^<.*/.*>'
+    Priority: 3
+    SortPriority: 3
+  - Regex: '^".*"'
+    Priority: 4
+    SortPriority: 4
+  - Regex: '.*'
+    Priority: 5
+    SortPriority: 5
+
+CommentPragmas: '(@copydoc|@copybrief|@see|@overload|@snippet)'

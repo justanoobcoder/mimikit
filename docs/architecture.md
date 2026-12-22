@@ -26,7 +26,7 @@ Wayland header and the Wayland backend no Vulkan header.
 
 | Thread | Owns |
 |---|---|
-| UI (the main thread) | The event loop, `Window`, `PlatformWindow` |
+| UI (the main thread) | The event loop, `Window`, `PlatformWindow`, the widgets, `Root`, signals, the `Shaper` |
 | Render (one per process) | The Vulkan device, swapchains, the glyph atlas, every `wl_surface.commit` after the first |
 
 - The UI thread is the main thread because macOS requires it, and Windows ties windows to the thread that made them.
@@ -146,8 +146,8 @@ A `Scroll` is focusable when its content does not fit and has nothing focusable,
 ### Events and focus
 
 A `Root` takes the pointer, key and focus events of its window and hands them to widgets through virtual handlers. Each
-call opens a `Batch`, so effects, which may remove widgets, run after the handlers. A handler itself must not destroy its
-widget or one above it.
+call opens a `Batch`, so effects, which may remove widgets, run after the handlers. A handler itself must not destroy
+its widget or one above it.
 
 - **Hit testing.** `Widget::HitTest` returns the deepest widget whose bounds contain the point, later children on top,
   and skips the subtrees that `Arrange` computed to lie elsewhere. A widget overrides it to take the pointer from its
@@ -170,8 +170,8 @@ widget or one above it.
   hovered, pressed and focused widgets that are in what was removed.
 
 A `Button` is a widget around a `Text`, which it centers and whose color it dims when disabled. It overrides `HitTest`,
-so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and only
-when its look differs from the last one. When disabled it calls `DropInput`.
+so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and
+only when its look differs from the last one. When disabled it calls `DropInput`.
 
 ### Painting
 

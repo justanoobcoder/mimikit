@@ -9,7 +9,7 @@ again.
 
 | Test | Covers |
 |---|---|
-| `unit` | Geometry, scaling, the task queue, font lookup, shaping, text layout, glyph rasterizing and packing, and `Window`, `RenderThread` and `AppCore` on a fake platform and renderer |
+| `unit` | Geometry, scaling, the task queue, font lookup, shaping, text layout, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, and scrolling |
 | `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor |
 | `vulkan_renderer` | Pixels drawn without a window, and golden images of text, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |
@@ -21,7 +21,8 @@ text tests use, never the installed ones.
 ### Golden images
 
 `tests/golden_test.cpp` draws whole paragraphs and compares them with the PPM files in `tests/golden`, at scale 1 and
-1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
+1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update
+them:
 
 ```sh
 nix develop -c env MIMIKIT_UPDATE_GOLDEN=1 meson test -C build vulkan_renderer
@@ -58,8 +59,8 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 [validating an app](#validating-an-app). The other two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
-frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the font
-configuration and the first layout took. These two take the same options:
+frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the
+font configuration and the first layout took. These two take the same options:
 
 - `--animate` draws continuously. Without it the window must go idle after a few frames.
 - `--validate` turns on the Vulkan validation layer with synchronization checks. It must print nothing.

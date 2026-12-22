@@ -192,7 +192,7 @@ Implemented, so described in [architecture.md](architecture.md). Decided but not
 
 These cost little now and are expensive to add later:
 
-- The platform owns the event loop. The core uses only `Post` and timers. Watching file descriptors is in
+- The platform owns the event loop. The core uses only `Post` and timers. Watching file descriptors will be in
   `mimikit/linux.hpp`.
 - A drawing surface may disappear and return while the window lives, as on Android.
 - Pointer events carry a kind (mouse, touch, pen) and an id.

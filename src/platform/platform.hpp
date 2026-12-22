@@ -21,6 +21,13 @@ struct PlatformWindowOptions {
   Size size{};  // Used when the platform lets the window choose.
 };
 
+// A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise
+// above it, moved sideways or made less high.
+struct PopupOptions {
+  Rect anchor{};  // In the parent's window coordinates, and within it.
+  Size size{};    // Wanted; `OnConfigure` tells what it is.
+};
+
 struct WindowMetrics {
   Size size{};
   PixelSize pixel_size{};
@@ -114,6 +121,17 @@ class Platform {
   // called before this returns.
   virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const PlatformWindowOptions& options, WindowDelegate* delegate) = 0;
+
+  // Opens a popup, in response to a press of a key or a button in `parent`, which must outlive it;
+  // of several, the last is destroyed first. It gets the keyboard focus. `OnCloseRequested` says
+  // that the window system has closed it, as after a click into another app; a click into another
+  // window of this one goes there instead. `delegate` is as for `CreateWindow`.
+  virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
+    PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) = 0;
+
+  // Has `handler` told whether the user prefers dark colors: soon, also if the system does not
+  // answer, and then after every change. It is not called before this returns. Called at most once.
+  virtual void WatchColorScheme(std::function<void(bool dark)> handler) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;

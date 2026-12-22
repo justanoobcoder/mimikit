@@ -80,6 +80,14 @@ class WaylandPlatform final : public Platform {
 
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const PlatformWindowOptions& options, WindowDelegate* delegate) override;
+  std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
+    PlatformWindow& /*parent*/, const PopupOptions& /*options*/,
+    WindowDelegate* /*delegate*/) override {
+    return std::unexpected(Error{"popups are not built yet"});
+  }
+  void WatchColorScheme(std::function<void(bool dark)> handler) override {
+    Post([handler = std::move(handler)] { handler(false); });
+  }
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }

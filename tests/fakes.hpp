@@ -83,6 +83,16 @@ class FakePlatform final : public Platform {
     delegates_.push_back(delegate);
     return std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_);
   }
+  // Popups are in the lists of the windows too.
+  std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
+    PlatformWindow& /*parent*/, const PopupOptions& options, WindowDelegate* delegate) override {
+    popups.push_back(options);
+    return CreateWindow({.size = options.size}, delegate);
+  }
+  // The test calls `color_scheme` itself.
+  void WatchColorScheme(std::function<void(bool dark)> handler) override {
+    color_scheme = std::move(handler);
+  }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
   std::expected<void, Error> Run() override {
     ++runs;
@@ -122,6 +132,8 @@ class FakePlatform final : public Platform {
   // The shapes that all windows were given.
   const std::vector<CursorShape>& cursors() const { return cursors_; }
 
+  std::vector<PopupOptions> popups;
+  std::function<void(bool dark)> color_scheme;  // Null until it was asked for.
   bool fail_create = false;
   bool lose_connection = false;
   int runs = 0;

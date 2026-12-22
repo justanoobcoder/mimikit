@@ -56,7 +56,9 @@ class Widget {
   // The share of the free space that a Column or Row gives the widget; 0 to not grow.
   float grow() const { return grow_; }
   void set_grow(float grow) { grow_ = grow; }
-  // Where Arrange put the widget, in window coordinates.
+  // Where Arrange put the widget, in window coordinates. Below a Scroll, which shows its children
+  // moved (see scroll_offset), they are not where it appears in the window; FromWindow turns a
+  // point of the window into these coordinates.
   const Rect& bounds() const { return bounds_; }
   // Makes this the top of the tree that `root` shows, which must outlive the widget.
   void set_root(Root* root) { root_ = root; }

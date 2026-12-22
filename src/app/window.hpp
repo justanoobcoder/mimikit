@@ -32,11 +32,14 @@ struct WindowCallbacks {
 // Belongs to the UI thread. Must not be destroyed from inside its own callbacks; post a task.
 class Window final : public WindowDelegate {
  public:
-  // `platform` and `render_thread` must outlive the window.
+  // `render_thread` must outlive the window, and `platform` must outlive `render_thread`.
   static std::expected<std::unique_ptr<Window>, Error> Create(Platform& platform,
                                                               RenderThread& render_thread,
                                                               const WindowOptions& options,
                                                               WindowCallbacks callbacks);
+
+  // Does not wait for the GPU: the platform's window disappears once the render thread is done with
+  // it.
   ~Window() override;
 
   // Asks for a new frame, because the content changed.
@@ -47,10 +50,11 @@ class Window final : public WindowDelegate {
   void OnCloseRequested() override;
 
  private:
-  Window(RenderThread& render_thread, WindowCallbacks callbacks);
+  Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks);
 
   void DrawIfNeeded();
 
+  Platform& platform_;
   RenderThread& render_thread_;
   WindowCallbacks callbacks_;
   std::unique_ptr<PlatformWindow> platform_window_;

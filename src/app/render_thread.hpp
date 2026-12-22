@@ -40,9 +40,9 @@ class RenderThread {
   // target or draw a frame.
   TargetId AddTarget(const NativeSurface& surface, ErrorCallback on_error);
 
-  // Waits until the target is destroyed and its queued frames are done, so that the caller may
-  // destroy the native surface.
-  void RemoveTarget(TargetId id);
+  // Destroys the target after its queued frames, then runs `on_removed` on the render thread. The
+  // native surface must live until then.
+  void RemoveTarget(TargetId id, std::move_only_function<void()> on_removed);
 
   // Draws `frame`. See `RenderTarget::Draw` for `before_present`, which runs on the render thread.
   void Submit(TargetId id, Frame frame, std::move_only_function<void()> before_present);
@@ -66,7 +66,6 @@ class RenderThread {
 
   std::mutex mutex_;
   std::condition_variable wake_;
-  std::condition_variable target_removed_;
   std::deque<Job> jobs_;   // Guarded by `mutex_`.
   bool stopping_ = false;  // Guarded by `mutex_`.
 

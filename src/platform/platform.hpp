@@ -56,10 +56,13 @@ class PlatformWindow {
 
   virtual NativeSurface native_surface() const = 0;
 
-  // Captures the surface state that belongs to a frame drawn for the metrics last sent to
-  // `OnConfigure`. The render thread runs the result right before it presents that frame, in the
-  // order the frames were prepared; the window must still exist then. `OnFrameDone` follows once
-  // the frame was shown.
+  // Stops calling the delegate, which may then be destroyed before the window.
+  virtual void DetachDelegate() = 0;
+
+  // Only after the first `OnConfigure`. Captures the surface state that belongs to a frame drawn
+  // for the metrics last sent to `OnConfigure`. The render thread runs the result right before it
+  // presents that frame, in the order the frames were prepared; the window must still exist then.
+  // `OnFrameDone` follows once the frame was shown.
   virtual std::move_only_function<void()> PrepareCommit() = 0;
 };
 
@@ -71,7 +74,8 @@ class Platform {
   Platform& operator=(const Platform&) = delete;
   virtual ~Platform() = default;
 
-  // `delegate` must outlive the window. It is not called before this returns.
+  // `delegate` must live until the window is destroyed or `DetachDelegate` was called. It is not
+  // called before this returns.
   virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const WindowOptions& options, WindowDelegate* delegate) = 0;
 

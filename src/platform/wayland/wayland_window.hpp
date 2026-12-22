@@ -1,7 +1,6 @@
 #ifndef MIMIKIT_PLATFORM_WAYLAND_WAYLAND_WINDOW_HPP_
 #define MIMIKIT_PLATFORM_WAYLAND_WAYLAND_WINDOW_HPP_
 
-#include <atomic>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -37,13 +36,13 @@ struct WindowGlobals {
 // call to the delegate: the window is still handling the event that caused it.
 class WaylandWindow final : public PlatformWindow {
  public:
-  // Creates the surface and makes the initial commit, without a buffer. `delegate` must outlive the
-  // window.
+  // Creates the surface and makes the initial commit, without a buffer.
   static std::expected<std::unique_ptr<WaylandWindow>, Error> Create(const WindowGlobals& globals,
                                                                      const WindowOptions& options,
                                                                      WindowDelegate* delegate);
 
   NativeSurface native_surface() const override;
+  void DetachDelegate() override { delegate_ = nullptr; }
   std::move_only_function<void()> PrepareCommit() override;
 
  private:
@@ -60,11 +59,9 @@ class WaylandWindow final : public PlatformWindow {
   bool Init(const WindowGlobals& globals, const WindowOptions& options);
   WindowMetrics metrics() const;
   // Runs on the render thread.
-  void ApplySurfaceState(std::optional<uint32_t> serial, LogicalSize size);
+  void ApplySurfaceState(uint32_t serial, LogicalSize size);
 
   wl_display* const display_;
-  WindowDelegate* const delegate_;
-
   // Set by `Init` and constant afterwards, so both threads may use them. Declared in creation
   // order: the protocols require the reverse order for destruction.
   Proxy<wl_surface> surface_;
@@ -75,15 +72,16 @@ class WaylandWindow final : public PlatformWindow {
   Proxy<wp_fractional_scale_v1> fractional_scale_;
 
   // UI thread only.
+  WindowDelegate* delegate_;  // Null once detached.
   LogicalSize size_;
   uint32_t scale_ = kScaleDenominator;
   int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;
-  std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure.
+  std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure; empty before the first.
 
-  // Frames may be dropped before they are presented, so every closure carries the newest serial and
-  // the one that runs first acks it. -1 until the first ack.
-  std::atomic<int64_t> acked_serial_ = -1;
+  // Render thread only. Frames may be dropped before they are presented, so every closure carries
+  // the newest serial and the one that runs first acks it.
+  std::optional<uint32_t> acked_serial_;
 
   std::mutex frame_mutex_;
   std::vector<Proxy<wl_callback>> frame_callbacks_;  // Guarded by `frame_mutex_`.

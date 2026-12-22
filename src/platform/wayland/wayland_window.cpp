@@ -95,14 +95,15 @@ NativeSurface WaylandWindow::native_surface() const {
 }
 
 std::move_only_function<void()> WaylandWindow::PrepareCommit() {
-  return [this, serial = serial_, size = size_] { ApplySurfaceState(serial, size); };
+  return [this, serial = *serial_, size = size_] { ApplySurfaceState(serial, size); };
 }
 
-void WaylandWindow::ApplySurfaceState(std::optional<uint32_t> serial, LogicalSize size) {
+void WaylandWindow::ApplySurfaceState(uint32_t serial, LogicalSize size) {
   static constexpr wl_callback_listener kFrameListener = {.done = &HandleFrameDone};
 
-  if (serial && acked_serial_.exchange(*serial) != *serial) {
-    xdg_surface_ack_configure(xdg_surface_.get(), *serial);
+  if (acked_serial_ != serial) {
+    acked_serial_ = serial;
+    xdg_surface_ack_configure(xdg_surface_.get(), serial);
   }
   if (viewport_) {
     wp_viewport_set_destination(viewport_.get(), size.width, size.height);
@@ -135,7 +136,9 @@ void WaylandWindow::HandleSurfaceConfigure(void* data, xdg_surface* /*surface*/,
     window->size_.height = window->pending_height_;
   }
   window->serial_ = serial;
-  window->delegate_->OnConfigure(window->metrics());
+  if (window->delegate_ != nullptr) {
+    window->delegate_->OnConfigure(window->metrics());
+  }
 }
 
 void WaylandWindow::HandleToplevelConfigure(void* data, xdg_toplevel* /*toplevel*/, int32_t width,
@@ -146,7 +149,10 @@ void WaylandWindow::HandleToplevelConfigure(void* data, xdg_toplevel* /*toplevel
 }
 
 void WaylandWindow::HandleClose(void* data, xdg_toplevel* /*toplevel*/) {
-  static_cast<WaylandWindow*>(data)->delegate_->OnCloseRequested();
+  auto* window = static_cast<WaylandWindow*>(data);
+  if (window->delegate_ != nullptr) {
+    window->delegate_->OnCloseRequested();
+  }
 }
 
 void WaylandWindow::HandlePreferredScale(void* data, wp_fractional_scale_v1* /*object*/,
@@ -157,7 +163,7 @@ void WaylandWindow::HandlePreferredScale(void* data, wp_fractional_scale_v1* /*o
   }
   window->scale_ = scale;
   // Before the first configure the window may not draw, so the scale waits for it.
-  if (window->serial_) {
+  if (window->serial_ && window->delegate_ != nullptr) {
     window->delegate_->OnConfigure(window->metrics());
   }
 }
@@ -169,7 +175,9 @@ void WaylandWindow::HandleFrameDone(void* data, wl_callback* callback, uint32_t 
     std::erase_if(window->frame_callbacks_,
                   [callback](const Proxy<wl_callback>& owned) { return owned.get() == callback; });
   }
-  window->delegate_->OnFrameDone();
+  if (window->delegate_ != nullptr) {
+    window->delegate_->OnFrameDone();
+  }
 }
 
 }  // namespace mimikit

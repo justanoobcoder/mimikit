@@ -128,6 +128,10 @@ Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kC
 4. The compositor's frame callback allows the next frame. Until then changes only mark the window dirty, so at most one
    frame per window is in flight, and any number of changes become one frame.
 
+Closing a window does not wait either. The render thread first finishes the window's queued frames and destroys its
+target, then hands the platform's window back to the UI thread, which destroys it. The platform must therefore outlive
+the render thread, and the render thread the windows.
+
 Every frame redraws the whole window. Damage tracking is left out until a measurement shows that it pays off.
 
 The surface state travels with the frame because Wayland applies it on `wl_surface.commit`, which happens inside

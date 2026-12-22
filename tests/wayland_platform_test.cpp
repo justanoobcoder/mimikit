@@ -152,6 +152,50 @@ TEST_CASE("a configure is acked by the frame that follows it, and frame done com
   CHECK(session.compositor.state().acked_serials == std::vector{serial});
 }
 
+TEST_CASE("a frame carries the state it was made for, not a newer one") {
+  Session session;
+  const uint32_t first = session.Configure(200, 100);
+  auto frame = session.window->PrepareCommit();
+  const uint32_t second = session.Configure(300, 150);
+
+  session.Present(std::move(frame));
+  REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 2; }));
+  CHECK(session.compositor.state().acked_serials == std::vector{first});
+  CHECK(session.compositor.state().viewport_destination == std::pair<int32_t, int32_t>{200, 100});
+
+  session.Present(session.window->PrepareCommit());
+  REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 3; }));
+  CHECK(session.compositor.state().acked_serials == std::vector{first, second});
+  CHECK(session.compositor.state().viewport_destination == std::pair<int32_t, int32_t>{300, 150});
+}
+
+TEST_CASE("a detached delegate hears nothing more") {
+  Session session;
+  session.Configure(0, 0);
+  session.Present(session.window->PrepareCommit());
+  REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 2; }));
+  session.window->DetachDelegate();
+
+  session.compositor.Configure(300, 150);
+  session.compositor.PreferredScale(180);
+  session.compositor.FinishFrames();
+  session.compositor.Close();
+  // The pong shows that the events before the ping were handled.
+  session.compositor.Ping(9);
+  std::function<void()> until_pong = [&] {
+    if (session.compositor.state().pongs.empty()) {
+      session.platform->Post([&] { until_pong(); });
+    } else {
+      session.platform->Quit();
+    }
+  };
+  session.platform->Post([&] { until_pong(); });
+  CHECK(Run(*session.platform));
+  CHECK(session.recorder->configures.size() == 1);
+  CHECK(session.recorder->frames_done == 0);
+  CHECK(session.recorder->close_requests == 0);
+}
+
 TEST_CASE("a size from the compositor is kept when the next configure leaves it open") {
   Session session;
   session.Configure(640, 0);

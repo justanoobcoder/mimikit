@@ -38,20 +38,11 @@ RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
   return id;
 }
 
-void RenderThread::RemoveTarget(TargetId id) {
-  // Not std::latch: libstdc++ may finish its wait inside the shared library, where ThreadSanitizer
-  // misses the synchronization and reports races that do not exist.
-  bool removed = false;
-  Enqueue([this, id, &removed] {
+void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_removed) {
+  Enqueue([this, id, on_removed = std::move(on_removed)]() mutable {
     targets_.erase(id);
-    {
-      const std::scoped_lock lock(mutex_);
-      removed = true;
-    }
-    target_removed_.notify_one();
+    on_removed();
   });
-  std::unique_lock lock(mutex_);
-  target_removed_.wait(lock, [&removed] { return removed; });
 }
 
 void RenderThread::Submit(TargetId id, Frame frame,

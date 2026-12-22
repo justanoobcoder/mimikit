@@ -1,5 +1,8 @@
 #include "app/window.hpp"
 
+#include <algorithm>
+#include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <expected>
 #include <functional>
@@ -24,24 +27,32 @@ constexpr WindowMetrics kLarge = {
 
 class FakePlatformWindow final : public PlatformWindow {
  public:
-  explicit FakePlatformWindow(int* commits) : commits_(commits) {}
+  FakePlatformWindow(int* commits, std::vector<std::string>* destroyed)
+      : commits_(commits), destroyed_(destroyed) {}
+  FakePlatformWindow(const FakePlatformWindow&) = delete;
+  FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
+  ~FakePlatformWindow() override { destroyed_->emplace_back("window"); }
 
   NativeSurface native_surface() const override { return {}; }
+  void DetachDelegate() override {}
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }
 
  private:
   int* commits_;
+  std::vector<std::string>* destroyed_;
 };
 
 // A window system driven by the test, which calls the delegate itself.
 class FakePlatform final : public Platform {
  public:
+  explicit FakePlatform(std::vector<std::string>* destroyed) : destroyed_(destroyed) {}
+
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const WindowOptions& /*options*/, WindowDelegate* delegate) override {
     delegate_ = delegate;
-    return std::make_unique<FakePlatformWindow>(&commits_);
+    return std::make_unique<FakePlatformWindow>(&commits_, destroyed_);
   }
   std::expected<void, Error> Run() override {
     std::deque<std::move_only_function<void()>> tasks;
@@ -64,6 +75,7 @@ class FakePlatform final : public Platform {
   int commits() const { return commits_; }  // Read after `Fixture::Finish`.
 
  private:
+  std::vector<std::string>* destroyed_;
   WindowDelegate* delegate_ = nullptr;
   int commits_ = 0;
   std::mutex mutex_;
@@ -75,15 +87,15 @@ struct DrawLog {
   std::vector<PixelSize> sizes;
   std::vector<std::thread::id> threads;
   bool fail = false;
-  int live_targets = 0;
+  std::vector<std::string> destroyed;  // Targets and windows, in order.
 };
 
 class FakeTarget final : public RenderTarget {
  public:
-  explicit FakeTarget(DrawLog* log) : log_(log) { ++log_->live_targets; }
+  explicit FakeTarget(DrawLog* log) : log_(log) {}
   FakeTarget(const FakeTarget&) = delete;
   FakeTarget& operator=(const FakeTarget&) = delete;
-  ~FakeTarget() override { --log_->live_targets; }
+  ~FakeTarget() override { log_->destroyed.emplace_back("target"); }
 
   std::expected<void, Error> Draw(const Frame& frame,
                                   std::move_only_function<void()> before_present) override {
@@ -102,28 +114,40 @@ class FakeTarget final : public RenderTarget {
 
 class FakeRenderer final : public Renderer {
  public:
-  explicit FakeRenderer(DrawLog* log) : log_(log) {}
+  FakeRenderer(DrawLog* log, bool creates_targets) : log_(log), creates_targets_(creates_targets) {}
 
   std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
     const NativeSurface& /*surface*/) override {
+    if (!creates_targets_) {
+      return std::unexpected(Error{"no surface"});
+    }
     return std::make_unique<FakeTarget>(log_);
   }
   std::expected<Image, Error> DrawToImage(const Frame& /*frame*/) override { return Image{}; }
 
  private:
   DrawLog* log_;
+  bool creates_targets_;
 };
 
+enum class Failure : std::uint8_t { kNone, kRenderer, kTarget };
+
 struct Fixture {
-  explicit Fixture(bool renderer_works = true)
-      : render_thread([this, renderer_works]() -> std::expected<std::unique_ptr<Renderer>, Error> {
-          if (!renderer_works) {
+  explicit Fixture(Failure failure = Failure::kNone)
+      : render_thread([this, failure]() -> std::expected<std::unique_ptr<Renderer>, Error> {
+          if (failure == Failure::kRenderer) {
             return std::unexpected(Error{"no GPU"});
           }
-          return std::make_unique<FakeRenderer>(&log);
+          return std::make_unique<FakeRenderer>(&log, failure != Failure::kTarget);
         }) {
     auto created = Window::Create(platform, render_thread, {},
-                                  {.paint = [this](Size, Frame&) { ++paints; },
+                                  {.paint =
+                                     [this](Size, Frame&) {
+                                       ++paints;
+                                       if (animate) {
+                                         window->Invalidate();
+                                       }
+                                     },
                                    .on_close_requested = [this] { ++closes; },
                                    .on_error = [this](const Error& e) { error = e.message; }});
     REQUIRE(created.has_value());
@@ -132,11 +156,21 @@ struct Fixture {
 
   // Waits for the render thread to run everything submitted so far.
   void Finish() {
-    render_thread.RemoveTarget(render_thread.AddTarget({}, [](const Error&) {}));
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool finished = false;
+    render_thread.RemoveTarget(render_thread.AddTarget({}, [](const Error&) {}), [&] {
+      const std::scoped_lock lock(mutex);
+      finished = true;
+      changed.notify_one();
+    });
+    std::unique_lock lock(mutex);
+    changed.wait(lock, [&finished] { return finished; });
   }
 
-  FakePlatform platform;
   DrawLog log;
+  FakePlatform platform{&log.destroyed};
+  bool animate = false;
   int paints = 0;
   int closes = 0;
   std::string error;
@@ -205,7 +239,7 @@ TEST_CASE("a drawing error reaches the owner on the UI thread") {
 }
 
 TEST_CASE("a renderer that cannot start is reported by the window") {
-  Fixture f(false);
+  Fixture f(Failure::kRenderer);
   f.platform.delegate().OnConfigure(kSmall);
   f.Finish();
   REQUIRE(f.platform.Run().has_value());
@@ -222,12 +256,45 @@ TEST_CASE("an error that arrives after the window is gone is dropped") {
   CHECK(f.error.empty());
 }
 
-TEST_CASE("destroying a window destroys its target first") {
+TEST_CASE("a target that cannot be created is reported by the window") {
+  Fixture f(Failure::kTarget);
+  f.Finish();
+  REQUIRE(f.platform.Run().has_value());
+  CHECK(f.error == "no surface");
+}
+
+TEST_CASE("a change made while painting draws another frame") {
+  Fixture f;
+  f.animate = true;
+  f.platform.delegate().OnConfigure(kSmall);
+  CHECK(f.paints == 1);
+  f.platform.delegate().OnFrameDone();
+  CHECK(f.paints == 2);
+}
+
+TEST_CASE("closing a window destroys its target, then the platform's window on the UI thread") {
   Fixture f;
   f.Finish();
-  CHECK(f.log.live_targets == 1);
+  f.log.destroyed.clear();  // Of the target `Finish` made.
   f.window.reset();
-  CHECK(f.log.live_targets == 0);
+  f.Finish();
+  REQUIRE_FALSE(f.log.destroyed.empty());
+  CHECK(f.log.destroyed.front() == "target");
+  CHECK_FALSE(std::ranges::contains(f.log.destroyed, "window"));
+  REQUIRE(f.platform.Run().has_value());
+  CHECK(f.log.destroyed.back() == "window");
+}
+
+TEST_CASE("closing a window does not wait for the render thread") {
+  Fixture f;
+  std::mutex busy;
+  std::unique_lock lock(busy);
+  // Occupies the render thread until the window is gone; a wait would never end.
+  f.render_thread.RemoveTarget(f.render_thread.AddTarget({}, [](const Error&) {}),
+                               [&busy] { const std::scoped_lock wait(busy); });
+  f.window.reset();
+  lock.unlock();
+  f.Finish();
 }
 
 }  // namespace

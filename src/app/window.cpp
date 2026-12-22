@@ -9,7 +9,7 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
                                                              const WindowOptions& options,
                                                              WindowCallbacks callbacks) {
   // Not make_unique: the constructor is private.
-  std::unique_ptr<Window> window(new Window(render_thread, std::move(callbacks)));
+  std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
   auto platform_window = platform.CreateWindow(options, window.get());
   if (!platform_window) {
     return std::unexpected(std::move(platform_window).error());
@@ -28,13 +28,19 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
   return window;
 }
 
-Window::Window(RenderThread& render_thread, WindowCallbacks callbacks)
-    : render_thread_(render_thread), callbacks_(std::move(callbacks)) {}
+Window::Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks)
+    : platform_(platform), render_thread_(render_thread), callbacks_(std::move(callbacks)) {}
 
 Window::~Window() {
-  if (platform_window_) {
-    render_thread_.RemoveTarget(target_);
+  if (!platform_window_) {
+    return;
   }
+  platform_window_->DetachDelegate();
+  render_thread_.RemoveTarget(
+    target_, [&platform = platform_, window = std::move(platform_window_)]() mutable {
+      // Windows belong to the UI thread, so the last owner is a task there.
+      platform.Post([window = std::move(window)] {});
+    });
 }
 
 void Window::Invalidate() {

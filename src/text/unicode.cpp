@@ -4,6 +4,11 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <string>
+
+#include <graphemebreak.h>
+#include <hb-ot.h>  // Not hb.h, which clang-tidy finds to include itself when it comes first.
+#include <wordbreak.h>
 
 namespace mimikit {
 namespace {
@@ -114,6 +119,22 @@ bool InRanges(std::span<const Range> ranges, char32_t c) {
   return after != ranges.begin() && c <= std::prev(after)->last;
 }
 
+bool IsLetterOrDigit(char32_t c) {
+  switch (hb_unicode_general_category(hb_unicode_funcs_get_default(), c)) {
+    case HB_UNICODE_GENERAL_CATEGORY_LOWERCASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_MODIFIER_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_TITLECASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_UPPERCASE_LETTER:
+    case HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER:
+    case HB_UNICODE_GENERAL_CATEGORY_LETTER_NUMBER:
+    case HB_UNICODE_GENERAL_CATEGORY_OTHER_NUMBER:
+      return true;
+    default:
+      return false;
+  }
+}
+
 }  // namespace
 
 bool IsControl(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
@@ -133,6 +154,48 @@ DecodedText DecodeUtf8(std::string_view text) {
   }
   decoded.offsets.push_back(offset);
   return decoded;
+}
+
+std::vector<size_t> GraphemeBoundaries(std::string_view text) {
+  const DecodedText decoded = DecodeUtf8(text);
+  const std::u32string& code_points = decoded.code_points;
+  std::vector<size_t> boundaries = {0};
+  if (code_points.empty()) {
+    return boundaries;
+  }
+  std::vector<char> breaks(code_points.size());
+  init_graphemebreak();
+  set_graphemebreaks_utf32(reinterpret_cast<const utf32_t*>(code_points.data()), code_points.size(),
+                           "", breaks.data());
+  for (size_t i = 1; i <= code_points.size(); ++i) {
+    if (i == code_points.size() || breaks[i - 1] == GRAPHEMEBREAK_BREAK) {
+      boundaries.push_back(decoded.offsets[i]);
+    }
+  }
+  return boundaries;
+}
+
+std::vector<WordSegment> WordSegments(std::string_view text) {
+  const DecodedText decoded = DecodeUtf8(text);
+  const std::u32string& code_points = decoded.code_points;
+  std::vector<WordSegment> segments;
+  if (code_points.empty()) {
+    return segments;
+  }
+  std::vector<char> breaks(code_points.size());
+  init_wordbreak();
+  set_wordbreaks_utf32(reinterpret_cast<const utf32_t*>(code_points.data()), code_points.size(), "",
+                       breaks.data());
+  WordSegment segment;
+  for (size_t i = 0; i < code_points.size(); ++i) {
+    segment.is_word = segment.is_word || IsLetterOrDigit(code_points[i]);
+    if (i + 1 == code_points.size() || breaks[i] == WORDBREAK_BREAK) {
+      segment.end = decoded.offsets[i + 1];
+      segments.push_back(segment);
+      segment = {.begin = segment.end};
+    }
+  }
+  return segments;
 }
 
 bool IsEmojiPresentation(std::u32string_view cluster) {

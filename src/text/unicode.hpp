@@ -18,6 +18,22 @@ struct DecodedText {
 // Decodes UTF-8. Each invalid sequence becomes one U+FFFD that covers its bytes.
 DecodedText DecodeUtf8(std::string_view text);
 
+// Returns where a caret may be: the byte offsets between the grapheme clusters of `text`,
+// ascending, with 0 and the size of the text.
+std::vector<size_t> GraphemeBoundaries(std::string_view text);
+
+// A piece of a text between two word boundaries (UAX 29), in bytes.
+struct WordSegment {
+  size_t begin = 0;
+  size_t end = 0;
+  bool is_word = false;  // Whether it has a letter or a digit, unlike spaces and punctuation.
+
+  bool operator==(const WordSegment&) const = default;
+};
+
+// Splits `text` at its word boundaries. The segments cover it in order.
+std::vector<WordSegment> WordSegments(std::string_view text);
+
 // Returns whether a grapheme cluster asks to be drawn as a color emoji, from its variation
 // selectors and skin tones, or from the default of its first code point.
 bool IsEmojiPresentation(std::u32string_view cluster);

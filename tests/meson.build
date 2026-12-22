@@ -23,6 +23,7 @@ unit_tests = executable(
   'test_fonts.cpp',
   'test_main.cpp',
   'text_layout_test.cpp',
+  'unicode_test.cpp',
   'window_test.cpp',
   dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('threads')],
 )

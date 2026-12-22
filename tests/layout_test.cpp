@@ -318,6 +318,19 @@ TEST_CASE("text that cannot be shaped is reported once and not drawn") {
   CHECK(window.host.errors == std::vector<std::string>{"no fonts"});
 }
 
+TEST_CASE("text with a line limit is cut again in a new width, but not shaped again") {
+  const std::string text = "one two three four five six";
+  TestWindow window(Column({}, Text(text, {.max_lines = 1})));
+  const std::vector<GlyphRun> narrow = Runs(window.Paint(60));
+  REQUIRE(narrow.size() == 2);  // The text and the ellipsis.
+  const int matches = window.fonts.matches;
+  const std::vector<GlyphRun> wide = Runs(window.Paint(100));
+  REQUIRE(wide.size() == 2);
+  CHECK(wide[0].glyphs.size() > narrow[0].glyphs.size());
+  CHECK(window.fonts.matches == matches);
+  CHECK(Runs(window.Paint(400)).size() == 1);
+}
+
 TEST_CASE("the window gets the background of the style") {
   TestWindow window(Text(""));
   CHECK(window.Paint().background == kLightTheme.background);

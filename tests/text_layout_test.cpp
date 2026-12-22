@@ -340,6 +340,161 @@ TEST_CASE("carets follow the lines of a layout") {
   CHECK(aligned.CaretX(4) == doctest::Approx(aligned.lines().front().x));
 }
 
+TextLayout Cut(std::string_view text, std::optional<float> max_width, int max_lines = 1,
+               const TextStyle& style = {.size = 20}) {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, text, style);
+  REQUIRE(prepared.has_value());
+  return prepared->Wrap(max_width, max_lines);
+}
+
+// The run of the ellipsis, which shows no bytes of the text.
+bool IsEllipsis(const ShapedRun& run, const TextLine& line) {
+  return run.begin == line.end && run.end == line.end;
+}
+
+bool IsCut(const TextLayout& layout) {
+  const TextLine& line = layout.lines().back();
+  return std::ranges::any_of(line.runs,
+                             [&line](const ShapedRun& run) { return IsEllipsis(run, line); });
+}
+
+std::string_view Shown(std::string_view text, const TextLine& line) {
+  return text.substr(line.begin, line.end - line.begin);
+}
+
+TEST_CASE("text past its last line ends it with an ellipsis, without the spaces before it") {
+  const std::string_view text = "Hello world again";
+  const TextLayout word = Cut(text, Width("Hello wo\u2026"));
+  REQUIRE(word.lines().size() == 1);
+  CHECK(Shown(text, word.lines()[0]) == "Hello wo");
+  CHECK(IsCut(word));
+  CHECK(word.size().width == doctest::Approx(Width("Hello wo\u2026")));
+  CHECK(IsEllipsis(word.lines()[0].runs.back(), word.lines()[0]));
+
+  CHECK(Shown(text, Cut(text, Width("Hello \u2026")).lines()[0]) == "Hello");
+
+  const TextLayout two = Cut(text, Width("Hello w"), 2);
+  REQUIRE(two.lines().size() == 2);
+  CHECK(Shown(text, two.lines()[0]) == "Hello ");
+  CHECK(Shown(text, two.lines()[1]).starts_with("wor"));
+  CHECK(IsCut(two));
+
+  CHECK_FALSE(IsCut(Cut(text, Width(text))));
+  CHECK_FALSE(IsCut(Cut(text, std::nullopt)));
+  CHECK_FALSE(IsCut(Cut(text, Width("Hello w"), 3)));
+  CHECK(Cut(text, Width("Hello w"), 0).lines().size() == 3);
+}
+
+TEST_CASE("what a newline puts past the last line is shown by an ellipsis") {
+  const TextLayout one = Cut("ab\ncd", std::nullopt);
+  REQUIRE(one.lines().size() == 1);
+  CHECK(one.lines()[0].end == 2);
+  CHECK(IsCut(one));
+  CHECK(one.size().width == doctest::Approx(Width("ab\u2026")));
+  CHECK_FALSE(IsCut(Cut("ab\ncd", std::nullopt, 2)));
+  CHECK(IsCut(Cut("a\n", std::nullopt)));
+
+  const TextLayout empty = Cut("a\n\nb", 200.0F, 2);
+  REQUIRE(empty.lines().size() == 2);
+  CHECK(empty.lines()[1].width == doctest::Approx(Width("\u2026")));
+  CHECK(IsCut(empty));
+}
+
+TEST_CASE("a width without room for a letter leaves the ellipsis alone") {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, "mmmm mm", {.size = 20});
+  REQUIRE(prepared.has_value());
+  CHECK(prepared->EllipsisWidth() == doctest::Approx(Width("\u2026")));
+  for (const float width : {0.0F, prepared->EllipsisWidth()}) {
+    const TextLayout layout = prepared->Wrap(width, 1);
+    REQUIRE(layout.lines().size() == 1);
+    CHECK(layout.lines()[0].end == 0);
+    REQUIRE(layout.lines()[0].runs.size() == 1);
+    CHECK(layout.size().width == doctest::Approx(prepared->EllipsisWidth()));
+    CHECK(layout.size().height > 0);
+    CHECK(layout.CaretX(5) == 0);
+    CHECK(layout.OffsetAt(100) == 0);
+    CHECK(layout.SelectionSpans(0, 7).empty());
+  }
+}
+
+TEST_CASE("the ellipsis is at the logical end of the line") {
+  // Right to left: at the left.
+  const std::string_view hebrew = "\u05D0\u05D1\u05D2 \u05D3\u05D4\u05D5 \u05D6\u05D7\u05D8";
+  const TextLayout rtl = Cut(hebrew, 100.0F);
+  REQUIRE(IsCut(rtl));
+  CHECK(IsEllipsis(rtl.lines()[0].runs.front(), rtl.lines()[0]));
+  CHECK(rtl.lines()[0].x == doctest::Approx(100 - rtl.lines()[0].width));
+  CHECK(rtl.lines()[0].runs_x == doctest::Approx(rtl.lines()[0].x));
+
+  // A left-to-right paragraph that is cut within its right-to-left part: still at the right.
+  const std::string_view mixed = "ab \u05D0\u05D1\u05D2\u05D3\u05D4\u05D5 cd";
+  const TextLayout right = Cut(mixed, Width("ab \u05D0\u05D1\u05D2\u2026"));
+  REQUIRE(IsCut(right));
+  CHECK(IsEllipsis(right.lines()[0].runs.back(), right.lines()[0]));
+  // And the other way round.
+  const TextLayout left = Cut("\u05D0\u05D1 abcdef", Width("\u05D0\u05D1 abc\u2026"));
+  REQUIRE(IsCut(left));
+  CHECK(IsEllipsis(left.lines()[0].runs.front(), left.lines()[0]));
+}
+
+TEST_CASE("a primary font without an ellipsis takes it from another one") {
+  const TextStyle style{.font = {.family = "Noto Color Emoji"}, .size = 20};
+  const TextLayout layout = Cut("abcdefgh", 60.0F, 1, style);
+  REQUIRE(IsCut(layout));
+  const ShapedRun& ellipsis = layout.lines()[0].runs.back();
+  CHECK_FALSE(IsFile(ellipsis.font, "NotoColorEmoji.ttf"));
+  REQUIRE(ellipsis.glyphs.size() == 1);
+  CHECK(ellipsis.glyphs[0].id != 0);
+}
+
+TEST_CASE("a cut line fits every width and is cut between grapheme clusters") {
+  const std::string_view texts[] = {
+    "Hello wide  world",
+    "Tie\u0302\u0301ng Vie\u0323\u0302t co\u0301 da\u0302\u0301u",
+    "a\U0001F468\u200D\U0001F469\u200D\U0001F467b \U0001F1FB\U0001F1F3\U0001F44D\U0001F3FDz",
+    "\u0628\u0628\u0628 \u0628\u062A\u0628 \u0644\u0627\u0644\u0627",
+    "ab \u05D0\u05D1\u05D2 12 cd \u0628\u0628",
+    "\u05D0\u05D1 abc 123 \u05D2",
+    "office fi ffl\nnext",
+  };
+  for (const std::string_view text : texts) {
+    CAPTURE(text);
+    Shaper shaper(TestFonts());
+    const auto prepared = PreparedText::Create(shaper, text, {.size = 20});
+    REQUIRE(prepared.has_value());
+    const std::vector<size_t> boundaries = GraphemeBoundaries(text);
+    for (const int max_lines : {1, 2}) {
+      for (float width = 0; width < prepared->natural_width() + 30; ++width) {
+        CAPTURE(width);
+        CAPTURE(max_lines);
+        const TextLayout layout = prepared->Wrap(width, max_lines);
+        REQUIRE(layout.lines().size() <= static_cast<size_t>(max_lines));
+        const TextLine& last = layout.lines().back();
+        CHECK(std::ranges::binary_search(boundaries, last.end));
+        if (!IsCut(layout)) {
+          continue;
+        }
+        if (width >= prepared->EllipsisWidth()) {
+          CHECK(last.width <= width + (1.0F / 32));
+        }
+        CHECK_FALSE(Shown(text, last).ends_with(' '));
+        for (size_t offset = 0; offset <= text.size(); ++offset) {
+          const float x = layout.CaretX(offset);
+          // Spaces hang past the end of the lines before the cut one, and an ellipsis alone may be
+          // wider than the layout. In a right-to-left paragraph that is past the left edge.
+          const float past =
+            std::max({width, prepared->EllipsisWidth(), layout.lines()[0].advance});
+          CHECK(x >= width - past - 1);
+          CHECK(x <= past + 1);
+          CHECK(layout.OffsetAt(x, layout.lines().size() - 1) <= last.end);
+        }
+      }
+    }
+  }
+}
+
 }  // namespace
 TEST_CASE("only the lines near the visible range have glyph runs") {
   std::string text;

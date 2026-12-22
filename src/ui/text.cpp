@@ -18,8 +18,8 @@ class TextWidget : public Widget {
  public:
   TextWidget(Prop<std::string> text, TextOptions options)
       : Widget(Role::kText),
-        style_{.font = {.weight = options.weight},
-               .size = options.size.value_or(style::kTextSize)} {
+        style_{.font = {.weight = options.weight}, .size = options.size.value_or(style::kTextSize)},
+        max_lines_(options.max_lines) {
     // The effects only store what they read: the text is shaped when it is laid out.
     Follow(text_effect_, std::move(text), [this](std::string value) { SetText(std::move(value)); });
     if (options.color) {
@@ -87,12 +87,13 @@ class TextWidget : public Widget {
       }
     }
     if (prepared_ && (!layout_ || width != wrapped_at_)) {
-      layout_ = prepared_->Wrap(width);
+      layout_ = prepared_->Wrap(width, max_lines_);
       wrapped_at_ = width;
     }
   }
 
   const TextStyle style_;
+  const int max_lines_;
   std::string text_;
   std::optional<Color> color_;  // The one of the app; without it, that of the theme.
   bool outdated_ = true;        // `prepared_` does not show `text_`.

@@ -110,8 +110,14 @@ class PreparedText {
   // The narrowest width that breaks no word.
   float min_width() const { return min_width_; }
 
-  // Breaks the lines that are longer than `max_width`, if one is given.
-  TextLayout Wrap(std::optional<float> max_width = std::nullopt) const;
+  // Breaks the lines that are longer than `max_width`, if one is given. With `max_lines` above 0,
+  // text that needs more lines ends the last one with U+2026, cut between grapheme clusters so that
+  // the line fits `max_width`, unless the ellipsis alone is wider. The caret functions of such a
+  // layout stop where the text is cut.
+  TextLayout Wrap(std::optional<float> max_width = std::nullopt, int max_lines = 0) const;
+
+  // Returns the width of the U+2026 that ends a cut line.
+  float EllipsisWidth() const { return Ellipsis().advance; }
 
  private:
   // What one paragraph keeps. `text` has the byte offsets, grapheme boundaries and bidi levels.
@@ -131,12 +137,16 @@ class PreparedText {
   void Measure(Paragraph& paragraph);
   std::vector<size_t> LineEnds(const Paragraph& paragraph, size_t begin, double max_width) const;
   TextLine MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const;
-  std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width) const;
+  std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width,
+                              size_t max_lines) const;
+  TextLine CutLine(const Paragraph& paragraph, size_t offset, std::optional<float> max_width) const;
+  const ShapedRun& Ellipsis() const;
   float LineGap(const TextLine& line, const std::shared_ptr<const FontFace>& primary) const;
 
   Shaper* shaper_;
   TextStyle style_;
   std::vector<Paragraph> paragraphs_;
+  mutable std::optional<ShapedRun> ellipsis_;  // Shaped when it is first needed.
   float natural_width_ = 0;
   float min_width_ = 0;
 };

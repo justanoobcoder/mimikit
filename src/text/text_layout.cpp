@@ -106,6 +106,11 @@ std::vector<Letter> PlaceLetters(const TextLine& line) {
   }
   double x = line.runs_x;
   for (const ShapedRun& run : line.runs) {
+    // The ellipsis of a cut line is not part of the text.
+    if (run.begin == line.end) {
+      x += run.advance;
+      continue;
+    }
     const std::vector<ShapedGlyph>& glyphs = run.glyphs;
     size_t near = 0;
     if (!glyphs.empty()) {
@@ -285,8 +290,9 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
   return line;
 }
 
+// Returns at most `max_lines` lines, which is not 0; the rest of the paragraph is left out.
 std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
-                                          std::optional<float> max_width) const {
+                                          std::optional<float> max_width, size_t max_lines) const {
   const std::u32string& text = paragraph.text.text.code_points;
   std::vector<TextLine> lines;
   if (!max_width || text.empty()) {
@@ -294,7 +300,7 @@ std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
     return lines;
   }
   const double widest = static_cast<double>(*max_width) + kTolerance;
-  for (size_t begin = 0; begin < text.size();) {
+  for (size_t begin = 0; begin < text.size() && lines.size() < max_lines;) {
     std::vector<size_t> ends = LineEnds(paragraph, begin, widest);
     size_t end = 0;
     TextLine line;
@@ -314,18 +320,83 @@ std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
   return lines;
 }
 
-TextLayout PreparedText::Wrap(std::optional<float> max_width) const {
+const ShapedRun& PreparedText::Ellipsis() const {
+  if (!ellipsis_) {
+    ellipsis_.emplace();
+    // Cannot fail: the style matched a font for the text.
+    if (auto text = shaper_->Itemize(DecodeUtf8("\u2026"), style_.font)) {
+      *ellipsis_ = std::move(shaper_->ShapeLine(*text, 0, 1, style_.size).front());
+    }
+  }
+  return *ellipsis_;
+}
+
+// Returns the line from the byte `offset` of the paragraph that shows as much of its text as fits
+// before an ellipsis. It is not placed yet.
+TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
+                               std::optional<float> max_width) const {
+  const std::u32string& text = paragraph.text.text.code_points;
+  const std::vector<size_t>& offsets = paragraph.text.text.offsets;
+  const auto begin =
+    static_cast<size_t>(std::ranges::lower_bound(offsets, offset) - offsets.begin());
+  ShapedRun ellipsis = Ellipsis();
+  const double widest =
+    max_width ? *max_width + kTolerance : std::numeric_limits<double>::infinity();
+  size_t fits = begin;
+  while (fits < text.size() &&
+         paragraph.positions[fits + 1] - paragraph.positions[begin] <= widest - ellipsis.advance) {
+    ++fits;
+  }
+  for (;;) {
+    size_t end = fits;
+    while (end > begin &&
+           (!paragraph.text.grapheme_end[end - 1] || IsBreakingSpace(text[end - 1]))) {
+      --end;
+    }
+    TextLine line = MakeLine(paragraph, begin, end);
+    // Shaping the part on its own can make it wider than estimated.
+    if (end > begin && line.width + ellipsis.advance > widest) {
+      fits = end - 1;
+      continue;
+    }
+    ellipsis.begin = line.end;
+    ellipsis.end = line.end;
+    for (ShapedGlyph& glyph : ellipsis.glyphs) {
+      glyph.cluster = line.end;
+    }
+    line.ascent = std::max(line.ascent, ellipsis.metrics.ascent);
+    line.descent = std::max(line.descent, ellipsis.metrics.descent);
+    line.width += ellipsis.advance;
+    line.advance = line.width;
+    // It has the level of the paragraph, so reordering leaves it at the end of the line.
+    const bool right_to_left = paragraph.text.base_level % 2 != 0;
+    line.runs.insert(right_to_left ? line.runs.begin() : line.runs.end(), std::move(ellipsis));
+    return line;
+  }
+}
+
+TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines) const {
   TextLayout layout;
   layout.overhang_ = kOverhang * style_.size;
   float top = 0;
+  size_t left = max_lines > 0 ? static_cast<size_t>(max_lines) : std::numeric_limits<size_t>::max();
   for (const Paragraph& paragraph : paragraphs_) {
-    for (TextLine& line : Break(paragraph, max_width)) {
+    std::vector<TextLine> lines = Break(paragraph, max_width, left);
+    left -= lines.size();
+    if (left == 0 && (lines.back().end < paragraph.text.text.offsets.back() ||
+                      &paragraph != &paragraphs_.back())) {
+      lines.back() = CutLine(paragraph, lines.back().begin, max_width);
+    }
+    for (TextLine& line : lines) {
       AlignLine(line, paragraph.text.base_level % 2 != 0, max_width);
       line.baseline = top + line.ascent;
       top = line.baseline + line.descent + LineGap(line, paragraph.text.primary);
       layout.size_.width = std::max(layout.size_.width, line.width);
       layout.size_.height = line.baseline + line.descent;
       layout.lines_.push_back(std::move(line));
+    }
+    if (left == 0) {
+      break;
     }
   }
   return layout;

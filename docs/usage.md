@@ -170,6 +170,13 @@ Enter.
 
 ## Layout
 
+`Text` wraps at the width it gets. With `.max_lines` it shows at most that many lines, and text that needs more ends
+the last one with an ellipsis:
+
+```cpp
+ui::Text(file.path, {.max_lines = 1});
+```
+
 `Column` places its children below each other, `Row` beside each other. Both take `gap`, `padding`, `align` (across:
 start, center, end, stretch) and `justify` (along: start, center, end). `Grow(element, factor)` lets a child take the
 space that its siblings leave. All lengths are logical pixels.

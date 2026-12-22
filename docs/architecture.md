@@ -628,6 +628,12 @@ whole on a line keeps its glyphs; one that a break cuts is shaped again, so no g
 the break, and a line that came out wider than estimated gives up its last word. A line is as high as the tallest font
 on it, and an empty one as the matched font. `TextLayout::Create` does both steps for text that is laid out once.
 
+`Wrap` also takes a limit of lines. It breaks no paragraph further than the lines left, and if text remains, the last
+line is filled anew from where it starts: with as many grapheme clusters as fit before a U+2026, without the spaces at
+their end, or with none. The ellipsis is shaped once, when first needed, in the matched font or a fallback, and put at
+the end of the line in the direction of the paragraph, which is where the bidi algorithm would reorder it to. It shows
+no bytes of the text, so carets and selections end where the text is cut.
+
 A layout maps byte offsets to caret positions (`CaretX`), points to offsets (`OffsetAt`) and ranges to the stretches
 they cover (`SelectionSpans`). Each line keeps one bit per byte that marks its grapheme boundaries, which is all that a
 label without a caret pays; where each cluster stands is worked out from the glyphs on every call. The advance of a

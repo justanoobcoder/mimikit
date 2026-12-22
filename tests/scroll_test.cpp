@@ -245,6 +245,21 @@ TEST_CASE("widgets outside the window are not painted") {
   CHECK(Rects(window.Paint()).size() == 4);
 }
 
+TEST_CASE("a long text in a Scroll draws only the lines around the view") {
+  std::string text;
+  for (int line = 0; line < 1000; ++line) {
+    text += "a\n";
+  }
+  TestWindow window(Scroll(Text(text)));
+  window.Paint();
+  Wheel(window, 5000);
+  const std::vector<GlyphRun> runs = Runs(window.Paint());
+  CHECK(runs.size() < 20);
+  // The view is filled from top to bottom.
+  CHECK(std::ranges::any_of(runs, [](const GlyphRun& run) { return run.origin.y < 20; }));
+  CHECK(std::ranges::any_of(runs, [](const GlyphRun& run) { return run.origin.y > 100; }));
+}
+
 TEST_CASE("clips nest in the frame") {
   View inner(Boxes(5));
   View outer(Column({}, Box(10, 70).element, WithHeight(60, std::move(inner.element))));

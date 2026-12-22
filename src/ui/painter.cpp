@@ -36,7 +36,8 @@ void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
   const Point offset = states_.back().offset;
   const Point shown{.x = origin.x - (offset.x / frame_.scale),
                     .y = origin.y - (offset.y / frame_.scale)};
-  for (GlyphRun& run : layout.GlyphRuns(shown, color)) {
+  const Rect& clip = states_.back().clip;
+  for (GlyphRun& run : layout.GlyphRuns(shown, color, clip.y, clip.y + clip.height)) {
     frame_.items.emplace_back(std::move(run));
   }
 }

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -53,8 +54,11 @@ class TextLayout {
   // At least one, also for empty text.
   std::span<const TextLine> lines() const { return lines_; }
 
-  // Returns the glyphs to draw in `color`, with the layout's top left corner at `origin`.
-  std::vector<GlyphRun> GlyphRuns(Point origin, Color color) const;
+  // Returns the glyphs to draw in `color`, with the layout's top left corner at `origin`. Lines
+  // that cannot have ink between `top` and `bottom`, in the coordinates of `origin`, are left out.
+  std::vector<GlyphRun> GlyphRuns(Point origin, Color color,
+                                  float top = -std::numeric_limits<float>::infinity(),
+                                  float bottom = std::numeric_limits<float>::infinity()) const;
 
  private:
   friend class PreparedText;
@@ -62,6 +66,7 @@ class TextLayout {
 
   std::vector<TextLine> lines_;
   Size size_{};
+  float overhang_ = 0;  // How far from its baseline a line may have ink.
 };
 
 // Text analysed and measured, which only depends on the text and its style, so that wrapping it to

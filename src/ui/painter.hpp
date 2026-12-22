@@ -28,7 +28,7 @@ class Painter {
   // at any scale. Rectangles that share an edge still do.
   void DrawRect(RoundedRect rect);
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
-  // glyphs on pixels itself.
+  // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);
 
  private:

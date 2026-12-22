@@ -207,4 +207,30 @@ TEST_CASE("a combining mark keeps its offset from the pen") {
 }
 
 }  // namespace
+TEST_CASE("only the lines near the visible range have glyph runs") {
+  std::string text;
+  for (int line = 0; line < 100; ++line) {
+    text += "a\n";
+  }
+  const TextLayout layout = Layout(text);
+  const float top = 300;
+  const float bottom = 400;
+  // As far as the renderer looks for ink outside of a clip.
+  const float overhang = 3 * 20.0F;
+  std::vector<float> expected;
+  for (const GlyphRun& run : layout.GlyphRuns({.y = -200}, Color{})) {
+    if (run.origin.y > top - overhang && run.origin.y < bottom + overhang) {
+      expected.push_back(run.origin.y);
+    }
+  }
+  std::vector<float> drawn;
+  for (const GlyphRun& run : layout.GlyphRuns({.y = -200}, Color{}, top, bottom)) {
+    drawn.push_back(run.origin.y);
+  }
+  CHECK(drawn == expected);
+  CHECK(drawn.size() < 20);
+  CHECK_FALSE(drawn.empty());
+  CHECK(layout.GlyphRuns({}, Color{}, -500, -400).empty());
+}
+
 }  // namespace mimikit

@@ -183,7 +183,8 @@ the edges are rounded, so that a box keeps its size while it scrolls, and a half
 sides of zero. `Widget::Paint` leaves out
 each child that lies wholly outside the clip, or outside the window. Children may reach past their parent, so what
 counts is the area that `Arrange` computed for the child and everything below it, which ends at the bounds of a widget
-that clips.
+that clips. `TextLayout::GlyphRuns` leaves out the lines of a long text that are outside of the clip by more than
+three font sizes, found by binary search, so that a frame costs what it shows.
 
 ## The life of a frame
 

@@ -1,6 +1,7 @@
 #include "text/text_layout.hpp"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <utility>
 
@@ -12,6 +13,10 @@ namespace {
 // How much wider than asked a line may be, so that rounding does not wrap text laid out at its own
 // width.
 constexpr float kTolerance = 1.0F / 64;
+
+// How far from its baseline the ink of a line may reach, in font sizes. More than the line's ascent
+// and descent, as stacked marks reach past them; as much as the renderer allows outside of a clip.
+constexpr float kOverhang = 3;
 
 bool IsNewline(char32_t c) {
   return (c >= '\n' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029;
@@ -200,6 +205,7 @@ std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
 
 TextLayout PreparedText::Wrap(std::optional<float> max_width) const {
   TextLayout layout;
+  layout.overhang_ = kOverhang * style_.size;
   float top = 0;
   for (const Paragraph& paragraph : paragraphs_) {
     for (TextLine& line : Break(paragraph, max_width)) {
@@ -233,9 +239,17 @@ std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_
   return prepared->Wrap(max_width);
 }
 
-std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color) const {
+std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color, float top,
+                                            float bottom) const {
   std::vector<GlyphRun> runs;
-  for (const TextLine& line : lines_) {
+  // Baselines only grow from one line to the next.
+  const float first = top - origin.y - overhang_;
+  const float last = bottom - origin.y + overhang_;
+  const auto begin = std::ranges::upper_bound(lines_, first, {}, &TextLine::baseline);
+  for (const TextLine& line : std::ranges::subrange(begin, lines_.end())) {
+    if (line.baseline >= last) {
+      break;
+    }
     float x = origin.x + line.runs_x;
     for (const ShapedRun& shaped : line.runs) {
       GlyphRun run{.font = shaped.font,

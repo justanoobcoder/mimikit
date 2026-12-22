@@ -38,6 +38,16 @@ struct TextLine {
   float advance = 0;              // With them: where a caret after the last one goes.
   float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
   std::vector<ShapedRun> runs{};  // From left to right, each starting where the last one ends.
+  // Whether a grapheme cluster starts or ends before byte `begin + i`, up to `end`.
+  std::vector<bool> boundaries{};
+};
+
+// A horizontal stretch of a line, relative to the layout's origin.
+struct TextSpan {
+  float left = 0;
+  float right = 0;
+
+  bool operator==(const TextSpan&) const = default;
 };
 
 // Text broken into lines and shaped. UI thread only.
@@ -59,6 +69,23 @@ class TextLayout {
   std::vector<GlyphRun> GlyphRuns(Point origin, Color color,
                                   float top = -std::numeric_limits<float>::infinity(),
                                   float bottom = std::numeric_limits<float>::infinity()) const;
+
+  // Offsets below are bytes of the text, and positions are relative to the layout's origin. A caret
+  // stands only between grapheme clusters, so an offset inside one counts as its start. A ligature
+  // is split evenly among its clusters.
+
+  // Returns the x of a caret before the byte `offset`, on the first line that ends at or after it:
+  // the edge where the letter after the offset starts, or at the end of the line, where the last
+  // letter ends.
+  float CaretX(size_t offset) const;
+
+  // Returns the caret offset nearest to `x` on `line`, which must be one of lines(): the middle of
+  // a letter decides between its two sides. Left or right of the line gives the offset at that end.
+  size_t OffsetAt(float x, size_t line = 0) const;
+
+  // Returns what covers the bytes from `begin` to `end` on `line`, which must be one of lines(),
+  // from left to right, with neighbours merged. Mixed directions may give several spans.
+  std::vector<TextSpan> SelectionSpans(size_t begin, size_t end, size_t line = 0) const;
 
  private:
   friend class PreparedText;
@@ -87,8 +114,7 @@ class PreparedText {
   TextLayout Wrap(std::optional<float> max_width = std::nullopt) const;
 
  private:
-  // What one paragraph keeps. Also what caret movement and hit testing will need: the byte offsets,
-  // grapheme boundaries and bidi levels in `text`.
+  // What one paragraph keeps. `text` has the byte offsets, grapheme boundaries and bidi levels.
   struct Paragraph {
     ItemizedText text{};
     ShapedItems items{};

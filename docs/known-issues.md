@@ -58,6 +58,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The optical size axis (`opsz`) does not follow the text size.** It is what fontconfig set for the font.
 - **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
   as a fallback in the middle of an Arabic word.
+- **A caret between two directions is shown at one place only**, at the letter after it, though it also belongs to
+  where the letter before it ends.
+- **Characters that take no room, such as a zero width space, share their caret position** with their neighbour, so a
+  click cannot reach every offset around them.
 - **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
   left like the others.
 - **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes

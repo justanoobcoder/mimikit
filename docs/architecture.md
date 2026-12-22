@@ -379,6 +379,12 @@ whole on a line keeps its glyphs; one that a break cuts is shaped again, so no g
 the break, and a line that came out wider than estimated gives up its last word. A line is as high as the tallest font
 on it, and an empty one as the matched font. `TextLayout::Create` does both steps for text that is laid out once.
 
+A layout maps byte offsets to caret positions (`CaretX`), points to offsets (`OffsetAt`) and ranges to the stretches
+they cover (`SelectionSpans`). Each line keeps one bit per byte that marks its grapheme boundaries, which is all that a
+label without a caret pays; where each cluster stands is worked out from the glyphs on every call. The advance of a
+HarfBuzz cluster is shared evenly among the grapheme clusters in it, as in a ligature, and a grapheme cluster that spans
+several glyph clusters or runs covers all of their parts.
+
 Color is not part of a layout: `GlyphRuns` takes it, so a change of color shapes nothing again.
 
 ## Editing text

@@ -1,6 +1,8 @@
 #include "text/text_layout.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <limits>
 #include <ranges>
 #include <string>
 #include <utility>
@@ -42,6 +44,93 @@ DecodedText Slice(const DecodedText& text, size_t begin, size_t end) {
   return {.code_points = text.code_points.substr(begin, end - begin),
           .offsets = {text.offsets.begin() + static_cast<ptrdiff_t>(begin),
                       text.offsets.begin() + static_cast<ptrdiff_t>(end) + 1}};
+}
+
+// A grapheme cluster where it stands on its line.
+struct Letter {
+  size_t begin = 0;  // Bytes of the text.
+  size_t end = 0;
+  double left = std::numeric_limits<double>::infinity();  // Infinite until a glyph shows it.
+  double right = -std::numeric_limits<double>::infinity();
+  bool right_to_left = false;
+};
+
+// Returns the grapheme cluster that has the byte `offset`, which is on the line.
+auto LetterAt(std::vector<Letter>& letters, size_t offset) {
+  return std::ranges::upper_bound(letters, offset, {}, &Letter::begin) - 1;
+}
+
+// Shares the advance of one HarfBuzz cluster, at `x` with the bytes from `begin` to `end`, evenly
+// among the grapheme clusters that it has a part of.
+void PlaceCluster(std::vector<Letter>& letters, size_t begin, size_t end, double x, double advance,
+                  bool right_to_left) {
+  const auto first = LetterAt(letters, begin);
+  const auto last = LetterAt(letters, end - 1);
+  const auto count = last - first + 1;
+  for (ptrdiff_t slot = 0; slot < count; ++slot) {  // From left to right.
+    Letter& letter = right_to_left ? *(last - slot) : *(first + slot);
+    letter.left =
+      std::min(letter.left, x + (advance * static_cast<double>(slot) / static_cast<double>(count)));
+    letter.right = std::max(
+      letter.right, x + (advance * static_cast<double>(slot + 1) / static_cast<double>(count)));
+    // Runs may share a grapheme cluster: its direction is that of its start.
+    if (letter.begin >= begin) {
+      letter.right_to_left = right_to_left;
+    }
+  }
+}
+
+// Returns the grapheme clusters of a line in the order of the text. Made when asked for, so that
+// text without a caret costs no more than its boundaries.
+std::vector<Letter> PlaceLetters(const TextLine& line) {
+  std::vector<Letter> letters;
+  for (size_t i = 0; i < line.end - line.begin; ++i) {
+    if (line.boundaries[i]) {
+      if (!letters.empty()) {
+        letters.back().end = line.begin + i;
+      }
+      letters.push_back({.begin = line.begin + i, .end = line.end});
+    }
+  }
+  double x = line.runs_x;
+  for (const ShapedRun& run : line.runs) {
+    const std::vector<ShapedGlyph>& glyphs = run.glyphs;
+    for (size_t first = 0, next = 0; first < glyphs.size(); first = next) {
+      double advance = 0;
+      for (; next < glyphs.size() && glyphs[next].cluster == glyphs[first].cluster; ++next) {
+        advance += glyphs[next].advance;
+      }
+      // The clusters fall from left to right in a right-to-left run. The first in the text also
+      // takes what HarfBuzz left no glyph for before it.
+      const bool starts_run = run.right_to_left ? next == glyphs.size() : first == 0;
+      const bool ends_run = run.right_to_left ? first == 0 : next == glyphs.size();
+      const size_t begin = starts_run ? run.begin : glyphs[first].cluster;
+      size_t end = run.end;
+      if (!ends_run) {
+        end = glyphs[run.right_to_left ? first - 1 : next].cluster;
+      }
+      PlaceCluster(letters, begin, end, x, advance, run.right_to_left);
+      x += advance;
+    }
+  }
+  // A font without a space glyph gives characters that show nothing no glyph at all.
+  double after = line.x;
+  for (Letter& letter : letters) {
+    if (letter.left > letter.right) {
+      letter.left = letter.right = after;
+    }
+    after = letter.right_to_left ? letter.left : letter.right;
+  }
+  return letters;
+}
+
+// Returns the start of the grapheme cluster that has `offset`, kept within the line.
+size_t ClusterStart(const TextLine& line, size_t offset) {
+  size_t i = std::clamp(offset, line.begin, line.end) - line.begin;
+  while (!line.boundaries[i]) {
+    --i;
+  }
+  return line.begin + i;
 }
 
 }  // namespace
@@ -150,6 +239,12 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
     .begin = offsets[begin],
     .end = offsets[end],
     .runs = shaper_->ShapeLine(paragraph.text, begin, end, style_.size, &paragraph.items)};
+  line.boundaries.resize(line.end - line.begin + 1);
+  line.boundaries.front() = true;
+  for (size_t i = begin; i < end; ++i) {
+    line.boundaries[offsets[i + 1] - line.begin] = paragraph.text.grapheme_end[i];
+  }
+  line.boundaries.back() = true;
   const size_t spaces = offsets[std::max(paragraph.trimmed[end], begin)];
   // Doubles, like the positions that these are compared with.
   double width = 0;
@@ -268,6 +363,72 @@ std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color, float top
     }
   }
   return runs;
+}
+
+float TextLayout::CaretX(size_t offset) const {
+  auto line = std::ranges::lower_bound(lines_, offset, {}, &TextLine::end);
+  if (line == lines_.end()) {
+    --line;
+  }
+  std::vector<Letter> letters = PlaceLetters(*line);
+  if (letters.empty()) {
+    return line->x;
+  }
+  const size_t start = ClusterStart(*line, offset);
+  if (start == line->end) {
+    const Letter& last = letters.back();
+    return static_cast<float>(last.right_to_left ? last.left : last.right);
+  }
+  const Letter& after = *LetterAt(letters, start);
+  return static_cast<float>(after.right_to_left ? after.right : after.left);
+}
+
+size_t TextLayout::OffsetAt(float x, size_t line) const {
+  const std::vector<Letter> letters = PlaceLetters(lines_[line]);
+  if (letters.empty()) {
+    return lines_[line].begin;
+  }
+  const auto side = [](const Letter& letter, bool left) {
+    return left == letter.right_to_left ? letter.end : letter.begin;
+  };
+  const Letter* leftmost = &letters.front();
+  const Letter* rightmost = &letters.front();
+  for (const Letter& letter : letters) {
+    // As floats, like the positions that CaretX returns.
+    const auto left = static_cast<float>(letter.left);
+    const auto right = static_cast<float>(letter.right);
+    if (x >= left && x < right) {
+      return side(letter, x < (left + right) / 2);
+    }
+    if (letter.left < leftmost->left) {
+      leftmost = &letter;
+    }
+    if (letter.right > rightmost->right) {
+      rightmost = &letter;
+    }
+  }
+  return x < static_cast<float>(leftmost->left) ? side(*leftmost, true) : side(*rightmost, false);
+}
+
+std::vector<TextSpan> TextLayout::SelectionSpans(size_t begin, size_t end, size_t line) const {
+  const size_t from = ClusterStart(lines_[line], begin);
+  const size_t to = ClusterStart(lines_[line], end);
+  std::vector<Letter> letters = PlaceLetters(lines_[line]);
+  std::erase_if(letters, [from, to](const Letter& letter) {
+    return letter.begin < from || letter.begin >= to || letter.left >= letter.right;
+  });
+  std::ranges::sort(letters, {}, &Letter::left);
+  std::vector<TextSpan> spans;
+  for (const Letter& letter : letters) {
+    const auto left = static_cast<float>(letter.left);
+    const auto right = static_cast<float>(letter.right);
+    if (!spans.empty() && left <= spans.back().right + kTolerance) {
+      spans.back().right = std::max(spans.back().right, right);
+    } else {
+      spans.push_back({.left = left, .right = right});
+    }
+  }
+  return spans;
 }
 
 }  // namespace mimikit

@@ -146,16 +146,21 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
     .end = offsets[end],
     .runs = shaper_->ShapeLine(paragraph.text, begin, end, style_.size, &paragraph.items)};
   const size_t spaces = offsets[std::max(paragraph.trimmed[end], begin)];
+  // Doubles, like the positions that these are compared with.
+  double width = 0;
+  double advance = 0;
   for (const ShapedRun& run : line.runs) {
     line.ascent = std::max(line.ascent, run.metrics.ascent);
     line.descent = std::max(line.descent, run.metrics.descent);
-    line.advance += run.advance;
     for (const ShapedGlyph& glyph : run.glyphs) {
+      advance += glyph.advance;
       if (glyph.cluster < spaces) {
-        line.width += glyph.advance;
+        width += glyph.advance;
       }
     }
   }
+  line.width = static_cast<float>(width);
+  line.advance = static_cast<float>(advance);
   if (line.runs.empty()) {
     const FontMetrics metrics = shaper_->Metrics(paragraph.text.primary, style_.size);
     line.ascent = metrics.ascent;

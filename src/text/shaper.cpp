@@ -321,9 +321,11 @@ std::vector<ShapedRun> Shaper::ShapeLine(const ItemizedText& text, size_t begin,
     } else {
       run.glyphs = ShapePart(text, item, piece.begin, piece.end, run.right_to_left, size);
     }
+    double advance = 0;  // A float would drift over a long run.
     for (const ShapedGlyph& glyph : run.glyphs) {
-      run.advance += glyph.advance;
+      advance += glyph.advance;
     }
+    run.advance = static_cast<float>(advance);
     runs.push_back(std::move(run));
   }
   return runs;

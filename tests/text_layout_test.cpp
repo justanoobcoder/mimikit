@@ -167,6 +167,22 @@ TEST_CASE("long text without break opportunities, or full of them, wraps in line
   CHECK(Layout(scripts, 300.0F).lines().size() > 1000);
 }
 
+TEST_CASE("a long line fits its own width") {
+  std::string text;
+  for (int i = 0; i < 160; ++i) {
+    text += "Hello world ";
+  }
+  text += "x";
+  for (const float size : {13.7F, 17.3F}) {
+    CAPTURE(size);
+    Shaper shaper(TestFonts());
+    const auto prepared = PreparedText::Create(shaper, text, {.size = size});
+    REQUIRE(prepared.has_value());
+    CHECK(prepared->Wrap(prepared->natural_width()).lines().size() == 1);
+    CHECK(prepared->Wrap(prepared->Wrap().size().width).lines().size() == 1);
+  }
+}
+
 TEST_CASE("glyph runs carry the style and start at the origin") {
   const TextStyle style{.size = 20, .color = {.red = 1}};
   const TextLayout layout = Layout("ab\ncd", std::nullopt, style);

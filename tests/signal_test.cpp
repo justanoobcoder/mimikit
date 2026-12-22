@@ -517,6 +517,33 @@ TEST_CASE("An old effect runs again after each of many younger writers, however 
   CHECK(runs == kWriters);
 }
 
+TEST_CASE("Writers that are destroyed in the same update do not use up the runs of the reader") {
+  constexpr int kWriters = 150;
+  const Signal<int> input(0);
+  const Signal<int> total(0);
+  int seen = 0;
+  const Effect reader([&] { seen = total.get(); });
+  std::vector<Effect> writers;
+  writers.reserve(kWriters);
+  for (int i = 0; i < kWriters; ++i) {
+    writers.emplace_back([input, total] {
+      if (input.get() == 1) {
+        total.set(total.Peek() + 1);
+      }
+    });
+  }
+  // As a list that is cleared once every row has reported.
+  const Effect clear([&] {
+    if (total.get() == kWriters) {
+      writers.clear();
+      total.set(1000);
+    }
+  });
+  input.set(1);
+  CHECK(writers.empty());
+  CHECK(seen == 1000);
+}
+
 TEST_CASE("Computeds in place of writing effects run the reader once") {
   const Signal<int> input(0);
   std::vector<Computed<int>> cells;

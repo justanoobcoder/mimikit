@@ -34,8 +34,9 @@ struct Runtime {
   std::uint64_t last_id = 0;
   std::uint64_t last_stamp = 0;  // Numbers the runs and the changes.
   std::uint64_t flush = 0;
-  // Of the current flush: the runs of effects, without first runs, and how many of the effects that
-  // made them still exist.
+  // Of the current flush: the last id when it began, the runs of effects, without first runs, and
+  // how many effects made them, without those that were both made and destroyed in the flush.
+  std::uint64_t flush_start_id = 0;
   std::int64_t flush_runs = 0;
   std::int64_t flush_effects = 0;
   int batch_depth = 0;
@@ -93,7 +94,7 @@ void Unsubscribe(Node& node) {
 void Destroy(Node* node) {
   CheckThread(*node);
   node->dead = true;
-  if (node->is_effect && node->flush == runtime.flush) {
+  if (node->is_effect && node->flush == runtime.flush && node->id > runtime.flush_start_id) {
     --runtime.flush_effects;
   }
   Unsubscribe(*node);
@@ -134,8 +135,9 @@ bool DependenciesChanged(Node& node) {
 //
 // Many runs alone do not show that an effect triggers itself: it runs again after each younger
 // effect that writes what it reads, and there may be any number of those. So it is stopped only if
-// the flush as a whole also runs on, past the limit for each of its effects. Effects that were
-// destroyed do not count, or a loop that replaces an effect on each turn would raise its own limit.
+// the flush as a whole also runs on, past the limit for each of its effects. Effects made and
+// destroyed in the flush do not count, or a loop that replaces an effect on each turn would raise
+// its own limit.
 bool CountRun(Node& node) {
   if (node.flush != runtime.flush) {
     node.flush = runtime.flush;
@@ -205,6 +207,7 @@ void Flush() {
   // Changes made by the effects join this flush.
   ++runtime.batch_depth;
   ++runtime.flush;
+  runtime.flush_start_id = runtime.last_id;
   runtime.flush_runs = 0;
   runtime.flush_effects = 0;
   while (!runtime.queue->empty()) {

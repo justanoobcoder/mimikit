@@ -307,6 +307,37 @@ Element For(Items&& items, KeyFunction key, Builder builder) {
     std::forward<Items>(items), std::move(key), std::move(builder)));
 }
 
+struct DialogOptions {
+  // Whether the dialog is shown. Escape sets it to false.
+  Signal<bool> open;
+  // Shown above the content; none if empty.
+  Prop<std::string> title{};
+};
+
+// A modal dialog: while `open` is true, what `builder` returns is shown on a panel in the middle of
+// the window, above everything, with what is below dimmed. It may stand anywhere in the tree, for
+// example next to the button that opens it, and takes no room there. As with an If, the content is
+// built each time the dialog opens and destroyed when it closes, and what `builder` reads is not
+// followed.
+//
+// Pointer, wheel and keys only reach the dialog. Opening it focuses its first widget that can have
+// the focus, and closing it gives the focus back. Escape closes it, unless a widget in it uses that
+// key; a click beside it does nothing. A dialog in the content of another is shown above it and
+// closes with it, and of two others the one opened last is above.
+//
+// The panel is as wide as the content needs, but not narrower than a minimum, and never larger than
+// the window less a margin. Content that is higher than that reaches past it: wrap it in a Scroll,
+// with Grow if the buttons below are to stay.
+//
+//   const ui::Signal<bool> open{false};
+//   ui::Column({}, ui::Button({.label = "Delete", .on_click = [open] { open.set(true); }}),
+//              ui::Dialog({.open = open, .title = "Delete the file?"}, [open] {
+//                return ui::Row({.gap = 8, .justify = ui::Justify::kEnd},
+//                               ui::Button({.label = "Cancel",
+//                                           .on_click = [open] { open.set(false); }}));
+//              }));
+Element Dialog(DialogOptions options, std::function<Element()> builder);
+
 // Places its children below each other. A child gets the height it needs, unless it was made to
 // grow, see Grow. Children that do not fit reach past the bottom edge.
 template <std::same_as<Element>... Children>

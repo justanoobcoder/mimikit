@@ -119,6 +119,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Every child is still looked at when painting**, to see whether it is in view. This is one comparison each; use a
   `ListView` for very many rows.
 
+## Dialogs
+
+- **A dialog cannot be moved or resized, and is not a window of its own**: it is a layer in its window, so it is never
+  larger than it.
+- **A dialog in a `ListView` row closes when the row is destroyed**, which without the focus in the dialog can happen
+  when the window gets smaller. Put a dialog that must stay outside of the list.
+
 ## Scrolling
 
 - **Only vertical.** Horizontal wheel and touchpad movements are ignored.

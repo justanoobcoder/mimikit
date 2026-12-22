@@ -39,7 +39,7 @@ struct LayoutContext {
 };
 
 // What a widget is to assistive technology.
-enum class Role : uint8_t { kGroup, kText, kButton, kTextField, kList };
+enum class Role : uint8_t { kGroup, kText, kButton, kTextField, kList, kDialog };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
@@ -64,7 +64,7 @@ class Widget {
   // point of the window into these coordinates.
   const Rect& bounds() const { return bounds_; }
   // Makes this the top of the tree that `root` shows, which must outlive the widget.
-  void set_root(Root* root) { root_ = root; }
+  void set_root(Root* root);
 
   // Returns the size the widget takes within `constraints`. Kept until the next RequestLayout.
   Size Measure(const Constraints& constraints, LayoutContext& context);
@@ -164,6 +164,12 @@ class Widget {
   // The same for a widget that chooses its children while it is arranged, which asks for no layout.
   std::vector<std::unique_ptr<Widget>> SetChildrenInArrange(
     std::vector<std::unique_ptr<Widget>> added, std::span<const std::size_t> order);
+  // The tree of this widget is now shown by `root`: it became the top of one, or was added to one,
+  // alone or with a widget above it. Leaving is told to the Root, not to the widget.
+  virtual void OnAttach(Root& /*root*/) {}
+  // Returns the Root that shows the tree of this widget, or null.
+  Root* FindRoot() const;
+
   // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
   // stops taking input.
   void DropInput();
@@ -192,8 +198,8 @@ class Widget {
 
   // Sets extent_ from bounds_ and the children.
   void UpdateExtent();
-  // Returns the Root that shows the tree of this widget, or null.
-  Root* FindRoot() const;
+  // Calls OnAttach for this widget and all below it.
+  void Attach(Root& root);
 
   const uint64_t id_;
   const Role role_;

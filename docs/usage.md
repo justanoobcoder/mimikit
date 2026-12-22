@@ -141,6 +141,28 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 
 A row is destroyed when it leaves the view, so what it must remember belongs in a signal of the app.
 
+## Dialogs
+
+`Dialog` shows what its builder returns on a panel over the window while a signal is true. It takes no room where it
+stands, so put it next to what opens it:
+
+```cpp
+const ui::Signal<bool> renaming{false};
+ui::Column({},
+           ui::Button({.label = "Rename", .on_click = [renaming] { renaming.set(true); }}),
+           ui::Dialog({.open = renaming, .title = "Rename"}, [renaming, name] {
+             return ui::Column(
+               {.gap = 12}, ui::TextField({.value = name}),
+               ui::Row({.justify = ui::Justify::kEnd},
+                       ui::Button({.label = "Done", .on_click = [renaming] { renaming.set(false); }})));
+           }));
+```
+
+A dialog is modal: only it gets input, and Escape closes it. The content is built anew each time it opens, like that of
+an `If`. The panel takes the width the content asks for, at least a minimum and at most the window less a margin, so a
+`ListView`, or a `Row` with a growing child, makes it as wide as the window allows; `.justify` puts buttons at the end
+without that. It does not scroll by itself: put content that may be higher than the window in a `Grow(Scroll(...))`.
+
 ## Changing structure
 
 Props change what a widget shows. To add and remove widgets, use `If` and `For`:

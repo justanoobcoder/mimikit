@@ -63,8 +63,12 @@ class Root {
   bool HasFocusWithin(const Widget& top) const;
   // For the widgets: ends a press on `top` or below, and clears the focus if it is there.
   void DropInput(const Widget& top);
-  // For the widgets: `top` and all below it are about to leave the tree.
+  // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
+  // or belong to a widget in it, are closed.
   void Detach(const Widget& top);
+  // For a Dialog: shows the tree at `top` over everything else, until it is detached. Until then,
+  // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to.
+  void OpenLayer(Widget& top, const Widget& owner);
 
  private:
   // Where in the tree order a widget was that lost the focus. Ids, as it and the widgets around it
@@ -74,6 +78,30 @@ class Root {
     std::vector<uint64_t> before{};  // All that came before it in the tree, sorted.
   };
 
+  // Where the focus was below a layer when it was opened.
+  struct Below {
+    std::optional<Place> place{};  // Of the focused widget, or where the focus was lost.
+    bool focused = false;          // `place` is that of the focused widget.
+  };
+  struct Layer {
+    Widget* top = nullptr;
+    const Widget* owner = nullptr;
+    Below below{};
+    bool focus_pending = true;  // The next Paint that has it on top focuses its first widget.
+  };
+
+  // The top of the tree that takes the input: that of the last layer, or else the content.
+  Widget& TopTree() const { return layers_.empty() ? *content_ : *layers_.back().top; }
+  // Whether `widget`, which may be null, is `top` or below it, or in a layer that belongs to such
+  // a widget.
+  bool IsWithin(const Widget* widget, const Widget& top) const;
+  void Arrange(Size size, LayoutContext& context);
+  Place PlaceOf(const Widget& widget) const;
+  // Closes the layers that `removed`, which is about to leave, takes with it.
+  void CloseLayers(const Widget& removed);
+  // Gives the focus back after the top layer has gone.
+  void Restore(const Below& below, const Widget& removed);
+  void FocusFirst();
   // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.
   void UpdateHover();
   void SetHover(Widget* widget);
@@ -100,8 +128,10 @@ class Root {
   uint64_t paste_target_ = 0;  // The id of the widget that last asked for the clipboard.
   std::optional<Place> lost_;  // Only while there is no focus because it was lost.
   bool ring_ = false;          // The focus was last moved with the keyboard.
+  bool keyboard_ = false;      // The last key or button that went down was a key.
   bool reveal_focus_ = false;  // The next Paint scrolls to the focused widget.
   bool window_focused_ = false;
+  std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
   // Destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;
 };

@@ -11,14 +11,6 @@
 namespace mimikit {
 namespace {
 
-// Whether `widget`, which may be null, is `top` or below it.
-bool IsWithin(const Widget* widget, const Widget& top) {
-  while (widget != nullptr && widget != &top) {
-    widget = widget->parent();
-  }
-  return widget != nullptr;
-}
-
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   list.push_back(&widget);
@@ -52,7 +44,12 @@ void Root::OnPointer(const PointerEvent& event) {
   }
   pointer_ = event.position;
   UpdateHover();
-  if (event.action == PointerAction::kPress && pressed_ == nullptr) {
+  if (event.action == PointerAction::kPress) {
+    keyboard_ = false;
+  }
+  // A press beside a dialog does nothing, not even take the focus from what is in it.
+  if (event.action == PointerAction::kPress && pressed_ == nullptr &&
+      (layers_.empty() || hovered_ != nullptr)) {
     lost_.reset();
     Widget* target = hovered_;
     while (target != nullptr && !target->focusable()) {
@@ -78,7 +75,7 @@ void Root::OnPointer(const PointerEvent& event) {
 void Root::OnScroll(const ScrollEvent& event) {
   const Batch batch;
   // Not the hovered widget, which is none while a press is elsewhere.
-  for (Widget* widget = content_->HitTest(event.position); widget != nullptr;
+  for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
        widget = widget->parent()) {
     if (widget->OnScroll(event.delta)) {
       return;
@@ -88,13 +85,21 @@ void Root::OnScroll(const ScrollEvent& event) {
 
 void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
+  if (event.pressed) {
+    keyboard_ = true;
+  }
   if (event.key == Key::kTab && !HasCommandModifier(event.modifiers)) {
     if (event.pressed) {
       MoveFocus(event.modifiers.shift);
     }
     return;
   }
-  for (Widget* widget = focused_; widget != nullptr; widget = widget->parent()) {
+  // Without a focus, a dialog still has its Escape.
+  Widget* target = focused_;
+  if (target == nullptr && !layers_.empty()) {
+    target = layers_.back().top;
+  }
+  for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
     if (widget->OnKey(event)) {
       return;
     }
@@ -137,7 +142,7 @@ void Root::Paint(Size size, Frame& frame) {
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
   LayoutContext context{.shaper = shaper_};
-  content_->Arrange({.width = size.width, .height = size.height}, context);
+  Arrange(size, context);
   if (context.error && !error_reported_) {
     error_reported_ = true;
     host_.OnError(*context.error);
@@ -146,10 +151,11 @@ void Root::Paint(Size size, Frame& frame) {
   if (focused_ != nullptr && !focused_->focusable()) {
     LoseFocus();
   }
+  FocusFirst();
   if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
     ScrollIntoView(*focused_);
     // A ListView may now show rows that it has not arranged.
-    content_->Arrange({.width = size.width, .height = size.height}, context);
+    Arrange(size, context);
   }
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
@@ -157,6 +163,18 @@ void Root::Paint(Size size, Frame& frame) {
   frame.background = theme_.background;
   Painter painter(frame, size, theme_);
   content_->Paint(painter);
+  for (const Layer& layer : layers_) {
+    layer.top->Paint(painter);
+  }
+}
+
+void Root::Arrange(Size size, LayoutContext& context) {
+  const Rect window{.width = size.width, .height = size.height};
+  content_->Arrange(window, context);
+  // By index: a ListView makes and destroys rows, which may open and close layers above its own.
+  for (size_t i = 0; i < layers_.size(); ++i) {  // NOLINT(modernize-loop-convert)
+    layers_[i].top->Arrange(window, context);
+  }
 }
 
 void Root::set_theme(const Theme& theme) {
@@ -195,6 +213,18 @@ void Root::RequestPaste(const Widget& widget) {
 
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
+bool Root::IsWithin(const Widget* widget, const Widget& top) const {
+  while (widget != nullptr && widget != &top) {
+    if (widget->parent() != nullptr) {
+      widget = widget->parent();
+      continue;
+    }
+    const auto layer = std::ranges::find(layers_, widget, &Layer::top);
+    widget = layer != layers_.end() ? layer->owner : nullptr;
+  }
+  return widget != nullptr;
+}
+
 void Root::DropInput(const Widget& top) {
   if (IsWithin(pressed_, top)) {
     CancelPress();
@@ -205,14 +235,97 @@ void Root::DropInput(const Widget& top) {
 }
 
 void Root::Detach(const Widget& top) {
+  if (!layers_.empty()) {
+    CloseLayers(top);
+  }
   DropInput(top);
   if (IsWithin(hovered_, top)) {
     SetHover(nullptr);
   }
 }
 
+void Root::OpenLayer(Widget& top, const Widget& owner) {
+  CancelPress();
+  Below below{.place = lost_, .focused = focused_ != nullptr};
+  if (focused_ != nullptr) {
+    below.place = PlaceOf(*focused_);
+  }
+  SetFocus(nullptr, false);
+  lost_.reset();
+  layers_.push_back({.top = &top, .owner = &owner, .below = std::move(below)});
+  // Nothing of the new layer is arranged yet, so nothing is hovered.
+  UpdateHover();
+  // Last: a layer that belongs to a widget in this one comes above it.
+  top.set_root(this);
+  Invalidate();
+}
+
+void Root::CloseLayers(const Widget& removed) {
+  std::vector<Layer> kept;
+  // What was below the lowest of a run of closed layers is below the one above the run.
+  std::optional<Below> below;
+  for (const Layer& layer : layers_) {
+    if (IsWithin(layer.top, removed)) {
+      if (!below) {
+        below = layer.below;
+      }
+      continue;
+    }
+    kept.push_back(layer);
+    if (below) {
+      kept.back().below = *std::exchange(below, std::nullopt);
+    }
+  }
+  if (kept.size() == layers_.size()) {
+    return;
+  }
+  // The top layer goes, and with it all that has input.
+  if (below) {
+    CancelPress();
+    SetFocus(nullptr, false);
+    SetHover(nullptr);
+    lost_.reset();
+  }
+  layers_ = std::move(kept);
+  if (below) {
+    Restore(*below, removed);
+  }
+  Invalidate();
+}
+
+void Root::Restore(const Below& below, const Widget& removed) {
+  if (!below.place) {
+    return;
+  }
+  if (below.focused) {
+    std::vector<Widget*> tree;
+    CollectTree(TopTree(), tree);
+    const auto found = std::ranges::find(tree, below.place->id, &Widget::id);
+    if (found != tree.end() && (*found)->focusable() && !IsWithin(*found, removed)) {
+      SetFocus(*found, keyboard_);
+      return;
+    }
+  }
+  lost_ = below.place;
+}
+
+void Root::FocusFirst() {
+  if (layers_.empty() || !std::exchange(layers_.back().focus_pending, false) ||
+      focused_ != nullptr) {
+    return;
+  }
+  std::vector<Widget*> tree;
+  CollectTree(TopTree(), tree);
+  const auto first = std::ranges::find_if(tree, &Widget::focusable);
+  if (first != tree.end()) {
+    lost_.reset();
+    SetFocus(*first, keyboard_);
+    reveal_focus_ = true;
+  }
+}
+
 void Root::UpdateHover() {
-  Widget* hit = pointer_ ? content_->HitTest(*pointer_) : nullptr;
+  Widget* hit = pointer_ ? TopTree().HitTest(*pointer_) : nullptr;
   if (pressed_ != nullptr && hit != pressed_) {
     hit = nullptr;
   }
@@ -256,18 +369,22 @@ void Root::SetFocus(Widget* widget, bool ring) {
   }
 }
 
-void Root::LoseFocus() {
+Root::Place Root::PlaceOf(const Widget& widget) const {
   std::vector<Widget*> tree;
-  CollectTree(*content_, tree);
-  Place place{.id = focused_->id()};
-  for (const Widget* widget : tree) {
-    if (widget == focused_) {
+  CollectTree(TopTree(), tree);
+  Place place{.id = widget.id()};
+  for (const Widget* before : tree) {
+    if (before == &widget) {
       break;
     }
-    place.before.push_back(widget->id());
+    place.before.push_back(before->id());
   }
   std::ranges::sort(place.before);
-  lost_ = std::move(place);
+  return place;
+}
+
+void Root::LoseFocus() {
+  lost_ = PlaceOf(*focused_);
   SetFocus(nullptr, false);
 }
 
@@ -277,7 +394,7 @@ void Root::MoveFocus(bool backwards) {
     LoseFocus();
   }
   std::vector<Widget*> tree;
-  CollectTree(*content_, tree);
+  CollectTree(TopTree(), tree);
   std::vector<Widget*> list;  // The focusable ones.
   size_t after = 0;           // How many of them are not after the place where the focus was lost.
   for (Widget* widget : tree) {

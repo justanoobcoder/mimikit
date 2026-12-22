@@ -226,10 +226,31 @@ its widget or one above it.
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were
   removed meanwhile. A press forgets the place.
-- **Focus ring.** A widget is told to show it only after Tab moved the focus, until the next press. While the window has
+- **Focus ring.** A widget is told to show it only after Tab moved the focus, until the next press; for dialogs see
+  [layers](#layers). While the window has
   no focus, the focused widget is kept and told that it is not focused.
-- **Detaching.** `Widget::Remove` is the only way out of a tree that stays. It calls `Root::Detach`, which forgets the
+- **Detaching.** `Widget::Remove` and `Widget::SetChildren` are the only ways out of a tree that stays. They call
+  `Root::Detach`, which closes the [layers](#layers) that go with it and forgets the
   hovered, pressed and focused widgets that are in what was removed.
+
+### Layers
+
+A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it
+owns a second tree, whose top covers the window: it paints the scrim and the panel, is hit only on the panel and what is
+in it, and closes the dialog on Escape. `Root` keeps these trees as layers above the content, each arranged in the whole
+window and painted bottom to top. The top one has all the input: hit testing, the wheel, keys, Tab order and where focus
+was lost. Without a focus, keys go to its top widget, and a press beside its panel is ignored.
+
+A widget may be built before its tree has a `Root`, so the dialog learns of one through `Widget::OnAttach`, which is
+called for every widget of a tree that gets a `Root` or is added to one. A layer is closed by `Root::Detach`: a dialog
+that closes detaches its layer's tree, and detaching a widget closes the layers that belong to it or to widgets in it,
+those in closed layers too. A layer's owner is always in a tree below it. `Root::HasFocusWithin` follows these links, so
+a `ListView` keeps a row while the focus is in its dialog.
+
+Opening a layer cancels a press, takes the focus at once and remembers where it was. The next `Paint` focuses the first
+focusable widget, after the layout, which decides whether a `Scroll` is one. It shows the ring if a key went down last,
+not a pointer button. Closing the top layer gives the focus back, or leaves it lost at that place if the widget is gone
+or cannot take it. A layer closed below another hands that memory to the one above.
 
 A `Button` is a widget around a `Text`, which it centers and paints in the disabled color when disabled. It overrides `HitTest`,
 so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and

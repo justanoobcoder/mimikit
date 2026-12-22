@@ -7,6 +7,7 @@
 #include <ranges>
 #include <utility>
 
+#include "mimikit/signal.hpp"
 #include "ui/root.hpp"
 
 namespace mimikit {
@@ -21,6 +22,23 @@ constinit std::atomic<uint64_t> last_id = 0;
 }  // namespace
 
 Widget::Widget(Role role) : id_(++last_id), role_(role) {}
+
+void Widget::set_root(Root* root) {
+  root_ = root;
+  if (root != nullptr) {
+    Attach(*root);
+  }
+}
+
+void Widget::Attach(Root& root) {
+  {
+    const detail::UntrackedScope untracked;
+    OnAttach(root);
+  }
+  for (const std::unique_ptr<Widget>& child : children_) {
+    child->Attach(root);
+  }
+}
 
 Size Widget::Measure(const Constraints& constraints, LayoutContext& context) {
   const auto known = std::ranges::find(measurements_, constraints, &Measurement::constraints);
@@ -129,9 +147,13 @@ void Widget::RequestPaint() {
 }
 
 void Widget::Append(std::unique_ptr<Widget> child) {
+  Widget& added = *child;
   child->parent_ = this;
   children_.push_back(std::move(child));
   RequestLayout();
+  if (Root* root = FindRoot()) {
+    added.Attach(*root);
+  }
 }
 
 std::unique_ptr<Widget> Widget::Remove(const Widget& child) {
@@ -165,14 +187,17 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
   for (const size_t from : order) {
     stays[from] = true;
   }
-  if (Root* root = FindRoot()) {
+  Root* const root = FindRoot();
+  if (root != nullptr) {
     for (size_t i = 0; i < old_count; ++i) {
       if (!stays[i]) {
         root->Detach(*children_[i]);
       }
     }
   }
+  std::vector<Widget*> attached;
   for (std::unique_ptr<Widget>& child : added) {
+    attached.push_back(child.get());
     child->parent_ = this;
     children_.push_back(std::move(child));
   }
@@ -189,6 +214,11 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
     }
   }
   children_ = std::move(next);
+  if (root != nullptr) {
+    for (Widget* child : attached) {
+      child->Attach(*root);
+    }
+  }
   return removed;
 }
 

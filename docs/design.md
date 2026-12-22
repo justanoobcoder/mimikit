@@ -35,6 +35,7 @@ Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, them
 | Code style | Google C++ Style with the local deviations below | Same as the user's other C++ projects |
 | Errors | `std::expected`, built with `-fno-exceptions -fno-rtti` | Required by the style; start-up failures stay visible in the type |
 | Themes | A built-in light and dark one, whose colors widgets pick while painting | A change of theme only repaints |
+| Dialogs | A layer in the window, not a window of its own | Needs no second surface, and is the same on every platform |
 | License | MIT | Same as the other apps of the author |
 
 ## Layers

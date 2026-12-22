@@ -78,8 +78,9 @@ the render thread is gone.
 
 ## Drawing
 
-`Frame` lists rounded rectangles, back to front, in logical pixels. The renderer scales them to physical pixels and
-draws all of them with one instanced call. The fragment shader computes the distance to the rounded outline, which gives
+`Frame` is one list of items, rounded rectangles and glyph runs, back to front, in logical pixels, so that a box can
+cover text. The renderer scales them to physical pixels and draws neighbouring items of one kind with one instanced
+call. The fragment shader computes the distance to the rounded outline, which gives
 antialiased edges at any scale. Colors are blended in sRGB space, as browsers do, with premultiplied alpha.
 
 ## Fonts

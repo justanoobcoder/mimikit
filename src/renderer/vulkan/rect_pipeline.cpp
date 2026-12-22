@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <variant>
 
 #include "renderer/vulkan/check.hpp"
 
@@ -40,8 +41,13 @@ std::vector<RectInstance> BuildInstances(const Frame& frame) {
   const auto width = static_cast<float>(frame.pixel_size.width);
   const auto height = static_cast<float>(frame.pixel_size.height);
   std::vector<RectInstance> instances;
-  instances.reserve(frame.rects.size());
-  for (const RoundedRect& source : frame.rects) {
+  instances.reserve(frame.items.size());
+  for (const FrameItem& item : frame.items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect == nullptr) {
+      continue;
+    }
+    const RoundedRect& source = *rect;
     const float x = source.rect.x * frame.scale;
     const float y = source.rect.y * frame.scale;
     const float w = source.rect.width * frame.scale;

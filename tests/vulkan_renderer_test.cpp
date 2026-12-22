@@ -109,7 +109,8 @@ void CheckPixel(const Image& image, uint32_t x, uint32_t y, const Pixel& expecte
 
 Frame MakeFrame(uint32_t width, uint32_t height, const Color& background,
                 std::vector<RoundedRect> rects) {
-  return {.pixel_size = {width, height}, .background = background, .rects = std::move(rects)};
+  return {
+    .pixel_size = {width, height}, .background = background, .items = {rects.begin(), rects.end()}};
 }
 
 // The top left corner of the i-th cell in a grid of 50 columns of 4x4 pixels.
@@ -191,6 +192,16 @@ TEST_CASE("rectangles are painted in order and blended with their alpha") {
   CheckPixel(image, 20, 4, {127, 0, 128, 255});
   CheckPixel(image, 20, 12, {0, 127, 128, 255});
   CheckPixel(image, 40, 4, {0, 0, 128, 128});
+}
+
+TEST_CASE("rectangles keep their order around a glyph run") {
+  const ValidatedRenderer renderer;
+  Frame frame = MakeFrame(16, 16, kClear, {});
+  frame.items = {RoundedRect{.rect = {0, 0, 16, 16}, .fill = kRed}, GlyphRun{},
+                 RoundedRect{.rect = {4, 4, 8, 8}, .fill = kGreen}};
+  const Image image = renderer.Draw(frame);
+  CheckPixel(image, 1, 1, kRedPixel);
+  CheckPixel(image, 8, 8, kGreenPixel);
 }
 
 TEST_CASE("the scale maps logical to physical pixels") {

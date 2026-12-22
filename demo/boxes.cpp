@@ -52,7 +52,8 @@ Options ParseOptions(int argc, char** argv) {
 // off while resizing is easy to see.
 void PaintBoxes(mimikit::Size size, float phase, mimikit::Frame& frame) {
   frame.background = {.red = 0.12F, .green = 0.12F, .blue = 0.18F};
-  frame.rects.push_back({.rect = {.width = size.width, .height = size.height},
+  frame.items.emplace_back(
+    mimikit::RoundedRect{.rect = {.width = size.width, .height = size.height},
                          .radius = 12,
                          .fill = {.red = 0.19F, .green = 0.2F, .blue = 0.27F},
                          .border_width = 2,
@@ -63,7 +64,8 @@ void PaintBoxes(mimikit::Size size, float phase, mimikit::Frame& frame) {
     const auto index = static_cast<float>(i);
     const float side = step * 0.7F;
     const float bounce = std::sin(phase + index) * size.height * 0.2F;
-    frame.rects.push_back({.rect = {.x = (step * (index + 1)) - (side / 2),
+    frame.items.emplace_back(
+      mimikit::RoundedRect{.rect = {.x = (step * (index + 1)) - (side / 2),
                                     .y = ((size.height - side) / 2) + bounce,
                                     .width = side,
                                     .height = side},

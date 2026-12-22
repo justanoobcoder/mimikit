@@ -26,7 +26,8 @@ struct RectInstance {
 // Returns `color` with its channels multiplied by its alpha.
 std::array<float, 4> Premultiply(const Color& color);
 
-// Converts the frame's rectangles, dropping those that cover nothing inside the frame.
+// Converts the frame's rectangles, keeping their order and dropping those that cover nothing inside
+// the frame.
 std::vector<RectInstance> BuildInstances(const Frame& frame);
 
 // Draws rectangles into color attachments of one format, one instance each.

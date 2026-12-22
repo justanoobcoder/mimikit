@@ -1,11 +1,36 @@
 #include "ui/root.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <utility>
+#include <vector>
 
+#include "mimikit/signal.hpp"
 #include "ui/painter.hpp"
 #include "ui/style.hpp"
 
 namespace mimikit {
+namespace {
+
+// Whether `widget`, which may be null, is `top` or below it.
+bool IsWithin(const Widget* widget, const Widget& top) {
+  while (widget != nullptr && widget != &top) {
+    widget = widget->parent();
+  }
+  return widget != nullptr;
+}
+
+// Adds the focusable widgets of the tree at `widget` in tree order.
+void CollectFocusable(Widget& widget, std::vector<Widget*>& list) {
+  if (widget.focusable()) {
+    list.push_back(&widget);
+  }
+  for (const std::unique_ptr<Widget>& child : widget.children()) {
+    CollectFocusable(*child, list);
+  }
+}
+
+}  // namespace
 
 Root::Root(Shaper& shaper, Element content, std::function<void()> on_invalidate,
            std::function<void(const Error&)> on_error)
@@ -16,14 +41,75 @@ Root::Root(Shaper& shaper, Element content, std::function<void()> on_invalidate,
   content_->set_root(this);
 }
 
+void Root::OnPointer(const PointerEvent& event) {
+  const Batch batch;
+  if (event.action == PointerAction::kLeave) {
+    pointer_.reset();
+    CancelPress();
+    UpdateHover();
+    return;
+  }
+  pointer_ = event.position;
+  UpdateHover();
+  if (event.action == PointerAction::kPress && pressed_ == nullptr) {
+    Widget* target = hovered_;
+    while (target != nullptr && !target->focusable()) {
+      target = target->parent();
+    }
+    SetFocus(target, false);
+    if (event.button == PointerButton::kPrimary) {
+      pressed_ = hovered_;
+    }
+  }
+  // The members are read again after each call, which may have removed widgets.
+  if (Widget* target = pressed_ != nullptr ? pressed_ : hovered_) {
+    target->OnPointer(event);
+  }
+  if (event.action == PointerAction::kRelease && event.button == PointerButton::kPrimary) {
+    pressed_ = nullptr;
+    UpdateHover();
+  }
+}
+
+void Root::OnKey(const KeyEvent& event) {
+  const Batch batch;
+  const KeyModifiers& held = event.modifiers;
+  if (event.key == Key::kTab && !held.control && !held.alt && !held.super) {
+    if (event.pressed) {
+      MoveFocus(held.shift);
+    }
+    return;
+  }
+  for (Widget* widget = focused_; widget != nullptr; widget = widget->parent()) {
+    if (widget->OnKey(event)) {
+      return;
+    }
+  }
+}
+
+void Root::OnFocusChange(bool focused) {
+  const Batch batch;
+  window_focused_ = focused;
+  if (!focused) {
+    CancelPress();
+    UpdateHover();
+  }
+  SetFocus(focused_, ring_);
+}
+
 void Root::Paint(Size size, Frame& frame) {
-  invalid_ = false;
+  const Batch batch;
+  // What changes before the widgets are painted needs no other frame.
+  invalid_ = true;
   LayoutContext context{.shaper = shaper_};
   content_->Arrange({.width = size.width, .height = size.height}, context);
   if (context.error && !error_reported_) {
     error_reported_ = true;
     on_error_(*context.error);
   }
+  // Layout may have moved another widget under the pointer.
+  UpdateHover();
+  invalid_ = false;
   frame.background = style::kBackground;
   Painter painter(frame);
   content_->Paint(painter);
@@ -33,6 +119,75 @@ void Root::Invalidate() {
   if (!invalid_) {
     invalid_ = true;
     on_invalidate_();
+  }
+}
+
+void Root::DropInput(const Widget& top) {
+  if (IsWithin(pressed_, top)) {
+    CancelPress();
+  }
+  if (IsWithin(focused_, top)) {
+    SetFocus(nullptr, false);
+  }
+}
+
+void Root::Detach(const Widget& top) {
+  DropInput(top);
+  if (IsWithin(hovered_, top)) {
+    SetHover(nullptr);
+  }
+}
+
+void Root::UpdateHover() {
+  Widget* hit = pointer_ ? content_->HitTest(*pointer_) : nullptr;
+  if (pressed_ != nullptr && hit != pressed_) {
+    hit = nullptr;
+  }
+  SetHover(hit);
+}
+
+void Root::SetHover(Widget* widget) {
+  if (widget == hovered_) {
+    return;
+  }
+  Widget* old = std::exchange(hovered_, widget);
+  if (old != nullptr) {
+    old->OnHover(false);
+  }
+  if (hovered_ != nullptr) {
+    hovered_->OnHover(true);
+  }
+}
+
+void Root::SetFocus(Widget* widget, bool ring) {
+  ring_ = ring;
+  Widget* old = std::exchange(focused_, widget);
+  if (old != nullptr && old != widget) {
+    old->OnFocusChange(false, false);
+  }
+  if (focused_ != nullptr) {
+    focused_->OnFocusChange(window_focused_, window_focused_ && ring_);
+  }
+}
+
+void Root::MoveFocus(bool backwards) {
+  std::vector<Widget*> list;
+  CollectFocusable(*content_, list);
+  if (list.empty()) {
+    return;
+  }
+  const size_t count = list.size();
+  const auto current = static_cast<size_t>(std::ranges::find(list, focused_) - list.begin());
+  size_t next = backwards ? count - 1 : 0;  // Without a focus.
+  if (current < count) {
+    next = (current + (backwards ? count - 1 : 1)) % count;
+  }
+  SetFocus(list[next], true);
+}
+
+void Root::CancelPress() {
+  if (Widget* widget = std::exchange(pressed_, nullptr)) {
+    widget->OnPointer({.action = PointerAction::kLeave});
   }
 }
 

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cassert>
 #include <cstddef>
+#include <ranges>
 #include <utility>
 
 #include "ui/root.hpp"
@@ -53,6 +55,15 @@ void Widget::Paint(Painter& painter) {
   }
 }
 
+Widget* Widget::HitTest(Point point) {
+  for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
+    if (Widget* hit = child->HitTest(point)) {
+      return hit;
+    }
+  }
+  return Contains(bounds_, point) ? this : nullptr;
+}
+
 void Widget::RequestLayout() {
   // Above a widget that is already waiting for a layout, all are waiting.
   for (Widget* widget = this;
@@ -65,12 +76,8 @@ void Widget::RequestLayout() {
 }
 
 void Widget::RequestPaint() {
-  const Widget* top = this;
-  while (top->parent_ != nullptr) {
-    top = top->parent_;
-  }
-  if (top->root_ != nullptr) {
-    top->root_->Invalidate();
+  if (Root* root = FindRoot()) {
+    root->Invalidate();
   }
 }
 
@@ -78,6 +85,34 @@ void Widget::Append(std::unique_ptr<Widget> child) {
   child->parent_ = this;
   children_.push_back(std::move(child));
   RequestLayout();
+}
+
+std::unique_ptr<Widget> Widget::Remove(const Widget& child) {
+  const auto found = std::ranges::find(children_, &child, &std::unique_ptr<Widget>::get);
+  // NOLINTNEXTLINE(misc-static-assert): a false positive, it is only known at run time.
+  assert(found != children_.end());
+  if (Root* root = FindRoot()) {
+    root->Detach(child);
+  }
+  std::unique_ptr<Widget> removed = std::move(*found);
+  children_.erase(found);
+  removed->parent_ = nullptr;
+  RequestLayout();
+  return removed;
+}
+
+void Widget::DropInput() {
+  if (Root* root = FindRoot()) {
+    root->DropInput(*this);
+  }
+}
+
+Root* Widget::FindRoot() const {
+  const Widget* top = this;
+  while (top->parent_ != nullptr) {
+    top = top->parent_;
+  }
+  return top->root_;
 }
 
 }  // namespace mimikit

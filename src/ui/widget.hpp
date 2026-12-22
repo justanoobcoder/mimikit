@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+#include "core/input.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "text/shaper.hpp"
@@ -67,6 +68,28 @@ class Widget {
   // Draws the widget and its children, after Arrange.
   virtual void Paint(Painter& painter);
 
+  // Returns the widget at `point`: the deepest one whose bounds contain it, later children on top,
+  // or null. Children may reach past their parent; a parent that clips them overrides this.
+  virtual Widget* HitTest(Point point);
+
+  // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy
+  // its own widget or one above it: effects, which may, run after it.
+
+  // Whether the widget can get the keyboard focus now.
+  virtual bool focusable() const { return false; }
+  // A pointer event over this widget. After a press of the primary button, all of them until the
+  // release, wherever the pointer is; `kLeave` then ends the press without a click.
+  virtual void OnPointer(const PointerEvent& /*event*/) {}
+  // A key event for the focused widget or one below this one. Returns whether it was handled, or
+  // else the parent gets it.
+  virtual bool OnKey(const KeyEvent& /*event*/) { return false; }
+  // The pointer came over this widget or left it; children do not count. During a press only the
+  // pressed widget is hovered. May ask for a repaint, but not for a layout.
+  virtual void OnHover(bool /*hovered*/) {}
+  // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
+  // to show that. Also called when neither changed.
+  virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
+
   // Forgets the measurements of this widget and of those above it, and asks for a new frame.
   void RequestLayout();
   // Asks for a new frame.
@@ -77,6 +100,12 @@ class Widget {
 
   // Adds a child after the others.
   void Append(std::unique_ptr<Widget> child);
+  // Takes out `child`, which must be one of the children, and returns it. The only way for a widget
+  // to leave a tree that stays, so that the Root forgets what was in it.
+  std::unique_ptr<Widget> Remove(const Widget& child);
+  // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
+  // stops taking input.
+  void DropInput();
 
   // Returns the size the widget would like. Measure limits it to the constraints.
   virtual Size OnMeasure(const Constraints& constraints, LayoutContext& context) = 0;
@@ -88,6 +117,9 @@ class Widget {
     Constraints constraints{};
     Size size{};
   };
+
+  // Returns the Root that shows the tree of this widget, or null.
+  Root* FindRoot() const;
 
   const uint64_t id_;
   const Role role_;

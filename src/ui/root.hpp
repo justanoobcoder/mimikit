@@ -3,7 +3,9 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
+#include "core/input.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -26,18 +28,45 @@ class Root {
   Root& operator=(const Root&) = delete;
   ~Root() = default;
 
+  // Input of the window, after which `on_invalidate` may have been called. Each runs in a Batch, so
+  // that effects run once the widgets have handled it.
+
+  void OnPointer(const PointerEvent& event);
+  // Tab and Shift+Tab move the focus; other keys go to the focused widget.
+  void OnKey(const KeyEvent& event);
+  // Whether the window has the keyboard focus; it does not until this says so.
+  void OnFocusChange(bool focused);
+
   // Lays the content out in a window of `size`, if something changed, and adds it to `frame`, which
   // must have its scale.
   void Paint(Size size, Frame& frame);
   // For the widgets: the content no longer matches the last Paint.
   void Invalidate();
+  // For the widgets: ends a press on `top` or below, and clears the focus if it is there.
+  void DropInput(const Widget& top);
+  // For the widgets: `top` and all below it are about to leave the tree.
+  void Detach(const Widget& top);
 
  private:
+  // Finds the widget under the pointer again.
+  void UpdateHover();
+  void SetHover(Widget* widget);
+  void SetFocus(Widget* widget, bool ring);
+  // Focuses the next widget in tree order, or the one before, and shows the ring.
+  void MoveFocus(bool backwards);
+  void CancelPress();
+
   Shaper& shaper_;
   std::function<void()> on_invalidate_;
   std::function<void(const Error&)> on_error_;
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
+  std::optional<Point> pointer_;  // While it is in the window.
+  Widget* hovered_ = nullptr;
+  Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
+  Widget* focused_ = nullptr;
+  bool ring_ = false;  // The focus was last moved with the keyboard.
+  bool window_focused_ = false;
   // Destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;
 };

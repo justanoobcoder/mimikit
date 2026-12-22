@@ -108,6 +108,27 @@ Children that do not fit reach past the end, and nothing clips them.
 A text widget keeps a `PreparedText`, which it makes again only when the text changes, and its `TextLayout`, which it
 wraps again only for another width.
 
+### Events and focus
+
+A `Root` takes the pointer, key and focus events of its window and hands them to widgets through virtual handlers. Each
+call opens a `Batch`, so effects, which may remove widgets, run after the handlers. A handler itself must not destroy its
+widget or one above it.
+
+- **Hit testing.** `Widget::HitTest` returns the deepest widget whose bounds contain the point, later children on top. A
+  widget overrides it to take the pointer from its children or, as a clipping parent will, to limit them.
+- **Hover.** The `Root` remembers where the pointer is and hit tests again on every pointer event and in `Paint`, after
+  the layout and before painting. So a widget that moved under a still pointer is found in the same frame.
+- **Capture.** A press of the primary button captures the pointer: the pressed widget gets every pointer event until the
+  release, and nothing else is hovered. `kLeave`, the window losing the focus, and the widget being detached or calling
+  `DropInput` end the press early, which the widget learns as a `kLeave`.
+- **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
+  none. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
+  widget and then up its ancestors until one handles them.
+- **Focus ring.** A widget is told to show it only after Tab moved the focus, until the next press. While the window has
+  no focus, the focused widget is kept and told that it is not focused.
+- **Detaching.** `Widget::Remove` is the only way out of a tree that stays. It calls `Root::Detach`, which forgets the
+  hovered, pressed and focused widgets that are in what was removed.
+
 ### Painting
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a

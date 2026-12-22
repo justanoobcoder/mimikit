@@ -22,6 +22,12 @@ DecodedText DecodeUtf8(std::string_view text);
 // selectors and skin tones, or from the default of its first code point.
 bool IsEmojiPresentation(std::u32string_view cluster);
 
+// Returns whether `c` is a control character (C0, delete or C1). Fonts have no glyph for these.
+bool IsControl(char32_t c);
+
+// Returns whether a font that lacks `c` may show nothing for it: HarfBuzz hides these.
+bool IsDefaultIgnorable(char32_t c);
+
 // Returns whether a line may hang this character past its end: a space that allows a break.
 bool IsBreakingSpace(char32_t c);
 

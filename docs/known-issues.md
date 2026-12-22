@@ -37,7 +37,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Every font used stays open and mapped** until the app ends, in the font provider, the shaper and the renderer. The
   kernel can drop the pages of a mapped file, so this costs little.
 - **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
-- **No tab stops.** A tab is as wide as a space, and other control characters are invisible or spaces.
+- **No tab stops.** A tab is as wide as a space. Other control characters are invisible.
 - **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
   as a fallback in the middle of an Arabic word.
 - **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the

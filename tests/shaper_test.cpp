@@ -188,5 +188,48 @@ TEST_CASE("shaped items are cached and the least recently used is dropped") {
   CHECK(shaper.cache_misses() == 5);
 }
 
+TEST_CASE("a control character takes no room and draws no box") {
+  for (const char* text : {"a\x01"
+                           "b",
+                           "a\x7F"
+                           "b",
+                           "a\u009F"
+                           "b"}) {
+    CAPTURE(text);
+    const auto runs = Shape(text);
+    CHECK(Advance(runs) == doctest::Approx(Advance(Shape("ab"))));
+    for (const ShapedRun& run : runs) {
+      CHECK(std::ranges::count(run.glyphs, 0U, &ShapedGlyph::id) == 0);
+    }
+  }
+}
+
+// The test fonts, remembering what the shaper asked a fallback for.
+class RecordingProvider : public FontProvider {
+ public:
+  std::expected<std::shared_ptr<const FontFace>, Error> Match(const FontQuery& query) override {
+    return TestFonts().Match(query);
+  }
+  std::shared_ptr<const FontFace> Fallback(const FontQuery& query, std::u32string_view code_points,
+                                           bool emoji) override {
+    asked.emplace_back(code_points);
+    return TestFonts().Fallback(query, code_points, emoji);
+  }
+
+  std::vector<std::u32string> asked;
+};
+
+TEST_CASE("a format character that shows is looked for in other fonts") {
+  RecordingProvider provider;
+  Shaper shaper(provider);
+  // Kaithi number sign: a format character, but not one that fonts may leave out.
+  Shape(shaper, "\U000110BD");
+  CHECK(provider.asked == std::vector<std::u32string>{U"\U000110BD"});
+  // Zero width joiner, soft hyphen and a variation selector need no glyph.
+  provider.asked.clear();
+  Shape(shaper, "a\u200D\u00AD\uFE00");
+  CHECK(provider.asked.empty());
+}
+
 }  // namespace
 }  // namespace mimikit

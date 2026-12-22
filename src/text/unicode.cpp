@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace mimikit {
 namespace {
@@ -11,6 +12,22 @@ struct Range {
   char32_t first = 0;
   char32_t last = 0;
 };
+
+// What HarfBuzz hides: Default_Ignorable_Code_Point without the Hangul fillers and the shorthand
+// format controls, which fonts may want to draw. HarfBuzz does not offer the list.
+constexpr auto kDefaultIgnorable = std::to_array<Range>({{0xAD, 0xAD},
+                                                         {0x34F, 0x34F},
+                                                         {0x61C, 0x61C},
+                                                         {0x17B4, 0x17B5},
+                                                         {0x180B, 0x180F},
+                                                         {0x200B, 0x200F},
+                                                         {0x202A, 0x202E},
+                                                         {0x2060, 0x206F},
+                                                         {0xFE00, 0xFE0F},
+                                                         {0xFEFF, 0xFEFF},
+                                                         {0xFFF0, 0xFFF8},
+                                                         {0x1D173, 0x1D17A},
+                                                         {0xE0000, 0xE0FFF}});
 
 // Emoji_Presentation=Yes in emoji-data.txt of Unicode 18.0; none of the libraries tells.
 constexpr auto kEmojiPresentation = std::to_array<Range>(
@@ -91,7 +108,17 @@ Decoded DecodeOne(std::string_view text) {
   return {.code_point = code_point, .length = length};
 }
 
+// Returns whether one of the ranges, in ascending order, has `c`.
+bool InRanges(std::span<const Range> ranges, char32_t c) {
+  const auto after = std::ranges::upper_bound(ranges, c, {}, &Range::first);
+  return after != ranges.begin() && c <= std::prev(after)->last;
+}
+
 }  // namespace
+
+bool IsControl(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
+
+bool IsDefaultIgnorable(char32_t c) { return InRanges(kDefaultIgnorable, c); }
 
 DecodedText DecodeUtf8(std::string_view text) {
   DecodedText decoded;
@@ -117,12 +144,7 @@ bool IsEmojiPresentation(std::u32string_view cluster) {
       return true;
     }
   }
-  if (cluster.empty()) {
-    return false;
-  }
-  const auto* const after =
-    std::ranges::upper_bound(kEmojiPresentation, cluster.front(), {}, &Range::first);
-  return after != kEmojiPresentation.begin() && cluster.front() <= std::prev(after)->last;
+  return !cluster.empty() && InRanges(kEmojiPresentation, cluster.front());
 }
 
 bool IsBreakingSpace(char32_t c) {

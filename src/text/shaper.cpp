@@ -1,7 +1,6 @@
 #include "text/shaper.hpp"
 
 #include <algorithm>
-#include <optional>
 #include <utility>
 
 #include <fribidi.h>
@@ -12,15 +11,6 @@
 
 namespace mimikit {
 namespace {
-
-// Returns whether a font needs no glyph for `c`: HarfBuzz hides these.
-bool IsIgnorable(char32_t c) {
-  const hb_unicode_general_category_t category =
-    hb_unicode_general_category(hb_unicode_funcs_get_default(), c);
-  return category == HB_UNICODE_GENERAL_CATEGORY_FORMAT ||
-         category == HB_UNICODE_GENERAL_CATEGORY_CONTROL || c == 0x034F ||
-         (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF);
-}
 
 // Applies canonical composition, as HarfBuzz does for a font that only has the composed letter.
 std::u32string Compose(std::u32string_view code_points) {
@@ -217,7 +207,9 @@ std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const
                                                  const std::shared_ptr<const FontFace>& previous) {
   std::u32string needed;
   for (const char32_t c : cluster) {
-    if (!IsIgnorable(c)) {
+    if (c == '\t') {
+      needed.push_back(' ');  // What it is shaped as.
+    } else if (!IsControl(c) && !IsDefaultIgnorable(c)) {
       needed.push_back(c);
     }
   }
@@ -231,7 +223,8 @@ std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const
   if (auto found = provider_.Fallback(query, needed, emoji)) {
     return found;
   }
-  if (Covers(text.primary, needed)) {
+  // No emoji font has it, so the matched font will do.
+  if (emoji && Covers(text.primary, needed)) {
     return text.primary;
   }
   if (const std::u32string composed = Compose(needed); composed != needed) {
@@ -253,8 +246,7 @@ bool Shaper::Covers(const std::shared_ptr<const FontFace>& face, std::u32string_
   const auto has_all = [font](std::u32string_view text) {
     return std::ranges::all_of(text, [font](char32_t c) {
       hb_codepoint_t glyph = 0;
-      // A tab is shaped as a space.
-      return c == '\t' || hb_font_get_nominal_glyph(font, c, &glyph);
+      return hb_font_get_nominal_glyph(font, c, &glyph);
     });
   };
   return has_all(code_points) || has_all(Compose(code_points));
@@ -353,8 +345,15 @@ std::vector<ShapedGlyph> Shaper::ShapeUncached(const Key& key) {
   const Font& font = fonts_.at(key.face);
   hb_buffer_t* buffer = hb_buffer_create();
   for (size_t i = 0; i < key.text.size(); ++i) {
-    // Fonts have no glyph for a tab.
-    hb_buffer_add(buffer, key.text[i] == '\t' ? U' ' : key.text[i], static_cast<unsigned>(i));
+    // Fonts have no glyphs for controls. A tab takes the room of a space, and the others, as a
+    // zero width space, none.
+    char32_t c = key.text[i];
+    if (c == '\t') {
+      c = ' ';
+    } else if (IsControl(c)) {
+      c = 0x200B;
+    }
+    hb_buffer_add(buffer, c, static_cast<unsigned>(i));
   }
   hb_buffer_set_content_type(buffer, HB_BUFFER_CONTENT_TYPE_UNICODE);
   hb_buffer_set_direction(buffer, key.right_to_left ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);

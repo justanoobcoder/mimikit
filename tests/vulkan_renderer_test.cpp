@@ -260,5 +260,14 @@ TEST_CASE("validation messages reach the callback") {
   CHECK(messages > 0);
 }
 
+TEST_CASE("a line thinner than a pixel is faint, not half a pixel wide") {
+  const ValidatedRenderer renderer;
+  // 0.2 pixels wide, centred on the column of pixels at x = 4.
+  const Image image = renderer.Draw(
+    MakeFrame(9, 9, Color{.alpha = 1},
+              {{.rect = {.x = 4.4F, .y = 0, .width = 0.2F, .height = 9}, .fill = {1, 1, 1, 1}}}));
+  CheckPixel(image, 4, 4, {51, 51, 51, 255});
+}
+
 }  // namespace
 }  // namespace mimikit

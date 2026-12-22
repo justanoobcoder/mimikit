@@ -18,8 +18,10 @@ void main() {
   float outer = RoundedBox(in_position, in_half_size, in_shape.x);
   // The inner outline of the border runs border_width further in.
   float inner = outer + in_shape.y;
-  float outer_coverage = clamp(0.5 - outer, 0.0, 1.0);
-  float inner_coverage = clamp(0.5 - inner, 0.0, 1.0);
+  // A box thinner than a pixel covers no more of it than its own width.
+  float widest = min(2.0 * min(in_half_size.x, in_half_size.y), 1.0);
+  float outer_coverage = clamp(0.5 - outer, 0.0, widest);
+  float inner_coverage = min(clamp(0.5 - inner, 0.0, 1.0), outer_coverage);
   vec4 border_over_fill = in_border + in_fill * (1.0 - in_border.a);
   out_color = in_fill * inner_coverage + border_over_fill * (outer_coverage - inner_coverage);
 }

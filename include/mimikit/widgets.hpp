@@ -127,6 +127,12 @@ struct SelectOptions {
 // or a click choose, and Escape or a click elsewhere closes it. Up and Down choose the next one
 // without opening it. Tab moves the focus to it.
 //
+// Typing goes to the item that starts with what was typed, ignoring case and the diacritics of
+// Latin letters: "d" finds "\u0110\u00e0", and so does a letter with another diacritic. The same
+// letter again goes to the next item that starts with it, and what was typed is forgotten a second
+// after the last letter. With the list open the item is marked for Enter, and else it is chosen at
+// once. Within that second Space is typed too, and does not open the list.
+//
 //   const ui::Signal<int> size{0};
 //   ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size})
 Element Select(SelectOptions options);
@@ -308,6 +314,10 @@ class ListRows {
   virtual std::optional<std::size_t> Selected() const = 0;
   virtual void Select(std::size_t index) = 0;
   virtual void Activate(std::size_t index) = 0;
+
+  // Whether typing goes to the items, whose texts Text then returns.
+  virtual bool has_text() const = 0;
+  virtual std::string Text(std::size_t index) const = 0;
 };
 
 Element MakeListView(std::unique_ptr<ListRows> rows);
@@ -424,7 +434,7 @@ Element Grow(Element element, float factor = 1);
 // there a Scroll must be wrapped in Grow to get only the height that is left.
 Element Scroll(Element child);
 
-template <typename Key>
+template <typename T, typename Key>
 struct ListOptions {
   // The key of the selected row, if there is one. The user selects with a click, the arrow keys,
   // Page Up, Page Down, Home and End; the app by setting the signal, which also scrolls to the row.
@@ -433,6 +443,10 @@ struct ListOptions {
   std::optional<Signal<std::optional<Key>>> selected{};
   // Called with the key of a row after a double click on it, or Enter while it is selected.
   std::function<void(const Key&)> on_activate{};
+  // Returns the text of an item, which typing goes by, as for a Select: the row that starts with
+  // what is typed is selected. Without it, or without `selected`, typing does nothing. It is called
+  // for one item after another on each key, so keep it cheap.
+  std::function<std::string(const T&)> text{};
 };
 
 namespace detail {
@@ -442,7 +456,8 @@ class LazyRows final : public ListRows {
  public:
   using Key = KeyOf<T, KeyFunction>;
 
-  LazyRows(Prop<std::vector<T>> items, KeyFunction key, Builder builder, ListOptions<Key> options)
+  LazyRows(Prop<std::vector<T>> items, KeyFunction key, Builder builder,
+           ListOptions<T, Key> options)
       : items_(std::move(items), std::move(key)),
         builder_(std::move(builder)),
         options_(std::move(options)) {}
@@ -482,10 +497,13 @@ class LazyRows final : public ListRows {
     }
   }
 
+  bool has_text() const override { return options_.text != nullptr; }
+  std::string Text(std::size_t index) const override { return options_.text(list_[index]); }
+
  private:
   KeyedItems<T, KeyFunction> items_;
   Builder builder_;
-  const ListOptions<Key> options_;
+  const ListOptions<T, Key> options_;
   std::vector<T> list_;
   std::unordered_map<Key, Signal<T>> rows_;  // Of the items that have a row.
 };
@@ -514,7 +532,7 @@ template <typename Items, typename KeyFunction, typename Builder,
            std::invocable<KeyFunction&, const T&> &&
            std::is_invocable_r_v<Element, Builder&, Signal<T>>
 Element ListView(Items&& items, KeyFunction key, Builder builder,
-                 ListOptions<detail::KeyOf<T, KeyFunction>> options = {}) {
+                 ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
   return detail::MakeListView(std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
     std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)));
 }

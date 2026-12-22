@@ -1,12 +1,14 @@
 #include "ui/list_view.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "mimikit/widgets.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
+#include "ui/type_ahead.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -456,7 +459,21 @@ class ListWidget : public Widget {
     return distance && ScrollBy(*distance);
   }
 
+  // Selects the row that what is typed leads to.
+  void Type(const std::string& text, TypeAhead::TimePoint now) {
+    const auto text_of = [this](size_t index) { return rows_->Text(index); };
+    if (const auto found = type_ahead_.Type(text, now, rows_->count(), text_of, selected_)) {
+      rows_->Select(*found);
+      GoTo(*found);
+    }
+  }
+
   bool OnSelectKey(const KeyEvent& event) {
+    const auto now = std::chrono::steady_clock::now();
+    if (rows_->has_text() && type_ahead_.Takes(event.text, now)) {
+      Type(event.text, now);
+      return true;
+    }
     const size_t last = rows_->count() - 1;
     const auto page =
       static_cast<size_t>(std::max(std::floor(bounds().height / AverageHeight()) - 1, 1.0F));
@@ -530,6 +547,7 @@ class ListWidget : public Widget {
   std::optional<size_t> selected_;  // If it is in the list.
   bool clicked_ = false;            // The selection is about to change because of a click.
   bool ring_ = false;
+  TypeAhead type_ahead_;
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> items_effect_;
   std::optional<Effect> selected_effect_;

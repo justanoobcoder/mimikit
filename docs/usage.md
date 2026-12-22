@@ -104,6 +104,9 @@ const ui::Signal<int> size{0};
 ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size});
 ```
 
+Typing goes to the item that starts with what was typed, ignoring case and Vietnamese and other Latin diacritics, so
+"da n" finds "Đà Nẵng". A `ListView` does the same if `.text` tells it the text of each item.
+
 ## Light and dark
 
 The widgets are light or dark as the user prefers, and follow when that changes. `AppOptions::color_scheme` forces
@@ -164,7 +167,9 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
                       [](ui::Signal<File> file) {
                         return ui::Text([file] { return file.get().name; });
                       },
-                      {.selected = selected, .on_activate = [](int id) { OpenFile(id); }}));
+                      {.selected = selected,
+                       .on_activate = [](int id) { OpenFile(id); },
+                       .text = [](const File& file) { return file.name; }}));
 ```
 
 A row is destroyed when it leaves the view, so what it must remember belongs in a signal of the app.

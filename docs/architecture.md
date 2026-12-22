@@ -199,6 +199,10 @@ indicator estimates: it counts the rows that do not exist as average ones, and i
 As in a `Scroll`, the offset is applied when painting. Scrolling asks for a layout only when it comes to a row that is
 the last one made. A `Reveal` can do so too, so `Root::Paint` arranges once more after it.
 
+Typing in a list whose rows can be selected, and have a text, or in a `Select`, goes through `TypeAhead`
+(`src/ui/type_ahead.hpp`), which keeps what was typed and finds the item. Each key asks for the texts from the start of
+the search until one matches, and folds them with `FoldForSearch` (`src/text/unicode.hpp`): nothing is kept per item.
+
 `For` and `ListView` share `detail::KeyedItems`, which finds out which item is which after a change. This reads the
 whole list, so a change costs time in proportion to its length; scrolling does not.
 

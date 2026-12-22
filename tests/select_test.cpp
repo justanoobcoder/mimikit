@@ -271,5 +271,54 @@ TEST_CASE("the popup closes when the page of its dialog goes away") {
   window.Paint(400, 300);
 }
 
+// Types `text`, as a press of a key with that letter does.
+void Type(TestWindow& window, const std::string& text) {
+  window.root.OnKey({.key = text == " " ? Key::kSpace : Key::kUnknown, .text = text});
+}
+
+TEST_CASE("typing chooses in a closed Select, and Space is then typed too") {
+  Fixture f({"Huế", "Đà Lạt", "Đà Nẵng"});
+  Down(f.window, Key::kTab);
+  f.selected.set(-1);
+  Type(f.window, "d");
+  CHECK(f.selected.Peek() == 1);
+  Type(f.window, "a");
+  Type(f.window, " ");
+  f.window.root.OnKey({.key = Key::kSpace, .pressed = false});
+  Type(f.window, "n");
+  CHECK(f.selected.Peek() == 2);
+  CHECK(f.window.host.popups.empty());
+}
+
+TEST_CASE("Space opens a Select before anything is typed") {
+  Fixture f;
+  Down(f.window, Key::kTab);
+  Type(f.window, " ");
+  f.window.root.OnKey({.key = Key::kSpace, .pressed = false});
+  CHECK(f.window.host.popups.size() == 1);
+  CHECK(f.selected.Peek() == 1);
+}
+
+TEST_CASE("a disabled Select ignores typing") {
+  Fixture f;
+  Down(f.window, Key::kTab);
+  f.disabled.set(true);
+  Type(f.window, "t");
+  CHECK(f.selected.Peek() == 1);
+}
+
+TEST_CASE("typing marks a row in the popup, and Enter chooses it") {
+  Fixture f;
+  TestWindow& popup = f.Open();
+  const float second = Marked(f.PaintPopup()).y;
+  Type(popup, "t");
+  Type(popup, "h");
+  CHECK(Marked(f.PaintPopup()).y > second);
+  CHECK(f.selected.Peek() == 1);
+  Down(popup, Key::kEnter);
+  CHECK(f.selected.Peek() == 2);
+  CHECK(f.closed() == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

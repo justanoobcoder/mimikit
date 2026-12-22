@@ -111,7 +111,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Select
 
-- **Typing letters does not go to the item** that starts with them.
 - **The popup is as wide as the `Select`.** A longer item wraps in it, and is cut off in the `Select` itself.
 - **Without a grab, a click into another app leaves the popup open.** It has one after a click or a key, except on a
   compositor that refuses it.
@@ -152,7 +151,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The keys only scroll while the focus is in the `Scroll`**: without a focus, no key goes anywhere.
 - **The indicator of a `ListView` is approximate** if its rows have different heights, and may change its length while
   scrolling, because the heights of rows that were never shown are unknown.
-- **A `ListView` selects one row at most**, and typing letters does not go to the row that starts with them.
+- **A `ListView` selects one row at most.**
+- **No input method composes in a `ListView` or a `Select`**: typing goes by what the keys type, as only a text field
+  talks to the input method. The plain letters of a Vietnamese word find it.
 - **After the selected item is removed from the list, no row is selected**, and Down starts at the first one, unless the
   app selects another.
 

@@ -19,6 +19,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
 
@@ -55,7 +56,7 @@ class RowProbe : public Probe {
 // A window of 200 by 100 with a list of numbers, whose rows are 30 high unless `height` says.
 struct Numbers {
   explicit Numbers(Ints items, bool selectable = true) : items(std::move(items)) {
-    ListOptions<int> options{.on_activate = [this](int item) { activated.push_back(item); }};
+    ListOptions<int, int> options{.on_activate = [this](int item) { activated.push_back(item); }};
     if (selectable) {
       options.selected = selected;
     }
@@ -551,6 +552,60 @@ TEST_CASE("End works right after a scroll that waits for its layout") {
   Down(*numbers.window, Key::kEnd);
   numbers.Paint();
   CHECK(numbers.rows.contains(99));
+}
+
+TEST_CASE("typing selects a row of a ListView and scrolls to it") {
+  const Signal<Ints> items(Range(100));
+  const Selection selected{std::nullopt};
+  bool with_text = true;
+  SUBCASE("with a text") {}
+  SUBCASE("without one") { with_text = false; }
+  ListOptions<int, int> options{.selected = selected};
+  if (with_text) {
+    options.text = [](int item) { return "Row " + std::to_string(item); };
+  }
+  TestWindow window(ListView(
+    items, std::identity(),
+    [](const Signal<int>& item) { return Text(std::to_string(item.Peek())); }, options));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  for (const char* letter : {"r", "o", "w", " ", "8", "7"}) {
+    window.root.OnKey({.text = letter});
+  }
+  if (!with_text) {
+    CHECK(selected.Peek() == std::nullopt);
+    return;
+  }
+  CHECK(selected.Peek() == 87);
+  // The mark is painted within the window.
+  const Frame frame = window.Paint();
+  const auto marked = std::ranges::find_if(frame.items, [](const FrameItem& item) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    return rect != nullptr && rect->fill == kLightTheme.selected_row;
+  });
+  REQUIRE(marked != frame.items.end());
+  const Rect& row = std::get<RoundedRect>(*marked).rect;
+  CHECK(row.y >= 0);
+  CHECK(row.y + row.height <= 100);
+  // The arrows go on from there.
+  Down(window, Key::kDown);
+  CHECK(selected.Peek() == 88);
+}
+
+TEST_CASE("typing into a text field in a row does not select rows") {
+  const Signal<std::string> text("");
+  const Selection selected{std::nullopt};
+  TestWindow window(ListView(Ints{0, 1}, std::identity(),
+                             [text](const Signal<int>&) { return TextField({.value = text}); },
+                             {.selected = selected, .text = [](int) { return std::string("a"); }}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  window.root.OnKey({.text = "a"});
+  CHECK(text.Peek() == "a");
+  CHECK(selected.Peek() == std::nullopt);
 }
 
 }  // namespace

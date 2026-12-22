@@ -29,6 +29,7 @@ mimikit_sources = files(
   'ui/text.cpp',
   'ui/text_field.cpp',
   'ui/toggle.cpp',
+  'ui/type_ahead.cpp',
   'ui/widget.cpp',
 )
 mimikit_deps = [

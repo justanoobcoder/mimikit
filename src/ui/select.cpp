@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -14,6 +15,7 @@
 #include "ui/list_view.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
+#include "ui/type_ahead.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -99,6 +101,12 @@ class SelectWidget : public Pressable {
   }
 
   bool OnKey(const KeyEvent& event) override {
+    const auto now = std::chrono::steady_clock::now();
+    // A Space that is typed does not reach Pressable, so that its release does not click either.
+    if (event.pressed && type_ahead_.Takes(event.text, now)) {
+      Type(event.text, now);
+      return true;
+    }
     if ((event.key != Key::kUp && event.key != Key::kDown) || HasCommandModifier(event.modifiers)) {
       return Pressable::OnKey(event);
     }
@@ -177,6 +185,18 @@ class SelectWidget : public Pressable {
     return index >= 0 && std::cmp_less(index, items.size());
   }
 
+  // Chooses the item that what is typed leads to.
+  void Type(const std::string& text, TypeAhead::TimePoint now) {
+    const std::vector<std::string> items = items_.get();
+    const int chosen = selected_.Peek();
+    const std::optional<size_t> current =
+      Holds(items, chosen) ? std::optional(static_cast<size_t>(chosen)) : std::nullopt;
+    const auto text_of = [&items](size_t index) { return items[index]; };
+    if (const auto found = type_ahead_.Type(text, now, items.size(), text_of, current)) {
+      selected_.set(static_cast<int>(*found));
+    }
+  }
+
   Size MeasureText(LayoutContext& context) const { return children()[0]->Measure({}, context); }
 
   Rect TextBox() const {
@@ -222,11 +242,13 @@ class SelectWidget : public Pressable {
     using Rows = detail::LazyRows<Option, int Option::*, decltype(&OptionRow)>;
     auto rows = std::make_unique<Rows>(
       options, &Option::index, &OptionRow,
-      ListOptions<int>{.selected = highlighted,
-                       .on_activate = [selected = selected_, open = open_](const int& index) {
-                         selected.set(index);
-                         open.set(false);
-                       }});
+      ListOptions<Option, int>{.selected = highlighted,
+                               .on_activate =
+                                 [selected = selected_, open = open_](const int& index) {
+                                   selected.set(index);
+                                   open.set(false);
+                                 },
+                               .text = [](const Option& option) { return option.text; }});
     return Element(std::make_unique<PopupPanel>(MakeMenu(std::move(rows)), open_));
   }
 
@@ -235,6 +257,7 @@ class SelectWidget : public Pressable {
   const Signal<bool> open_{false};  // Set to false to close the popup.
   int count_ = 0;                   // Of the items.
   bool chosen_ = false;             // Shows an item and not the placeholder.
+  TypeAhead type_ahead_;
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> chosen_effect_;
   std::optional<Effect> open_effect_;

@@ -14,14 +14,14 @@
 namespace mimikit {
 
 struct WindowOptions {
-  std::string app_id;
-  std::string title;
-  Size size;  // Used when the platform lets the window choose.
+  std::string app_id{};
+  std::string title{};
+  Size size{};  // Used when the platform lets the window choose.
 };
 
 struct WindowMetrics {
-  Size size;
-  PixelSize pixel_size;
+  Size size{};
+  PixelSize pixel_size{};
   float scale = 1;
 
   bool operator==(const WindowMetrics&) const = default;

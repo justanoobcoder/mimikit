@@ -98,6 +98,8 @@ and `.clang-tidy`. Built with `-fno-exceptions -fno-rtti`; anything that can fai
 
 - Two deliberate exceptions: `Prop<T>` has implicit constructors (`NOLINT(google-explicit-constructor)`), and
   `Signal<T>` holds a `std::shared_ptr`.
+- In structs meant for designated initializers, every member has an initializer (`Color fill{};`). Otherwise
+  `{.gap = 12}` warns about the omitted members under `-Wextra`, also in the code of apps.
 - clang-tidy accepts any `snake_case` method, because it cannot recognise accessors. Only accessors and mutators may
   use it; everything else is `PascalCase`.
 - Prefer fixing a clang-tidy finding to silencing it. A `NOLINT` names its check and gives the reason.

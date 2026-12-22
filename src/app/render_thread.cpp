@@ -1,0 +1,96 @@
+#include "app/render_thread.hpp"
+
+#include <latch>
+#include <utility>
+
+namespace mimikit {
+
+RenderThread::RenderThread(RendererFactory create_renderer)
+    : thread_([this, create_renderer = std::move(create_renderer)]() mutable {
+        RunJobs(std::move(create_renderer));
+      }) {}
+
+RenderThread::~RenderThread() {
+  {
+    const std::scoped_lock lock(mutex_);
+    stopping_ = true;
+  }
+  wake_.notify_one();
+  thread_.join();
+}
+
+RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
+                                               ErrorCallback on_error) {
+  const TargetId id = next_id_++;
+  Enqueue([this, id, surface, on_error = std::move(on_error)]() mutable {
+    Target& entry = targets_[id];
+    entry.on_error = std::move(on_error);
+    if (!renderer_) {
+      entry.on_error(renderer_.error());
+      return;
+    }
+    auto target = (*renderer_)->CreateTarget(surface);
+    if (!target) {
+      entry.on_error(target.error());
+      return;
+    }
+    entry.target = std::move(*target);
+  });
+  return id;
+}
+
+void RenderThread::RemoveTarget(TargetId id) {
+  std::latch removed(1);
+  Enqueue([this, id, &removed] {
+    targets_.erase(id);
+    removed.count_down();
+  });
+  removed.wait();
+}
+
+void RenderThread::Submit(TargetId id, Frame frame,
+                          std::move_only_function<void()> before_present) {
+  Enqueue(
+    [this, id, frame = std::move(frame), before_present = std::move(before_present)]() mutable {
+      const auto it = targets_.find(id);
+      if (it == targets_.end() || !it->second.target) {
+        return;
+      }
+      if (const auto drawn = it->second.target->Draw(frame, std::move(before_present)); !drawn) {
+        it->second.on_error(drawn.error());
+      }
+    });
+}
+
+void RenderThread::Enqueue(Job job) {
+  {
+    const std::scoped_lock lock(mutex_);
+    jobs_.push_back(std::move(job));
+  }
+  wake_.notify_one();
+}
+
+void RenderThread::RunJobs(RendererFactory create_renderer) {
+  renderer_ = create_renderer();
+  std::unique_lock lock(mutex_);
+  while (true) {
+    wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
+    if (jobs_.empty()) {
+      break;
+    }
+    Job job = std::move(jobs_.front());
+    jobs_.pop_front();
+    lock.unlock();
+    job();
+    job = nullptr;  // Captures may be large, or refer to things that are about to go away.
+    lock.lock();
+  }
+  lock.unlock();
+  // Graphics objects are destroyed on the thread that used them.
+  targets_.clear();
+  if (renderer_) {
+    renderer_->reset();
+  }
+}
+
+}  // namespace mimikit

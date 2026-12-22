@@ -1,0 +1,69 @@
+#ifndef MIMIKIT_APP_WINDOW_HPP_
+#define MIMIKIT_APP_WINDOW_HPP_
+
+#include <expected>
+#include <functional>
+#include <memory>
+
+#include "app/render_thread.hpp"
+#include "mimikit/error.hpp"
+#include "mimikit/geometry.hpp"
+#include "platform/platform.hpp"
+#include "scene/frame.hpp"
+
+namespace mimikit {
+
+// What a window asks of its owner. All run on the UI thread.
+struct WindowCallbacks {
+  // Fills in the background and content of a frame for a window of the given logical size. The
+  // frame's pixel size and scale are already set.
+  std::function<void(Size, Frame&)> paint;
+
+  std::function<void()> on_close_requested;
+
+  // The window cannot be drawn any more.
+  std::function<void(const Error&)> on_error;
+};
+
+// A window whose content is painted on the UI thread and drawn on the render thread. At most one
+// frame is in flight: the next one is painted when the window system reports that the previous one
+// was shown. A hidden window therefore draws nothing, and an unchanged one neither.
+//
+// Belongs to the UI thread. Must not be destroyed from inside its own callbacks; post a task.
+class Window final : public WindowDelegate {
+ public:
+  // `platform` and `render_thread` must outlive the window.
+  static std::expected<std::unique_ptr<Window>, Error> Create(Platform& platform,
+                                                              RenderThread& render_thread,
+                                                              const WindowOptions& options,
+                                                              WindowCallbacks callbacks);
+  ~Window() override;
+
+  // Asks for a new frame, because the content changed.
+  void Invalidate();
+
+  void OnConfigure(const WindowMetrics& metrics) override;
+  void OnFrameDone() override;
+  void OnCloseRequested() override;
+
+ private:
+  Window(RenderThread& render_thread, WindowCallbacks callbacks);
+
+  void DrawIfNeeded();
+
+  RenderThread& render_thread_;
+  WindowCallbacks callbacks_;
+  std::unique_ptr<PlatformWindow> platform_window_;
+  RenderThread::TargetId target_ = 0;
+  WindowMetrics metrics_;
+  bool configured_ = false;
+  bool dirty_ = false;
+  bool frame_in_flight_ = false;
+
+  // Lets an error posted by the render thread notice that the window is gone.
+  std::shared_ptr<Window*> self_ = std::make_shared<Window*>(this);
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_APP_WINDOW_HPP_

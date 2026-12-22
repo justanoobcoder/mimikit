@@ -1,7 +1,9 @@
 mimikit_sources = files(
+  'app/render_thread.cpp',
+  'app/window.cpp',
   'core/geometry.cpp',
 )
-mimikit_deps = []
+mimikit_deps = [dependency('threads')]
 
 # Each adds to the two lists above.
 subdir('platform/wayland')

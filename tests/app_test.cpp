@@ -593,5 +593,35 @@ TEST_CASE("a popup that cannot be opened is reported, and can be tried again") {
   CHECK(f.platform->popups.size() == 2);  // The first try counts too.
 }
 
+TEST_CASE("a press in another window of the app closes a popup, and is used there") {
+  PopupFixture f;
+  f.Open();
+  f.Show(1);
+  f.Type(Key::kEnter);
+  f.platform->delegate(1).OnPointer({.action = PointerAction::kPress,
+                                     .position = {.x = 5, .y = 5},
+                                     .button = PointerButton::kPrimary});
+  f.Settle();
+  f.Type(Key::kDown);
+  CHECK(f.selected.Peek() == 1);
+}
+
+TEST_CASE("an app that ends with an open popup destroys it before its window") {
+  PopupFixture f;
+  // More windows, for the ids not to be in the order of the list by chance.
+  for (int i = 0; i < 12; ++i) {
+    f.Open();
+  }
+  f.Type(Key::kEnter);
+  REQUIRE(f.platform->popups.size() == 1);
+  f.log.events.Take();
+  f.app.reset();
+  std::vector<std::string> gone = f.log.events.Take();
+  std::erase_if(gone,
+                [](const std::string& event) { return event != "window" && event != "popup"; });
+  REQUIRE(gone.size() == 14);
+  CHECK(gone.front() == "popup");
+}
+
 }  // namespace
 }  // namespace mimikit

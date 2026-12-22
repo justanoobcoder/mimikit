@@ -39,11 +39,12 @@ class RootHost {
   virtual void RequestPaste() = 0;
 
   // Shows `content` in a popup of `size` next to `anchor`, a part of this window; see PopupOptions.
-  // While it is open, it gets the keys of this window, and a press elsewhere closes it and does
-  // nothing else. Root::OnPopupClosed follows once it is closed, or cannot be opened. Must be asked
-  // for in response to input, and there must be no other popup of this window.
+  // While it is open, it gets the keys of this window, and a press elsewhere closes it, which
+  // does nothing else in this window. Root::OnPopupClosed follows once it is closed, or cannot be
+  // opened. Must be asked for in response to input, and there must be no other popup of this
+  // window.
   virtual void OpenPopup(const Rect& anchor, Size size, Element content) = 0;
-  // Closes it soon. Root::OnPopupClosed does not follow.
+  // Closes it soon, which Root::OnPopupClosed follows too.
   virtual void ClosePopup() = 0;
 
   // The first thing that goes wrong in a widget, told during Paint.

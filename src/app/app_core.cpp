@@ -32,6 +32,9 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
   platform_->WatchColorScheme([system = system_dark_](bool dark) { system.set(dark); });
 }
 
+// A popup goes before its window, as the window system wants it.
+AppCore::~AppCore() { windows_.erase(popup_); }
+
 void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& build) {
   // Ends after the window is in the list.
   const Batch batch;
@@ -153,10 +156,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
       [this, id](const PointerEvent& event) {
+        if (popup_ != 0 && id != popup_ && event.action == PointerAction::kPress) {
+          CloseSoon(popup_);
+        }
+        // Another window of the app is used as if there were no popup.
         if (PopupOf(id) != nullptr && event.action != PointerAction::kLeave) {
-          if (event.action == PointerAction::kPress) {
-            CloseSoon(popup_);
-          }
           return;
         }
         windows_.find(id)->second.root->OnPointer(event);

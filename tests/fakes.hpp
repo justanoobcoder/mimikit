@@ -44,11 +44,13 @@ class EventLog {
 
 class FakePlatformWindow final : public PlatformWindow {
  public:
-  FakePlatformWindow(int* commits, std::vector<CursorShape>* cursors, EventLog* events)
-      : commits_(commits), cursors_(cursors), events_(events) {}
+  // Adds `name` to `events` when it is destroyed.
+  FakePlatformWindow(int* commits, std::vector<CursorShape>* cursors, EventLog* events,
+                     std::string name)
+      : commits_(commits), cursors_(cursors), events_(events), name_(std::move(name)) {}
   FakePlatformWindow(const FakePlatformWindow&) = delete;
   FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
-  ~FakePlatformWindow() override { events_->Add("window"); }
+  ~FakePlatformWindow() override { events_->Add(name_); }
 
   NativeSurface native_surface() const override { return {}; }
   void DetachDelegate() override { events_->Add("delegate"); }
@@ -67,6 +69,7 @@ class FakePlatformWindow final : public PlatformWindow {
   int* commits_;
   std::vector<CursorShape>* cursors_;
   EventLog* events_;
+  std::string name_;
 };
 
 // A window system driven by the test, which calls the delegate itself.
@@ -76,18 +79,13 @@ class FakePlatform final : public Platform {
 
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
     const PlatformWindowOptions& options, WindowDelegate* delegate) override {
-    if (fail_create) {
-      return std::unexpected(Error{"no window"});
-    }
-    windows_.push_back(options);
-    delegates_.push_back(delegate);
-    return std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_);
+    return Create(options, delegate, "window");
   }
   // Popups are in the lists of the windows too.
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
     PlatformWindow& /*parent*/, const PopupOptions& options, WindowDelegate* delegate) override {
     popups.push_back(options);
-    return CreateWindow({.size = options.size}, delegate);
+    return Create({.size = options.size}, delegate, "popup");
   }
   // The test calls `color_scheme` itself.
   void WatchColorScheme(std::function<void(bool dark)> handler) override {
@@ -140,6 +138,17 @@ class FakePlatform final : public Platform {
   int quits = 0;
 
  private:
+  std::expected<std::unique_ptr<PlatformWindow>, Error> Create(const PlatformWindowOptions& options,
+                                                               WindowDelegate* delegate,
+                                                               std::string name) {
+    if (fail_create) {
+      return std::unexpected(Error{"no window"});
+    }
+    windows_.push_back(options);
+    delegates_.push_back(delegate);
+    return std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_, std::move(name));
+  }
+
   EventLog* events_;
   std::vector<PlatformWindowOptions> windows_;
   std::vector<WindowDelegate*> delegates_;

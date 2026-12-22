@@ -34,7 +34,7 @@ class AppCore {
           std::unique_ptr<FontProvider> fonts, AppOptions options);
   AppCore(const AppCore&) = delete;
   AppCore& operator=(const AppCore&) = delete;
-  ~AppCore() = default;
+  ~AppCore();
 
   void OpenWindow(WindowOptions options, const std::function<Element()>& build);
   Computed<bool> dark() const { return dark_; }

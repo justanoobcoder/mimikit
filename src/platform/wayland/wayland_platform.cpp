@@ -134,11 +134,12 @@ class WaylandPlatform final : public Platform {
   WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
   ConfigureGate gate_;          // Before `tasks_`, whose windows leave it.
   std::unique_ptr<TaskQueue> tasks_;
-  std::unique_ptr<PortalSettings> portal_;          // Null without a session bus.
-  std::function<void(bool dark)> color_scheme_;     // Empty until `WatchColorScheme`.
-  std::optional<bool> told_dark_;                   // What `color_scheme_` was last told.
-  WaylandSeat::Clock::time_point scheme_deadline_;  // For the first answer.
-  std::vector<pollfd> fds_;                         // Of the latest poll; kept to reuse its memory.
+  std::unique_ptr<PortalSettings> portal_;       // Null without a session bus.
+  std::function<void(bool dark)> color_scheme_;  // Empty until `WatchColorScheme`.
+  std::optional<bool> told_dark_;                // What `color_scheme_` was last told.
+  // For the first answer, from the first turn of the event loop on, as only that reads answers.
+  std::optional<WaylandSeat::Clock::time_point> scheme_deadline_;
+  std::vector<pollfd> fds_;  // Of the latest poll; kept to reuse its memory.
   bool quit_ = false;
 };
 
@@ -236,11 +237,6 @@ void WaylandPlatform::WatchColorScheme(std::function<void(bool dark)> handler) {
   color_scheme_ = std::move(handler);
   portal_ = PortalSettings::Open();
   gate_.closed = portal_ != nullptr;
-  // Without a bus there is nothing to wait for.
-  scheme_deadline_ = WaylandSeat::Clock::now();
-  if (portal_) {
-    scheme_deadline_ += kColorSchemeWait;
-  }
 }
 
 void WaylandPlatform::UpdateColorScheme() {
@@ -248,7 +244,7 @@ void WaylandPlatform::UpdateColorScheme() {
     return;
   }
   std::optional<bool> dark = portal_ ? portal_->dark() : std::nullopt;
-  if (!dark && !told_dark_ && WaylandSeat::Clock::now() >= scheme_deadline_) {
+  if (!dark && !told_dark_ && WaylandSeat::Clock::now() >= *scheme_deadline_) {
     dark = false;
   }
   if (dark && dark != told_dark_) {
@@ -320,6 +316,11 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     deadline = Earlier(deadline, portal_->deadline());
   }
   if (color_scheme_ && !told_dark_) {
+    if (!scheme_deadline_) {
+      // Without a bus there is nothing to wait for.
+      scheme_deadline_ =
+        WaylandSeat::Clock::now() + (portal_ ? kColorSchemeWait : decltype(kColorSchemeWait){});
+    }
     deadline = Earlier(deadline, scheme_deadline_);
   }
   if (poll(fds_.data(), fds_.size(), PollTimeout(deadline)) < 0) {

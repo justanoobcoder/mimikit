@@ -286,6 +286,16 @@ TEST_CASE("a portal with only Read is understood") {
   CHECK(portal.calls() == 2);
 }
 
+TEST_CASE("an app that takes long to start still waits for the portal") {
+  const PrivateBus bus;
+  const FakePortal portal({});
+  App app;
+  app.Watch();
+  std::this_thread::sleep_for(milliseconds(150));
+  app.RunFor(milliseconds(300));
+  CHECK(app.told == std::vector{true});
+}
+
 TEST_CASE("changes of the color scheme are told, and of nothing else") {
   const PrivateBus bus;
   FakePortal portal({.scheme = 0});

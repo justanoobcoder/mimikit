@@ -50,6 +50,10 @@ class Probe : public Widget {
     return children().empty() ? size_ : children()[0]->Measure(constraints, context);
   }
 
+  float OnMinWidth(LayoutContext& context) override {
+    return children().empty() ? Widget::OnMinWidth(context) : children()[0]->MinWidth(context);
+  }
+
   void OnArrange(LayoutContext& context) override {
     ++arranges_;
     if (!children().empty()) {

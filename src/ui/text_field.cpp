@@ -206,6 +206,8 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
             .height = ascent_ + descent_ + (2 * style::kFieldPaddingY)};
   }
 
+  float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
+
   // The content of a window is arranged without being measured.
   void OnArrange(LayoutContext& context) override { MeasureLine(context); }
 

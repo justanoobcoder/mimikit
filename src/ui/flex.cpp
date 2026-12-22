@@ -20,6 +20,10 @@ namespace {
 
 enum class Axis : uint8_t { kHorizontal, kVertical };
 
+// How much longer than the room the children of a Row may be before they shrink, so that rounding
+// shrinks nothing that fits.
+constexpr float kTolerance = 1.0F / 64;
+
 // A Column or a Row. The main axis is the one the children follow each other on.
 class Flex : public Widget {
  public:
@@ -35,6 +39,20 @@ class Flex : public Widget {
     const Solution solution = Solve(constraints.max, context);
     const float padding = 2 * options_.padding;
     return MakeSize(solution.main + padding, solution.cross + padding);
+  }
+
+  // A Row needs its children side by side, a Column as much as the widest of them.
+  float OnMinWidth(LayoutContext& context) override {
+    const std::vector<Widget*> list = LayoutChildren();
+    float width = 0;
+    for (Widget* child : list) {
+      const float needed = child->MinWidth(context);
+      width = axis_ == Axis::kHorizontal ? width + needed : std::max(width, needed);
+    }
+    if (axis_ == Axis::kHorizontal && !list.empty()) {
+      width += options_.gap * static_cast<float>(list.size() - 1);
+    }
+    return width + (2 * options_.padding);
   }
 
   void OnArrange(LayoutContext& context) override {
@@ -109,6 +127,72 @@ class Flex : public Widget {
     return list;
   }
 
+  // Takes from the children that do not grow what they are too wide for `room`, each in proportion
+  // to how far it can shrink, and none below its smallest width. Returns the width of all of them.
+  static float Shrink(const std::vector<Widget*>& list, std::vector<Size>& sizes, float room,
+                      float max_height, LayoutContext& context) {
+    std::vector<float> natural(list.size());
+    std::vector<float> smallest(list.size());
+    float total = 0;
+    float slack = 0;  // What all of them can give up.
+    for (size_t i = 0; i < list.size(); ++i) {
+      if (list[i]->grow() > 0) {
+        continue;
+      }
+      // Wider than the room for text that wrapped in it. A widget that fills what it is offered
+      // says less without a limit, and keeps the room as its width.
+      const Constraints unbounded{.max = {.width = kUnbounded, .height = max_height}};
+      natural[i] = std::max(sizes[i].width, list[i]->Measure(unbounded, context).width);
+      smallest[i] = std::min(list[i]->MinWidth(context), natural[i]);
+      total += natural[i];
+      slack += natural[i] - smallest[i];
+    }
+    const float part = slack > 0 ? std::min((total - room) / slack, 1.0F) : 1;
+    float used = 0;
+    for (size_t i = 0; i < list.size(); ++i) {
+      if (list[i]->grow() > 0) {
+        continue;
+      }
+      const float width = natural[i] - ((natural[i] - smallest[i]) * part);
+      sizes[i] = list[i]->Measure(
+        {.min = {.width = width}, .max = {.width = width, .height = max_height}}, context);
+      used += width;
+    }
+    return used;
+  }
+
+  // Divides `free` among the growing children by their factors, but gives none less than its
+  // entry in `smallest`. Returns the length of each child, 0 for those that do not grow.
+  static std::vector<float> Share(const std::vector<Widget*>& list,
+                                  const std::vector<float>& smallest, float free) {
+    std::vector<float> shares(list.size());
+    std::vector<bool> held(list.size());  // At its smallest.
+    float factors = 0;
+    for (const Widget* child : list) {
+      factors += std::max(child->grow(), 0.0F);
+    }
+    // One that is held leaves less to the others, which may hold another one.
+    for (bool again = true; again;) {
+      again = false;
+      for (size_t i = 0; i < list.size(); ++i) {
+        const float grow = list[i]->grow();
+        if (grow > 0 && !held[i] && smallest[i] > std::max(free, 0.0F) * grow / factors) {
+          shares[i] = smallest[i];
+          held[i] = true;
+          free -= smallest[i];
+          factors -= grow;
+          again = true;
+        }
+      }
+    }
+    for (size_t i = 0; i < list.size(); ++i) {
+      if (list[i]->grow() > 0 && !held[i]) {
+        shares[i] = std::max(free, 0.0F) * list[i]->grow() / factors;
+      }
+    }
+    return shares;
+  }
+
   // Sizes the children for a widget of at most `max`.
   Solution Solve(Size max, LayoutContext& context) const {
     Solution solution{.children = LayoutChildren()};
@@ -120,6 +204,11 @@ class Flex : public Widget {
     const float max_cross = std::max(Cross(max) - padding, 0.0F);
     const float gaps = list.empty() ? 0 : options_.gap * static_cast<float>(list.size() - 1);
 
+    const bool row = axis_ == Axis::kHorizontal;
+    const bool bounded = std::isfinite(max_main);
+    // What the children can have, without the gaps. Infinite without a bound.
+    const float room = std::max(max_main - gaps, 0.0F);
+
     float fixed = 0;
     float factors = 0;
     for (size_t i = 0; i < list.size(); ++i) {
@@ -127,15 +216,29 @@ class Flex : public Widget {
         factors += list[i]->grow();
         continue;
       }
-      // A Column lets a child be as high as it likes; a Row gives it what is left.
-      const float limit =
-        axis_ == Axis::kHorizontal ? std::max(max_main - gaps - fixed, 0.0F) : kUnbounded;
+      // A Column lets a child be as high as it likes; a Row offers each one all its room.
+      const float limit = row ? room : kUnbounded;
       solution.sizes[i] = list[i]->Measure({.max = MakeSize(limit, max_cross)}, context);
       fixed += Main(solution.sizes[i]);
     }
 
-    const bool bounded = std::isfinite(max_main);
-    const float free = std::max(max_main - gaps - fixed, 0.0F);
+    // In a Row, the smallest widths of the growing children, which they are not made narrower than.
+    std::vector<float> smallest(list.size());
+    float held = 0;  // Their sum.
+    if (row && bounded) {
+      for (size_t i = 0; i < list.size(); ++i) {
+        if (list[i]->grow() > 0) {
+          smallest[i] = list[i]->MinWidth(context);
+          held += smallest[i];
+        }
+      }
+      if (fixed + held > room + kTolerance) {
+        fixed = Shrink(list, solution.sizes, room - held, max_cross, context);
+      }
+    }
+
+    const float free = std::max(room - fixed, 0.0F);
+    const std::vector<float> shares = Share(list, smallest, free);
     float unit = 0;  // Without a bound: the length for a factor of 1 that fits every child.
     for (size_t i = 0; i < list.size(); ++i) {
       const float grow = list[i]->grow();
@@ -144,8 +247,7 @@ class Flex : public Widget {
       }
       Constraints constraints{.max = MakeSize(kUnbounded, max_cross)};
       if (bounded) {
-        const float share = free * grow / factors;
-        constraints = {.min = MakeSize(share, 0), .max = MakeSize(share, max_cross)};
+        constraints = {.min = MakeSize(shares[i], 0), .max = MakeSize(shares[i], max_cross)};
       }
       solution.sizes[i] = list[i]->Measure(constraints, context);
       unit = std::max(unit, Main(solution.sizes[i]) / grow);
@@ -155,7 +257,7 @@ class Flex : public Widget {
       solution.cross = std::max(solution.cross, Cross(size));
     }
     // Long enough that arranging in this length gives each growing child at least what it needs.
-    solution.main = fixed + gaps + (bounded && factors > 0 ? free : unit * factors);
+    solution.main = fixed + gaps + (bounded && factors > 0 ? std::max(free, held) : unit * factors);
     return solution;
   }
 

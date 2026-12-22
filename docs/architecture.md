@@ -121,10 +121,19 @@ or get measured anew since the last time. So a new color lays out nothing, and a
 ancestors.
 
 A `Column` or `Row` first measures the children that do not grow: a column lets them be as high as they like, a row
-gives each at most the width that the ones before it left. Growing children then share the rest by their factors,
-starting from nothing, not from their own size. Without a bound on the length, the container reports one that gives each
-growing child at least its own size when shared by factor, because it is arranged in a bounded length afterwards.
-Children that do not fit reach past the end, and nothing clips them but a `Scroll` around them.
+offers each all of its width. Growing children then share the rest by their factors, starting from nothing, not from
+their own size. Without a bound on the length, the container reports one that gives each growing child at least its own
+size when shared by factor, because it is arranged in a bounded length afterwards. Children that do not fit reach past
+the end, and nothing clips them but a `Scroll` around them.
+
+A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can
+do with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of
+lines the ellipsis; a column the widest of its children, a row all of them side by side; a text field and a `Select` a
+constant; a list nothing. The row measures each child that does not grow without a limit too, and takes what is missing
+from them in proportion to their natural width less their smallest one, so none goes below the latter. A growing child
+is never narrower than its smallest width: one that would be is given that, and the others share what is left. A row
+that shrinks reports all of its width, so that arranging it in that width gives the same result. A row that fits asks
+for no smallest width but those of its growing children, and measures the others once.
 
 ### Changing structure
 

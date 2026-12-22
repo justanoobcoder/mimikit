@@ -17,6 +17,7 @@ inline constexpr float kFieldBorderWidth = 1;
 inline constexpr float kFieldPaddingX = 8;
 inline constexpr float kFieldPaddingY = 6;
 inline constexpr float kFieldWidth = 200;    // Unless the layout says otherwise.
+inline constexpr float kFieldMinWidth = 80;  // In a Row that is short of room, also of a Select.
 inline constexpr float kCaretWidth = 1;      // At least one physical pixel.
 inline constexpr float kUnderlineWidth = 1;  // Of a preedit.
 

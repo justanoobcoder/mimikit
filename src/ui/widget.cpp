@@ -59,6 +59,15 @@ Size Widget::Measure(const Constraints& constraints, LayoutContext& context) {
   return size;
 }
 
+float Widget::MinWidth(LayoutContext& context) {
+  if (!min_width_) {
+    min_width_ = std::max(OnMinWidth(context), 0.0F);
+  }
+  return *min_width_;
+}
+
+float Widget::OnMinWidth(LayoutContext& context) { return Measure({}, context).width; }
+
 void Widget::Arrange(const Rect& rect, LayoutContext& context) {
   if (!needs_layout_ && rect == bounds_) {
     return;
@@ -138,10 +147,12 @@ Widget* Widget::HitTest(Point point) {
 void Widget::RequestLayout() {
   // Above a widget that is already waiting for a layout, all are waiting.
   for (Widget* widget = this;
-       widget != nullptr && !(widget->needs_layout_ && widget->measurements_.empty());
+       widget != nullptr &&
+       (!widget->needs_layout_ || !widget->measurements_.empty() || widget->min_width_.has_value());
        widget = widget->parent_) {
     widget->needs_layout_ = true;
     widget->measurements_.clear();
+    widget->min_width_.reset();
   }
   RequestPaint();
 }

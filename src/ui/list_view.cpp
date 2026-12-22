@@ -182,6 +182,9 @@ class ListWidget : public Widget {
             .height = std::isfinite(max.height) ? max.height : style::kListHeight};
   }
 
+  // Its rows are not all there to ask, and each gets whatever width the list has.
+  float OnMinWidth(LayoutContext& /*context*/) override { return 0; }
+
   void OnArrange(LayoutContext& context) override {
     placed_ = true;
     Layout layout(*this, context);

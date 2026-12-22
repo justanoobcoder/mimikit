@@ -94,6 +94,9 @@ class Widget {
 
   // Returns the size the widget takes within `constraints`. Kept until the next RequestLayout.
   Size Measure(const Constraints& constraints, LayoutContext& context);
+  // Returns the narrowest width that a Row which is short of room makes the widget. Kept until the
+  // next RequestLayout.
+  float MinWidth(LayoutContext& context);
   // Gives the widget its place, and arranges its children in it. Does nothing if neither the place
   // nor anything in the widget changed. A widget must arrange all of its children.
   void Arrange(const Rect& rect, LayoutContext& context);
@@ -241,6 +244,9 @@ class Widget {
 
   // Returns the size the widget would like. Measure limits it to the constraints.
   virtual Size OnMeasure(const Constraints& constraints, LayoutContext& context) = 0;
+  // Returns the narrowest width the widget can do with. Without an override, that is the width it
+  // would like, so it does not shrink.
+  virtual float OnMinWidth(LayoutContext& context);
   // Arranges the children within bounds().
   virtual void OnArrange(LayoutContext& /*context*/) {}
 
@@ -264,6 +270,7 @@ class Widget {
   Rect extent_{};  // Covers bounds_ and all that is shown below the widget, after Arrange.
   bool needs_layout_ = true;
   std::vector<Measurement> measurements_;  // The latest ones, the oldest first.
+  std::optional<float> min_width_;
   std::vector<std::unique_ptr<Widget>> children_;
 };
 

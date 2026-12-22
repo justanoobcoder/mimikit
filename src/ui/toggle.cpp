@@ -116,6 +116,12 @@ class ToggleWidget : public Pressable {
     return LayOut(constraints.max, context).size;
   }
 
+  // The box or pill and the longest word of the label.
+  float OnMinWidth(LayoutContext& context) override {
+    const float label = children()[0]->MinWidth(context);
+    return label > 0 ? LabelX() + label : indicator_.width + (2 * kRingSpace);
+  }
+
   // Puts the box and the label in the middle of the height.
   void OnArrange(LayoutContext& context) override {
     const Placement placement =

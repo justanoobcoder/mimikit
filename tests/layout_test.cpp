@@ -123,7 +123,7 @@ TEST_CASE("children that do not fit overflow, and no size is negative") {
   CHECK(rest->bounds() == Rect{4, 164, 192, 0});
 }
 
-TEST_CASE("a row gives a child at most what is left") {
+TEST_CASE("children that cannot shrink reach past the end of their row") {
   Box a(150, 10);
   Box b(150, 10);
   Box c(150, 10);
@@ -131,8 +131,8 @@ TEST_CASE("a row gives a child at most what is left") {
   const Probe* third = c.probe;
   TestWindow window(Row({}, std::move(a.element), std::move(b.element), std::move(c.element)));
   window.Paint();
-  CHECK(second->bounds() == Rect{150, 0, 50, 100});
-  CHECK(third->bounds() == Rect{200, 0, 0, 100});
+  CHECK(second->bounds() == Rect{150, 0, 150, 100});
+  CHECK(third->bounds() == Rect{300, 0, 150, 100});
 }
 
 TEST_CASE("nested rows and columns") {
@@ -173,7 +173,7 @@ TEST_CASE("text in a row wraps to the width that is left") {
     Row({.align = Align::kStart}, std::move(first.element), std::move(text_box.element)));
   window.Paint();
   CHECK(probe->bounds().x == 150);
-  CHECK(probe->bounds().width == doctest::Approx(TextSize(text, 50).width));
+  CHECK(probe->bounds().width == 50);
   CHECK(probe->bounds().height == doctest::Approx(TextSize(text, 50).height));
 }
 
@@ -205,6 +205,198 @@ TEST_CASE("a window without a size is laid out and painted") {
   CHECK(probe->bounds().height == 0);
   TestWindow empty(Row({}));
   CHECK(empty.Paint(0, 0).items.empty());
+}
+
+// A text that can shrink to its longest word, "seven", and its width on one line.
+constexpr const char* kLong = "one two three four five six seven eight";
+
+TEST_CASE("text in a row gives a button after it its room") {
+  Box text_box(Text(kLong));
+  Box button(60, 10);
+  const Probe* text = text_box.probe;
+  const Probe* after = button.probe;
+  TestWindow window(Row({.gap = 4, .align = Align::kStart}, std::move(text_box.element),
+                        std::move(button.element)));
+  window.Paint();
+  CHECK(text->bounds().width == doctest::Approx(136));
+  CHECK(text->bounds().height == doctest::Approx(TextSize(kLong, 136).height));
+  CHECK(after->bounds() == Rect{140, 0, 60, 10});
+}
+
+TEST_CASE("children of a row shrink by what each can give up") {
+  // The first can give up all but "mmm", the second nothing, the third half as much as the first.
+  const std::string first = "mmm mmm mmm mmm mmm";
+  const std::string third = "mmm mmm mmm";
+  const float word = TextSize("mmm").width;
+  const float one = TextSize(first).width;
+  const float two = TextSize(third).width;
+  Box a{Text(first)};
+  Box b(30, 10);
+  Box c{Text(third)};
+  const Probe* left = a.probe;
+  const Probe* middle = b.probe;
+  const Probe* right = c.probe;
+  TestWindow window(Row({}, std::move(a.element), std::move(b.element), std::move(c.element)));
+  window.Paint(300);
+  const float part = (one + two + 30 - 300) / (one + two - (2 * word));
+  CHECK(left->bounds().width == doctest::Approx(one - ((one - word) * part)));
+  CHECK(middle->bounds().width == 30);
+  CHECK(right->bounds().width == doctest::Approx(two - ((two - word) * part)));
+  CHECK(right->bounds().x + right->bounds().width == doctest::Approx(300));
+}
+
+TEST_CASE("a row whose smallest widths do not fit reaches past its end") {
+  Box a{Text("mmmmmmmm mm")};
+  Box b(150, 10);
+  const Probe* text = a.probe;
+  const Probe* after = b.probe;
+  TestWindow window(Row({}, std::move(a.element), std::move(b.element)));
+  window.Paint();
+  CHECK(text->bounds().width == doctest::Approx(TextSize("mmmmmmmm").width));
+  CHECK(after->bounds().x == doctest::Approx(text->bounds().width));
+  CHECK(after->bounds().width == 150);
+}
+
+TEST_CASE("rows, columns, If and For in a row shrink to what is in them") {
+  const Signal<bool> shown(true);
+  Box button(40, 10);
+  Box nested(Row({.gap = 2, .padding = 3}, Text(kLong), std::move(button.element)));
+  Box column(Column({.padding = 5}, Text(kLong), Text("a")));
+  Box label{Text(kLong)};
+  const Probe* row = nested.probe;
+  const Probe* stack = column.probe;
+  const Probe* inner = label.probe;
+  const float word = TextSize("seven").width;
+  TestWindow window(Row({.gap = 4}, std::move(nested.element), std::move(column.element),
+                        If(shown, [&label] { return std::move(label.element); }),
+                        For(
+                          std::vector<int>{1}, [](int i) { return i; },
+                          [](const Signal<int>&) { return Text("end"); })));
+  const float end = TextSize("end").width;
+  window.Paint(400);
+  CHECK(row->bounds().width >= word + 2 + 40 + 6);
+  CHECK(stack->bounds().width >= word + 10);
+  CHECK(inner->bounds().width >= word);
+  CHECK(inner->bounds().x + inner->bounds().width + 4 + end <= 400.1F);
+
+  // Without room, each is at its smallest.
+  window.Paint(20);
+  CHECK(row->bounds().width == doctest::Approx(word + 2 + 40 + 6));
+  CHECK(stack->bounds().width == doctest::Approx(word + 10));
+  CHECK(inner->bounds().width == doctest::Approx(word));
+}
+
+TEST_CASE("a text with a line limit shrinks to its ellipsis") {
+  Box a{Text(kLong, {.max_lines = 1})};
+  Box b(190, 10);
+  const Probe* text = a.probe;
+  const Probe* after = b.probe;
+  TestWindow window(Row({}, std::move(a.element), std::move(b.element)));
+  window.Paint();
+  CHECK(text->bounds().width == doctest::Approx(TextSize("\u2026").width));
+  CHECK(after->bounds().width == 190);
+}
+
+TEST_CASE("a growing child of a row is not narrower than its smallest width") {
+  Box long_word(Text("mmmmmmmm"));
+  Box other(10, 10);
+  Box button(100, 10);
+  const Probe* first = long_word.probe;
+  const Probe* second = other.probe;
+  const Probe* last = button.probe;
+  const float word = TextSize("mmmmmmmm").width;
+  TestWindow window(Row({}, Grow(std::move(long_word.element)), Grow(std::move(other.element)),
+                        std::move(button.element)));
+  window.Paint(word + 140);
+  // The first would get half of what is left, which is less than its word.
+  CHECK(first->bounds().width == doctest::Approx(word));
+  CHECK(second->bounds().width == doctest::Approx(40));
+  CHECK(last->bounds().width == 100);
+
+  // The others shrink for it, and here there is nothing to shrink.
+  window.Paint(100);
+  CHECK(first->bounds().width == doctest::Approx(word));
+  CHECK(second->bounds().width == 10);
+  CHECK(last->bounds().x == doctest::Approx(word + 10));
+}
+
+TEST_CASE("the height of a row that shrinks is that of its arranged text") {
+  for (const Align align : {Align::kStretch, Align::kStart}) {
+    CAPTURE(static_cast<int>(align));
+    Box texts(Row({.align = Align::kStart}, Text(kLong), Text(kLong), Text("a")));
+    Box after(10, 10);
+    const Probe* first = texts.probe;
+    const Probe* next = after.probe;
+    TestWindow window(Column({.align = align}, std::move(texts.element), std::move(after.element)));
+    window.Paint(150);
+    float lowest = 0;
+    for (const std::unique_ptr<Widget>& child : first->children()[0]->children()) {
+      lowest = std::max(lowest, child->bounds().height);
+    }
+    CHECK(first->bounds().height == doctest::Approx(lowest));
+    CHECK(next->bounds().y == doctest::Approx(lowest));
+  }
+}
+
+TEST_CASE("a row without a bound shrinks nothing") {
+  Box a{Text(kLong)};
+  const Probe* text = a.probe;
+  // The inner row is measured without a bound by the outer one, which it fits in.
+  TestWindow window(Row({}, Row({}, std::move(a.element), Text("b"))));
+  window.Paint(1000);
+  CHECK(text->bounds().width == doctest::Approx(TextSize(kLong).width));
+}
+
+TEST_CASE("a row that fits measures each child once, and new widths shape nothing again") {
+  Box a(10, 10);
+  Box b(20, 10);
+  const Probe* first = a.probe;
+  const Probe* second = b.probe;
+  TestWindow window(Row({}, std::move(a.element), std::move(b.element), Text(kLong), Text("x")));
+  window.Paint(600);
+  // In Root's arrange: the children are measured with the size of the row.
+  CHECK(first->measures() == 1);
+  CHECK(second->measures() == 1);
+  const int matches = window.fonts.matches;
+  window.Paint(200);
+  window.Paint(90);
+  window.Paint(600);
+  CHECK(window.fonts.matches == matches);
+}
+
+TEST_CASE("the smallest widths of the widgets") {
+  Shaper shaper(TestFonts());
+  LayoutContext context{.shaper = shaper};
+  const auto smallest = [&context](Element element) {
+    return std::move(element).Take()->MinWidth(context);
+  };
+  const float word = smallest(Text(kLong));
+  CHECK(word == doctest::Approx(TextSize("seven").width));
+  CHECK(smallest(TextField({})) == style::kFieldMinWidth);
+  CHECK(smallest(Select({})) == style::kFieldMinWidth);
+  CHECK(smallest(ListView(
+          std::vector<int>{1}, [](int i) { return i; },
+          [](const Signal<int>&) { return Text("a"); })) == 0);
+  CHECK(smallest(Scroll(Text(kLong))) == word);
+  CHECK(smallest(ContextMenu(Text(kLong), [] { return std::vector<MenuItem>(); })) == word);
+  const float box = smallest(Checkbox({}));
+  CHECK(smallest(Checkbox({.label = kLong})) ==
+        doctest::Approx(box + style::kToggleLabelGap + word));
+  CHECK(smallest(Button({.label = kLong})) > TextSize(kLong).width);
+}
+
+TEST_CASE("a list in a row takes what the others leave") {
+  for (const bool first : {true, false}) {
+    CAPTURE(first);
+    Box other(40, 10);
+    Box view(ListView(
+      std::vector<int>{1}, [](int i) { return i; }, [](const Signal<int>&) { return Text("a"); }));
+    const Probe* probe = view.probe;
+    TestWindow window(first ? Row({}, std::move(view.element), std::move(other.element))
+                            : Row({}, std::move(other.element), std::move(view.element)));
+    window.Paint(600);
+    CHECK(probe->bounds().width == 560);
+  }
 }
 
 TEST_CASE("an unchanged tree is not laid out again") {

@@ -86,6 +86,7 @@ class ScrollWidget : public Widget {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     return MeasureChild(constraints.max.width, context);
   }
+  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
 
   void OnArrange(LayoutContext& context) override {
     content_height_ = MeasureChild(bounds().width, context).height;

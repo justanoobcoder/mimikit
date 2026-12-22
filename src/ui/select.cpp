@@ -130,6 +130,8 @@ class SelectWidget : public Pressable {
             .height = MeasureText(context).height + (2 * style::kFieldPaddingY)};
   }
 
+  float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
+
   // One line of text, cut off at the arrow.
   void OnArrange(LayoutContext& context) override {
     const Size text = MeasureText(context);

@@ -63,6 +63,7 @@ class Greyed : public Widget {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     return children()[0]->Measure(constraints, context);
   }
+  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
   void OnArrange(LayoutContext& context) override { children()[0]->Arrange(bounds(), context); }
 };
 
@@ -145,6 +146,7 @@ class ContextMenuWidget : public MenuOwner {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     return children()[0]->Measure(constraints, context);
   }
+  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
   void OnArrange(LayoutContext& context) override { children()[0]->Arrange(bounds(), context); }
 
  private:

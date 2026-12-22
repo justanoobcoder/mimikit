@@ -52,6 +52,16 @@ class TextWidget : public Widget {
     return layout_ ? layout_->size() : Size{};
   }
 
+  // The longest word, or with a limit of lines the ellipsis.
+  float OnMinWidth(LayoutContext& context) override {
+    Prepare(context);
+    if (!prepared_) {
+      return 0;
+    }
+    return max_lines_ > 0 ? std::min(prepared_->EllipsisWidth(), prepared_->natural_width())
+                          : prepared_->min_width();
+  }
+
   // The width may differ from the one that was measured with.
   void OnArrange(LayoutContext& context) override { Wrap(bounds().width, context); }
 
@@ -73,8 +83,8 @@ class TextWidget : public Widget {
     RequestPaint();
   }
 
-  // Makes `layout_` the text wrapped at `width`. Leaves it empty if the text cannot be shaped.
-  void Wrap(std::optional<float> width, LayoutContext& context) {
+  // Makes `prepared_` show `text_`. Leaves it empty if the text cannot be shaped.
+  void Prepare(LayoutContext& context) {
     if (outdated_) {
       outdated_ = false;
       prepared_.reset();
@@ -86,6 +96,11 @@ class TextWidget : public Widget {
         context.error = std::move(prepared).error();
       }
     }
+  }
+
+  // Makes `layout_` the text wrapped at `width`. Leaves it empty if the text cannot be shaped.
+  void Wrap(std::optional<float> width, LayoutContext& context) {
+    Prepare(context);
     if (prepared_ && (!layout_ || width != wrapped_at_)) {
       layout_ = prepared_->Wrap(width, max_lines_);
       wrapped_at_ = width;

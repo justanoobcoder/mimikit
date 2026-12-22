@@ -460,16 +460,21 @@ Element Column(FlexOptions options, Children... children) {
   return detail::MakeColumn(options, detail::Collect(std::move(children)...));
 }
 
-// Places its children beside each other, from left to right. A child gets the width it needs, but
-// at most what the children before it left, unless it was made to grow, see Grow.
+// Places its children beside each other, from left to right. A child gets the width it needs,
+// unless it was made to grow, see Grow. If they are too wide together, those that can be narrower
+// shrink, each by its share of what they can give up: text to its longest word, or with max_lines
+// to the ellipsis; a TextField or Select to a small width; a ListView to nothing; a Column or Row
+// to what its children need. Others, such as buttons, keep their width. What still does not fit
+// reaches past the right edge.
 template <std::same_as<Element>... Children>
 Element Row(FlexOptions options, Children... children) {
   return detail::MakeRow(options, detail::Collect(std::move(children)...));
 }
 
 // Lets `element` take the space that its siblings in a Column or a Row leave. Several growing
-// children share it in proportion to their factors, whatever their contents need. A factor of 0 or
-// less does not grow. Returns the same element.
+// children share it in proportion to their factors, whatever their contents need, but in a Row none
+// is made narrower than it can be, see Row. A factor of 0 or less does not grow. Returns the same
+// element.
 Element Grow(Element element, float factor = 1);
 
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the

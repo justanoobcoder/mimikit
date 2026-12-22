@@ -142,11 +142,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Layout
 
-- **Nothing shrinks in a row.** Children get their width from left to right, so long text before a button leaves it no
-  room, and text that gets no width puts each letter on its own line, where it has no area and is not painted. Make the
-  text grow, which gives it what the others leave. Shrinking would need each widget to tell its smallest width.
+- **A long word makes a row too wide.** A `Text` shrinks in a `Row` only to its longest word, also with `Grow`, so a
+  path or a link without spaces pushes what follows it past the end. It still breaks where nothing has to shrink, such
+  as when it is alone in its row. With `max_lines` it is cut with an ellipsis instead.
 - **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content and reaches past the column,
-  because nothing shrinks in a column either.
+  because nothing shrinks in a column.
 - **Every child is still looked at when painting**, to see whether it is in view. This is one comparison each; use a
   `ListView` for very many rows.
 

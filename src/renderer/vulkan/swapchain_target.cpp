@@ -1,9 +1,8 @@
 #include "renderer/vulkan/swapchain_target.hpp"
 
-#define VK_USE_PLATFORM_WAYLAND_KHR
-// Only forward-declares Wayland's types, so no Wayland header is needed.
 #include <utility>
 
+// Only forward-declares Wayland's types, so no Wayland header is needed.
 #include <vulkan/vulkan_wayland.h>
 
 #include "renderer/vulkan/check.hpp"

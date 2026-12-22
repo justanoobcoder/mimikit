@@ -61,5 +61,8 @@ test(
   vulkan_renderer_tests,
   # Unloading the driver loses its global pointers, which LeakSanitizer then reports as leaks. The
   # loader reads this when the process starts, so the test cannot set it.
-  env: {'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1'},
+  env: {
+    'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1',
+    'TSAN_OPTIONS': 'suppressions=' + meson.current_source_dir() / 'tsan.supp',
+  },
 )

@@ -20,8 +20,8 @@ struct NativeSurface {
 
 // Pixels read back from the GPU: 8-bit RGBA with premultiplied alpha, rows without padding.
 struct Image {
-  PixelSize size;
-  std::vector<uint8_t> rgba;
+  PixelSize size{};
+  std::vector<uint8_t> rgba{};
 };
 
 // The drawing surface of one window. Belongs to the render thread, like its renderer.

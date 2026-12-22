@@ -13,12 +13,10 @@ project(
   ],
 )
 
-# Vulkan and other C structs are filled with designated initializers, which zero the rest on purpose.
-add_project_arguments('-Wno-missing-field-initializers', language: 'cpp')
-
 include_dirs = include_directories('include', 'src')
 
 subdir('src')
+subdir('demo')
 subdir('tests')
 
 install_subdir('include/mimikit', install_dir: get_option('includedir'))

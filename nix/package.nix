@@ -24,6 +24,7 @@ stdenv.mkDerivation {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
+      ../demo
       ../include
       ../meson.build
       ../src

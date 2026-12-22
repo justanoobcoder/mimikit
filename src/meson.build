@@ -12,6 +12,8 @@ subdir('renderer/vulkan')
 mimikit_lib = shared_library(
   'mimikit',
   mimikit_sources,
+  # Vulkan structs are filled with designated initializers, which zero the rest on purpose.
+  cpp_args: '-Wno-missing-field-initializers',
   dependencies: mimikit_deps,
   include_directories: include_dirs,
   version: meson.project_version(),

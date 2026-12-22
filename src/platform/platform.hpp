@@ -57,8 +57,9 @@ class PlatformWindow {
   virtual NativeSurface native_surface() const = 0;
 
   // Captures the surface state that belongs to a frame drawn for the metrics last sent to
-  // `OnConfigure`. The render thread runs the result right before it presents that frame; the
-  // window must still exist then. `OnFrameDone` follows once the frame was shown.
+  // `OnConfigure`. The render thread runs the result right before it presents that frame, in the
+  // order the frames were prepared; the window must still exist then. `OnFrameDone` follows once
+  // the frame was shown.
   virtual std::move_only_function<void()> PrepareCommit() = 0;
 };
 

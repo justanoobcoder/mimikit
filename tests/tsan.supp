@@ -1,0 +1,2 @@
+# lavapipe is not built with ThreadSanitizer, which therefore misses its synchronization.
+race:libvulkan_lvp.so

@@ -168,6 +168,7 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         }
         // Another window of the app is used as if there were no popup.
         if (PopupOf(id) != nullptr && event.action != PointerAction::kLeave) {
+          windows_.find(id)->second.root->TrackPointer(event.position);
           return;
         }
         windows_.find(id)->second.root->OnPointer(event);

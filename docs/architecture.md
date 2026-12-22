@@ -235,7 +235,9 @@ its widget or one above it.
   and skips the subtrees that `Arrange` computed to lie elsewhere. A widget overrides it to take the pointer from its
   children or, like `Scroll`, to limit them.
 - **Hover.** The `Root` remembers where the pointer is and hit tests again on every pointer event and in `Paint`, after
-  the layout and before painting. So a widget that moved under a still pointer is found in the same frame.
+  the layout and before painting. So a widget that moved under a still pointer is found in the same frame. While a popup
+  is open nothing in its window is hovered, as a press there only closes it. `AppCore` still tells the `Root` where the
+  pointer is, for when the popup has closed.
 - **Capture.** A press of the primary button captures the pointer: the pressed widget gets every pointer event until the
   release, and nothing else is hovered. `kLeave`, the window losing the focus, and the widget being detached or calling
   `DropInput` end the press early, which the widget learns as a `kLeave`.
@@ -486,9 +488,10 @@ the pointer is the selected one and a release chooses (`src/ui/list_view.hpp`), 
 A press of the secondary button, after it has moved the focus, or the Menu key or Shift+F10, makes the `Root` call
 `Widget::OnContextMenu` on the widget under the pointer or with the focus, and then on its ancestors until one opens a
 menu. A key that opens none is handled like any other. The `ContextRequest` says where the menu belongs: at the pointer,
-at the caret of a text field, or at the widget. A `ListView` that gets a request of its own passes it to a row: it
-selects the row at the pointer and asks from the widget there up, or scrolls to the selected row, arranging at once, and
-asks the row and what only wraps its content.
+at the caret of a text field, or at the widget. One that clips its children, such as a `Scroll`, can be as large as the
+screen, with no room beside it, so there it is at a corner of what is seen. A `ListView` that gets a request of its own
+passes it to a row: it selects the row at the pointer and asks from the widget there up, or scrolls to the selected row,
+arranging at once, and asks the row and what only wraps its content. A menu around the list then opens at that row too.
 
 A widget with a menu is a `MenuOwner` (`src/ui/context_menu.hpp`). The menu is the same kind of list as in a `Select`,
 with a row for each item and for each separator; `detail::ListRows::enabled` keeps the pointer, the keys and typing away

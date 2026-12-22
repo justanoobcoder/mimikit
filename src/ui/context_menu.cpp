@@ -116,15 +116,8 @@ Size MenuSize(const std::vector<MenuRow>& rows, LayoutContext& context) {
     width = std::max(width, BuildRow(row).Take()->Measure({}, context).width);
   }
   width = std::min(std::ceil(width), style::kMenuMaxWidth - kAround);
-  float height = kAround;
-  for (const MenuRow& row : rows) {
-    height +=
-      BuildRow(row)
-        .Take()
-        ->Measure({.min = {.width = width}, .max = {.width = width, .height = kUnbounded}}, context)
-        .height;
-  }
-  return {.width = width + kAround, .height = std::ceil(std::min(height, style::kPopupMaxHeight))};
+  const auto build = [&rows](size_t index) { return BuildRow(rows[index]); };
+  return {.width = width + kAround, .height = PopupHeight(rows.size(), build, width, context)};
 }
 
 // Its one child, with a menu on it.
@@ -139,7 +132,7 @@ class ContextMenuWidget : public MenuOwner {
 
   float line_height() const override { return children()[0]->line_height(); }
 
-  bool OnContextMenu(const ContextRequest& request) override {
+  bool OnContextMenu(ContextRequest& request) override {
     std::vector<MenuItem> items = Untracked(items_);
     if (items.empty()) {
       return false;
@@ -170,31 +163,37 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
   }
   LayoutContext context{.shaper = *shaper()};  // There is one, as the request came through a Root.
   const Size size = MenuSize(rows, context);
-  const Point corner = ToWindow({.x = bounds().x, .y = bounds().y});
+  const Point at = FromWindow({.x = anchor.x, .y = anchor.y});
 
   // Signals of this opening only: what a popup that is about to go does then reaches nothing.
   const Signal<bool> open(true);
   const Signal<std::optional<size_t>> chosen(std::nullopt);
-  menu_open_ = true;
-  RequestPaint();
-  menu_effect_.emplace([this, open, chosen, items = std::move(items)] {
+  menu_effect_.emplace([this, open, chosen, items = std::move(items)]() mutable {
     if (open.get()) {
       return;
     }
     ClosePopup();
     MenuClosed();
     const std::optional<size_t> index = chosen.Peek();
-    if (index && items[*index].on_click) {
+    const std::function<void()> on_click =
+      index ? std::move(items[*index].on_click) : std::function<void()>();
+    // Destroys this function and the items, which may hold a lot.
+    menu_effect_.reset();
+    if (on_click) {
       const detail::UntrackedScope untracked;
-      items[*index].on_click();  // Last, as it may destroy this widget.
+      on_click();  // Last, as it may destroy the widget.
     }
   });
   auto menu = MakeMenu(std::make_unique<MenuRows>(std::move(rows), chosen, open));
-  OpenPopup(size, Element(std::make_unique<PopupPanel>(std::move(menu), open)),
-            Rect{.x = anchor.x - corner.x,
-                 .y = anchor.y - corner.y,
-                 .width = anchor.width,
-                 .height = anchor.height});
+  menu_open_ = OpenPopup(size, Element(std::make_unique<PopupPanel>(std::move(menu), open)),
+                         Rect{.x = at.x - bounds().x,
+                              .y = at.y - bounds().y,
+                              .width = anchor.width,
+                              .height = anchor.height});
+  if (!menu_open_) {
+    menu_effect_.reset();
+  }
+  RequestPaint();
 }
 
 void MenuOwner::OnPopupClosed() {

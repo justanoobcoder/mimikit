@@ -688,7 +688,23 @@ TEST_CASE("a row without a menu leaves the request to the menu around the list")
   window.root.OnPopupClosed();
   Down(window, Key::kMenu);
   CHECK(asked == 2);
-  CHECK(window.host.popups.back().anchor == Rect{.width = 200, .height = 100});
+  // At the selected row: the list may be as large as the screen, with no room beside it.
+  CHECK(window.host.popups.back().anchor == Rect{.y = 30, .width = 200, .height = 30});
+}
+
+TEST_CASE("a menu around a list without a selected row opens at the corner of the list") {
+  std::vector<int> items = Range(10);
+  TestWindow window(ContextMenu(
+    ListView(
+      items, [](int item) { return item; }, [](const Signal<int>&) { return Box(10, 30).element; },
+      {.selected = Selection{std::nullopt}}),
+    [] { return std::vector<MenuItem>{{.label = "new"}}; }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kMenu);
+  REQUIRE(window.host.popups.size() == 1);
+  CHECK(window.host.popups[0].anchor == Rect{.width = 1, .height = 1});
 }
 
 TEST_CASE("the menu of a row closes when its row is scrolled away") {

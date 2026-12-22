@@ -1,6 +1,9 @@
 #ifndef MIMIKIT_UI_POPUP_PANEL_HPP_
 #define MIMIKIT_UI_POPUP_PANEL_HPP_
 
+#include <cstddef>
+#include <functional>
+
 #include "core/input.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/signal.hpp"
@@ -24,6 +27,11 @@ class PopupPanel : public Widget {
  private:
   const Signal<bool> open_;
 };
+
+// Returns the height of a popup with `count` rows, which `build` makes, that are `width` wide
+// inside of the panel. At most style::kPopupMaxHeight.
+float PopupHeight(std::size_t count, const std::function<Element(std::size_t)>& build, float width,
+                  LayoutContext& context);
 
 }  // namespace mimikit
 

@@ -116,7 +116,7 @@ class ListWidget : public Widget {
 
   // Passes a request for the list itself on to a row: the one at the pointer, which it selects
   // first, or for a key the selected one. A menu has no menus of its own.
-  bool OnContextMenu(const ContextRequest& request) override {
+  bool OnContextMenu(ContextRequest& request) override {
     if (menu_ || request.target != this) {
       return false;
     }
@@ -313,8 +313,9 @@ class ListWidget : public Widget {
     return false;
   }
 
-  // Scrolls to the selected row and asks it, and what only wraps its content, for a menu at it.
-  bool AskSelectedRow(ContextRequest request) {
+  // Scrolls to the selected row and asks it, and what only wraps its content, for a menu at it. A
+  // menu of what is around the list goes there too.
+  bool AskSelectedRow(ContextRequest& request) {
     if (!selected_) {
       return false;
     }
@@ -324,14 +325,11 @@ class ListWidget : public Widget {
     Arrange(bounds(), context);
     const auto found = std::ranges::find(indices_, *selected_);
     Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
-    const Point corner = widget->ToWindow({.x = widget->bounds().x, .y = widget->bounds().y});
-    request.anchor = {.x = corner.x,
-                      .y = corner.y,
-                      .width = widget->bounds().width,
-                      .height = widget->bounds().height};
+    request.anchor = widget->PlaceInWindow(widget->bounds());
+    ContextRequest of_row = request;
     while (widget != nullptr && !widget->focusable()) {
-      request.target = widget;
-      if (widget->OnContextMenu(request)) {
+      of_row.target = widget;
+      if (widget->OnContextMenu(of_row)) {
         return true;
       }
       widget = widget->children().size() == 1 ? widget->children()[0].get() : nullptr;

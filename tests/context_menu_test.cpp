@@ -403,5 +403,57 @@ TEST_CASE("a menu follows where it was asked for, and closes when that is out of
   CHECK(window.host.popups_closed == 1);
 }
 
+TEST_CASE("nothing is hovered while a menu is open, and then what the pointer is over") {
+  Fixture f;
+  f.Open();
+  f.window.Paint(300, 200);
+  f.log.clear();
+  f.window.root.TrackPointer({.x = 10, .y = 100});
+  f.window.Paint(300, 200);
+  CHECK(f.log.empty());
+  SUBCASE("beside the widget") {
+    Down(*f.popup, Key::kEscape);
+    f.window.Paint(300, 200);
+    CHECK(f.log.empty());
+  }
+  SUBCASE("on the widget") {
+    f.window.root.TrackPointer({.x = 10, .y = 10});
+    Down(*f.popup, Key::kEscape);
+    f.window.Paint(300, 200);
+    CHECK(f.log == Log{"child over"});
+  }
+}
+
+TEST_CASE("a menu that a key opens during a press ends the press") {
+  Fixture f;
+  Send(f.window, PointerAction::kMove, 10, 10);
+  Press(f.window, 10, 10);
+  f.log.clear();
+  Down(f.window, Key::kMenu);
+  REQUIRE(f.window.host.popups.size() == 1);
+  // The release does not come here.
+  CHECK(f.log == Log{"child leave"});
+}
+
+TEST_CASE("a closed menu keeps nothing of its items") {
+  Fixture f;
+  const auto held = std::make_shared<int>(0);
+  f.items[1].on_click = [held] { ++*held; };
+  TestWindow& popup = f.Open();
+  f.items.clear();
+  CHECK(held.use_count() == 2);
+  Down(popup, Key::kDown);
+  Down(popup, Key::kDown);
+  SUBCASE("after a choice") {
+    Down(popup, Key::kEnter);
+    CHECK(*held == 1);
+  }
+  SUBCASE("after Escape") {
+    Down(popup, Key::kEscape);
+    CHECK(*held == 0);
+  }
+  CHECK(held.use_count() == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

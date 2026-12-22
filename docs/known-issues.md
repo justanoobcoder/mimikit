@@ -121,6 +121,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No submenus, icons, shortcuts shown beside the labels, menu bars or buttons that open a menu.**
 - **A press of the secondary button in another window of the app, while a popup is open, only closes the popup**: the
   new menu is refused until the old popup is gone.
+- **A menu around a `ListView` stays where it is when the list is scrolled**, as the list itself does not move. The menu
+  of a row follows the row.
 - **The keys open the menu of a row of a `ListView` only if the row as a whole has it**, not one of several widgets in
   the row.
 

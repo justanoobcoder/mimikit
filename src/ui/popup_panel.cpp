@@ -1,6 +1,9 @@
 #include "ui/popup_panel.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
 #include <utility>
 
 #include "ui/style.hpp"
@@ -40,6 +43,16 @@ void PopupPanel::OnArrange(LayoutContext& context) {
                           .width = std::max(bounds().width - (2 * kAround), 0.0F),
                           .height = std::max(bounds().height - (2 * kAround), 0.0F)},
                          context);
+}
+
+float PopupHeight(std::size_t count, const std::function<Element(std::size_t)>& build, float width,
+                  LayoutContext& context) {
+  const Constraints row{.min = {.width = width}, .max = {.width = width, .height = kUnbounded}};
+  float height = 2 * style::kPopupPadding;
+  for (std::size_t index = 0; index < count && height < style::kPopupMaxHeight; ++index) {
+    height += build(index).Take()->Measure(row, context).height;
+  }
+  return std::ceil(std::min(height, style::kPopupMaxHeight));
 }
 
 }  // namespace mimikit

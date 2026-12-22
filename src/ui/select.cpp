@@ -71,12 +71,12 @@ class SelectWidget : public Pressable {
     }
     if (event.pressed && count_ > 0) {
       const int last = count_ - 1;
-      const int now = selected_.Peek();
+      const int chosen = selected_.Peek();
       const bool down = event.key == Key::kDown;
-      if (now < 0 || now > last) {
+      if (chosen < 0 || chosen > last) {
         selected_.set(down ? 0 : last);
       } else {
-        selected_.set(std::clamp(now + (down ? 1 : -1), 0, last));
+        selected_.set(std::clamp(chosen + (down ? 1 : -1), 0, last));
       }
     }
     return true;
@@ -119,7 +119,9 @@ class SelectWidget : public Pressable {
     LayoutContext context{.shaper = *shaper()};  // There is one, as the click came through a Root.
     const Size size = PopupSize(context);
     open_.set(true);
-    OpenPopup(size, MakeContent());
+    if (!OpenPopup(size, MakeContent())) {
+      open_.set(false);
+    }
   }
   bool clicks_on_enter() const override { return true; }
 
@@ -168,24 +170,13 @@ class SelectWidget : public Pressable {
 
   // As wide as this widget, and as high as the items, up to a limit.
   Size PopupSize(LayoutContext& context) const {
-    const float around = 2 * style::kPopupPadding;
     const float width = std::ceil(bounds().width);
-    const float inside = std::max(width - around, 0.0F);
-    float height = 0;
-    int index = 0;
-    for (std::string& text : items_.get()) {
-      const Signal<Option> option({.index = index++, .text = std::move(text)});
-      height +=
-        OptionRow(option)
-          .Take()
-          ->Measure({.min = {.width = inside}, .max = {.width = inside, .height = kUnbounded}},
-                    context)
-          .height;
-      if (height + around > style::kPopupMaxHeight) {
-        break;
-      }
-    }
-    return {.width = width, .height = std::ceil(std::min(height + around, style::kPopupMaxHeight))};
+    const std::vector<std::string> items = items_.get();
+    const auto build = [&items](size_t index) {
+      return OptionRow(Signal<Option>({.index = static_cast<int>(index), .text = items[index]}));
+    };
+    const float inside = std::max(width - (2 * style::kPopupPadding), 0.0F);
+    return {.width = width, .height = PopupHeight(items.size(), build, inside, context)};
   }
 
   // Refers to signals only, as it may outlive this widget.

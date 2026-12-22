@@ -55,8 +55,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
         rect.width = style::kCaretWidth;
       }
     }
-    const Point at = ToWindow({.x = rect.x, .y = rect.y});
-    return {.x = at.x, .y = at.y, .width = rect.width, .height = rect.height};
+    return PlaceInWindow(rect);
   }
 
   TextInputClient* text_input() override { return this; }
@@ -80,7 +79,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     }
   }
 
-  bool OnContextMenu(const ContextRequest& request) override {
+  bool OnContextMenu(ContextRequest& request) override {
     if (disabled_) {
       return false;
     }

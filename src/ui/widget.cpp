@@ -116,6 +116,11 @@ Point Widget::ToWindow(Point point) const {
   return point;
 }
 
+Rect Widget::PlaceInWindow(const Rect& area) const {
+  const Point corner = ToWindow({.x = area.x, .y = area.y});
+  return {.x = corner.x, .y = corner.y, .width = area.width, .height = area.height};
+}
+
 Widget* Widget::HitTest(Point point) {
   for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
     // Nothing of a child is outside of its extent.
@@ -246,10 +251,9 @@ void Widget::RequestPaste() {
   }
 }
 
-void Widget::OpenPopup(Size size, Element content, std::optional<Rect> anchor) {
-  if (Root* root = FindRoot()) {
-    root->OpenPopup(*this, size, std::move(content), anchor);
-  }
+bool Widget::OpenPopup(Size size, Element content, std::optional<Rect> anchor) {
+  Root* root = FindRoot();
+  return root != nullptr && root->OpenPopup(*this, size, std::move(content), anchor);
 }
 
 void Widget::ClosePopup() {

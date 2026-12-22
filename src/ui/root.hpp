@@ -35,6 +35,8 @@ class Root {
   // Batch, so that effects run once the widgets have handled it.
 
   void OnPointer(const PointerEvent& event);
+  // Where the pointer is while a popup is open. Nothing is told about it, and nothing is hovered.
+  void TrackPointer(Point position) { pointer_ = position; }
   // Goes to the widget under the pointer, and up until one uses it.
   void OnScroll(const ScrollEvent& event);
   // Tab and Shift+Tab move the focus; other keys go to the focused widget.
@@ -69,7 +71,7 @@ class Root {
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
   void RequestPaste(const Widget& widget);
-  void OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
+  bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
@@ -122,7 +124,7 @@ class Root {
   // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.
   void UpdateHover();
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
-  static bool RequestContextMenu(Widget& target, const ContextRequest& request);
+  static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
   // Tells the host which text field input methods write to: the focused one, but none while there

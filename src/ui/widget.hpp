@@ -46,7 +46,8 @@ struct ContextRequest {
   const Widget* target = nullptr;
   bool by_pointer = false;  // A press of the secondary button, and not a key.
   // Where the menu belongs, in window coordinates: a point for the pointer, or else the caret of a
-  // text field or the whole target.
+  // text field, the selected row of a list, a corner of any other widget that clips its children,
+  // as those can fill the window, or the whole target.
   Rect anchor{};
 };
 
@@ -114,6 +115,8 @@ class Widget {
   Point FromWindow(Point point) const;
   // Turns a point in the coordinates of bounds() of this widget into one of the window.
   Point ToWindow(Point point) const;
+  // Returns where `area`, in the coordinates of bounds(), is in the window.
+  Rect PlaceInWindow(const Rect& area) const;
   // Whether no child is shown outside bounds().
   virtual bool clips_children() const { return false; }
   // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
@@ -144,8 +147,8 @@ class Widget {
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }
   // A request for a context menu, from this widget or one below it. Returns whether a menu was
-  // opened, or else the parent gets it.
-  virtual bool OnContextMenu(const ContextRequest& /*request*/) { return false; }
+  // opened, or else the parent gets it, with what this one changed in the request.
+  virtual bool OnContextMenu(ContextRequest& /*request*/) { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}
@@ -217,8 +220,9 @@ class Widget {
   // response to input. The popup follows this widget when it moves or is scrolled. It is closed
   // when this widget leaves the tree or calls DropInput, when nothing of the anchor is seen any
   // more, and when it moves and the window system cannot move the popup. `content` may outlive the
-  // widget for a moment, so it must not refer to it.
-  void OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
+  // widget for a moment, so it must not refer to it. Returns whether it is about to be shown: not
+  // while there is another one, and then OnPopupClosed is not called.
+  bool OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;

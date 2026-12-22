@@ -29,6 +29,17 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Glyphs left out are not reported**, neither for a broken font nor for a full atlas: there is no logging yet. The
   counts are in `GetAtlasStats`.
 - **Bitmap glyphs larger than their largest strike** are scaled up without smoothing, so very large emoji look blocky.
+- **A font file truncated or rewritten in place while mapped crashes the process** with `SIGBUS`, or shows garbage.
+  Package managers replace files instead, which is safe. Copying every font into memory would cost tens of megabytes for
+  CJK and emoji fonts.
+- **Fonts installed or removed while the app runs are not noticed.** Lookups are cached for the life of the provider.
+- **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
+- **No tab stops.** A tab is as wide as a space, and other control characters are invisible or spaces.
+- **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
+  as a fallback in the middle of an Arabic word.
+- **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
+  left like the others.
+- **Laying out wraps every paragraph from scratch**, on the UI thread. Long documents would need incremental layout.
 
 ## Vulkan
 
@@ -41,22 +52,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   thread, so this needs a measurement in fullscreen first.
 - **Format and present mode are queried again on every resize.** Caching them saved 0.4 ms per resize on lavapipe and
   nothing on NVIDIA, which is not worth the state.
-
-## Fonts
-
-- **A font file truncated or rewritten in place while mapped crashes the process** with `SIGBUS`, or shows garbage.
-  Package managers replace files instead, which is safe. Copying every font into memory would cost tens of megabytes for
-  CJK and emoji fonts.
-- **Fonts installed or removed while the app runs are not noticed.** Lookups are cached for the life of the provider.
-- **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
-
-- **No tab stops.** A tab is as wide as a space, and other control characters are invisible or spaces.
-- **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
-  as a fallback in the middle of an Arabic word.
-
-- **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
-  left like the others.
-- **Laying out wraps every paragraph from scratch**, on the UI thread. Long documents would need incremental layout.
 
 ## Tests
 

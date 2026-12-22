@@ -13,8 +13,6 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
-| `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface | |
-
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces | |
@@ -90,6 +88,13 @@ scale. A glyph is a quad of the size of its bitmap on whole pixels, so each frag
 is rounded to a quarter of a pixel, which picks one of four rasterizations; its baseline to a whole pixel. Glyphs far
 outside the frame are not rasterized.
 
+### Rasterizing
+
+`GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a
+quarter-pixel subpixel position, or premultiplied RGBA for color glyphs. Fonts that only have bitmaps, such as Noto
+Color Emoji, are scaled from the nearest strike by averaging areas, and have no subpixel positions. A face stays open,
+and its file mapped, until `ForgetUnused`, which the atlas calls when it replaces an image.
+
 ### The glyph atlas
 
 The renderer has one atlas for all its windows: an 8-bit image for coverage and an RGBA one for color glyphs. Both are
@@ -141,13 +146,6 @@ line to know how wide each part is, then fills each line up to the last break op
 line breaks between grapheme clusters. Each line is then shaped again where an item is cut, so no glyph chosen for its
 neighbour survives a break, and a line that came out wider than estimated gives up its last word. A line is as high as
 the tallest font on it, and an empty one as the matched font.
-
-## Text
-
-`GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a
-quarter-pixel subpixel position, or premultiplied RGBA for color glyphs. Fonts that only have bitmaps, such as Noto
-Color Emoji, are scaled from the nearest strike by averaging areas, and have no subpixel positions. A face stays open,
-and its file mapped, until `ForgetUnused`, which the atlas calls when it replaces an image.
 
 ## Errors
 

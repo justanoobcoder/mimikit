@@ -59,10 +59,12 @@ test(
 
 vulkan_renderer_tests = executable(
   'vulkan_renderer_tests',
+  'golden_test.cpp',
+  'test_fonts.cpp',
   'test_main.cpp',
   'vulkan_renderer_test.cpp',
   # One test drives the renderer's parts by hand.
-  dependencies: [mimikit_dep, doctest_dep, dependency('vulkan')],
+  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('vulkan')],
   # As for the library, whose headers it includes.
   cpp_args: '-Wno-missing-field-initializers',
 )
@@ -72,6 +74,7 @@ test(
   # Unloading the driver loses its global pointers, which LeakSanitizer then reports as leaks. The
   # loader reads this when the process starts, so the test cannot set it.
   env: {
+    'MIMIKIT_GOLDEN_DIR': meson.current_source_dir() / 'golden',
     'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1',
     'TSAN_OPTIONS': 'suppressions=' + meson.current_source_dir() / 'tsan.supp',
   },

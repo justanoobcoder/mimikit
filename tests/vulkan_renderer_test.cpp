@@ -19,6 +19,7 @@
 #include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/pipeline.hpp"
+#include "validated_renderer.hpp"
 
 namespace mimikit {
 namespace {
@@ -33,71 +34,6 @@ constexpr Color kClear{0, 0, 0, 0};
 constexpr Pixel kRedPixel{255, 0, 0, 255};
 constexpr Pixel kGreenPixel{0, 255, 0, 255};
 constexpr Pixel kWhitePixel{255, 255, 255, 255};
-
-// Makes Vulkan render on lavapipe when the dev shell or the package asks for it, with nothing but
-// the validation layer, which also checks synchronisation.
-void PrepareEnvironment() {
-  if (const char* icd = getenv("MIMIKIT_TEST_ICD"); icd != nullptr) {
-    setenv("VK_DRIVER_FILES", icd, 1);
-    // A session may set this to hide drivers such as lavapipe.
-    unsetenv("VK_LOADER_DRIVERS_SELECT");
-  }
-  setenv("VK_LOADER_LAYERS_DISABLE", "~implicit~", 1);
-  setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);
-  // Without it, what shaders read is not checked, such as the atlas that uploads write to.
-  setenv("VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC", "1", 1);
-}
-
-// A renderer with validation; the test fails if the layer ever complains.
-class ValidatedRenderer {
- public:
-  ValidatedRenderer() {
-    PrepareEnvironment();
-    auto created = CreateVulkanRenderer({
-      .validation = true,
-      .on_validation_message =
-        [this](std::string_view message) { messages_.emplace_back(message); },
-    });
-    const std::string error = created ? "" : created.error().message;
-    CHECK_MESSAGE(created.has_value(), error);
-    if (created) {
-      renderer_ = std::move(*created);
-    }
-  }
-  ValidatedRenderer(const ValidatedRenderer&) = delete;
-  ValidatedRenderer& operator=(const ValidatedRenderer&) = delete;
-  ~ValidatedRenderer() {
-    // Destroying is validated too.
-    renderer_.reset();
-    for (const std::string& message : messages_) {
-      FAIL_CHECK(message);
-    }
-  }
-
-  Renderer* get() const { return renderer_.get(); }
-
-  // Returns an image of the right size, black if drawing failed.
-  Image Draw(const Frame& frame) const {
-    Image blank{.size = frame.pixel_size};
-    blank.rgba.resize(std::size_t{frame.pixel_size.width} * frame.pixel_size.height * 4);
-    if (!renderer_) {
-      return blank;
-    }
-    auto image = renderer_->DrawToImage(frame);
-    const std::string error = image ? "" : image.error().message;
-    CHECK_MESSAGE(image.has_value(), error);
-    if (!image) {
-      return blank;
-    }
-    CHECK(image->size == frame.pixel_size);
-    CHECK(image->rgba.size() == blank.rgba.size());
-    return std::move(*image);
-  }
-
- private:
-  std::vector<std::string> messages_;
-  std::unique_ptr<Renderer> renderer_;
-};
 
 Pixel At(const Image& image, uint32_t x, uint32_t y) {
   const std::size_t offset = (std::size_t{y} * image.size.width + x) * 4;

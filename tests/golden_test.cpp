@@ -1,0 +1,129 @@
+// Compares whole pictures of text with the ones in tests/golden, on lavapipe and with fixed fonts.
+// See "Golden images" in docs/development.md for how to update them.
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "renderer/renderer.hpp"
+#include "scene/frame.hpp"
+#include "test_fonts.hpp"
+#include "text/shaper.hpp"
+#include "text/text_layout.hpp"
+#include "validated_renderer.hpp"
+
+namespace mimikit {
+namespace {
+
+// How far a channel may be off: blending is rounded differently by other CPUs.
+constexpr int kTolerance = 2;
+
+constexpr Size kSize{.width = 240, .height = 88};
+
+// Draws `text` in black on white, wrapped to the frame.
+Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
+  Frame frame{.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                             static_cast<uint32_t>(std::lround(kSize.height * scale))},
+              .scale = scale,
+              .background = {1, 1, 1, 1}};
+  FontconfigProvider* fonts = TestFonts();
+  REQUIRE(fonts != nullptr);
+  Shaper shaper(*fonts);
+  constexpr float kMargin = 8;
+  const auto layout = TextLayout::Create(shaper, text, {.size = 16}, kSize.width - (2 * kMargin));
+  REQUIRE(layout.has_value());
+  CHECK(layout->size().height <= kSize.height - (2 * kMargin));
+  for (GlyphRun& run : layout->GlyphRuns({kMargin, kMargin})) {
+    frame.items.emplace_back(std::move(run));
+  }
+  return renderer.Draw(frame);
+}
+
+// Encodes an opaque image as a binary PPM, which needs no library.
+std::string ToPpm(const Image& image) {
+  std::string ppm =
+    "P6\n" + std::to_string(image.size.width) + " " + std::to_string(image.size.height) + "\n255\n";
+  for (std::size_t i = 0; i < image.rgba.size(); i += 4) {
+    ppm.append(image.rgba.begin() + static_cast<std::ptrdiff_t>(i),
+               image.rgba.begin() + static_cast<std::ptrdiff_t>(i) + 3);
+  }
+  return ppm;
+}
+
+// Returns how many bytes differ by more than the tolerance; all of them if the sizes do.
+std::size_t CountDifferences(std::string_view actual, std::string_view expected) {
+  if (actual.size() != expected.size()) {
+    return actual.size();
+  }
+  std::size_t differences = 0;
+  for (std::size_t i = 0; i < actual.size(); ++i) {
+    const int difference =
+      static_cast<unsigned char>(actual[i]) - static_cast<unsigned char>(expected[i]);
+    differences += std::abs(difference) > kTolerance ? 1 : 0;
+  }
+  return differences;
+}
+
+void CheckGolden(const Image& image, const std::string& name) {
+  const char* directory = std::getenv("MIMIKIT_GOLDEN_DIR");
+  REQUIRE(directory != nullptr);
+  const std::filesystem::path golden = std::filesystem::path(directory) / (name + ".ppm");
+  const std::string actual = ToPpm(image);
+  if (std::getenv("MIMIKIT_UPDATE_GOLDEN") != nullptr) {
+    std::ofstream(golden, std::ios::binary) << actual;
+    return;
+  }
+  std::ifstream stream(golden, std::ios::binary);
+  const std::string expected{std::istreambuf_iterator<char>(stream), {}};
+  const std::size_t differences = CountDifferences(actual, expected);
+  if (differences != 0) {
+    const auto output = std::filesystem::temp_directory_path() / ("mimikit-" + name + ".ppm");
+    std::ofstream(output, std::ios::binary) << actual;
+    FAIL_CHECK(name << ": " << differences << " bytes differ, see " << output.string());
+  }
+}
+
+struct GoldenText {
+  std::string name;
+  std::string_view text;
+};
+
+TEST_CASE("text matches the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const std::vector<GoldenText> texts = {
+    {"vietnamese", "Tiếng Việt có dấu: ằ ẵ ặ ễ ộ ử ỹ Đ. Chữ dài thì tự xuống dòng."},
+    {"emoji", "Xin chào 👋🏽 cả nhà 👨‍👩‍👧 1 ❤️ 2 ❤︎ hết"},
+    {"arabic", "Chữ Ả Rập: مرحبا (بالعالم) 123 rồi quay lại."},
+  };
+  for (const GoldenText& golden : texts) {
+    CheckGolden(DrawText(renderer, golden.text, 1), golden.name + "-1.00");
+    CheckGolden(DrawText(renderer, golden.text, 1.25F), golden.name + "-1.25");
+  }
+}
+
+TEST_CASE("decomposed Vietnamese looks the same as composed") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const Image composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
+  const Image decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
+  CHECK(composed.rgba == decomposed.rgba);
+}
+
+}  // namespace
+}  // namespace mimikit

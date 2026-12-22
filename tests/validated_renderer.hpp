@@ -1,0 +1,87 @@
+#ifndef MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_
+#define MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_
+
+#include <cstddef>
+#include <cstdlib>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "renderer/renderer.hpp"
+#include "renderer/vulkan/vulkan_renderer.hpp"
+#include "scene/frame.hpp"
+
+namespace mimikit {
+
+// Makes Vulkan render on lavapipe when the dev shell or the package asks for it, with nothing but
+// the validation layer, which also checks synchronisation.
+inline void PrepareEnvironment() {
+  if (const char* icd = getenv("MIMIKIT_TEST_ICD"); icd != nullptr) {
+    setenv("VK_DRIVER_FILES", icd, 1);
+    // A session may set this to hide drivers such as lavapipe.
+    unsetenv("VK_LOADER_DRIVERS_SELECT");
+  }
+  setenv("VK_LOADER_LAYERS_DISABLE", "~implicit~", 1);
+  setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);
+  // Without it, what shaders read is not checked, such as the atlas that uploads write to.
+  setenv("VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC", "1", 1);
+}
+
+// A renderer with validation; the test fails if the layer ever complains.
+class ValidatedRenderer {
+ public:
+  ValidatedRenderer() {
+    PrepareEnvironment();
+    auto created = CreateVulkanRenderer({
+      .validation = true,
+      .on_validation_message =
+        [this](std::string_view message) { messages_.emplace_back(message); },
+    });
+    const std::string error = created ? "" : created.error().message;
+    CHECK_MESSAGE(created.has_value(), error);
+    if (created) {
+      renderer_ = std::move(*created);
+    }
+  }
+  ValidatedRenderer(const ValidatedRenderer&) = delete;
+  ValidatedRenderer& operator=(const ValidatedRenderer&) = delete;
+  ~ValidatedRenderer() {
+    // Destroying is validated too.
+    renderer_.reset();
+    for (const std::string& message : messages_) {
+      FAIL_CHECK(message);
+    }
+  }
+
+  Renderer* get() const { return renderer_.get(); }
+
+  // Returns an image of the right size, black if drawing failed.
+  Image Draw(const Frame& frame) const {
+    Image blank{.size = frame.pixel_size};
+    blank.rgba.resize(std::size_t{frame.pixel_size.width} * frame.pixel_size.height * 4);
+    if (!renderer_) {
+      return blank;
+    }
+    auto image = renderer_->DrawToImage(frame);
+    const std::string error = image ? "" : image.error().message;
+    CHECK_MESSAGE(image.has_value(), error);
+    if (!image) {
+      return blank;
+    }
+    CHECK(image->size == frame.pixel_size);
+    CHECK(image->rgba.size() == blank.rgba.size());
+    return std::move(*image);
+  }
+
+ private:
+  std::vector<std::string> messages_;
+  std::unique_ptr<Renderer> renderer_;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_

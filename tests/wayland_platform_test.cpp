@@ -1718,6 +1718,25 @@ TEST_CASE("without a press or a seat a popup opens without a grab") {
   CHECK(session.compositor.state().popups[0].grab_serial == 0);
 }
 
+TEST_CASE("a click that closes a popup is not the first half of a double click") {
+  PopupSession session;
+  session.Click();
+  auto popup = session.Open();
+  session.compositor.Target(0);
+  constexpr uint32_t kTime = 1000;
+  const auto press = [&session] {
+    session.compositor.PointerButton(BTN_LEFT, true, kTime);
+    session.compositor.PointerButton(BTN_LEFT, false, kTime);
+    session.Frame();
+    return session.pointer()[session.pointer().size() - 2].clicks;
+  };
+  press();
+  CHECK(press() > 1);
+  popup.window.reset();
+  CHECK(press() == 1);
+  CHECK(press() == 2);
+}
+
 TEST_CASE("a popup that the compositor closes is reported once") {
   PopupSession session;
   const auto popup = session.Open();

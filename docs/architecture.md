@@ -369,6 +369,7 @@ queue like all others, so the delegates get them in the order the compositor sen
   before it repeats, so a release that is waiting wins. A stall gives one repeat, not the missed ones. A press of a key
   already held, which is how fcitx5 forwards a repeat, is reported as `repeated` and adds nothing to what is held.
 - **Clicks.** The seat numbers the presses of one button that follow each other within 400 ms and 4 logical pixels.
+  A window that goes away ends the row, so that a click that closes a popup is no part of a double click.
   Pointer events carry the modifiers only while a window of the app has the keyboard, the only time they are known.
 
 ### Clipboard

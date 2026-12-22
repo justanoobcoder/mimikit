@@ -115,9 +115,8 @@ void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
       *held = nullptr;
     }
   }
-  if (last_click_.window == window) {
-    last_click_ = {};
-  }
+  // Whichever window it was: a click that closed a popup is not the first half of a double click.
+  last_click_ = {};
   text_input_.RemoveWindow(window);
 }
 

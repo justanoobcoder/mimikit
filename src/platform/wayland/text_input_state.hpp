@@ -39,7 +39,8 @@ class TextInputPeer {
   virtual void Enable() = 0;
   virtual void Disable() = 0;
   virtual void SetSurroundingText(const SurroundingText& surrounding) = 0;
-  virtual void SetChangeCause(TextChangeCause cause) = 0;
+  // Not requested for a change by the input method, which is what a commit means without it.
+  virtual void SetOtherCause() = 0;
   virtual void SetContentType(bool password) = 0;
   virtual void SetCursorRectangle(const Rect& rect) = 0;
   virtual void Commit() = 0;
@@ -100,10 +101,12 @@ class TextInputState {
   TextInputPeer& peer_;
   TextInputClient* client_ = nullptr;
   bool entered_ = false;
-  bool enabled_ = false;   // The last committed enable or disable, for `client_`.
-  bool replaced_ = false;  // The client changed since it was enabled.
-  bool changed_ = false;   // Since the last commit.
-  bool stale_ = false;     // A done event had an old serial, and none a current one since.
+  bool enabled_ = false;       // The last committed enable or disable, for `client_`.
+  bool reset_ = false;         // The input method must forget the last enable before the next.
+  bool left_enabled_ = false;  // The window was left while a client was enabled.
+  bool composing_ = false;     // The last edit had a preedit, and nobody else has ended it since.
+  bool changed_ = false;       // Since the last commit.
+  bool stale_ = false;         // A done event had an old serial, and none a current one since.
   TextChangeCause cause_ = TextChangeCause::kInputMethod;  // Of all changes since the last commit.
   Report sent_{};
   uint32_t commits_ = 0;        // What the compositor counts for the serial.

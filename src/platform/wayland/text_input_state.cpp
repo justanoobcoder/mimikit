@@ -70,20 +70,21 @@ SurroundingText CutSurroundingText(const std::string& text, TextSelection select
 
 void TextInputState::Enter(TextInputClient* client) {
   entered_ = true;
-  enabled_ = false;
-  replaced_ = false;
-  pending_ = {};
-  SetClient(client);
+  // Compositors may not do so themselves on leave, and the input method would go on composing.
+  reset_ = std::exchange(left_enabled_, false);
+  client_ = client;
 }
 
 void TextInputState::Leave() {
   if (enabled_ && client_ != nullptr) {
     peer_.EndComposition();
   }
-  // The compositor has forgotten all state, and ignores requests until the next enter.
+  // Nothing may be requested until the next enter.
   entered_ = false;
+  left_enabled_ = enabled_ || reset_;
   enabled_ = false;
-  replaced_ = false;
+  reset_ = false;
+  composing_ = false;
   client_ = nullptr;
   pending_ = {};
 }
@@ -91,7 +92,7 @@ void TextInputState::Leave() {
 void TextInputState::SetClient(TextInputClient* client) {
   if (client != client_) {
     client_ = client;
-    replaced_ = enabled_;
+    reset_ = reset_ || enabled_;
   }
 }
 
@@ -99,6 +100,9 @@ void TextInputState::Changed(TextChangeCause cause) {
   changed_ = true;
   if (cause == TextChangeCause::kOther) {
     cause_ = cause;
+    // That has ended the composition. Input methods ignore the cause, so only this tells them.
+    reset_ = reset_ || (composing_ && enabled_);
+    composing_ = false;
   }
 }
 
@@ -106,11 +110,12 @@ void TextInputState::Flush() {
   if (!entered_) {
     return;
   }
-  if (replaced_) {
+  if (reset_) {
     // On its own, or the input method would take the new field for the old one.
     peer_.Disable();
     Commit();
     enabled_ = false;
+    composing_ = false;
   }
   if (client_ == nullptr) {
     return;
@@ -137,7 +142,7 @@ void TextInputState::Flush() {
     return;
   }
   if (cause_ == TextChangeCause::kOther) {
-    peer_.SetChangeCause(cause_);
+    peer_.SetOtherCause();
   }
   Send(report);
 }
@@ -165,7 +170,7 @@ void TextInputState::Send(const Report& report) {
 void TextInputState::Commit() {
   peer_.Commit();
   ++commits_;
-  replaced_ = false;
+  reset_ = false;
   changed_ = false;
   stale_ = false;
   cause_ = TextChangeCause::kInputMethod;
@@ -193,10 +198,11 @@ void TextInputState::Done(uint32_t serial) {
   const TextInputEdit edit = std::exchange(pending_, {});
   // Meant for the field before this one, if it was sent before this one was enabled. The
   // difference is right across the wrap of the counters.
-  if (!enabled_ || replaced_ || static_cast<int32_t>(serial - enable_serial_) < 0) {
+  if (!enabled_ || reset_ || static_cast<int32_t>(serial - enable_serial_) < 0) {
     return;
   }
   stale_ = serial != commits_;
+  composing_ = !edit.preedit.empty();  // First, as the app may end it in response.
   peer_.Edit(edit);
 }
 

@@ -1,7 +1,6 @@
 #include "platform/wayland/wayland_text_input.hpp"
 
 #include <cstdint>
-#include <utility>
 
 #include <wayland-client.h>
 
@@ -98,11 +97,8 @@ void WaylandTextInput::SetSurroundingText(const SurroundingText& surrounding) {
                                          static_cast<int32_t>(surrounding.anchor));
 }
 
-void WaylandTextInput::SetChangeCause(TextChangeCause cause) {
-  zwp_text_input_v3_set_text_change_cause(text_input_.get(),
-                                          cause == TextChangeCause::kInputMethod
-                                            ? ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD
-                                            : ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
+void WaylandTextInput::SetOtherCause() {
+  zwp_text_input_v3_set_text_change_cause(text_input_.get(), ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
 }
 
 void WaylandTextInput::SetContentType(bool password) {

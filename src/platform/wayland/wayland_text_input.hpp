@@ -54,7 +54,7 @@ class WaylandTextInput final : private TextInputPeer {
   void Enable() override;
   void Disable() override;
   void SetSurroundingText(const SurroundingText& surrounding) override;
-  void SetChangeCause(TextChangeCause cause) override;
+  void SetOtherCause() override;
   void SetContentType(bool password) override;
   void SetCursorRectangle(const Rect& rect) override;
   void Commit() override;

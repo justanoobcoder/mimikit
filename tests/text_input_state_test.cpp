@@ -45,9 +45,7 @@ class Session : public TextInputPeer {
     log.push_back(surrounding.text + "|" + std::to_string(surrounding.cursor) + "|" +
                   std::to_string(surrounding.anchor));
   }
-  void SetChangeCause(TextChangeCause cause) override {
-    log.emplace_back(cause == TextChangeCause::kOther ? "other" : "input method");
-  }
+  void SetOtherCause() override { log.emplace_back("other"); }
   void SetContentType(bool password) override {
     if (password) {
       log.emplace_back("password");
@@ -266,7 +264,7 @@ TEST_CASE("A preedit cursor of -1 is hidden, and null strings are empty ones") {
   CHECK(field.text().empty());
 }
 
-TEST_CASE("A click ends the composition in place and reports the new text") {
+TEST_CASE("A click ends the composition in place, and the input method starts afresh") {
   Session session;
   Field field("ab");
   session.Enter(&field);
@@ -276,7 +274,33 @@ TEST_CASE("A click ends the composition in place and reports the new text") {
   field.editor.MoveTo(0, false);
   session.Change();
   CHECK(field.text() == "abchào");
-  CHECK(session.Take() == Log{"other", "abchào|0|0", "commit"});
+  const uint32_t old = session.commits - 2;
+  CHECK(session.Take() == Log{"disable", "commit", "enable", "abchào|0|0", "commit"});
+  // What it sends for the composition that is over comes too late.
+  session.state.CommitString("chào");
+  session.Done(old);
+  CHECK(field.text() == "abchào");
+  // Without a composition a click is only reported.
+  field.editor.MoveTo(2, false);
+  session.Change();
+  CHECK(session.Take() == Log{"other", "abchào|2|2", "commit"});
+}
+
+TEST_CASE(
+  "An app that rejects a composition resets the input method, though the text is as before") {
+  static Session* current = nullptr;
+  Session session;
+  current = &session;
+  Field field("1");
+  session.Enter(&field);
+  session.on_edit = [] {
+    current->field->editor.FinishPreedit();
+    current->field->editor.SetText("1");
+    current->state.Changed(TextChangeCause::kOther);
+  };
+  session.state.PreeditString("a", 0, 0);
+  session.Done();
+  CHECK(session.Take() == Log{"disable", "commit", "enable", "1|1|1", "commit"});
 }
 
 TEST_CASE("Another field is disabled and enabled in two commits") {
@@ -331,9 +355,25 @@ TEST_CASE("Leaving keeps the composition as text, and entering again sends every
   CHECK(session.log.empty());
   session.state.Enter(&field);
   session.state.Flush();
-  CHECK(session.Take() == Log{"enable", "ab|2|2", "commit"});
+  CHECK(session.Take() == Log{"disable", "commit", "enable", "ab|2|2", "commit"});
   session.Done();
   CHECK(field.text() == "ab");
+}
+
+TEST_CASE("Going to a window without a text field disables what the last window enabled") {
+  Session session;
+  Field field;
+  session.Enter(&field);
+  session.state.Leave();
+  session.field = nullptr;
+  session.state.Enter(nullptr);
+  session.state.Flush();
+  CHECK(session.Take() == Log{"disable", "commit"});
+  // Only once.
+  session.state.Leave();
+  session.state.Enter(nullptr);
+  session.state.Flush();
+  CHECK(session.log.empty());
 }
 
 TEST_CASE("A password is never told, only what kind of field it is") {

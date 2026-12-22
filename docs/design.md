@@ -139,13 +139,16 @@ All offsets are UTF-8 bytes, which is what Wayland uses. Backends that need UTF-
 4. After `done`, send new state only if the serial equals the number of commits sent. Otherwise apply the edit and wait
    for a matching `done`. Skip a commit that would repeat the previous state, or client and input method can loop.
 5. Report every change to text, cursor or selection: typing, Backspace, paste, undo, clicks, and `Signal::set` from the
-   app. Changes that did not come from the input method carry the cause `other`.
+   app. Changes that did not come from the input method carry the cause `other`. Input methods may ignore the cause
+   (fcitx5 does), so when such a change ends a composition, reset them: `disable` and `commit`, then `enable` with the
+   whole state and `commit`.
 6. Report at once, in the same event dispatch, not with the next frame.
 7. Send surrounding text for an empty field too. The protocol reads a missing value as "not supported", possibly until
    the field is enabled again.
 8. Send at most 4000 bytes, cut at grapheme boundaries around the cursor. A longer selection has its anchor clamped to
    the edge of the window.
-9. The preedit is never part of the surrounding text. A click or focus change ends the composition.
+9. The preedit is never part of the surrounding text. A click or focus change ends the composition. After an `enter`,
+   send `disable` first if the last window was left enabled: wlroots and Umbriel do not reset the input method then.
 10. Password fields send purpose `password` with the hidden and sensitive hints, and no surrounding text.
 11. Key events and text-input events are handled in arrival order in one queue, so a forwarded Backspace followed by a
     commit cannot swap.

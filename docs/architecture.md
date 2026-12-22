@@ -317,11 +317,13 @@ the unit tests replay the event sequences of real input methods against it. It f
   serial must not be answered: its edit is then only reported after the next one, or after a change by the user.
 - **Two commits for another field.** `disable` goes out on its own before the new `enable`, or the input method would
   carry its composition over. A `done` from before that `enable` was meant for the old field and is dropped.
+  The same resets the input method when a click or the app ends a composition, and after an `enter` if the last window
+  was left enabled.
 - **Where it is flushed.** `WaylandSeat` flushes after every input event that it delivers, `WaylandTextInput`, the
-  protocol object that all windows share, after every `done`, and the event loop after every posted task and
-  after the clipboard transfers, which deliver pasted text.
-  `PrepareCommit` flushes once more, because layout or scrolling may have moved the caret while painting. That comes
-  before the frame is committed, with which version 2 of the protocol applies the cursor rectangle.
+  protocol object that all windows share, after every `done`, and the event loop after every posted task and after
+  the clipboard transfers, which deliver pasted text. `PrepareCommit` flushes once more, because layout or scrolling
+  may have moved the caret while painting. That comes before the frame is committed, with which version 2 of the
+  protocol applies the cursor rectangle.
 - **Leaving.** When the input method or the focus goes away, the preedit stays as text where it is.
 
 The focused widget hands out its `TextInputClient`, which only reads. `Root` passes it down to the `PlatformWindow`, and

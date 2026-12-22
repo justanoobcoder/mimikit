@@ -39,9 +39,8 @@ int main() {
   app->OpenWindow({.title = "Biểu mẫu", .size = {.width = 420, .height = 400}}, [=] {
     return ui::Column(
       {.gap = 12, .padding = 16}, ui::Text("Đăng ký", {.size = 24, .weight = 700}),
-      Labeled("Tên", ui::TextField({.value = name,
-                                    .placeholder = "Nguyễn Văn A",
-                                    .on_submit = submit})),
+      Labeled("Tên",
+              ui::TextField({.value = name, .placeholder = "Nguyễn Văn A", .on_submit = submit})),
       Labeled("Mật khẩu",
               ui::TextField({.value = password, .password = true, .on_submit = submit})),
       Labeled("Ghi chú", ui::TextField({.value = note,

@@ -32,11 +32,11 @@ struct GlyphInstance {
   std::array<float, 4> tint;   // Multiplies the texel.
 };
 
-enum class BatchKind { kRect, kCoverageGlyph, kColorGlyph };
+enum class DrawBatchKind { kRect, kCoverageGlyph, kColorGlyph };
 
 // Neighbouring instances of one kind and clip, drawn with one call.
-struct Batch {
-  BatchKind kind = BatchKind::kRect;
+struct DrawBatch {
+  DrawBatchKind kind = DrawBatchKind::kRect;
   uint32_t first = 0;  // In `rects` or `glyphs`, depending on `kind`.
   uint32_t count = 0;
   VkRect2D scissor{};  // Physical pixels inside the frame, never empty.
@@ -46,7 +46,7 @@ struct Batch {
 struct DrawList {
   std::vector<RectInstance> rects{};
   std::vector<GlyphInstance> glyphs{};
-  std::vector<Batch> batches{};
+  std::vector<DrawBatch> batches{};
 };
 
 // Returns `color` with its channels multiplied by its alpha.

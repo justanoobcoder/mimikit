@@ -48,9 +48,10 @@ bool Overlaps(const VkRect2D& scissor, float x, float y, float width, float heig
 }
 
 // Extends the last batch by the instance that was just added, or starts a new one.
-void AddToBatch(DrawList& list, BatchKind kind, const VkRect2D& scissor, std::size_t instances) {
+void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor,
+                std::size_t instances) {
   if (!list.batches.empty()) {
-    Batch& last = list.batches.back();
+    DrawBatch& last = list.batches.back();
     if (last.kind == kind && last.scissor.offset.x == scissor.offset.x &&
         last.scissor.offset.y == scissor.offset.y &&
         last.scissor.extent.width == scissor.extent.width &&
@@ -79,7 +80,7 @@ void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scis
     .border_color = Premultiply(source.border_color),
     .shape = {radius, std::max(source.border_width * frame.scale, 0.0F)},
   });
-  AddToBatch(list, BatchKind::kRect, scissor, list.rects.size());
+  AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
 }
 
 // Returns false if the atlas replaced an image, so that the list must be built again.
@@ -147,8 +148,8 @@ std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const
       .texel = {static_cast<float>(entry.x), static_cast<float>(entry.y)},
       .tint = entry.color ? std::array{color[3], color[3], color[3], color[3]} : color,
     });
-    AddToBatch(list, entry.color ? BatchKind::kColorGlyph : BatchKind::kCoverageGlyph, scissor,
-               list.glyphs.size());
+    AddToBatch(list, entry.color ? DrawBatchKind::kColorGlyph : DrawBatchKind::kCoverageGlyph,
+               scissor, list.glyphs.size());
   }
   return true;
 }

@@ -14,6 +14,8 @@
 #include <doctest/doctest.h>
 #include <vulkan/vulkan.h>
 
+// Beside the renderer's headers, so that a type name used by both fails to compile.
+#include "mimikit/signal.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/draw_list.hpp"
 #include "renderer/vulkan/frame_slot.hpp"

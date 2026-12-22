@@ -13,6 +13,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/list_view.hpp"
+#include "ui/popup_panel.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
 #include "ui/type_ahead.hpp"
@@ -31,48 +32,6 @@ struct Option {
 Element OptionRow(const Signal<Option>& option) {
   return Column({.padding = style::kOptionPadding}, Text([option] { return option.get().text; }));
 }
-
-// The inside of the popup.
-class PopupPanel : public Widget {
- public:
-  PopupPanel(Element content, const Signal<bool>& open) : Widget(Role::kGroup), open_(open) {
-    Append(std::move(content).Take());
-  }
-
-  bool OnKey(const KeyEvent& event) override {
-    if (event.key != Key::kEscape || !event.pressed) {
-      return false;
-    }
-    open_.set(false);
-    return true;
-  }
-
-  void Paint(Painter& painter) override {
-    painter.DrawRect({.rect = bounds(),
-                      .radius = style::kFieldRadius,
-                      .fill = painter.theme().surface,
-                      .border_width = style::kFieldBorderWidth,
-                      .border_color = painter.theme().surface_border});
-    Widget::Paint(painter);
-  }
-
- protected:
-  Size OnMeasure(const Constraints& constraints, LayoutContext& /*context*/) override {
-    return constraints.max;
-  }
-
-  void OnArrange(LayoutContext& context) override {
-    constexpr float kAround = style::kPopupPadding;
-    children()[0]->Arrange({.x = bounds().x + kAround,
-                            .y = bounds().y + kAround,
-                            .width = std::max(bounds().width - (2 * kAround), 0.0F),
-                            .height = std::max(bounds().height - (2 * kAround), 0.0F)},
-                           context);
-  }
-
- private:
-  const Signal<bool> open_;
-};
 
 class SelectWidget : public Pressable {
  public:

@@ -54,9 +54,12 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
+`demo/hello` is an app written with the public headers only, and is linked like one. It has no options; see
+[validating an app](#validating-an-app). The other two use the internals.
+
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
 frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the font
-configuration and the first layout took. Both take the same options:
+configuration and the first layout took. These two take the same options:
 
 - `--animate` draws continuously. Without it the window must go idle after a few frames.
 - `--validate` turns on the Vulkan validation layer with synchronization checks. It must print nothing.

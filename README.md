@@ -9,7 +9,7 @@ text input (surrounding text for input methods such as fcitx5) and light builds.
 ```sh
 nix develop -c meson setup build -Dwerror=true
 nix develop -c meson compile -C build
-nix develop -c ./build/demo/boxes --animate
+nix develop -c ./build/demo/hello
 ```
 
 ## Documentation

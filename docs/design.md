@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 2 are done: how they work is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 3 are done: how they work is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -231,6 +231,12 @@ Measured at milestone 2, with a debug build in a headless compositor and the ins
 configuration took 7 to 11 ms and preparing and wrapping the text of `demo/text` for the first time 5 to 8 ms. Its first
 frame came about 15 ms after that of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold caches). A
 window without text costs the same as before.
+
+Measured at milestone 3, with a debug build: clean build of the library 6.5 s; rebuilding `demo/hello`, an app that uses
+only the public headers, 1.8 s with linking, which leaves little room; `mimikit.hpp` alone takes 0.46 s of that. An idle
+window used no CPU in 1.5 s. Peak memory in a headless compositor was 121 MiB, against 123 MiB for `demo/text` and
+115 MiB for `demo/boxes`. A `Scroll` with 1000 rows of text (release build) took 5 to 7 ms for its first frame and about
+0.01 ms for each frame while scrolling.
 
 ## Risks
 

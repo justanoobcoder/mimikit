@@ -60,6 +60,18 @@ ui::Text([count] { return std::to_string(count.get()); });
 ui::Text("warning", {.color = ui::Color{.red = 1}});
 ```
 
+## Buttons and focus
+
+`Button` calls `on_click` for a click, Enter or Space. Handlers change signals, and the widgets that follow them update:
+
+```cpp
+ui::Button({.label = "Clear",
+            .on_click = [name] { name.set(""); },
+            .disabled = [name] { return name.get().empty(); }});
+```
+
+Tab and Shift+Tab move the focus through the buttons in the order they were given, skipping disabled ones.
+
 ## Layout
 
 `Column` places its children below each other, `Row` beside each other. Both take `gap`, `padding`, `align` (across:

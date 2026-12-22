@@ -196,6 +196,26 @@ an `If`. The panel takes the width the content asks for, at least a minimum and 
 `ListView`, or a `Row` with a growing child, makes it as wide as the window allows; `.justify` puts buttons at the end
 without that. It does not scroll by itself: put content that may be higher than the window in a `Grow(Scroll(...))`.
 
+## Context menus
+
+`ContextMenu` puts a menu on a widget. A press of the secondary button opens it at the pointer, and the Menu key or
+Shift+F10 at the focused widget. Its items are asked for each time, so they can fit the state of the app:
+
+```cpp
+ui::ContextMenu(ui::Text(name), [name] {
+  return std::vector<ui::MenuItem>{
+    {.label = "Copy the name", .on_click = [name] { Remember(name.get()); }},
+    {.label = "Clear",
+     .on_click = [name] { name.set(""); },
+     .disabled = name.get().empty(),
+     .separator_before = true}};
+});
+```
+
+For a menu on each row of a `ListView`, `builder` returns a `ContextMenu` around the row. A press then selects the row
+and opens its menu, and the Menu key that of the selected row. One `ContextMenu` around the list serves the rows that
+have none and the space below them.
+
 ## Changing structure
 
 Props change what a widget shows. To add and remove widgets, use `If` and `For`:

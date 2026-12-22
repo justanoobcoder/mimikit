@@ -246,9 +246,9 @@ void Widget::RequestPaste() {
   }
 }
 
-void Widget::OpenPopup(Size size, Element content) {
+void Widget::OpenPopup(Size size, Element content, std::optional<Rect> anchor) {
   if (Root* root = FindRoot()) {
-    root->OpenPopup(*this, size, std::move(content));
+    root->OpenPopup(*this, size, std::move(content), anchor);
   }
 }
 

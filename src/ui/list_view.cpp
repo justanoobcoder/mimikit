@@ -94,10 +94,11 @@ class ListWidget : public Widget {
       return;
     }
     const size_t index = indices_[*child];
-    if (selects && rows_->selectable() && index != selected_) {
-      // A row that is partly in view stays there, for the second click to hit it too.
-      clicked_ = true;
-      rows_->Select(index);
+    if (!rows_->enabled(index)) {
+      return;
+    }
+    if (selects) {
+      SelectInPlace(index);
     }
     if (activates) {
       rows_->Activate(index);
@@ -111,6 +112,15 @@ class ListWidget : public Widget {
       return false;
     }
     return rows_->selectable() ? OnSelectKey(event) : OnScrollKey(event.key);
+  }
+
+  // Passes a request for the list itself on to a row: the one at the pointer, which it selects
+  // first, or for a key the selected one. A menu has no menus of its own.
+  bool OnContextMenu(const ContextRequest& request) override {
+    if (menu_ || request.target != this) {
+      return false;
+    }
+    return request.by_pointer ? AskRowAt(request) : AskSelectedRow(request);
   }
 
   void OnFocusChange(bool /*focused*/, bool ring) override {
@@ -272,6 +282,84 @@ class ListWidget : public Widget {
     LayoutContext& context_;
     std::map<size_t, Row> rows_;
   };
+
+  // A row that is partly in view stays there, for a second click to hit it too.
+  void SelectInPlace(size_t index) {
+    if (rows_->selectable() && index != selected_) {
+      clicked_ = true;
+      rows_->Select(index);
+    }
+  }
+
+  // Asks the widgets of the row at the pointer, from the deepest one there up.
+  bool AskRowAt(ContextRequest request) {
+    const Point point = FromWindow({.x = request.anchor.x, .y = request.anchor.y});
+    const std::optional<size_t> child = ChildAt(point.y);
+    if (!child) {
+      return false;
+    }
+    SelectInPlace(indices_[*child]);
+    Widget& row = *children()[*child];
+    Widget* from = row.HitTest({.x = point.x, .y = point.y + offset_});
+    if (from == nullptr) {
+      from = &row;
+    }
+    request.target = from;
+    for (Widget* widget = from; widget != this; widget = widget->parent()) {
+      if (widget->OnContextMenu(request)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Scrolls to the selected row and asks it, and what only wraps its content, for a menu at it.
+  bool AskSelectedRow(ContextRequest request) {
+    if (!selected_) {
+      return false;
+    }
+    // The row may be out of view or not exist, and the menu is wanted now.
+    GoTo(*selected_);
+    LayoutContext context{.shaper = *shaper()};  // There is one, as the key came through a Root.
+    Arrange(bounds(), context);
+    const auto found = std::ranges::find(indices_, *selected_);
+    Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
+    const Point corner = widget->ToWindow({.x = widget->bounds().x, .y = widget->bounds().y});
+    request.anchor = {.x = corner.x,
+                      .y = corner.y,
+                      .width = widget->bounds().width,
+                      .height = widget->bounds().height};
+    while (widget != nullptr && !widget->focusable()) {
+      request.target = widget;
+      if (widget->OnContextMenu(request)) {
+        return true;
+      }
+      widget = widget->children().size() == 1 ? widget->children()[0].get() : nullptr;
+    }
+    return false;
+  }
+
+  // Returns the enabled item at `from` or the nearest one further in this direction, or else in the
+  // other one. None if no item is enabled.
+  std::optional<size_t> Nearest(size_t from, bool down) const {
+    const auto after = [this, from]() -> std::optional<size_t> {
+      for (size_t index = from; index < rows_->count(); ++index) {
+        if (rows_->enabled(index)) {
+          return index;
+        }
+      }
+      return std::nullopt;
+    };
+    const auto before = [this, from]() -> std::optional<size_t> {
+      for (size_t end = from + 1; end > 0; --end) {
+        if (rows_->enabled(end - 1)) {
+          return end - 1;
+        }
+      }
+      return std::nullopt;
+    };
+    return down ? after().or_else(before) : before().or_else(after);
+  }
 
   // Makes the first row in view the anchor again, after the view or a height has changed. A view
   // above the first row is moved to it.
@@ -461,7 +549,10 @@ class ListWidget : public Widget {
 
   // Selects the row that what is typed leads to.
   void Type(const std::string& text, TypeAhead::TimePoint now) {
-    const auto text_of = [this](size_t index) { return rows_->Text(index); };
+    // Nothing typed leads to an empty text.
+    const auto text_of = [this](size_t index) {
+      return rows_->enabled(index) ? rows_->Text(index) : std::string();
+    };
     if (const auto found = type_ahead_.Type(text, now, rows_->count(), text_of, selected_)) {
       rows_->Select(*found);
       GoTo(*found);
@@ -477,25 +568,29 @@ class ListWidget : public Widget {
     const size_t last = rows_->count() - 1;
     const auto page =
       static_cast<size_t>(std::max(std::floor(bounds().height / AverageHeight()) - 1, 1.0F));
-    size_t next = 0;
+    size_t wanted = 0;
+    bool down = false;  // Where to go from a disabled one.
     switch (event.key) {
       case Key::kUp:
-        next = selected_ ? *selected_ - std::min<size_t>(*selected_, 1) : last;
+        wanted = selected_ ? *selected_ - std::min<size_t>(*selected_, 1) : last;
         break;
       case Key::kDown:
-        next = selected_ ? std::min(*selected_ + 1, last) : 0;
+        wanted = selected_ ? std::min(*selected_ + 1, last) : 0;
+        down = true;
         break;
       case Key::kPageUp:
-        next = selected_ ? *selected_ - std::min(*selected_, page) : 0;
+        wanted = selected_ ? *selected_ - std::min(*selected_, page) : 0;
         break;
       case Key::kPageDown:
-        next = selected_ ? std::min(*selected_ + page, last) : last;
+        wanted = selected_ ? std::min(*selected_ + page, last) : last;
+        down = true;
         break;
       case Key::kHome:
-        next = 0;
+        wanted = 0;
+        down = true;
         break;
       case Key::kEnd:
-        next = last;
+        wanted = last;
         break;
       case Key::kEnter:
         if (selected_ && !event.repeated) {
@@ -505,9 +600,11 @@ class ListWidget : public Widget {
       default:
         return false;
     }
-    rows_->Select(next);
-    // Also if it was selected, but out of view.
-    GoTo(next);
+    if (const std::optional<size_t> next = Nearest(wanted, down)) {
+      rows_->Select(*next);
+      // Also if it was selected, but out of view.
+      GoTo(*next);
+    }
     return true;
   }
 

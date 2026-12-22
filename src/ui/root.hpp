@@ -64,7 +64,7 @@ class Root {
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
   void RequestPaste(const Widget& widget);
-  void OpenPopup(Widget& owner, Size size, Element content);
+  void OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
@@ -116,6 +116,8 @@ class Root {
   void DismissPopup();
   // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.
   void UpdateHover();
+  // Asks the target and those above it for a context menu. Returns whether one of them opened one.
+  static bool RequestContextMenu(Widget& target, const ContextRequest& request);
   void SetHover(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
   // Takes the focus from the focused widget, which must be one, because it cannot keep it, and
@@ -138,14 +140,15 @@ class Root {
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;  // Of `focused_`, as the host was last told.
-  uint64_t paste_target_ = 0;      // The id of the widget that last asked for the clipboard.
-  Widget* popup_owner_ = nullptr;  // While its popup is open.
-  Rect popup_anchor_{};            // What was last seen of the owner, where the popup is.
-  std::optional<Place> lost_;      // Only while there is no focus because it was lost.
-  bool focus_pending_ = true;      // As in a Layer, for the content of a popup.
-  bool ring_ = false;              // The focus was last moved with the keyboard.
-  bool keyboard_ = false;          // The last key or button that went down was a key.
-  bool reveal_focus_ = false;      // The next Paint scrolls to the focused widget.
+  uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.
+  Widget* popup_owner_ = nullptr;   // While its popup is open.
+  std::optional<Rect> popup_area_;  // Of the owner, see Widget::OpenPopup.
+  Rect popup_anchor_{};             // What was last seen of that, where the popup is.
+  std::optional<Place> lost_;       // Only while there is no focus because it was lost.
+  bool focus_pending_ = true;       // As in a Layer, for the content of a popup.
+  bool ring_ = false;               // The focus was last moved with the keyboard.
+  bool keyboard_ = false;           // The last key or button that went down was a key.
+  bool reveal_focus_ = false;       // The next Paint scrolls to the focused widget.
   bool window_focused_ = false;
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
   // Destroyed first, so that no widget outlives what it may call.

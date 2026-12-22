@@ -117,6 +117,14 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Without a grab, a click into another app leaves the popup open.** It has one after a click or a key, except on a
   compositor that refuses it.
 
+## Context menus
+
+- **No submenus, icons, shortcuts shown beside the labels, menu bars or buttons that open a menu.**
+- **A press of the secondary button in another window of the app, while a popup is open, only closes the popup**: the
+  new menu is refused until the old popup is gone.
+- **The keys open the menu of a row of a `ListView` only if the row as a whole has it**, not one of several widgets in
+  the row.
+
 ## Vulkan
 
 - **The GPU is chosen before the window exists**, so `CreateTarget` can fail on a machine where the first choice cannot

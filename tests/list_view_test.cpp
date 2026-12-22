@@ -608,5 +608,96 @@ TEST_CASE("typing into a text field in a row does not select rows") {
   CHECK(selected.Peek() == std::nullopt);
 }
 
+// Rows with a menu of their own, but for every third item, in a list with a menu.
+struct MenuNumbers {
+  MenuNumbers() : numbers(Range(100)) {
+    numbers.content = [this](int item) {
+      Element row(std::make_unique<Probe>(Size{.width = 10, .height = 30}));
+      if (item % 3 == 2) {
+        return row;
+      }
+      return ContextMenu(std::move(row), [this, item] {
+        asked.push_back(item);
+        return std::vector<MenuItem>{{.label = "open"}};
+      });
+    };
+    numbers.Paint();
+  }
+
+  // Returns the anchor of the menu that opened, which is closed again.
+  Rect Anchor() {
+    TestHost& host = numbers.window->host;
+    REQUIRE_FALSE(host.popups.empty());
+    const Rect anchor = host.popups.back().anchor;
+    numbers.window->root.OnPopupClosed();
+    host.popups.clear();
+    return anchor;
+  }
+  void RightClick(float y) {
+    Send(*numbers.window, PointerAction::kPress, 10, y, PointerButton::kSecondary);
+  }
+
+  Numbers numbers;
+  std::vector<int> asked;
+};
+
+TEST_CASE("a press on a row selects it, without scrolling, and opens its menu") {
+  MenuNumbers f;
+  f.RightClick(95);  // Partly in view.
+  CHECK(f.numbers.selected.Peek() == 3);
+  CHECK(f.asked == Ints{3});
+  CHECK(f.Anchor() == Rect{.x = 10, .y = 95, .width = 1, .height = 1});
+  f.numbers.Paint();
+  CHECK(f.numbers.Y(0) == 0);
+}
+
+TEST_CASE("the Menu key opens the menu of the selected row, which is scrolled to") {
+  MenuNumbers f;
+  Down(*f.numbers.window, Key::kTab);
+  Down(*f.numbers.window, Key::kMenu);
+  CHECK(f.asked.empty());  // No row is selected.
+  f.numbers.selected.set(51);
+  f.numbers.Paint();
+  f.numbers.Scroll(-10000);
+  f.numbers.Paint();
+  Down(*f.numbers.window, Key::kMenu);
+  CHECK(f.asked == Ints{51});
+  // At the bottom, as it came from below.
+  CHECK(f.Anchor() == Rect{.y = 70, .width = 200, .height = 30});
+  f.numbers.Paint();
+  CHECK(f.numbers.Y(51) == 70);
+}
+
+TEST_CASE("a row without a menu leaves the request to the menu around the list") {
+  int asked = 0;
+  std::vector<int> items = Range(10);
+  const Selection selected{std::nullopt};
+  TestWindow window(
+    ContextMenu(ListView(
+                  items, [](int item) { return item; },
+                  [](const Signal<int>&) { return Box(10, 30).element; }, {.selected = selected}),
+                [&asked] {
+                  ++asked;
+                  return std::vector<MenuItem>{{.label = "new"}};
+                }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Send(window, PointerAction::kPress, 10, 40, PointerButton::kSecondary);
+  CHECK(selected.Peek() == 1);
+  CHECK(asked == 1);
+  window.root.OnPopupClosed();
+  Down(window, Key::kMenu);
+  CHECK(asked == 2);
+  CHECK(window.host.popups.back().anchor == Rect{.width = 200, .height = 100});
+}
+
+TEST_CASE("the menu of a row closes when its row is scrolled away") {
+  MenuNumbers f;
+  f.RightClick(10);
+  f.numbers.Scroll(200);
+  f.numbers.Paint();
+  CHECK(f.numbers.window->host.popups_closed == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

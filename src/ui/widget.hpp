@@ -22,6 +22,7 @@
 namespace mimikit {
 
 class Root;
+class Widget;
 
 inline constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
@@ -37,6 +38,16 @@ struct Constraints {
 struct LayoutContext {
   Shaper& shaper;
   std::optional<Error> error{};  // What went wrong in a widget, for the Root to report.
+};
+
+// The user asks for the context menu of a widget.
+struct ContextRequest {
+  // Where it starts: the widget under the pointer, or the focused one.
+  const Widget* target = nullptr;
+  bool by_pointer = false;  // A press of the secondary button, and not a key.
+  // Where the menu belongs, in window coordinates: a point for the pointer, or else the caret of a
+  // text field or the whole target.
+  Rect anchor{};
 };
 
 // What a widget is to assistive technology.
@@ -132,6 +143,9 @@ class Widget {
   // A key event for the focused widget or one below this one. Returns whether it was handled, or
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }
+  // A request for a context menu, from this widget or one below it. Returns whether a menu was
+  // opened, or else the parent gets it.
+  virtual bool OnContextMenu(const ContextRequest& /*request*/) { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}
@@ -198,12 +212,13 @@ class Widget {
   void SetClipboard(std::string text);
   // Asks for the text of the clipboard, for OnPaste.
   void RequestPaste();
-  // Shows `content` in a popup of `size` below this widget or, without room there, above it. Only
-  // in response to input. The popup follows this widget when it moves or is scrolled. It is closed
-  // when this widget leaves the tree or calls DropInput, when nothing of it is seen any more, and
-  // when it moves and the window system cannot move the popup. `content` may outlive the widget for
-  // a moment, so it must not refer to it.
-  void OpenPopup(Size size, Element content);
+  // Shows `content` in a popup of `size` below `anchor` or, without room there, above it. `anchor`
+  // is relative to the top left corner of bounds(), and without one it is all of them. Only in
+  // response to input. The popup follows this widget when it moves or is scrolled. It is closed
+  // when this widget leaves the tree or calls DropInput, when nothing of the anchor is seen any
+  // more, and when it moves and the window system cannot move the popup. `content` may outlive the
+  // widget for a moment, so it must not refer to it.
+  void OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;

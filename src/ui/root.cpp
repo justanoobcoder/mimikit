@@ -19,16 +19,19 @@ void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   }
 }
 
-// Returns where the bounds of `widget` are in the window.
-Rect PlaceInWindow(const Widget& widget) {
+// Returns where `area`, relative to the top left corner of `widget`, is in the window. Without one,
+// where the bounds of the widget are.
+Rect PlaceInWindow(const Widget& widget, const std::optional<Rect>& area = std::nullopt) {
   const Rect& bounds = widget.bounds();
-  const Point corner = widget.ToWindow({.x = bounds.x, .y = bounds.y});
-  return {.x = corner.x, .y = corner.y, .width = bounds.width, .height = bounds.height};
+  const Rect part = area.value_or(Rect{.width = bounds.width, .height = bounds.height});
+  const Point corner = widget.ToWindow({.x = bounds.x + part.x, .y = bounds.y + part.y});
+  return {.x = corner.x, .y = corner.y, .width = part.width, .height = part.height};
 }
 
-// Returns the part of `widget` that is seen in `window`: cut by all that clips it. Empty if none.
-Rect SeenPart(const Widget& widget, const Rect& window) {
-  Rect seen = Intersect(PlaceInWindow(widget), window);
+// Returns the part of `area` of `widget` that is seen in `window`: cut by all that clips it. Empty
+// if none.
+Rect SeenPart(const Widget& widget, const std::optional<Rect>& area, const Rect& window) {
+  Rect seen = Intersect(PlaceInWindow(widget, area), window);
   for (const Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
     if (above->clips_children()) {
       seen = Intersect(seen, PlaceInWindow(*above));
@@ -43,6 +46,12 @@ void ScrollIntoView(const Widget& widget) {
   for (Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
     area = above->Reveal(area);
   }
+}
+
+// Whether the key is one that asks for a context menu.
+bool AsksForMenu(const KeyEvent& event) {
+  return !HasCommandModifier(event.modifiers) &&
+         (event.key == Key::kMenu || (event.key == Key::kF10 && event.modifiers.shift));
 }
 
 }  // namespace
@@ -76,6 +85,13 @@ void Root::OnPointer(const PointerEvent& event) {
     SetFocus(target, false);
     if (event.button == PointerButton::kPrimary) {
       pressed_ = hovered_;
+    } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr) {
+      // A point has no area, which would look like nothing to be seen.
+      RequestContextMenu(
+        *hovered_,
+        {.target = hovered_,
+         .by_pointer = true,
+         .anchor = {.x = event.position.x, .y = event.position.y, .width = 1, .height = 1}});
     }
   }
   // The members are read again after each call, which may have removed widgets.
@@ -118,6 +134,13 @@ void Root::OnKey(const KeyEvent& event) {
   Widget* target = focused_;
   if (target == nullptr && (popup_ || !layers_.empty())) {
     target = &TopTree();
+  }
+  if (target != nullptr && event.pressed && AsksForMenu(event)) {
+    const TextInputClient* text = target->text_input();
+    const Rect anchor = text != nullptr ? text->GetCaretRect() : PlaceInWindow(*target);
+    if (RequestContextMenu(*target, {.target = target, .anchor = anchor})) {
+      return;
+    }
   }
   for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
     if (widget->OnKey(event)) {
@@ -187,7 +210,7 @@ void Root::Paint(Size size, Frame& frame) {
   if (popup_owner_ != nullptr) {
     // The popup is put beside what is seen of its widget: next to the whole of one that is partly
     // scrolled away, it could be far from it, over something else.
-    const Rect anchor = SeenPart(*popup_owner_, content_->bounds());
+    const Rect anchor = SeenPart(*popup_owner_, popup_area_, content_->bounds());
     if (anchor != popup_anchor_) {
       popup_anchor_ = anchor;
       // Closed once nothing of the widget is seen, or if the popup cannot follow.
@@ -255,15 +278,25 @@ void Root::DismissPopup() {
   OnPopupClosed();
 }
 
-void Root::OpenPopup(Widget& owner, Size size, Element content) {
+bool Root::RequestContextMenu(Widget& target, const ContextRequest& request) {
+  for (Widget* widget = &target; widget != nullptr; widget = widget->parent()) {
+    if (widget->OnContextMenu(request)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Root::OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor) {
   if (popup_owner_ != nullptr) {
     return;
   }
   popup_owner_ = &owner;
-  popup_anchor_ = SeenPart(owner, content_->bounds());
+  popup_area_ = anchor;
+  popup_anchor_ = SeenPart(owner, anchor, content_->bounds());
   // A widget out of sight can still get a key. Its whole place then has the window system put the
   // popup at the edge of the window nearest to it.
-  host_.OpenPopup(IsEmpty(popup_anchor_) ? PlaceInWindow(owner) : popup_anchor_, size,
+  host_.OpenPopup(IsEmpty(popup_anchor_) ? PlaceInWindow(owner, anchor) : popup_anchor_, size,
                   std::move(content));
 }
 
@@ -293,7 +326,8 @@ void Root::DropInput(const Widget& top) {
     CancelPress();
   }
   if (popup_owner_ != nullptr && IsWithin(popup_owner_, top)) {
-    ClosePopup(*popup_owner_);
+    // Told, as it did not ask for this.
+    DismissPopup();
   }
   if (IsWithin(focused_, top)) {
     LoseFocus();

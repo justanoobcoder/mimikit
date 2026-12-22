@@ -464,13 +464,30 @@ keyboard where it is, and a press in the window closes the popup and does nothin
 as usual. A press in another window of the app closes the popup too, and is used there. The `Root` of the window closes
 it when its widget goes and when a layer opens.
 
-The popup is anchored to what is seen of its widget: its bounds cut by the window and by every ancestor that clips its
-children. The whole bounds of a widget that is partly scrolled away would put the popup away from it. `Root::Paint`
-moves the popup when that part has changed, and closes it when nothing is left of it or the popup cannot be moved.
+The popup is anchored to what is seen of its widget, or of a part of it that the widget names: that, cut by the window
+and by every ancestor that clips its children. The whole bounds of a widget that is partly scrolled away would put the
+popup away from it. `Root::Paint` moves the popup when that part has changed, and closes it when nothing is left of it
+or the popup cannot be moved. A widget whose popup was closed without its asking, also by its own `DropInput`, is told
+through `OnPopupClosed`.
 
 The content of a popup may live a moment longer than its widget, and so must not refer to it. That of a `Select` shares
 only signals with it: the items, the choice, and whether the popup is open. It is a `ListView` in which the row under
-the pointer is the selected one and a release chooses (`src/ui/list_view.hpp`).
+the pointer is the selected one and a release chooses (`src/ui/list_view.hpp`), in a `PopupPanel`.
+
+### Context menus
+
+A press of the secondary button, after it has moved the focus, or the Menu key or Shift+F10, makes the `Root` call
+`Widget::OnContextMenu` on the widget under the pointer or with the focus, and then on its ancestors until one opens a
+menu. A key that opens none is handled like any other. The `ContextRequest` says where the menu belongs: at the pointer,
+at the caret of a text field, or at the widget. A `ListView` that gets a request of its own passes it to a row: it
+selects the row at the pointer and asks from the widget there up, or scrolls to the selected row, arranging at once, and
+asks the row and what only wraps its content.
+
+A widget with a menu is a `MenuOwner` (`src/ui/context_menu.hpp`). The menu is the same kind of list as in a `Select`,
+with a row for each item and for each separator; `detail::ListRows::enabled` keeps the pointer, the keys and typing away
+from disabled ones. It holds copies of the labels and two signals of this opening: which item was chosen, and whether
+the menu is open. An effect of the `MenuOwner` follows the latter, closes the popup and runs the `on_click` of the
+choice, as the last thing it does, because that may destroy the widget and with it the effect.
 
 ## Closing a window
 

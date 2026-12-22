@@ -895,5 +895,34 @@ TEST_CASE("a job is destroyed on the UI thread, whether or not it ran") {
   CHECK(destroyed == std::vector(14, std::this_thread::get_id()));
 }
 
+TEST_CASE("an item of a context menu may open a window or quit") {
+  Fixture f;
+  bool quit = false;
+  f.Open([&f, &quit] {
+    return ContextMenu(Text("text"), [&f, &quit] {
+      return std::vector<MenuItem>{{.label = "item", .on_click = [&f, &quit] {
+                                      if (quit) {
+                                        f.app->Quit();
+                                      } else {
+                                        f.Open();
+                                      }
+                                    }}};
+    });
+  });
+  f.Show(0);
+  SUBCASE("a window") {}
+  SUBCASE("quit") { quit = true; }
+  f.platform->delegate(0).OnPointer({.action = PointerAction::kPress,
+                                     .position = {.x = 5, .y = 5},
+                                     .button = PointerButton::kSecondary});
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(1);
+  f.platform->delegate(1).OnKey({.key = Key::kDown});
+  f.platform->delegate(1).OnKey({.key = Key::kEnter});
+  CHECK(f.platform->windows().size() == (quit ? 2 : 3));
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.errors.empty());
+}
+
 }  // namespace
 }  // namespace mimikit

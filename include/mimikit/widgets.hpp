@@ -315,6 +315,8 @@ class ListRows {
   virtual std::optional<std::size_t> Selected() const = 0;
   virtual void Select(std::size_t index) = 0;
   virtual void Activate(std::size_t index) = 0;
+  // Whether the item at `index` can be selected and activated: not every row of a menu can.
+  virtual bool enabled(std::size_t /*index*/) const { return true; }
 
   // Whether typing goes to the items, whose texts Text then returns.
   virtual bool has_text() const = 0;
@@ -537,6 +539,38 @@ Element ListView(Items&& items, KeyFunction key, Builder builder,
   return detail::MakeListView(std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
     std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)));
 }
+
+// One choice of a context menu.
+struct MenuItem {
+  std::string label{};
+  // Called once for each time the item is chosen, on the UI thread, after the menu has closed. Not
+  // called if the widget that opened the menu is gone by then.
+  std::function<void()> on_click{};
+  // A disabled item is greyed out and cannot be chosen.
+  bool disabled = false;
+  // Draws a line above the item, unless it is the first one.
+  bool separator_before = false;
+};
+
+// Shows `child` as it is, with a menu on it. A press of the secondary button on it opens the menu
+// at the pointer, and the Menu key or Shift+F10, while the focus is in it, at the focused widget,
+// or at the caret of a focused text field. In the menu the arrow keys, Home, End, Page Up, Page
+// Down, typing and Enter, or a click, choose, and Escape or a click elsewhere closes it.
+//
+// `items` is called each time the menu is about to open, on the UI thread, and what it reads is not
+// followed. An empty list opens nothing, and then a ContextMenu around this one is asked, as if
+// this one were not there. Of nested ones the innermost with items opens.
+//
+// Around a ListView, the menu is that of rows without one of their own, and a press selects the row
+// first. For a menu of each row, `builder` of the ListView returns a ContextMenu around the row:
+// the keys then open that of the selected row.
+//
+//   ui::ContextMenu(ui::Text(file.name), [path] {
+//     return std::vector<ui::MenuItem>{
+//       {.label = "Open", .on_click = [path] { Open(path); }},
+//       {.label = "Delete", .on_click = [path] { Delete(path); }, .separator_before = true}};
+//   })
+Element ContextMenu(Element child, std::function<std::vector<MenuItem>()> items);
 
 }  // namespace mimikit
 

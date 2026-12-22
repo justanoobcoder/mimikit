@@ -45,6 +45,11 @@ inline constexpr float kScrollbarMinLength = 24;
 inline constexpr float kOptionPadding = 6;
 inline constexpr float kPopupPadding = 4;
 inline constexpr float kPopupMaxHeight = 300;
+// Of a context menu, and of the line between its groups with the space around it.
+inline constexpr float kMenuMinWidth = 120;
+inline constexpr float kMenuMaxWidth = 320;
+inline constexpr float kSeparatorHeight = 9;
+inline constexpr float kSeparatorWidth = 1;
 // Half of the width of the arrow of a Select, and its height.
 inline constexpr float kArrowSize = 4;
 inline constexpr float kArrowWidth = 1.5F;

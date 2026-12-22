@@ -20,6 +20,9 @@ nix develop -c ninja -C build clang-tidy
 nix fmt flake.nix nix/package.nix
 ```
 
+Meson remembers the dev shell it was set up in: after a change to the flake's dependencies, delete `build` and set it up
+again. Tests render on lavapipe with the validation layers; the dev shell sets the variables they need.
+
 For ASan and UBSan, set up a second directory with `-Db_sanitize=address,undefined -Db_lundef=false`.
 
 ## Priorities

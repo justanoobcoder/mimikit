@@ -27,6 +27,10 @@
           packages = [ pkgs.clang-tools ];
           # _FORTIFY_SOURCE needs optimization, and debug builds have none.
           hardeningDisable = [ "fortify" ];
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}.default)
+            MIMIKIT_TEST_ICD
+            VK_ADD_LAYER_PATH
+            ;
         };
       });
 

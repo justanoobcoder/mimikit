@@ -1,0 +1,89 @@
+#ifndef MIMIKIT_PLATFORM_PLATFORM_HPP_
+#define MIMIKIT_PLATFORM_PLATFORM_HPP_
+
+#include <expected>
+#include <functional>
+#include <memory>
+#include <string>
+
+#include "mimikit/error.hpp"
+#include "mimikit/geometry.hpp"
+#include "renderer/renderer.hpp"
+#include "scene/frame.hpp"
+
+namespace mimikit {
+
+struct WindowOptions {
+  std::string app_id;
+  std::string title;
+  Size size;  // Used when the platform lets the window choose.
+};
+
+struct WindowMetrics {
+  Size size;
+  PixelSize pixel_size;
+  float scale = 1;
+
+  bool operator==(const WindowMetrics&) const = default;
+};
+
+// Receives a window's events, on the UI thread.
+class WindowDelegate {
+ public:
+  WindowDelegate() = default;
+  WindowDelegate(const WindowDelegate&) = delete;
+  WindowDelegate& operator=(const WindowDelegate&) = delete;
+  virtual ~WindowDelegate() = default;
+
+  // The window needs a new frame with these metrics. The first call means it may start drawing.
+  // Also called when the metrics are unchanged but the platform waits for a frame.
+  virtual void OnConfigure(const WindowMetrics& metrics) = 0;
+
+  // The previous frame was shown, so drawing another one makes sense. Not called while the window
+  // is hidden.
+  virtual void OnFrameDone() = 0;
+
+  virtual void OnCloseRequested() = 0;
+};
+
+// A top-level window. Belongs to the UI thread.
+class PlatformWindow {
+ public:
+  PlatformWindow() = default;
+  PlatformWindow(const PlatformWindow&) = delete;
+  PlatformWindow& operator=(const PlatformWindow&) = delete;
+  virtual ~PlatformWindow() = default;
+
+  virtual NativeSurface native_surface() const = 0;
+
+  // Captures the surface state that belongs to a frame drawn for the metrics last sent to
+  // `OnConfigure`. The render thread runs the result right before it presents that frame; the
+  // window must still exist then. `OnFrameDone` follows once the frame was shown.
+  virtual std::move_only_function<void()> PrepareCommit() = 0;
+};
+
+// The connection to the window system and its event loop. Belongs to the UI thread, except `Post`.
+class Platform {
+ public:
+  Platform() = default;
+  Platform(const Platform&) = delete;
+  Platform& operator=(const Platform&) = delete;
+  virtual ~Platform() = default;
+
+  // `delegate` must outlive the window. It is not called before this returns.
+  virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
+    const WindowOptions& options, WindowDelegate* delegate) = 0;
+
+  // Handles events until `Quit`. Fails if the connection to the window system is lost.
+  virtual std::expected<void, Error> Run() = 0;
+
+  virtual void Quit() = 0;
+
+  // Runs `task` on the UI thread, in the order posted. Callable from any thread. Tasks still
+  // waiting when the platform is destroyed are dropped.
+  virtual void Post(std::move_only_function<void()> task) = 0;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_PLATFORM_PLATFORM_HPP_

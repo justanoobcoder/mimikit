@@ -1,0 +1,61 @@
+#ifndef MIMIKIT_RENDERER_RENDERER_HPP_
+#define MIMIKIT_RENDERER_RENDERER_HPP_
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "mimikit/error.hpp"
+#include "scene/frame.hpp"
+
+namespace mimikit {
+
+// A window as the platform's graphics API sees it. For Wayland: a `wl_display*` and `wl_surface*`.
+struct NativeSurface {
+  void* display = nullptr;
+  void* surface = nullptr;
+};
+
+// Pixels read back from the GPU: 8-bit RGBA with premultiplied alpha, rows without padding.
+struct Image {
+  PixelSize size;
+  std::vector<uint8_t> rgba;
+};
+
+// The drawing surface of one window. Belongs to the render thread, like its renderer.
+class RenderTarget {
+ public:
+  RenderTarget() = default;
+  RenderTarget(const RenderTarget&) = delete;
+  RenderTarget& operator=(const RenderTarget&) = delete;
+  virtual ~RenderTarget() = default;
+
+  // Draws `frame` and presents it, adapting to `frame.pixel_size`. Calls `before_present` exactly
+  // once on success, right before the present, because presenting commits the window's surface.
+  // On failure it may not have been called and nothing was shown.
+  virtual std::expected<void, Error> Draw(const Frame& frame,
+                                          std::move_only_function<void()> before_present) = 0;
+};
+
+// Draws frames with one graphics API. Not thread-safe: the render thread owns it. Targets must be
+// destroyed before their renderer.
+class Renderer {
+ public:
+  Renderer() = default;
+  Renderer(const Renderer&) = delete;
+  Renderer& operator=(const Renderer&) = delete;
+  virtual ~Renderer() = default;
+
+  // The native surface must outlive the returned target.
+  virtual std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
+    const NativeSurface& surface) = 0;
+
+  // Draws `frame` without a window and waits for the result. For tests; slow.
+  virtual std::expected<Image, Error> DrawToImage(const Frame& frame) = 0;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_RENDERER_RENDERER_HPP_

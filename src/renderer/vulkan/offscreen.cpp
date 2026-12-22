@@ -72,14 +72,10 @@ void RecordReadback(VkCommandBuffer commands, const Surfaces& surfaces, VkExtent
 
 }  // namespace
 
-std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, RectPipelines& pipelines,
+std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
                                           const Frame& frame) {
   if (auto checked = device.CheckImageSize(frame.pixel_size); !checked) {
     return std::unexpected(checked.error());
-  }
-  auto pipeline = pipelines.Get(kFormat);
-  if (!pipeline) {
-    return std::unexpected(pipeline.error());
   }
   const VkExtent2D extent{frame.pixel_size.width, frame.pixel_size.height};
   auto surfaces = CreateSurfaces(device, extent);
@@ -98,7 +94,11 @@ std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, RectP
     {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE},
     {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
-  slot.Render(**pipeline, surfaces->view.get(), extent, frame.background);
+  if (auto rendered =
+        slot.Render(pipelines, kFormat, surfaces->view.get(), extent, frame.background);
+      !rendered) {
+    return std::unexpected(rendered.error());
+  }
   RecordReadback(*commands, *surfaces, extent);
 
   auto value = slot.Submit(VK_NULL_HANDLE, VK_NULL_HANDLE);

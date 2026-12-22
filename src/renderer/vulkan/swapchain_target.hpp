@@ -13,8 +13,9 @@
 #include "renderer/renderer.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
+#include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/handle.hpp"
-#include "renderer/vulkan/rect_pipeline.hpp"
+#include "renderer/vulkan/pipeline.hpp"
 #include "renderer/vulkan/swapchain.hpp"
 #include "scene/frame.hpp"
 
@@ -23,9 +24,9 @@ namespace mimikit {
 // Draws to a Wayland surface through a swapchain.
 class SwapchainTarget final : public RenderTarget {
  public:
-  // `device` and `pipelines` must outlive the target.
+  // `device`, `atlas` and `pipelines` must outlive the target.
   static std::expected<std::unique_ptr<SwapchainTarget>, Error> Create(
-    Device& device, RectPipelines& pipelines, const NativeSurface& surface);
+    Device& device, GlyphAtlas& atlas, Pipelines& pipelines, const NativeSurface& surface);
   // Waits for the GPU, because the native surface may go away right after.
   ~SwapchainTarget() override;
 
@@ -44,8 +45,11 @@ class SwapchainTarget final : public RenderTarget {
   };
   enum class Outcome { kPresented, kOutOfDate };
 
-  SwapchainTarget(Device& device, RectPipelines& pipelines)
-      : device_(device), pipelines_(pipelines), surface_(nullptr, {device.instance()}) {}
+  SwapchainTarget(Device& device, GlyphAtlas& atlas, Pipelines& pipelines)
+      : device_(device),
+        atlas_(atlas),
+        pipelines_(pipelines),
+        surface_(nullptr, {device.instance()}) {}
 
   std::expected<void, Error> CreateFrames();
   std::expected<void, Error> Recreate(PixelSize size);
@@ -59,7 +63,8 @@ class SwapchainTarget final : public RenderTarget {
                                         std::move_only_function<void()>& before_present);
 
   Device& device_;
-  RectPipelines& pipelines_;
+  GlyphAtlas& atlas_;
+  Pipelines& pipelines_;
   // Destroyed after the swapchain and the frames.
   std::unique_ptr<VkSurfaceKHR_T, SurfaceDeleter> surface_;
   std::vector<InFlight> frames_;

@@ -111,7 +111,6 @@ Implemented, so described in [architecture.md](architecture.md). Decided but not
 
 - A small pool of worker threads for image decoding, shaping of long text and the app's own background jobs.
   `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
-- The render thread will own the glyph atlas.
 - Debug builds will assert that signals are touched on the UI thread.
 - Glyph rasterising may move to the workers if measurements call for it.
 - Version 2 of text-input-v3 applies the cursor rectangle on the next surface commit, so moving the caret must always
@@ -182,6 +181,9 @@ nested compositor tests the real protocol path. fcitx5 with a Vietnamese input m
 
 - Glyphs are rasterised at the physical scale (so 1.25 is sharp) into an atlas, with grayscale antialiasing and
   subpixel horizontal positions. No LCD subpixel antialiasing.
+
+- Itemise by script, direction and font; shape with HarfBuzz; break lines with libunibreak.
+- Shaped runs are cached by text, font and size.
 - Caret movement and deletion work on grapheme clusters, so decomposed Vietnamese text behaves as one letter.
 
 ## Room for other platforms

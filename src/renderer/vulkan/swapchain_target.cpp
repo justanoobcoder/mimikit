@@ -18,11 +18,11 @@ constexpr uint64_t kAcquireTimeoutNs = 1'000'000'000;
 }  // namespace
 
 std::expected<std::unique_ptr<SwapchainTarget>, Error> SwapchainTarget::Create(
-  Device& device, RectPipelines& pipelines, const NativeSurface& surface) {
+  Device& device, GlyphAtlas& atlas, Pipelines& pipelines, const NativeSurface& surface) {
   if (surface.display == nullptr || surface.surface == nullptr) {
     return std::unexpected(Error{"the native surface is null"});
   }
-  std::unique_ptr<SwapchainTarget> self(new SwapchainTarget(device, pipelines));
+  std::unique_ptr<SwapchainTarget> self(new SwapchainTarget(device, atlas, pipelines));
   const VkWaylandSurfaceCreateInfoKHR info{
     .sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
     .display = static_cast<wl_display*>(surface.display),
@@ -60,7 +60,7 @@ SwapchainTarget::~SwapchainTarget() {
 std::expected<void, Error> SwapchainTarget::CreateFrames() {
   const VkSemaphoreCreateInfo info{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
   for (std::size_t i = 0; i < kFramesInFlight; ++i) {
-    auto slot = FrameSlot::Create(device_);
+    auto slot = FrameSlot::Create(device_, atlas_);
     if (!slot) {
       return std::unexpected(slot.error());
     }
@@ -134,10 +134,6 @@ std::expected<SwapchainTarget::Outcome, Error> SwapchainTarget::DrawOnce(
 std::expected<SwapchainTarget::Outcome, Error> SwapchainTarget::Present(
   InFlight& frame_in_flight, uint32_t index, const Frame& frame,
   std::move_only_function<void()>& before_present) {
-  auto pipeline = pipelines_.Get(swapchain_->format());
-  if (!pipeline) {
-    return std::unexpected(pipeline.error());
-  }
   SwapchainImage& image = swapchain_->image(index);
   VkFence fence = image.present_fence.get();
   if (image.present_pending) {
@@ -162,7 +158,11 @@ std::expected<SwapchainTarget::Outcome, Error> SwapchainTarget::Present(
     {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE},
     {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
-  frame_in_flight.slot.Render(**pipeline, image.view.get(), swapchain_->extent(), frame.background);
+  if (auto rendered = frame_in_flight.slot.Render(
+        pipelines_, swapchain_->format(), image.view.get(), swapchain_->extent(), frame.background);
+      !rendered) {
+    return std::unexpected(rendered.error());
+  }
   TransitionImage(
     *commands, image.image,
     {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,

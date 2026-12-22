@@ -1,7 +1,7 @@
 glslang = find_program('glslang')
 
-# Each shader becomes a list of SPIR-V words that rect_pipeline.cpp includes into an array.
-foreach shader : ['rect.vert', 'rect.frag']
+# Each shader becomes a list of SPIR-V words that pipeline.cpp includes into an array.
+foreach shader : ['rect.vert', 'rect.frag', 'glyph.vert', 'glyph.frag']
   mimikit_sources += custom_target(
     shader + '.inc',
     input: shader,
@@ -16,11 +16,13 @@ meson.get_compiler('cpp').has_header('vk_mem_alloc.h', required: true)
 mimikit_sources += files(
   'check.cpp',
   'device.cpp',
+  'draw_list.cpp',
   'frame_slot.cpp',
+  'glyph_atlas.cpp',
   'instance.cpp',
   'memory.cpp',
   'offscreen.cpp',
-  'rect_pipeline.cpp',
+  'pipeline.cpp',
   'swapchain.cpp',
   'swapchain_target.cpp',
   'vma.cpp',

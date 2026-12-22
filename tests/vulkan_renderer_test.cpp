@@ -11,6 +11,14 @@
 #include <vector>
 
 #include <doctest/doctest.h>
+#include <vulkan/vulkan.h>
+
+#include "font_file.hpp"
+#include "renderer/vulkan/device.hpp"
+#include "renderer/vulkan/frame_slot.hpp"
+#include "renderer/vulkan/glyph_atlas.hpp"
+#include "renderer/vulkan/memory.hpp"
+#include "renderer/vulkan/pipeline.hpp"
 
 namespace mimikit {
 namespace {
@@ -36,6 +44,8 @@ void PrepareEnvironment() {
   }
   setenv("VK_LOADER_LAYERS_DISABLE", "~implicit~", 1);
   setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);
+  // Without it, what shaders read is not checked, such as the atlas that uploads write to.
+  setenv("VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC", "1", 1);
 }
 
 // A renderer with validation; the test fails if the layer ever complains.
@@ -280,6 +290,282 @@ TEST_CASE("a line thinner than a pixel is faint, not half a pixel wide") {
     MakeFrame(9, 9, Color{.alpha = 1},
               {{.rect = {.x = 4.4F, .y = 0, .width = 0.2F, .height = 9}, .fill = {1, 1, 1, 1}}}));
   CheckPixel(image, 4, 4, {51, 51, 51, 255});
+}
+
+// Glyph ids of the fixed fonts.
+constexpr uint32_t kDejaVuM = 48;
+constexpr uint32_t kDejaVuA = 68;
+constexpr uint32_t kEmojiGrinning = 883;
+
+// One glyph at `origin` on the baseline.
+GlyphRun Run(const std::shared_ptr<const FontFace>& font, uint32_t glyph, float size, Point origin,
+             const Color& color = kWhite) {
+  return {.font = font, .size = size, .origin = origin, .color = color, .glyphs = {{.id = glyph}}};
+}
+
+Frame TextFrame(std::vector<FrameItem> items, const Color& background = kClear, uint32_t width = 64,
+                uint32_t height = 64) {
+  return {.pixel_size = {width, height}, .background = background, .items = std::move(items)};
+}
+
+// The pixels that differ from the top left one, which the tests leave to the background.
+struct Ink {
+  uint32_t count = 0;
+  uint32_t left = UINT32_MAX;
+  uint32_t top = UINT32_MAX;
+  uint32_t right = 0;
+  uint32_t bottom = 0;
+  int strongest_alpha = 0;
+};
+
+Ink FindInk(const Image& image) {
+  const Pixel background = At(image, 0, 0);
+  Ink ink;
+  for (uint32_t y = 0; y < image.size.height; ++y) {
+    for (uint32_t x = 0; x < image.size.width; ++x) {
+      const Pixel pixel = At(image, x, y);
+      if (pixel != background) {
+        ++ink.count;
+        ink.left = std::min(ink.left, x);
+        ink.top = std::min(ink.top, y);
+        ink.right = std::max(ink.right, x);
+        ink.bottom = std::max(ink.bottom, y);
+        ink.strongest_alpha = std::max(ink.strongest_alpha, pixel.at(3));
+      }
+    }
+  }
+  return ink;
+}
+
+TEST_CASE("a letter is covered in the run's color") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Image image = renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, kRed)}));
+  const Ink ink = FindInk(image);
+  // An M of 40 pixels sits on the baseline and is about 29 pixels high and 28 wide.
+  CHECK(ink.left >= 9);
+  CHECK(ink.right <= 45);
+  CHECK(ink.top >= 17);
+  CHECK(ink.top <= 20);
+  CHECK(ink.bottom == 47);
+  CHECK(ink.count > 250);
+  CHECK(ink.strongest_alpha == 255);
+  // The left stem.
+  CheckPixel(image, ink.left + 1, 40, kRedPixel);
+  // Coverage is premultiplied: no other color and no more color than alpha.
+  for (uint32_t x = 0; x < 64; ++x) {
+    const Pixel pixel = At(image, x, 30);
+    CHECK(pixel.at(1) == 0);
+    CHECK(std::abs(pixel.at(0) - pixel.at(3)) <= 1);
+  }
+}
+
+TEST_CASE("text is blended with its alpha") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Image image = renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, {1, 0, 0, 0.5F})}));
+  const Ink ink = FindInk(image);
+  CHECK(ink.strongest_alpha >= 127);
+  CHECK(ink.strongest_alpha <= 129);
+  CheckPixel(image, ink.left + 1, 40, {128, 0, 0, 128});
+}
+
+TEST_CASE("boxes cover text and text covers boxes") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Image image = renderer.Draw(TextFrame({
+    RoundedRect{.rect = {0, 0, 64, 64}, .fill = kRed},
+    Run(font, kDejaVuM, 40, {8, 48}),
+    RoundedRect{.rect = {0, 36, 64, 28}, .fill = kGreen},
+  }));
+  CheckPixel(image, 2, 2, kRedPixel);
+  CheckPixel(image, 12, 25, kWhitePixel);
+  CheckPixel(image, 12, 40, kGreenPixel);
+}
+
+TEST_CASE("an emoji keeps its colors and takes the run's alpha") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("NotoColorEmoji.ttf");
+  const Image image = renderer.Draw(TextFrame({Run(font, kEmojiGrinning, 40, {8, 44}, kBlue)}));
+  const Pixel face = At(image, 33, 20);
+  CHECK(face.at(0) > 200);
+  CHECK(face.at(1) > 120);
+  CHECK(face.at(2) < 120);
+  CHECK(face.at(3) == 255);
+  CheckPixel(image, 0, 0, {0, 0, 0, 0});
+  const Image faded =
+    renderer.Draw(TextFrame({Run(font, kEmojiGrinning, 40, {8, 44}, {0, 0, 1, 0.5F})}));
+  const Pixel half = At(faded, 33, 20);
+  for (std::size_t channel = 0; channel < 4; ++channel) {
+    CHECK(std::abs(half.at(channel) - (face.at(channel) / 2)) <= 1);
+  }
+  // The coverage image is not made for color glyphs.
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+}
+
+TEST_CASE("glyphs are drawn at the physical size") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  Frame scaled = TextFrame({Run(font, kDejaVuM, 32, {8, 40})});
+  scaled.scale = 1.25F;
+  const Image image = renderer.Draw(scaled);
+  CHECK((image.rgba == renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {10, 50})})).rgba));
+}
+
+TEST_CASE("x is placed to a quarter of a pixel and the baseline to a whole one") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const auto draw = [&](Point origin) {
+    return renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, origin)})).rgba;
+  };
+  const auto whole = draw({10, 40});
+  CHECK((draw({10.1F, 40.4F}) == whole));
+  CHECK((draw({10.25F, 40}) != whole));
+  CHECK((draw({10, 41}) != whole));
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 2);
+}
+
+TEST_CASE("only new glyphs are uploaded, and only visible ones are rasterized") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  renderer.Draw(TextFrame({RoundedRect{.rect = {0, 0, 8, 8}, .fill = kRed}}));
+  renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, {500, 30}), Run(font, kDejaVuM, 20, {8, -90})}));
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 0);
+
+  const Frame frame =
+    TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuM, 20, {40, 30})});
+  const Image first = renderer.Draw(frame);
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 512);
+  CHECK(GetAtlasStats(*renderer.get()).color_side == 0);
+  CHECK((renderer.Draw(frame).rgba == first.rgba));
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
+  // A second glyph goes next to the first, which stays.
+  const Image both =
+    renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuA, 20, {40, 30})}));
+  CHECK(GetAtlasStats(*renderer.get()).uploads == 2);
+  CHECK(At(both, 10, 25) == At(first, 10, 25));
+}
+
+TEST_CASE("a full atlas grows, and at its largest is emptied") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Frame small = TextFrame({Run(font, kDejaVuM, 20, {8, 30})});
+  const Image before = renderer.Draw(small);
+  // Each frame needs ten large glyphs of its own, about an eighth of the largest atlas.
+  for (int frame = 0; frame < 12; ++frame) {
+    CAPTURE(frame);
+    std::vector<FrameItem> items;
+    items.reserve(10);
+    for (int i = 0; i < 10; ++i) {
+      items.emplace_back(Run(font, kDejaVuM, static_cast<float>(600 + (frame * 10) + i), {0, 400}));
+    }
+    // Every glyph covers this pixel with its left stem.
+    CheckPixel(renderer.Draw(TextFrame(std::move(items), kClear, 128)), 100, 32, kWhitePixel);
+  }
+  const AtlasStats stats = GetAtlasStats(*renderer.get());
+  CHECK(stats.coverage_side == 4096);
+  CHECK(stats.replacements > 3);
+  CHECK(stats.dropped == 0);
+  CHECK((renderer.Draw(small).rgba == before.rgba));
+}
+
+TEST_CASE("a frame that needs more than the atlas draws what fits") {
+  const ValidatedRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  std::vector<FrameItem> items;
+  items.reserve(60);
+  for (int i = 0; i < 60; ++i) {
+    items.emplace_back(Run(font, kDejaVuM, static_cast<float>(800 + i), {0, 400}));
+  }
+  const Frame frame = TextFrame(std::move(items), kClear, 128);
+  CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
+  CHECK(GetAtlasStats(*renderer.get()).dropped > 0);
+  CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
+}
+
+TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
+  const ValidatedRenderer renderer;
+  static constexpr std::array<std::byte, 64> kGarbage{};
+  const auto broken = FontFace::Create(kGarbage, {}, {.name = "garbage"});
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Frame frame =
+    TextFrame({Run(broken, 1, 20, {8, 30}), GlyphRun{}, Run(font, kDejaVuM, 2000, {8, 30}),
+               Run(font, kDejaVuM, 40, {8, 48})});
+  for (int i = 0; i < 2; ++i) {
+    CHECK(FindInk(renderer.Draw(frame)).count > 250);
+    CHECK(GetAtlasStats(*renderer.get()).failures == 2);
+  }
+}
+
+// `DrawToImage` waits for the GPU, so this drives two slots by hand, as a window target does.
+TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight") {
+  PrepareEnvironment();
+  std::vector<std::string> messages;
+  {
+    auto device = Device::Create({
+      .validation = true,
+      .on_validation_message =
+        [&messages](std::string_view message) { messages.emplace_back(message); },
+    });
+    REQUIRE(device.has_value());
+    GlyphAtlas atlas(**device);
+    Pipelines pipelines((*device)->handle());
+
+    constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+    constexpr VkExtent2D kExtent{64, 64};
+    struct InFlight {
+      FrameSlot slot;
+      GpuImage image;
+      UniqueImageView view;
+    };
+    std::vector<InFlight> in_flight;
+    for (int i = 0; i < 2; ++i) {
+      auto slot = FrameSlot::Create(**device, atlas);
+      auto image = GpuImage::Create((*device)->allocator(), kFormat, kExtent,
+                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+      REQUIRE(slot.has_value());
+      REQUIRE(image.has_value());
+      auto view = CreateColorView((*device)->handle(), image->handle(), kFormat);
+      REQUIRE(view.has_value());
+      in_flight.push_back({std::move(*slot), std::move(*image), std::move(*view)});
+    }
+
+    const auto font = LoadTestFont("DejaVuSans.ttf");
+    const auto emoji = LoadTestFont("NotoColorEmoji.ttf");
+    for (int i = 0; i < 24; ++i) {
+      // New glyphs in every frame: small ones that fit, and large ones that fill the atlas.
+      const auto step = static_cast<float>(i);
+      const Frame frame = TextFrame({
+        Run(font, kDejaVuM, 10 + step, {0, 30}),
+        Run(emoji, kEmojiGrinning, 20 + step, {20, 30}),
+        Run(font, kDejaVuM, 700 + (8 * step), {0, 400}),
+        Run(font, kDejaVuA, 900 + (4 * step), {0, 400}),
+      });
+      InFlight& current = in_flight[i % 2];
+      REQUIRE((*device)->CollectGarbage().has_value());
+      REQUIRE(current.slot.Prepare(frame).has_value());
+      auto commands = current.slot.Begin();
+      REQUIRE(commands.has_value());
+      TransitionImage(
+        *commands, current.image.handle(),
+        {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+         VK_ACCESS_2_NONE},
+        {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+      REQUIRE(
+        current.slot.Render(pipelines, kFormat, current.view.get(), kExtent, Color{.alpha = 1})
+          .has_value());
+      REQUIRE(current.slot.Submit(VK_NULL_HANDLE, VK_NULL_HANDLE).has_value());
+    }
+    CHECK(atlas.stats().replacements > 2);
+    CHECK(atlas.stats().coverage_side == 4096);
+    REQUIRE((*device)->Wait((*device)->last_submitted()).has_value());
+  }
+  for (const std::string& message : messages) {
+    FAIL_CHECK(message);
+  }
 }
 
 }  // namespace

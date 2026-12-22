@@ -1,10 +1,17 @@
 #include "renderer/vulkan/memory.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "renderer/vulkan/check.hpp"
 
 namespace mimikit {
+namespace {
+
+// Room for the instances of a small window; a buffer at least doubles when it is too small.
+constexpr VkDeviceSize kSmallestBuffer = 4096;
+
+}  // namespace
 
 std::expected<GpuBuffer, Error> GpuBuffer::Create(VmaAllocator allocator, VkDeviceSize size,
                                                   VkBufferUsageFlags usage,
@@ -65,6 +72,24 @@ std::expected<void, Error> GpuBuffer::Read(std::span<std::byte> bytes) const {
     return Fail("vmaCopyAllocationToMemory", result);
   }
   return {};
+}
+
+std::expected<void, Error> WriteGrowing(GpuBuffer& buffer, VmaAllocator allocator,
+                                        std::span<const std::byte> bytes,
+                                        VkBufferUsageFlags usage) {
+  if (bytes.empty()) {
+    return {};
+  }
+  if (bytes.size() > buffer.size()) {
+    const auto size = std::max<VkDeviceSize>({bytes.size(), 2 * buffer.size(), kSmallestBuffer});
+    auto larger = GpuBuffer::Create(allocator, size, usage,
+                                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
+    if (!larger) {
+      return std::unexpected(larger.error());
+    }
+    buffer = std::move(*larger);
+  }
+  return buffer.Write(bytes);
 }
 
 std::expected<GpuImage, Error> GpuImage::Create(VmaAllocator allocator, VkFormat format,

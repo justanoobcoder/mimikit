@@ -40,6 +40,11 @@ class GpuBuffer {
   VkDeviceSize size_ = 0;
 };
 
+// Writes `bytes` to the start of `buffer`, first replacing it with a larger one for `usage` if they
+// do not fit. The GPU must be done with the buffer.
+std::expected<void, Error> WriteGrowing(GpuBuffer& buffer, VmaAllocator allocator,
+                                        std::span<const std::byte> bytes, VkBufferUsageFlags usage);
+
 // A 2D image in device memory. Like `UniqueHandle`, it destroys at once.
 class GpuImage {
  public:

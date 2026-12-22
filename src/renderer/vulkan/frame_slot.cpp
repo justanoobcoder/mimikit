@@ -1,20 +1,11 @@
 #include "renderer/vulkan/frame_slot.hpp"
 
-#include <algorithm>
 #include <array>
 #include <span>
-#include <vector>
 
 #include "renderer/vulkan/check.hpp"
 
 namespace mimikit {
-namespace {
-
-// Room for a small window; the buffer doubles when a frame needs more.
-constexpr VkDeviceSize kInitialInstances = 64;
-
-}  // namespace
-
 void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& before,
                      const ImageUse& after) {
   const VkImageMemoryBarrier2 barrier{
@@ -38,8 +29,8 @@ void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& be
   vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-std::expected<FrameSlot, Error> FrameSlot::Create(Device& device) {
-  FrameSlot slot(device);
+std::expected<FrameSlot, Error> FrameSlot::Create(Device& device, GlyphAtlas& atlas) {
+  FrameSlot slot(device, atlas);
   const VkCommandPoolCreateInfo pool_info{
     .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
     .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
@@ -69,24 +60,18 @@ std::expected<void, Error> FrameSlot::Prepare(const Frame& frame) {
   if (auto waited = device_->Wait(submitted_); !waited) {
     return waited;
   }
-  const std::vector<RectInstance> instances = BuildInstances(frame);
-  instance_count_ = static_cast<uint32_t>(instances.size());
-  if (instances.empty()) {
-    return {};
+  if (auto built = BuildDrawList(frame, *atlas_, list_); !built) {
+    return built;
   }
-  const std::span<const std::byte> bytes = std::as_bytes(std::span(instances));
-  if (bytes.size() > instances_.size()) {
-    // The wait above means the GPU is done with the old buffer.
-    const auto size = std::max<VkDeviceSize>(
-      {bytes.size(), 2 * instances_.size(), kInitialInstances * sizeof(RectInstance)});
-    auto buffer = GpuBuffer::Create(device_->allocator(), size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
-                                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
-    if (!buffer) {
-      return std::unexpected(buffer.error());
-    }
-    instances_ = std::move(*buffer);
+  // The wait above means the GPU is done with the old buffers.
+  if (auto written =
+        WriteGrowing(rects_, device_->allocator(), std::as_bytes(std::span(list_.rects)),
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+      !written) {
+    return written;
   }
-  return instances_.Write(bytes);
+  return WriteGrowing(glyphs_, device_->allocator(), std::as_bytes(std::span(list_.glyphs)),
+                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
 }
 
 std::expected<VkCommandBuffer, Error> FrameSlot::Begin() {
@@ -104,8 +89,25 @@ std::expected<VkCommandBuffer, Error> FrameSlot::Begin() {
   return commands_;
 }
 
-void FrameSlot::Render(const RectPipeline& pipeline, VkImageView view, VkExtent2D extent,
-                       const Color& background) const {
+std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat format,
+                                             VkImageView view, VkExtent2D extent,
+                                             const Color& background) {
+  auto rect = pipelines.Rect(format);
+  if (!rect) {
+    return std::unexpected(rect.error());
+  }
+  // Made only for a frame with text, so that other apps pay nothing for it.
+  const QuadPipeline* glyph = nullptr;
+  if (!list_.glyphs.empty()) {
+    auto created = pipelines.Glyph(format, atlas_->set_layout());
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    glyph = *created;
+  }
+  if (auto uploaded = atlas_->RecordUploads(commands_, staging_); !uploaded) {
+    return uploaded;
+  }
   const std::array<float, 4> clear = Premultiply(background);
   const VkRenderingAttachmentInfo attachment{
     .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
@@ -123,10 +125,16 @@ void FrameSlot::Render(const RectPipeline& pipeline, VkImageView view, VkExtent2
     .pColorAttachments = &attachment,
   };
   vkCmdBeginRendering(commands_, &info);
-  if (instance_count_ != 0) {
-    pipeline.Draw(commands_, instances_.handle(), instance_count_, extent);
+  for (const Batch& batch : list_.batches) {
+    if (batch.kind == BatchKind::kRect) {
+      (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, VK_NULL_HANDLE);
+    } else {
+      glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent,
+                  atlas_->set(batch.kind == BatchKind::kColorGlyph));
+    }
   }
   vkCmdEndRendering(commands_);
+  return {};
 }
 
 std::expected<uint64_t, Error> FrameSlot::Submit(VkSemaphore wait, VkSemaphore signal) {
@@ -136,6 +144,7 @@ std::expected<uint64_t, Error> FrameSlot::Submit(VkSemaphore wait, VkSemaphore s
   auto value = device_->Submit(commands_, wait, signal);
   if (value) {
     submitted_ = *value;
+    atlas_->CommitUploads();
   }
   return value;
 }

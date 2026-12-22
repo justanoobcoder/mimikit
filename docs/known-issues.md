@@ -19,6 +19,15 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Glyphs with a side over 1024 pixels are not drawn**, so that a huge font size cannot take unbounded memory.
   Drawing them as paths would need a second renderer.
 - **Monochrome bitmap fonts** (PCF, BDF) are not drawn.
+- **A frame that needs more glyphs than a 4096x4096 image holds** leaves the rest out, and rasterizes all of them again
+  in every frame. Text that fits a 4K screen is far below that, unless it overlaps itself. Drawing in several passes
+  would fix it.
+- **The atlas never shrinks**, and an image grows to 4096x4096 (16 MiB of video memory for coverage, 64 MiB for color)
+  before anything is thrown out, even if most of it is no longer drawn. Evicting by age would need free space inside
+  an image, which the shelf packer does not track.
+- **A staging buffer keeps the size of the largest upload** of its frame slot.
+- **Glyphs left out are not reported**, neither for a broken font nor for a full atlas: there is no logging yet. The
+  counts are in `GetAtlasStats`.
 - **Bitmap glyphs larger than their largest strike** are scaled up without smoothing, so very large emoji look blocky.
 
 ## Vulkan

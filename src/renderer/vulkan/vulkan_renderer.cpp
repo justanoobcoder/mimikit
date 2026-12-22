@@ -4,8 +4,9 @@
 
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
+#include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/offscreen.hpp"
-#include "renderer/vulkan/rect_pipeline.hpp"
+#include "renderer/vulkan/pipeline.hpp"
 #include "renderer/vulkan/swapchain_target.hpp"
 
 namespace mimikit {
@@ -13,8 +14,10 @@ namespace {
 
 class VulkanRenderer final : public Renderer {
  public:
-  VulkanRenderer(std::unique_ptr<Device> device, FrameSlot offscreen)
+  VulkanRenderer(std::unique_ptr<Device> device, std::unique_ptr<GlyphAtlas> atlas,
+                 FrameSlot offscreen)
       : device_(std::move(device)),
+        atlas_(std::move(atlas)),
         pipelines_(device_->handle()),
         offscreen_(std::move(offscreen)) {}
 
@@ -26,7 +29,7 @@ class VulkanRenderer final : public Renderer {
 
   std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
     const NativeSurface& surface) override {
-    return SwapchainTarget::Create(*device_, pipelines_, surface);
+    return SwapchainTarget::Create(*device_, *atlas_, pipelines_, surface);
   }
 
   std::expected<Image, Error> DrawToImage(const Frame& frame) override {
@@ -36,9 +39,12 @@ class VulkanRenderer final : public Renderer {
     return DrawOffscreen(*device_, offscreen_, pipelines_, frame);
   }
 
+  AtlasStats atlas_stats() const { return atlas_->stats(); }
+
  private:
   std::unique_ptr<Device> device_;
-  RectPipelines pipelines_;
+  std::unique_ptr<GlyphAtlas> atlas_;
+  Pipelines pipelines_;
   FrameSlot offscreen_;
 };
 
@@ -50,11 +56,18 @@ std::expected<std::unique_ptr<Renderer>, Error> CreateVulkanRenderer(
   if (!device) {
     return std::unexpected(device.error());
   }
-  auto offscreen = FrameSlot::Create(**device);
+  auto atlas = std::make_unique<GlyphAtlas>(**device);
+  auto offscreen = FrameSlot::Create(**device, *atlas);
   if (!offscreen) {
     return std::unexpected(offscreen.error());
   }
-  return std::make_unique<VulkanRenderer>(std::move(*device), std::move(*offscreen));
+  return std::make_unique<VulkanRenderer>(std::move(*device), std::move(atlas),
+                                          std::move(*offscreen));
+}
+
+AtlasStats GetAtlasStats(const Renderer& renderer) {
+  // No RTTI: the caller vouches for the type.
+  return static_cast<const VulkanRenderer&>(renderer).atlas_stats();
 }
 
 }  // namespace mimikit

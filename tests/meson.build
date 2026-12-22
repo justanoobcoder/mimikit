@@ -12,6 +12,7 @@ unit_tests = executable(
   'glyph_rasterizer_test.cpp',
   'scale_test.cpp',
   'shaper_test.cpp',
+  'shelf_packer_test.cpp',
   'task_queue_test.cpp',
   'test_fonts.cpp',
   'test_main.cpp',
@@ -60,7 +61,10 @@ vulkan_renderer_tests = executable(
   'vulkan_renderer_tests',
   'test_main.cpp',
   'vulkan_renderer_test.cpp',
-  dependencies: [mimikit_dep, doctest_dep],
+  # One test drives the renderer's parts by hand.
+  dependencies: [mimikit_dep, doctest_dep, dependency('vulkan')],
+  # As for the library, whose headers it includes.
+  cpp_args: '-Wno-missing-field-initializers',
 )
 test(
   'vulkan_renderer',

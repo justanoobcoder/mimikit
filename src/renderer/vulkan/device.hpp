@@ -37,6 +37,8 @@ class Device {
   VmaAllocator allocator() const { return allocator_.get(); }
   // Whether presents can signal a fence (swapchain_maintenance1).
   bool has_present_fences() const { return has_present_fences_; }
+  // The longest side of a 2D image.
+  uint32_t max_image_size() const { return max_image_size_; }
   uint64_t last_submitted() const { return last_submitted_; }
   DeletionQueue& deletion_queue() { return deletion_queue_; }
 

@@ -1,23 +1,41 @@
-#include "renderer/vulkan/rect_pipeline.hpp"
+#include "renderer/vulkan/pipeline.hpp"
 
-#include <algorithm>
+#include <array>
 #include <cstddef>
-#include <cstdint>
-#include <span>
-#include <variant>
+#include <utility>
 
 #include "renderer/vulkan/check.hpp"
+#include "renderer/vulkan/draw_list.hpp"
 
 namespace mimikit {
 namespace {
 
-// SPIR-V compiled from rect.vert and rect.frag by the build.
-constexpr uint32_t kVertexShader[] = {
+// SPIR-V compiled from the shaders by the build.
+constexpr uint32_t kRectVertexShader[] = {
 #include "renderer/vulkan/rect.vert.inc"
 };
-constexpr uint32_t kFragmentShader[] = {
+constexpr uint32_t kRectFragmentShader[] = {
 #include "renderer/vulkan/rect.frag.inc"
 };
+constexpr uint32_t kGlyphVertexShader[] = {
+#include "renderer/vulkan/glyph.vert.inc"
+};
+constexpr uint32_t kGlyphFragmentShader[] = {
+#include "renderer/vulkan/glyph.frag.inc"
+};
+
+constexpr std::array<VkVertexInputAttributeDescription, 4> kRectAttributes = {{
+  {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, rect)},
+  {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill)},
+  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, border_color)},
+  {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RectInstance, shape)},
+}};
+constexpr std::array<VkVertexInputAttributeDescription, 4> kGlyphAttributes = {{
+  {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, position)},
+  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, size)},
+  {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, texel)},
+  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GlyphInstance, tint)},
+}};
 
 std::expected<UniqueShaderModule, Error> CreateShader(VkDevice device,
                                                       std::span<const uint32_t> code) {
@@ -32,58 +50,26 @@ std::expected<UniqueShaderModule, Error> CreateShader(VkDevice device,
 
 }  // namespace
 
-std::array<float, 4> Premultiply(const Color& color) {
-  return {color.red * color.alpha, color.green * color.alpha, color.blue * color.alpha,
-          color.alpha};
-}
-
-std::vector<RectInstance> BuildInstances(const Frame& frame) {
-  const auto width = static_cast<float>(frame.pixel_size.width);
-  const auto height = static_cast<float>(frame.pixel_size.height);
-  std::vector<RectInstance> instances;
-  instances.reserve(frame.items.size());
-  for (const FrameItem& item : frame.items) {
-    const auto* rect = std::get_if<RoundedRect>(&item);
-    if (rect == nullptr) {
-      continue;
-    }
-    const RoundedRect& source = *rect;
-    const float x = source.rect.x * frame.scale;
-    const float y = source.rect.y * frame.scale;
-    const float w = source.rect.width * frame.scale;
-    const float h = source.rect.height * frame.scale;
-    if (w <= 0 || h <= 0 || x >= width || y >= height || x + w <= 0 || y + h <= 0) {
-      continue;
-    }
-    const float radius = std::clamp(source.radius * frame.scale, 0.0F, std::min(w, h) / 2);
-    instances.push_back({
-      .rect = {x, y, w, h},
-      .fill = Premultiply(source.fill),
-      .border_color = Premultiply(source.border_color),
-      .shape = {radius, std::max(source.border_width * frame.scale, 0.0F)},
-    });
-  }
-  return instances;
-}
-
-std::expected<std::unique_ptr<RectPipeline>, Error> RectPipeline::Create(VkDevice device,
-                                                                         VkFormat format) {
-  auto vertex = CreateShader(device, kVertexShader);
+std::expected<std::unique_ptr<QuadPipeline>, Error> QuadPipeline::Create(
+  VkDevice device, VkFormat format, const QuadShaders& shaders) {
+  auto vertex = CreateShader(device, shaders.vertex);
   if (!vertex) {
     return std::unexpected(vertex.error());
   }
-  auto fragment = CreateShader(device, kFragmentShader);
+  auto fragment = CreateShader(device, shaders.fragment);
   if (!fragment) {
     return std::unexpected(fragment.error());
   }
 
-  auto self = std::make_unique<RectPipeline>();
+  auto self = std::make_unique<QuadPipeline>();
   const VkPushConstantRange viewport_range{
     .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
     .size = 2 * sizeof(float),
   };
   const VkPipelineLayoutCreateInfo layout_info{
     .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+    .setLayoutCount = shaders.set_layout != VK_NULL_HANDLE ? 1U : 0U,
+    .pSetLayouts = &shaders.set_layout,
     .pushConstantRangeCount = 1,
     .pPushConstantRanges = &viewport_range,
   };
@@ -110,21 +96,15 @@ std::expected<std::unique_ptr<RectPipeline>, Error> RectPipeline::Create(VkDevic
   }};
   const VkVertexInputBindingDescription binding{
     .binding = 0,
-    .stride = sizeof(RectInstance),
+    .stride = shaders.stride,
     .inputRate = VK_VERTEX_INPUT_RATE_INSTANCE,
   };
-  const std::array<VkVertexInputAttributeDescription, 4> attributes = {{
-    {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, rect)},
-    {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill)},
-    {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, border_color)},
-    {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RectInstance, shape)},
-  }};
   const VkPipelineVertexInputStateCreateInfo vertex_input{
     .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
     .vertexBindingDescriptionCount = 1,
     .pVertexBindingDescriptions = &binding,
-    .vertexAttributeDescriptionCount = attributes.size(),
-    .pVertexAttributeDescriptions = attributes.data(),
+    .vertexAttributeDescriptionCount = static_cast<uint32_t>(shaders.attributes.size()),
+    .pVertexAttributeDescriptions = shaders.attributes.data(),
   };
   const VkPipelineInputAssemblyStateCreateInfo assembly{
     .sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
@@ -198,8 +178,8 @@ std::expected<std::unique_ptr<RectPipeline>, Error> RectPipeline::Create(VkDevic
   return self;
 }
 
-void RectPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t count,
-                        VkExtent2D extent) const {
+void QuadPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first,
+                        uint32_t count, VkExtent2D extent, VkDescriptorSet set) const {
   const std::array<float, 2> size = {static_cast<float>(extent.width),
                                      static_cast<float>(extent.height)};
   const VkViewport viewport{.width = size[0], .height = size[1], .maxDepth = 1};
@@ -210,21 +190,55 @@ void RectPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t c
   vkCmdSetScissor(commands, 0, 1, &scissor);
   vkCmdPushConstants(commands, layout_.get(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(size),
                      size.data());
+  if (set != VK_NULL_HANDLE) {
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_.get(), 0, 1, &set, 0,
+                            nullptr);
+  }
   vkCmdBindVertexBuffers(commands, 0, 1, &instances, &offset);
-  vkCmdDraw(commands, 4, count, 0, 0);
+  vkCmdDraw(commands, 4, count, 0, first);
 }
 
-std::expected<const RectPipeline*, Error> RectPipelines::Get(VkFormat format) {
-  for (const auto& [existing, pipeline] : pipelines_) {
-    if (existing == format) {
-      return pipeline.get();
+Pipelines::PerFormat& Pipelines::Of(VkFormat format) {
+  for (PerFormat& existing : formats_) {
+    if (existing.format == format) {
+      return existing;
     }
   }
-  auto pipeline = RectPipeline::Create(device_, format);
+  return formats_.emplace_back(PerFormat{.format = format});
+}
+
+std::expected<const QuadPipeline*, Error> Pipelines::Rect(VkFormat format) {
+  std::unique_ptr<QuadPipeline>& pipeline = Of(format).rect;
   if (!pipeline) {
-    return std::unexpected(pipeline.error());
+    auto created = QuadPipeline::Create(device_, format,
+                                        {.vertex = kRectVertexShader,
+                                         .fragment = kRectFragmentShader,
+                                         .stride = sizeof(RectInstance),
+                                         .attributes = kRectAttributes});
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    pipeline = std::move(*created);
   }
-  return pipelines_.emplace_back(format, std::move(*pipeline)).second.get();
+  return pipeline.get();
+}
+
+std::expected<const QuadPipeline*, Error> Pipelines::Glyph(VkFormat format,
+                                                           VkDescriptorSetLayout set_layout) {
+  std::unique_ptr<QuadPipeline>& pipeline = Of(format).glyph;
+  if (!pipeline) {
+    auto created = QuadPipeline::Create(device_, format,
+                                        {.vertex = kGlyphVertexShader,
+                                         .fragment = kGlyphFragmentShader,
+                                         .stride = sizeof(GlyphInstance),
+                                         .attributes = kGlyphAttributes,
+                                         .set_layout = set_layout});
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    pipeline = std::move(*created);
+  }
+  return pipeline.get();
 }
 
 }  // namespace mimikit

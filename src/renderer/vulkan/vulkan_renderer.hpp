@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_RENDERER_VULKAN_VULKAN_RENDERER_HPP_
 #define MIMIKIT_RENDERER_VULKAN_VULKAN_RENDERER_HPP_
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -22,6 +23,19 @@ struct VulkanRendererOptions {
 // implementations last. Its targets take a `wl_display` and `wl_surface`.
 std::expected<std::unique_ptr<Renderer>, Error> CreateVulkanRenderer(
   const VulkanRendererOptions& options);
+
+// The state of a renderer's glyph atlas, for tests and measurements.
+struct AtlasStats {
+  uint32_t coverage_side = 0;  // Of the square image; 0 while there is none.
+  uint32_t color_side = 0;
+  uint64_t uploads = 0;       // Glyphs copied to the GPU so far.
+  uint64_t replacements = 0;  // Images that were full and replaced.
+  uint64_t failures = 0;      // Glyphs that could not be rasterized.
+  uint64_t dropped = 0;       // Glyphs left out because one frame needs more than the atlas holds.
+};
+
+// `renderer` must be one made by `CreateVulkanRenderer`.
+AtlasStats GetAtlasStats(const Renderer& renderer);
 
 }  // namespace mimikit
 

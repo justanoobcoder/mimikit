@@ -14,6 +14,8 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface | |
+
+| `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces | |
 
@@ -25,7 +27,7 @@ Wayland header and the Wayland backend no Vulkan header.
 | Thread | Owns |
 |---|---|
 | UI (the main thread) | The event loop, `Window`, `PlatformWindow` |
-| Render (one per process) | The Vulkan device, swapchains, every `wl_surface.commit` after the first |
+| Render (one per process) | The Vulkan device, swapchains, the glyph atlas, every `wl_surface.commit` after the first |
 
 - The UI thread is the main thread because macOS requires it, and Windows ties windows to the thread that made them.
 - One render thread is enough: a GUI frame is a few draw calls, so recording commands in parallel would add
@@ -79,9 +81,29 @@ the render thread is gone.
 ## Drawing
 
 `Frame` is one list of items, rounded rectangles and glyph runs, back to front, in logical pixels, so that a box can
-cover text. The renderer scales them to physical pixels and draws neighbouring items of one kind with one instanced
-call. The fragment shader computes the distance to the rounded outline, which gives
-antialiased edges at any scale. Colors are blended in sRGB space, as browsers do, with premultiplied alpha.
+cover text. The renderer scales them to physical pixels and draws neighbouring quads of one kind (rectangles, coverage
+glyphs, color glyphs) with one instanced call. Colors are blended in sRGB space, as browsers do, with premultiplied
+alpha.
+
+For rectangles, the fragment shader computes the distance to the rounded outline, which gives antialiased edges at any
+scale. A glyph is a quad of the size of its bitmap on whole pixels, so each fragment reads one texel of the atlas. Its x
+is rounded to a quarter of a pixel, which picks one of four rasterizations; its baseline to a whole pixel. Glyphs far
+outside the frame are not rasterized.
+
+### The glyph atlas
+
+The renderer has one atlas for all its windows: an 8-bit image for coverage and an RGBA one for color glyphs. Both are
+made for the first glyph of their kind, so that an app without text pays nothing. A glyph is kept by face, glyph id,
+size in 1/64 of a physical pixel and subpixel position, and packed into horizontal shelves. A glyph that cannot be
+rasterized is remembered too, and left out.
+
+An image starts at 512x512 and doubles when it is full, up to 4096x4096, where it is emptied instead. Either way a new
+image with its own descriptor set takes its place, and the frame being built starts over, so that nothing it needs is
+lost. The old image goes into the deletion queue, because frames in flight still sample it.
+
+New glyphs are copied through a staging buffer of the frame's slot, in the frame's command buffer before it draws. They
+only go to texels that were never used since the image was made. A copy stays pending until its commands are submitted,
+because a frame can be prepared and then not drawn, when the swapchain is out of date.
 
 ## Fonts
 
@@ -125,7 +147,7 @@ the tallest font on it, and an empty one as the matched font.
 `GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a
 quarter-pixel subpixel position, or premultiplied RGBA for color glyphs. Fonts that only have bitmaps, such as Noto
 Color Emoji, are scaled from the nearest strike by averaging areas, and have no subpixel positions. A face stays open,
-and its file mapped, until `ForgetUnused`.
+and its file mapped, until `ForgetUnused`, which the atlas calls when it replaces an image.
 
 ## Errors
 

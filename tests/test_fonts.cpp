@@ -23,7 +23,9 @@ std::string Directory() {
 }  // namespace
 
 FontconfigProvider& TestFonts() {
-  static const auto& provider = *new std::unique_ptr<FontconfigProvider>([] {
+  // Destroyed at exit, against the usual rule for statics: fontconfig's patterns point into their
+  // own memory by offsets, so LeakSanitizer takes those that a live provider keeps for leaks.
+  static const std::unique_ptr<FontconfigProvider> kProvider = [] {
     auto created = FontconfigProvider::Create(
       "<fontconfig><dir>" + Directory() + "</dir><cachedir>" +
       (std::filesystem::temp_directory_path() / "mimikit-test-fontconfig").string() +
@@ -32,8 +34,8 @@ FontconfigProvider& TestFonts() {
       "</fontconfig>");
     REQUIRE(created.has_value());
     return *std::move(created);
-  }());
-  return *provider;
+  }();
+  return *kProvider;
 }
 
 std::shared_ptr<const FontFace> LoadTestFont(const std::string& file, FontFaceOptions options) {

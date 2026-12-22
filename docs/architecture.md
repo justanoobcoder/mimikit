@@ -9,7 +9,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -92,6 +92,23 @@ sorting all installed fonts takes too long to repeat.
 A variable font is used through its named instances where one has the weight asked for, and with its axes set otherwise.
 For emoji the provider looks for color fonts first; for text, for fonts without color, so that a character with both
 presentations gets the one asked for.
+
+## Shaping
+
+`Shaper` belongs to the UI thread. It takes one bidi paragraph at a time, as UTF-8 decoded to code points that remember
+their byte offsets, so that every glyph names the byte of its grapheme cluster. Invalid bytes become U+FFFD.
+
+1. FriBidi gives each code point a level, and the paragraph its direction from the first letter that has one.
+2. Each code point gets a script. Punctuation, spaces and marks take that of the text before them, and a closing
+   bracket that of its opening one.
+3. A font is picked for each grapheme cluster, never inside one: the matched font if it has the characters, otherwise a
+   fallback. Emoji presentation, from U+FE0F, a skin tone or the Unicode default, asks for the emoji font first.
+4. Neighbours with the same level, script and font form an item.
+
+A line is cut from those items, reordered (rules L1 and L2 of the bidi algorithm), and each part is shaped by HarfBuzz
+with its own OpenType functions, in font units, then scaled: there is no hinting, so layout does not depend on the
+display scale. Shaped parts are cached by text, font face, size, script and direction, and the least recently used one
+is dropped. The cache took a short label from 2.7 to 1.6 microseconds (release build).
 
 ## Errors
 

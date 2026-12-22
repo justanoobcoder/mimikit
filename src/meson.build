@@ -4,6 +4,8 @@ mimikit_sources = files(
   'core/geometry.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'text/font_face.cpp',
+  'text/shaper.cpp',
+  'text/unicode.cpp',
 )
 mimikit_deps = [
   dependency('fontconfig'),

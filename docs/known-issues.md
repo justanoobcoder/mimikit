@@ -31,6 +31,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Fonts installed or removed while the app runs are not noticed.** Lookups are cached for the life of the provider.
 - **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
 
+- **No tab stops.** A tab is as wide as a space, and other control characters are invisible or spaces.
+- **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
+  as a fallback in the middle of an Arabic word.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the

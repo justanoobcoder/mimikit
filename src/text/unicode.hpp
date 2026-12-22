@@ -1,0 +1,30 @@
+#ifndef MIMIKIT_TEXT_UNICODE_HPP_
+#define MIMIKIT_TEXT_UNICODE_HPP_
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mimikit {
+
+// Text as code points, remembering where each came from.
+struct DecodedText {
+  std::u32string code_points{};
+  // The byte offset of each code point in the original text, followed by that of its end.
+  std::vector<size_t> offsets{};
+};
+
+// Decodes UTF-8. Each invalid sequence becomes one U+FFFD that covers its bytes.
+DecodedText DecodeUtf8(std::string_view text);
+
+// Returns whether a grapheme cluster asks to be drawn as a color emoji, from its variation
+// selectors and skin tones, or from the default of its first code point.
+bool IsEmojiPresentation(std::u32string_view cluster);
+
+// Returns whether a line may hang this character past its end: a space that allows a break.
+bool IsBreakingSpace(char32_t c);
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_TEXT_UNICODE_HPP_

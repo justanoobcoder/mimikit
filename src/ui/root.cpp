@@ -93,10 +93,9 @@ void Root::OnScroll(const ScrollEvent& event) {
 
 void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
-  const KeyModifiers& held = event.modifiers;
-  if (event.key == Key::kTab && !held.control && !held.alt && !held.super) {
+  if (event.key == Key::kTab && !HasCommandModifier(event.modifiers)) {
     if (event.pressed) {
-      MoveFocus(held.shift);
+      MoveFocus(event.modifiers.shift);
     }
     return;
   }

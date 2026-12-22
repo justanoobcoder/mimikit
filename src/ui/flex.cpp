@@ -11,6 +11,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -172,11 +173,7 @@ class Transparent : public Flex {
 class IfWidget : public Transparent {
  public:
   IfWidget(Prop<bool> condition, std::function<Element()> builder) : builder_(std::move(builder)) {
-    if (condition.is_constant()) {
-      Show(condition.get());
-    } else {
-      effect_.emplace([this, condition = std::move(condition)] { Show(condition.get()); });
-    }
+    Follow(effect_, std::move(condition), [this](bool shown) { Show(shown); });
   }
 
  private:

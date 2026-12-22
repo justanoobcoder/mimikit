@@ -39,8 +39,7 @@ class ScrollWidget : public Widget {
   bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
 
   bool OnKey(const KeyEvent& event) override {
-    const KeyModifiers& held = event.modifiers;
-    if (!event.pressed || held.control || held.alt || held.super) {
+    if (!event.pressed || HasCommandModifier(event.modifiers)) {
       return false;
     }
     const float page = std::max(bounds().height - style::kScrollLine, style::kScrollLine);

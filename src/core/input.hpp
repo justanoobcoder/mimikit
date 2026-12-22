@@ -45,6 +45,11 @@ struct KeyModifiers {
   bool operator==(const KeyModifiers&) const = default;
 };
 
+// Whether a modifier is held that makes a key a shortcut, which widgets leave alone: any but shift.
+constexpr bool HasCommandModifier(const KeyModifiers& held) {
+  return held.control || held.alt || held.super;
+}
+
 // The keys that widgets act on, after the keyboard layout was applied.
 enum class Key : uint8_t {
   kUnknown,

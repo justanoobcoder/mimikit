@@ -8,6 +8,7 @@
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -27,12 +28,8 @@ class ButtonWidget : public Widget {
   explicit ButtonWidget(ButtonOptions options)
       : Widget(Role::kButton), on_click_(std::move(options.on_click)) {
     Append(Text(std::move(options.label), {.color = LabelColor(options.disabled)}).Take());
-    if (options.disabled.is_constant()) {
-      SetDisabled(options.disabled.get());
-    } else {
-      disabled_effect_.emplace(
-        [this, disabled = std::move(options.disabled)] { SetDisabled(disabled.get()); });
-    }
+    Follow(disabled_effect_, std::move(options.disabled),
+           [this](bool disabled) { SetDisabled(disabled); });
   }
 
   bool focusable() const override { return !disabled_; }
@@ -62,8 +59,7 @@ class ButtonWidget : public Widget {
     if (disabled_ || (event.key != Key::kEnter && event.key != Key::kSpace)) {
       return false;
     }
-    const KeyModifiers& held = event.modifiers;
-    if (event.pressed && (held.control || held.alt || held.super)) {
+    if (event.pressed && HasCommandModifier(event.modifiers)) {
       return false;
     }
     if (event.key == Key::kEnter) {

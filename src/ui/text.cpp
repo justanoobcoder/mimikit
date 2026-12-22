@@ -7,6 +7,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_layout.hpp"
+#include "ui/follow.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -20,17 +21,9 @@ class TextWidget : public Widget {
         style_{.font = {.weight = options.weight},
                .size = options.size.value_or(style::kTextSize)} {
     // The effects only store what they read: the text is shaped when it is laid out.
-    if (text.is_constant()) {
-      text_ = text.get();
-    } else {
-      text_effect_.emplace([this, text = std::move(text)] { SetText(text.get()); });
-    }
-    Prop<Color> color = std::move(options.color).value_or(style::kTextColor);
-    if (color.is_constant()) {
-      color_ = color.get();
-    } else {
-      color_effect_.emplace([this, color = std::move(color)] { SetColor(color.get()); });
-    }
+    Follow(text_effect_, std::move(text), [this](std::string value) { SetText(std::move(value)); });
+    Follow(color_effect_, std::move(options.color).value_or(style::kTextColor),
+           [this](Color value) { SetColor(value); });
   }
 
   void Paint(Painter& painter) override {

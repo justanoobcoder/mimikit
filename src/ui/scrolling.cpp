@@ -57,21 +57,98 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
     {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
-void PaintScrollIndicator(Painter& painter, const Rect& bounds, float height, float offset) {
+bool Scrollbar::Contains(Point point) const {
+  const Rect& bounds = view_.bounds();
+  return length_ > 0 && mimikit::Contains({.x = bounds.x + bounds.width - style::kScrollbarHitWidth,
+                                           .y = bounds.y,
+                                           .width = style::kScrollbarHitWidth,
+                                           .height = bounds.height},
+                                          point);
+}
+
+std::optional<Scrollbar::Request> Scrollbar::OnPointer(const PointerEvent& event) {
+  const bool primary = event.button == PointerButton::kPrimary;
+  const bool release = event.action == PointerAction::kRelease && primary;
+  const float y = event.position.y;
+  Request request;
+  if (held_) {
+    if (drag_ && (event.action == PointerAction::kMove || release) && Travel() > 0) {
+      const float way = std::clamp(drag_->way + ((y - drag_->y) / Travel()), 0.0F, 1.0F);
+      if (way != way_) {
+        way_ = way;
+        request.way = way;
+        view_.RequestPaint();
+      }
+    }
+    if (release || event.action == PointerAction::kLeave) {
+      held_ = false;
+      drag_.reset();
+      SetOver(release && Contains(event.position));
+      // The content may have changed under a drag.
+      view_.RequestPaint();
+    }
+    return request;
+  }
+  const bool on_strip = event.action != PointerAction::kLeave && Contains(event.position);
+  SetOver(on_strip);
+  if (!on_strip) {
+    return std::nullopt;
+  }
+  if (event.action == PointerAction::kPress && primary) {
+    held_ = true;
+    const Rect& bounds = view_.bounds();
+    const float top = bounds.y + style::kScrollbarMargin + (Travel() * way_);
+    if (y >= top && y < top + length_) {
+      drag_ = Drag{.y = y, .way = way_};
+      request.grabbed = way_;
+    } else {
+      request.scroll = *KeyDistance(y < top ? Key::kPageUp : Key::kPageDown, bounds.height);
+    }
+    view_.RequestPaint();
+  }
+  return request;
+}
+
+void Scrollbar::OnHover(bool hovered) {
+  // Where the pointer is comes with the events.
+  if (!hovered) {
+    SetOver(false);
+  }
+}
+
+void Scrollbar::Paint(Painter& painter, float height, float offset) {
+  const Rect& bounds = view_.bounds();
   const float hidden = height - bounds.height;
+  if (!drag_) {
+    length_ = 0;
+    if (hidden > 0) {
+      const float track = std::max(bounds.height - (2 * style::kScrollbarMargin), 0.0F);
+      length_ =
+        std::min(std::max(track * bounds.height / height, style::kScrollbarMinLength), track);
+      way_ = std::clamp(offset / hidden, 0.0F, 1.0F);
+    }
+  }
   if (hidden <= 0) {
     return;
   }
-  const float track = std::max(bounds.height - (2 * style::kScrollbarMargin), 0.0F);
-  const float length =
-    std::min(std::max(track * bounds.height / height, style::kScrollbarMinLength), track);
-  painter.DrawRect(
-    {.rect = {.x = bounds.x + bounds.width - style::kScrollbarMargin - style::kScrollbarWidth,
-              .y = bounds.y + style::kScrollbarMargin + ((track - length) * offset / hidden),
-              .width = style::kScrollbarWidth,
-              .height = length},
-     .radius = style::kScrollbarWidth / 2,
-     .fill = painter.theme().scrollbar});
+  const float width = over_ || drag_ ? style::kScrollbarActiveWidth : style::kScrollbarWidth;
+  painter.DrawRect({.rect = {.x = bounds.x + bounds.width - style::kScrollbarMargin - width,
+                             .y = bounds.y + style::kScrollbarMargin + (Travel() * way_),
+                             .width = width,
+                             .height = length_},
+                    .radius = width / 2,
+                    .fill = painter.theme().scrollbar});
+}
+
+float Scrollbar::Travel() const {
+  return std::max(view_.bounds().height - (2 * style::kScrollbarMargin), 0.0F) - length_;
+}
+
+void Scrollbar::SetOver(bool over) {
+  if (over != over_) {
+    over_ = over;
+    view_.RequestPaint();
+  }
 }
 
 }  // namespace mimikit

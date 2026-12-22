@@ -19,6 +19,7 @@ unit_tests = executable(
   'list_view_test.cpp',
   'progress_bar_test.cpp',
   'scroll_test.cpp',
+  'scrollbar_test.cpp',
   'select_test.cpp',
   'shaper_test.cpp',
   'shelf_packer_test.cpp',

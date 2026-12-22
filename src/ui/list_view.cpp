@@ -66,6 +66,9 @@ class ListWidget : public Widget {
     if (!Contains(bounds(), point)) {
       return nullptr;
     }
+    if (bar_.Contains(point)) {
+      return this;
+    }
     const std::optional<size_t> child = ChildAt(point.y);
     if (child) {
       Widget* hit = children()[*child]->HitTest({.x = point.x, .y = point.y + offset_});
@@ -79,7 +82,20 @@ class ListWidget : public Widget {
     return this;
   }
 
+  bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
+
   void OnPointer(const PointerEvent& event) override {
+    // What is for the scrollbar chooses nothing, the end of a drag over a row included.
+    if (const auto request = bar_.OnPointer(event)) {
+      if (request->grabbed) {
+        Grab(*request->grabbed);
+      }
+      if (request->way) {
+        DragTo(*request->way);
+      }
+      ScrollBy(request->scroll);
+      return;
+    }
     const bool primary = event.button == PointerButton::kPrimary;
     const bool selects = menu_ ? event.action == PointerAction::kMove
                                : primary && event.action == PointerAction::kPress;
@@ -104,6 +120,8 @@ class ListWidget : public Widget {
       rows_->Activate(index);
     }
   }
+
+  void OnHover(bool hovered) override { bar_.OnHover(hovered); }
 
   bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
 
@@ -179,6 +197,9 @@ class ListWidget : public Widget {
       return;
     }
     anchor_ = std::min(anchor_, count - 1);
+    if (const std::optional<double> row = std::exchange(jump_, std::nullopt)) {
+      MoveAnchorTo(*row, layout);
+    }
     if (const std::optional<size_t> index = std::exchange(reveal_, std::nullopt)) {
       MoveAnchorToShow(std::min(*index, count - 1), layout);
     }
@@ -282,6 +303,53 @@ class ListWidget : public Widget {
     LayoutContext& context_;
     std::map<size_t, Row> rows_;
   };
+
+  // A drag of the scrollbar goes by rows and parts of rows, so that it need not know the heights of
+  // those in between.
+  struct Grabbed {
+    float way = 0;   // Of the indicator when it was grabbed.
+    double row = 0;  // What was at the top of the view then.
+    double end = 0;  // About what is there at the end of the list.
+  };
+
+  void Grab(float way) {
+    auto row = static_cast<double>(anchor_);
+    const auto found = std::ranges::find(indices_, anchor_);
+    if (found != indices_.end()) {
+      const float height =
+        children()[static_cast<size_t>(found - indices_.begin())]->bounds().height;
+      if (height > 0) {
+        row += std::clamp((offset_ - anchor_top_) / height, 0.0F, 1.0F);
+      }
+    }
+    const double end = static_cast<double>(rows_->count()) - (bounds().height / AverageHeight());
+    grab_ = {.way = way, .row = row, .end = std::max(end, row)};
+  }
+
+  // Has the next layout show the part of the list that belongs to the indicator at `way`: from the
+  // start over where it was grabbed to the end, exact at all three.
+  void DragTo(float way) {
+    double row = 0;
+    if (way >= 1) {
+      row = static_cast<double>(rows_->count());
+    } else if (way > grab_.way) {
+      row = grab_.row + ((grab_.end - grab_.row) * (way - grab_.way) / (1 - grab_.way));
+    } else if (way > 0) {
+      row = grab_.row * way / grab_.way;
+    }
+    jump_ = row;
+    reveal_.reset();
+    placed_ = false;
+    RequestLayout();
+  }
+
+  // Makes `row`, an index and a part of its height, the top of the view. Past the last row, the
+  // layout then ends the view with it.
+  void MoveAnchorTo(double row, Layout& layout) {
+    anchor_ = std::min(static_cast<size_t>(row), rows_->count() - 1);
+    const double part = std::min(row - static_cast<double>(anchor_), 1.0);
+    anchor_top_ = offset_ - (static_cast<float>(part) * layout.Height(anchor_));
+  }
 
   // A row that is partly in view stays there, for a second click to hit it too.
   void SelectInPlace(size_t index) {
@@ -619,15 +687,16 @@ class ListWidget : public Widget {
   }
 
   // The rows that do not exist count as average ones. Exact at both ends.
-  void PaintIndicator(Painter& painter) const {
+  void PaintIndicator(Painter& painter) {
     if (indices_.empty()) {
+      bar_.Paint(painter, 0, 0);
       return;
     }
     const float average = AverageHeight();
     const float before = (static_cast<float>(indices_[front_]) * average) + offset_ - Top(front_);
     const float after = (static_cast<float>(rows_->count() - 1 - indices_[back_]) * average) +
                         std::max(End(back_) - offset_ - bounds().height, 0.0F);
-    PaintScrollIndicator(painter, bounds(), before + bounds().height + after, before);
+    bar_.Paint(painter, before + bounds().height + after, before);
   }
 
   const std::unique_ptr<detail::ListRows> rows_;
@@ -643,7 +712,10 @@ class ListWidget : public Widget {
   bool can_scroll_ = false;         // As last arranged.
   std::optional<size_t> reveal_;    // The next layout shows this row.
   std::optional<size_t> selected_;  // If it is in the list.
-  bool clicked_ = false;            // The selection is about to change because of a click.
+  std::optional<double> jump_;      // The next layout puts this row at the top, see MoveAnchorTo.
+  Grabbed grab_;                    // While the scrollbar is dragged.
+  Scrollbar bar_{*this};
+  bool clicked_ = false;  // The selection is about to change because of a click.
   bool ring_ = false;
   TypeAhead type_ahead_;
   // Last, so that they stop before what they use is destroyed.

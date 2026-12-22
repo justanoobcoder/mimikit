@@ -190,6 +190,10 @@ ui::Column({},
            ui::Grow(ui::Scroll(ui::Column({.gap = 4, .padding = 8}, ui::Text("a"), ui::Text("b")))));
 ```
 
+While the content does not fit, the indicator at the right edge can be dragged, and a press beside it scrolls by a
+page. This does not move the focus, so a text field keeps it. The strip that takes the pointer for this is 12 pixels
+wide, over the content: leave that much room at the right for what is to be clicked. The same goes for a `ListView`.
+
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.
 
 `ListView` shows a list that may be very long, because only the rows in view exist. Its items, key and builder are those

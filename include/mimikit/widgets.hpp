@@ -472,8 +472,10 @@ Element Grow(Element element, float factor = 1);
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator
-// at the right shows the position when the child does not fit. A Scroll that does not fit and has
-// nothing focusable in it can have the focus itself.
+// at the right shows the position when the child does not fit. It can be dragged, and a press
+// beside it scrolls by a page, neither of which moves the focus; for this it takes the pointer on a
+// strip a little wider than itself. A Scroll that does not fit and has nothing focusable in it can
+// have the focus itself.
 //
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.
@@ -562,6 +564,10 @@ class LazyRows final : public ListRows {
 //
 // When the items change, the first row in view stays where it is. A click on something in a row
 // that takes the focus, such as a Button, goes there and does not select the row.
+//
+// The indicator of the position at the right edge can be dragged, and a press beside it scrolls by
+// a page. Neither selects a row or moves the focus. With rows of different heights its place and
+// length are estimates.
 //
 // A ListView takes all the space it is offered. In a Column, wrap it in Grow.
 //

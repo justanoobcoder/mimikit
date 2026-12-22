@@ -99,15 +99,19 @@ void Root::OnPointer(const PointerEvent& event) {
   // A press beside a dialog does nothing, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
       (layers_.empty() || hovered_ != nullptr)) {
-    lost_.reset();
-    Widget* target = hovered_;
-    while (target != nullptr && !target->focusable()) {
-      target = target->parent();
+    const bool moves_focus =
+      hovered_ == nullptr || hovered_->PressMovesFocus(hovered_->FromWindow(event.position));
+    if (moves_focus) {
+      lost_.reset();
+      Widget* target = hovered_;
+      while (target != nullptr && !target->focusable()) {
+        target = target->parent();
+      }
+      SetFocus(target, false);
     }
-    SetFocus(target, false);
     if (event.button == PointerButton::kPrimary) {
       pressed_ = hovered_;
-    } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr) {
+    } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && moves_focus) {
       // A point has no area, which would look like nothing to be seen.
       RequestContextMenu(
         *hovered_,

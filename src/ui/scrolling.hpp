@@ -29,9 +29,52 @@ std::optional<float> KeyDistance(Key key, float height);
 // Draws the ring of the keyboard focus inside the edges of `bounds`.
 void PaintFocusRing(Painter& painter, const Rect& bounds);
 
-// Draws the indicator at the right edge of `bounds` for content of `height`, scrolled down by
-// `offset`. Draws nothing if the content fits.
-void PaintScrollIndicator(Painter& painter, const Rect& bounds, float height, float offset);
+// The position indicator at the right edge of a Scroll or a ListView. While the content does not
+// fit, it takes the pointer on a strip there, wider than itself: the indicator can be dragged, and
+// a press beside it on the strip scrolls a page towards the pointer. It only turns events into what
+// the view is to do; where the content is stays the view's business.
+class Scrollbar {
+ public:
+  // What a pointer event asks of the view.
+  struct Request {
+    std::optional<float> grabbed{};  // A drag starts, with the indicator this far along, 0 to 1.
+    std::optional<float> way{};      // The drag moved it here: scroll that part of the way.
+    float scroll = 0;                // Scroll by this.
+  };
+
+  // `view` is the widget that has the scrollbar, whose bounds it is in.
+  explicit Scrollbar(Widget& view) : view_(view) {}
+
+  // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
+  // content fit when it was last painted.
+  bool Contains(Point point) const;
+  // Handles a pointer event of the view. Returns nothing if it is not for the scrollbar, and then
+  // for what the view shows.
+  std::optional<Request> OnPointer(const PointerEvent& event);
+  // The pointer left the view or came over it.
+  void OnHover(bool hovered);
+  // Draws the indicator for content of `height`, scrolled down by `offset`. Draws nothing if the
+  // content fits. During a drag the indicator stays where it was dragged.
+  void Paint(Painter& painter, float height, float offset);
+
+ private:
+  struct Drag {
+    float y = 0;    // Of the pointer when it started.
+    float way = 0;  // Of the indicator then.
+  };
+
+  // How far the indicator can move.
+  float Travel() const;
+  void SetOver(bool over);
+
+  Widget& view_;
+  // Of the indicator, as painted or dragged.
+  float way_ = 0;
+  float length_ = 0;  // 0 if the content fits.
+  bool over_ = false;
+  bool held_ = false;  // The primary button went down on the strip and is down.
+  std::optional<Drag> drag_;
+};
 
 }  // namespace mimikit
 

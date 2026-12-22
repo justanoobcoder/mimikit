@@ -26,9 +26,25 @@ class ScrollWidget : public Widget {
     if (!Contains(bounds(), point)) {
       return nullptr;
     }
+    if (bar_.Contains(point)) {
+      return this;
+    }
     Widget* hit = children()[0]->HitTest({.x = point.x, .y = point.y + offset_});
     return hit != nullptr ? hit : this;
   }
+
+  bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
+
+  void OnPointer(const PointerEvent& event) override {
+    if (const auto request = bar_.OnPointer(event)) {
+      if (request->way) {
+        ScrollTo(*request->way * MaxOffset());
+      }
+      ScrollTo(offset_ + request->scroll);
+    }
+  }
+
+  void OnHover(bool hovered) override { bar_.OnHover(hovered); }
 
   bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
 
@@ -60,7 +76,7 @@ class ScrollWidget : public Widget {
     painter.PushClip(bounds(), scroll_offset());
     Widget::Paint(painter);
     painter.PopClip();
-    PaintScrollIndicator(painter, bounds(), content_height_, offset_);
+    bar_.Paint(painter, content_height_, offset_);
     if (ring_) {
       PaintFocusRing(painter, bounds());
     }
@@ -100,6 +116,7 @@ class ScrollWidget : public Widget {
   float offset_ = 0;
   float content_height_ = 0;  // As last arranged.
   bool ring_ = false;
+  Scrollbar bar_{*this};
 };
 
 }  // namespace

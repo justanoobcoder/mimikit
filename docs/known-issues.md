@@ -160,10 +160,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Scrolling
 
 - **Only vertical.** Horizontal wheel and touchpad movements are ignored.
-- **The position indicator cannot be dragged**, and a press on it goes to what is under it.
+- **A press on the track of a scrollbar scrolls one page**, and holding it does not go on.
+- **The strip of a scrollbar, 12 pixels, takes the pointer from the content under it.** Of nested ones whose strips are
+  in the same place, only that of the outer one can be used.
 - **The keys only scroll while the focus is in the `Scroll`**: without a focus, no key goes anywhere.
 - **The indicator of a `ListView` is approximate** if its rows have different heights, and may change its length while
-  scrolling, because the heights of rows that were never shown are unknown.
+  scrolling, because the heights of rows that were never shown are unknown. So it may move a little when a drag of it
+  ends, and near the end of a drag the list may skip some rows, if their heights differ much.
 - **A `ListView` selects one row at most.**
 - **No input method composes in a `ListView` or a `Select`**: typing goes by what the keys type, as only a text field
   talks to the input method. The plain letters of a Vietnamese word find it.

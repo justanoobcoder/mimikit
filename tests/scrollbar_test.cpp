@@ -1,0 +1,319 @@
+// The scrollbar of a Scroll and a ListView.
+
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/widgets.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// In a window of 200 by 100. Across, the strip starts at 188; the indicator is 4 wide at 194, or 8
+// wide at 190. Down, its track goes from 2 to 98.
+constexpr float kBar = 195;
+
+// Returns the indicator, which is the last translucent rectangle.
+Rect Indicator(const Frame& frame) {
+  Rect found{};
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      if (rect->fill == kLightTheme.scrollbar) {
+        found = rect->rect;
+      }
+    }
+  }
+  return found;
+}
+
+void Move(TestWindow& window, float x, float y) { Send(window, PointerAction::kMove, x, y); }
+
+// Returns how far a Scroll shows `content` moved up.
+float OffsetOf(TestWindow& window, const Widget& content) {
+  window.Paint();
+  return content.bounds().y - content.PlaceInWindow(content.bounds()).y;
+}
+
+TEST_CASE("the indicator is dragged by the point where it was grabbed, also outside") {
+  Box content(10, 400);
+  Probe* const probe = content.probe;
+  TestWindow window(Scroll(std::move(content.element)));
+  window.Paint();
+  Press(window, kBar, 10);
+  CHECK(OffsetOf(window, *probe) == 0);
+  Move(window, kBar, 10);
+  CHECK(OffsetOf(window, *probe) == 0);
+  Move(window, 50, 46);
+  CHECK(OffsetOf(window, *probe) == doctest::Approx(150));
+  CHECK(Indicator(window.Paint()).y == doctest::Approx(38));
+  Move(window, -50, 500);
+  CHECK(OffsetOf(window, *probe) == 300);
+  Move(window, 300, -500);
+  CHECK(OffsetOf(window, *probe) == 0);
+  // The same point is under the pointer again.
+  Move(window, kBar, 46);
+  CHECK(OffsetOf(window, *probe) == doctest::Approx(150));
+  Release(window, 50, 82);
+  CHECK(OffsetOf(window, *probe) == 300);
+  Move(window, kBar, 10);
+  CHECK(OffsetOf(window, *probe) == 300);
+}
+
+TEST_CASE("a press on the track scrolls a page towards the pointer") {
+  Box content(10, 400);
+  Probe* const probe = content.probe;
+  TestWindow window(Scroll(std::move(content.element)));
+  window.Paint();
+  Press(window, kBar, 80);
+  CHECK(OffsetOf(window, *probe) == 60);
+  Move(window, kBar, 10);
+  Release(window, kBar, 10);
+  CHECK(OffsetOf(window, *probe) == 60);
+  Press(window, kBar, 5);
+  Release(window, kBar, 5);
+  CHECK(OffsetOf(window, *probe) == 0);
+}
+
+TEST_CASE("the indicator is wider while the pointer is on the strip or drags it") {
+  TestWindow window(Scroll(Box(10, 400).element));
+  CHECK(Indicator(window.Paint()).width == 4);
+  Move(window, 100, 50);
+  CHECK(Indicator(window.Paint()).width == 4);
+  window.host.invalidations = 0;
+  Move(window, 189, 50);
+  CHECK(window.host.invalidations == 1);
+  CHECK(Indicator(window.Paint()).width == 8);
+  Send(window, PointerAction::kLeave, 189, 50);
+  CHECK(Indicator(window.Paint()).width == 4);
+  Press(window, kBar, 10);
+  Move(window, 20, 20);
+  CHECK(Indicator(window.Paint()).width == 8);
+  Release(window, 20, 20);
+  CHECK(Indicator(window.Paint()).width == 4);
+}
+
+TEST_CASE("without content to scroll the strip leaves the pointer to the content") {
+  int clicks = 0;
+  TestWindow window(
+    Scroll(Column({}, Button({.label = "a", .on_click = [&clicks] { ++clicks; }}))));
+  window.Paint();
+  Press(window, kBar, 10);
+  Release(window, kBar, 10);
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("a press on a scrollbar leaves the focus where it is, and opens no menu") {
+  const Signal<std::string> text{std::string("abc")};
+  TestWindow window(
+    Column({}, TextField({.value = text}), Grow(ContextMenu(Scroll(Box(10, 400).element), [] {
+             return std::vector<MenuItem>{{.label = "Open"}};
+           }))));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  TextInputClient* const field = window.host.text_input;
+  REQUIRE(field != nullptr);
+  Press(window, kBar, 60);
+  Release(window, kBar, 60);
+  CHECK(window.host.text_input == field);
+  Send(window, PointerAction::kPress, kBar, 60, PointerButton::kSecondary);
+  CHECK(window.host.text_input == field);
+  CHECK(window.host.popups.empty());
+  // Beside the strip, a press takes the focus away.
+  Press(window, 100, 60);
+  CHECK(window.host.text_input == nullptr);
+}
+
+TEST_CASE("a scroll that is removed during a drag stops") {
+  const Signal<bool> shown(true);
+  TestWindow window(Column({}, If(shown, [] { return Grow(Scroll(Box(10, 400).element)); })));
+  window.Paint();
+  Press(window, kBar, 10);
+  shown.set(false);
+  Move(window, kBar, 50);
+  Release(window, kBar, 50);
+  window.Paint();
+  CHECK(IsEmpty(Indicator(window.Paint())));
+}
+
+// A row that paints which item it is, in the red of its color.
+class Row : public Widget {
+ public:
+  Row(int item, float height) : Widget(Role::kGroup), item_(item), height_(height) {}
+
+  void Paint(Painter& painter) override {
+    painter.DrawRect({.rect = bounds(), .fill = {.red = static_cast<float>(item_), .alpha = 0.5F}});
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    return {.width = 10, .height = height_};
+  }
+
+ private:
+  int item_;
+  float height_;
+};
+
+float Even(int /*item*/) { return 20; }
+// Every tenth row is much higher than the others.
+float Uneven(int item) { return item % 10 == 0 ? 150.0F : 20.0F; }
+
+// A list of `count` items in a window of 200 by 100.
+struct Listed {
+  explicit Listed(int count, float (*height)(int) = Even, bool selectable = true) {
+    std::vector<int> items(static_cast<size_t>(count));
+    for (int i = 0; i < count; ++i) {
+      items[static_cast<size_t>(i)] = i;
+    }
+    ListOptions<int, int> options{.on_activate = [this](int item) { activated.push_back(item); }};
+    if (selectable) {
+      options.selected = selected;
+    }
+    window.emplace(ListView(
+      std::move(items), [](int item) { return item; },
+      [this, height](const Signal<int>& item) {
+        ++built;
+        return Element(std::make_unique<Row>(item.Peek(), height(item.Peek())));
+      },
+      std::move(options)));
+    window->Paint();
+  }
+
+  // The item at the top of the view, and how far its top is above it.
+  std::pair<int, float> Top() {
+    for (const FrameItem& item : window->Paint().items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->fill.alpha == 0.5F && rect->rect.y <= 0 &&
+          rect->rect.y + rect->rect.height > 0) {
+        return {static_cast<int>(rect->fill.red), -rect->rect.y};
+      }
+    }
+    return {-1, 0};
+  }
+
+  // The item at the bottom of the view, and how far it ends below it.
+  std::pair<int, float> Bottom() {
+    for (const FrameItem& item : window->Paint().items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->fill.alpha == 0.5F && rect->rect.y < 100 &&
+          rect->rect.y + rect->rect.height >= 100) {
+        return {static_cast<int>(rect->fill.red), rect->rect.y + rect->rect.height - 100};
+      }
+    }
+    return {-1, 0};
+  }
+
+  // Of the indicator.
+  float Middle() {
+    const Rect indicator = Indicator(window->Paint());
+    return indicator.y + (indicator.height / 2);
+  }
+
+  Signal<std::optional<int>> selected{std::nullopt};
+  std::vector<int> activated;
+  int built = 0;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("a drag of the indicator of a list does not jump, and reaches both ends exactly") {
+  for (const auto height : {Even, Uneven}) {
+    Listed list(1000, height);
+    list.window->root.OnScroll({.position = {.x = 50, .y = 50}, .delta = {.y = 5000}});
+    const auto before = list.Top();
+    const float grab = list.Middle();
+    Press(*list.window, kBar, grab);
+    Move(*list.window, 100, grab);
+    CHECK(list.Top() == before);
+    // A pixel moves it by some rows, down.
+    Move(*list.window, kBar, grab + 1);
+    CHECK(list.Top().first > before.first);
+    CHECK(list.Top().first < before.first + 60);
+    Move(*list.window, kBar, grab);
+    CHECK(list.Top() == before);
+    Move(*list.window, kBar, 500);
+    CHECK(list.Bottom() == std::pair{999, 0.0F});
+    CHECK(Indicator(list.window->Paint()).y == doctest::Approx(98 - 24));
+    Move(*list.window, kBar, -500);
+    CHECK(list.Top() == std::pair{0, 0.0F});
+    CHECK(Indicator(list.window->Paint()).y == doctest::Approx(2));
+    Release(*list.window, kBar, -500);
+    CHECK(Indicator(list.window->Paint()).y == doctest::Approx(2));
+  }
+}
+
+TEST_CASE("a drag through a list of 100000 rows builds only those that are shown") {
+  Listed list(100000);
+  Press(*list.window, kBar, 10);
+  list.built = 0;
+  Move(*list.window, kBar, 46);
+  CHECK(list.Top().first > 49000);
+  CHECK(list.Top().first < 51000);
+  CHECK(list.built < 10);
+  Move(*list.window, kBar, 200);
+  CHECK(list.Bottom() == std::pair{99999, 0.0F});
+  CHECK(list.built < 20);
+}
+
+TEST_CASE("the scrollbar of a list selects and activates nothing") {
+  Listed list(100);
+  Press(*list.window, kBar, 80);
+  Release(*list.window, kBar, 80);
+  CHECK(list.Top().first == 3);
+  Send(*list.window, PointerAction::kPress, kBar, 80, PointerButton::kSecondary);
+  list.window->root.OnPointer({.action = PointerAction::kPress,
+                               .position = {.x = kBar, .y = 80},
+                               .button = PointerButton::kPrimary,
+                               .clicks = 2});
+  Release(*list.window, kBar, 80);
+  CHECK_FALSE(list.selected.Peek().has_value());
+  CHECK(list.activated.empty());
+}
+
+TEST_CASE("a list without a selection is dragged too, and one that fits has no strip") {
+  Listed list(100, Even, false);
+  Press(*list.window, kBar, 10);
+  Move(*list.window, kBar, 200);
+  CHECK(list.Bottom() == std::pair{99, 0.0F});
+  Send(*list.window, PointerAction::kLeave, kBar, 200);
+  Move(*list.window, kBar, 10);
+  CHECK(list.Bottom() == std::pair{99, 0.0F});
+
+  Listed few(3);
+  Press(*few.window, kBar, 10);
+  Release(*few.window, kBar, 10);
+  CHECK(few.selected.Peek() == 0);
+}
+
+TEST_CASE("the end of a drag in the popup of a Select chooses nothing") {
+  const Signal<int> chosen{-1};
+  std::vector<std::string> items(100, "a");
+  TestWindow window(Column({}, Select({.items = std::move(items), .selected = chosen})));
+  window.Paint();
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  REQUIRE(window.host.popups.size() == 1);
+  const Size size = window.host.popups[0].size;
+  TestWindow popup(std::move(window.host.popups[0].content));
+  popup.Paint(size.width, size.height);
+  const float bar = size.width - style::kPopupPadding - 5;
+  for (const float end : {bar, 50.0F}) {
+    const float grab = Indicator(popup.Paint(size.width, size.height)).y + 2;
+    Press(popup, bar, grab);
+    Move(popup, end, grab + 50);
+    popup.Paint(size.width, size.height);
+    Release(popup, end, grab + 50);
+    CHECK(Indicator(popup.Paint(size.width, size.height)).y > grab);
+    CHECK(chosen.Peek() == -1);
+    CHECK(window.host.popups_closed == 0);
+  }
+}
+
+}  // namespace
+}  // namespace mimikit

@@ -203,6 +203,11 @@ the content moves under it, so its button looks released until the content is sc
 
 A `Scroll` is focusable when its content does not fit and has nothing focusable, as in browsers.
 
+`Scroll` and `ListView` share `Scrollbar` (`src/ui/scrolling.hpp`), which each of them hands its pointer events, after
+letting it take the pointer on a strip at the right edge (`HitTest`). It goes by what was last painted: where the
+indicator is, and whether there is one. During a drag it paints the indicator where the pointer has it, so the grabbed
+point stays under the pointer whatever the content does.
+
 ### Long lists
 
 The children of a `ListView` are the rows in view and one more on each side, which is where Tab goes next. It makes and
@@ -214,6 +219,11 @@ the start of the list but an anchor, the first row in view, and a distance from 
 row, in both directions. So nothing moves when rows above the view are measured, added or removed, the cost does not
 depend on the length of the list, and no coordinate gets so large that a `float` is too coarse for it. Only the position
 indicator estimates: it counts the rows that do not exist as average ones, and is exact at both ends.
+
+A drag of that indicator does not go by distances either, but by rows: the top of the view is a row and a part of its
+height, taken in proportion from where it was when grabbed to the start of the list above, and to about its end below.
+So it does not jump when the drag starts, reaches both ends exactly, and builds only the rows that it shows, however
+many there are.
 
 As in a `Scroll`, the offset is applied when painting. Scrolling asks for a layout only when it comes to a row that is
 the last one made. A `Reveal` can do so too, so `Root::Paint` arranges once more after it.
@@ -245,7 +255,8 @@ its widget or one above it.
   The `Root` asks the hovered widget, or the pressed one for as long as the press lasts, also outside of it, and tells
   its host when the shape changes. Without a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
-  none. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
+  none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
+  scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
   widget and then up its ancestors until one handles them.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree

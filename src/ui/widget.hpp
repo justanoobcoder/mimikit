@@ -137,6 +137,9 @@ class Widget {
 
   // Whether the widget can get the keyboard focus now.
   virtual bool focusable() const { return false; }
+  // Whether a press at `point`, in the coordinates of bounds(), on this widget moves the focus, or
+  // takes it away. One that does not opens no context menu either. A scrollbar says no.
+  virtual bool PressMovesFocus(Point /*point*/) const { return true; }
   // The shape of the pointer over this widget, not over its children, and during a press on it. The
   // Root asks after pointer events and in Paint, so a widget that changes it asks for a repaint.
   virtual CursorShape cursor() const { return CursorShape::kDefault; }

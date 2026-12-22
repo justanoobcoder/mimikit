@@ -9,6 +9,7 @@ unit_tests = executable(
   'font_face_test.cpp',
   'font_provider_test.cpp',
   'geometry_test.cpp',
+  'glyph_rasterizer_test.cpp',
   'scale_test.cpp',
   'shaper_test.cpp',
   'task_queue_test.cpp',

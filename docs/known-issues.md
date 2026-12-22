@@ -11,6 +11,16 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Unmaximizing keeps the maximized size** if the compositor leaves the size to the window. Most compositors, Umbriel
   included, send the size to restore.
 
+## Text
+
+- **COLRv1 and SVG color glyphs are not drawn** in color: FreeType only hands out their layers and documents, and
+  drawing them needs a 2D vector renderer. Such a font shows its plain outlines, or nothing. COLRv0 is left to
+  FreeType and untested, because no fixed font has it.
+- **Glyphs with a side over 1024 pixels are not drawn**, so that a huge font size cannot take unbounded memory.
+  Drawing them as paths would need a second renderer.
+- **Monochrome bitmap fonts** (PCF, BDF) are not drawn.
+- **Bitmap glyphs larger than their largest strike** are scaled up without smoothing, so very large emoji look blocky.
+
 ## Vulkan
 
 - **The GPU is chosen before the window exists**, so `CreateTarget` can fail on a machine where the first choice cannot

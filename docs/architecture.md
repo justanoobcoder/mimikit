@@ -9,7 +9,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -119,6 +119,13 @@ line to know how wide each part is, then fills each line up to the last break op
 line breaks between grapheme clusters. Each line is then shaped again where an item is cut, so no glyph chosen for its
 neighbour survives a break, and a line that came out wider than estimated gives up its last word. A line is as high as
 the tallest font on it, and an empty one as the matched font.
+
+## Text
+
+`GlyphRasterizer` turns a glyph into pixels with FreeType: 8-bit coverage without hinting or LCD filtering, shifted by a
+quarter-pixel subpixel position, or premultiplied RGBA for color glyphs. Fonts that only have bitmaps, such as Noto
+Color Emoji, are scaled from the nearest strike by averaging areas, and have no subpixel positions. A face stays open,
+and its file mapped, until `ForgetUnused`.
 
 ## Errors
 

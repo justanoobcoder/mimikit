@@ -146,7 +146,7 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     maximum = 255;
     <ESC> = 9; <TAB> = 23; <RTRN> = 36; <LFSH> = 50; <AC01> = 38; <SPCE> = 65;
     <BKSP> = 22; <AD06> = 29; <AC03> = 40; <AB01> = 52; <AB02> = 53; <AB03> = 54; <AB04> = 55;
-    <AB07> = 58; <KPDL> = 91; <DELE> = 119;
+    <AB07> = 58; <KPDL> = 91; <DELE> = 119; <FK10> = 76; <COMP> = 135;
     <KP7> = 79; <KP8> = 80; <KP9> = 81; <KP4> = 83; <KP6> = 85; <KP1> = 87; <KP2> = 88;
     <KP3> = 89; <KPEN> = 104; <HOME> = 110; <UP> = 111; <PGUP> = 112; <LEFT> = 113;
     <RGHT> = 114; <END> = 115; <DOWN> = 116; <PGDN> = 117;
@@ -176,6 +176,8 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     key <AB04> { [ v ] };
     key <BKSP> { [ BackSpace ] };
     key <DELE> { [ Delete ] };
+    key <FK10> { [ F10 ] };
+    key <COMP> { [ Menu ] };
     key <KPDL> { [ KP_Delete ] };
     key <SPCE> { type = "TWO_LEVEL", symbols[Group1] = [ space, nobreakspace ] };
     key <KP7> { [ KP_Home ] };
@@ -707,7 +709,8 @@ TEST_CASE("the keys widgets act on are told apart, on the keypad too") {
     {KEY_KP9, Key::kPageUp},    {KEY_KP3, Key::kPageDown},  {KEY_BACKSPACE, Key::kBackspace},
     {KEY_DELETE, Key::kDelete}, {KEY_KPDOT, Key::kDelete},  {KEY_A, Key::kA},
     {KEY_C, Key::kC},           {KEY_V, Key::kV},           {KEY_X, Key::kX},
-    {KEY_Y, Key::kY},           {KEY_Z, Key::kZ},
+    {KEY_Y, Key::kY},           {KEY_Z, Key::kZ},           {KEY_COMPOSE, Key::kMenu},
+    {KEY_F10, Key::kF10},
   };
   for (const auto& [code, key] : expected) {
     session.compositor.Key(code, true);

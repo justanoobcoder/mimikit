@@ -77,6 +77,9 @@ enum class Key : uint8_t {
   kPageDown,
   kBackspace,
   kDelete,
+  // The keys that ask for a context menu: the Menu key, and F10 with shift.
+  kMenu,
+  kF10,
   // The letters of the shortcuts in text fields, in either case.
   kA,
   kC,

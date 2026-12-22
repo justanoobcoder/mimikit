@@ -63,6 +63,10 @@ Key ToKey(xkb_keysym_t symbol) {
     case XKB_KEY_Delete:
     case XKB_KEY_KP_Delete:
       return Key::kDelete;
+    case XKB_KEY_Menu:
+      return Key::kMenu;
+    case XKB_KEY_F10:
+      return Key::kF10;
     case XKB_KEY_a:
     case XKB_KEY_A:
       return Key::kA;

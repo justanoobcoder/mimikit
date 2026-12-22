@@ -96,6 +96,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   every read; a `shared_ptr` to it in the signal avoids that.
 - **A type that declares `==` without being able to compare does not compile** in a signal. Containers are checked one
   level down through their `value_type`, but not a `std::map` or `std::pair` of values without `==`.
+- **A `Computed` that reads itself is only caught by an assert**, so in a release build it is undefined behavior. The
+  header forbids it; a check would run at every read.
+- **The run limit can stop an effect that does not trigger itself**, if it runs more than 100 times in one update and
+  almost all of these runs come from effects made and destroyed in that same update. They cannot be told from a loop
+  that replaces its effect on each turn.
 
 ## Tests
 

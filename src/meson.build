@@ -10,6 +10,12 @@ mimikit_sources = files(
   'text/shaper.cpp',
   'text/text_layout.cpp',
   'text/unicode.cpp',
+  'ui/element.cpp',
+  'ui/flex.cpp',
+  'ui/painter.cpp',
+  'ui/root.cpp',
+  'ui/text.cpp',
+  'ui/widget.cpp',
 )
 mimikit_deps = [
   dependency('fontconfig'),

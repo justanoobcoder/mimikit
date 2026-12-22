@@ -6,11 +6,12 @@ How the code works today. Why it was built this way, and what comes next, is in 
 
 | Directory | What it holds | May use |
 |---|---|---|
-| `include/mimikit` | Public headers: geometry, colors, errors, signals and `Prop` | The standard library |
+| `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element` and the widgets | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
@@ -48,6 +49,40 @@ for a computed that came out equal. Computeds are otherwise computed only when r
 The queue is ordered by the age of the effects and drained when the outermost `Batch` ends, or at once without one.
 Running effects and the first run of a new one count as inside a batch, so what they change takes effect after them.
 A node destroyed while it runs, or while its sources are being checked, is unlinked at once and deleted afterwards.
+
+## Widgets and layout
+
+An app builds its UI from the functions of `widgets.hpp`. Each returns an `Element`, which owns one `Widget` until a
+container or a `Root` takes it. A widget owns its children and the effects that follow its props, so destroying a tree
+unsubscribes it. A constant prop gets no effect. An effect only stores what it read and asks for a layout or a repaint,
+so building a tree needs neither a window nor fonts.
+
+A `Root` holds the tree of one window. `Root::Paint` lays it out in the window's size and appends it to a `Frame`
+through a `Painter`. It reports the first error of a widget, such as text for which there is no font.
+
+### Layout
+
+`Measure` returns the size a widget takes within constraints, whose maximum may be infinite; `Arrange` gives it its
+place. A widget keeps its latest few measurements. `RequestLayout` clears them on the way up to the first widget that is
+already waiting, `RequestPaint` clears nothing, and both tell the `Root`, which calls `on_invalidate` once until the
+next `Paint`. `Arrange` returns at once for a widget that neither moved nor changed. So a new color lays out nothing,
+and a new label measures only itself and its ancestors.
+
+A `Column` or `Row` first measures the children that do not grow: a column lets them be as high as they like, a row
+gives each at most the width that the ones before it left. Growing children then share the rest by their factors,
+starting from nothing, not from their own size. Without a bound on the length, the container reports one that gives each
+growing child at least its own size when shared by factor, because it is arranged in a bounded length afterwards.
+Children that do not fit reach past the end, and nothing clips them.
+
+### Text
+
+A text widget keeps a `PreparedText`, which it makes again only when the text changes, and its `TextLayout`, which it
+wraps again only for another width.
+
+### Painting
+
+`Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a
+scale such as 1.25 and rectangles that share an edge still do. It leaves the origins of text to the renderer.
 
 ## The life of a frame
 

@@ -68,6 +68,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Format and present mode are queried again on every resize.** Caching them saved 0.4 ms per resize on lavapipe and
   nothing on NVIDIA, which is not worth the state.
 
+## Layout
+
+- **Nothing shrinks in a row.** Children get their width from left to right, so long text before a button leaves it no
+  room, and text that gets no width puts each letter on its own line. Make the text grow, which gives it what the others
+  leave. Shrinking would need each widget to tell its smallest width.
+- **Widgets outside the window are painted too.** The renderer leaves them out, but they cost a frame item each.
+
 ## Signals
 
 - **Reading a signal or a computed copies the value**, so that no reference can dangle. A large list costs a copy at

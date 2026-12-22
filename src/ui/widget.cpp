@@ -33,6 +33,8 @@ Size Widget::Measure(const Constraints& constraints, LayoutContext& context) {
     measurements_.erase(measurements_.begin());
   }
   measurements_.push_back({.constraints = constraints, .size = size});
+  // What the widget keeps, such as wrapped lines, now fits these constraints and not bounds().
+  needs_layout_ = true;
   return size;
 }
 

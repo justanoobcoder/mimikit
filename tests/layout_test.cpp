@@ -292,6 +292,16 @@ TEST_CASE("a growing text in a row takes the rest") {
   CHECK(probe->bounds() == Rect{150, 0, 50, 100});
 }
 
+TEST_CASE("text measured again in another width but left in its place keeps its lines") {
+  const Signal<std::string> first("a");
+  // The first text only changes how much width is left; right-to-left text is aligned to it.
+  Window window(Row({.justify = Justify::kEnd}, Text(first), Text("\u0628\u062A")));
+  const Point before = Runs(window.Paint())[1].origin;
+  first.set("aaaa");
+  const Point after = Runs(window.Paint())[1].origin;
+  CHECK(after.x == doctest::Approx(before.x));
+}
+
 TEST_CASE("a window without a size is laid out and painted") {
   Box box(10, 10);
   const Probe* probe = box.probe;

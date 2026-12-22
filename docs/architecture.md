@@ -65,8 +65,9 @@ through a `Painter`. It reports the first error of a widget, such as text for wh
 `Measure` returns the size a widget takes within constraints, whose maximum may be infinite; `Arrange` gives it its
 place. A widget keeps its latest few measurements. `RequestLayout` clears them on the way up to the first widget that is
 already waiting, `RequestPaint` clears nothing, and both tell the `Root`, which calls `on_invalidate` once until the
-next `Paint`. `Arrange` returns at once for a widget that neither moved nor changed. So a new color lays out nothing,
-and a new label measures only itself and its ancestors.
+next `Paint`. `Arrange` returns at once for a widget that did not move, change
+or get measured anew since the last time. So a new color lays out nothing, and a new label measures only itself and its
+ancestors.
 
 A `Column` or `Row` first measures the children that do not grow: a column lets them be as high as they like, a row
 gives each at most the width that the ones before it left. Growing children then share the rest by their factors,

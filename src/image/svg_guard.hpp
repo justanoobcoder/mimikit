@@ -1,0 +1,25 @@
+#ifndef MIMIKIT_IMAGE_SVG_GUARD_HPP_
+#define MIMIKIT_IMAGE_SVG_GUARD_HPP_
+
+#include <expected>
+#include <string>
+#include <string_view>
+
+#include "mimikit/error.hpp"
+
+namespace mimikit {
+
+// How deep the elements of an SVG may nest, and how many there may be, both counted as if every
+// reference, such as that of a <use>, held a copy of what it points to.
+inline constexpr int kMaxSvgDepth = 256;
+inline constexpr int kMaxSvgElements = 250000;
+
+// Makes an untrusted SVG safe to give to lunasvg, which loads files that <image> names and the
+// installed fonts for <text>, never stops on an unterminated CSS comment, can crash on a <pattern>,
+// and limits neither nesting nor what <use> expands to. Returns the document with the first three
+// elements renamed, so that they are not drawn, or an Error.
+std::expected<std::string, Error> GuardSvg(std::string_view svg);
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_IMAGE_SVG_GUARD_HPP_

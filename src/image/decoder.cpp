@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -12,6 +13,8 @@
 
 #include <png.h>
 #include <turbojpeg.h>
+
+#include "image/svg_decoder.hpp"
 
 namespace mimikit {
 namespace {
@@ -246,6 +249,16 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   return DecodedImage{.bitmap = ToBitmap(std::move(raster), request.mask), .natural_size = natural};
 }
 
+// Whether the text may be an SVG: markup with an <svg element.
+bool LooksLikeSvg(std::string_view text) {
+  if (text.starts_with("\xEF\xBB\xBF")) {
+    text.remove_prefix(3);
+  }
+  const size_t start = text.find_first_not_of(" \t\r\n");
+  return start != std::string_view::npos && text[start] == '<' &&
+         text.find("<svg") != std::string_view::npos;
+}
+
 }  // namespace
 
 PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted) {
@@ -263,6 +276,24 @@ PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted) {
   return size;
 }
 
+PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted) {
+  const PixelSize box = wanted.value_or(natural);
+  double width = std::min(box.width, kMaxImageSide);
+  double height = std::min(box.height, kMaxImageSide);
+  const double scale = std::min(width / natural.width, height / natural.height);
+  width = natural.width * scale;
+  height = natural.height * scale;
+  const double excess = std::sqrt(width * height / static_cast<double>(kMaxImagePixels));
+  if (excess > 1) {
+    width = std::floor(width / excess);
+    height = std::floor(height / excess);
+  }
+  const auto side = [](double length) {
+    return static_cast<uint32_t>(std::clamp(std::round(length), 1.0, double{kMaxImageSide}));
+  };
+  return {.width = side(width), .height = side(height)};
+}
+
 std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
                                                const DecodeRequest& request) {
   if (data.size() > kMaxImageBytes) {
@@ -275,6 +306,10 @@ std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
   }
   if (StartsWith(data, kJpeg)) {
     return DecodeJpeg(data, request);
+  }
+  const std::string_view text(reinterpret_cast<const char*>(data.data()), data.size());
+  if (LooksLikeSvg(text)) {
+    return DecodeSvg(text, request);
   }
   return Fail("unknown image format");
 }

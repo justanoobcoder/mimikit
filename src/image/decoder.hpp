@@ -34,13 +34,19 @@ struct DecodeRequest {
 struct DecodedImage {
   std::shared_ptr<const Bitmap> bitmap{};
   PixelSize natural_size{};
+  // An SVG, which is drawn at any size, so its bitmaps are FittedSize, not ReducedSize.
+  bool scalable = false;
 };
 
 // The size that a PNG or JPEG of `natural` size is reduced to for `wanted`: halved, rounding up,
 // for as long as both sides stay at least as long as wanted. Never larger than `natural`.
 PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted);
 
-// Decodes a PNG or a JPEG, told apart by their first bytes. A JPEG is turned as its EXIF
+// The size that an SVG of `natural` size is drawn at for `wanted`: the largest of its shape that
+// fits into `wanted`, or into the natural size, within kMaxImageSide and kMaxImagePixels.
+PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted);
+
+// Decodes a PNG, a JPEG or an SVG, told apart by their content. A JPEG is turned as its EXIF
 // orientation says.
 std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
                                                const DecodeRequest& request);

@@ -6,10 +6,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -338,6 +340,165 @@ TEST_CASE("a header that claims a huge image is refused before its pixels are al
 TEST_CASE("unknown data is an error") {
   CHECK_FALSE(DecodeImage({}, {}).has_value());
   CHECK_FALSE(DecodeImage(Bytes(100), {}).has_value());
+}
+
+Bytes Text(std::string_view text) {
+  const auto bytes = std::as_bytes(std::span(text));
+  return {bytes.begin(), bytes.end()};
+}
+
+// An SVG of `width` by `height` units around `content`.
+std::string Svg(std::string_view content, int width = 4, int height = 2) {
+  return std::format(R"(<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">{}</svg>)",
+                     width, height, content);
+}
+
+constexpr std::string_view kRedHalf = R"(<rect width="2" height="2" fill="#f00"/>)";
+
+TEST_CASE("an SVG is drawn at the wanted size, keeping its shape") {
+  const Bytes svg = Text(Svg(kRedHalf));
+  const DecodedImage natural = Decode(svg);
+  CHECK(natural.scalable);
+  CHECK(natural.natural_size == PixelSize{4, 2});
+  CHECK(natural.bitmap->size() == PixelSize{4, 2});
+  CHECK(PixelsOf(natural).size() == 4 * 2 * 4);
+  CHECK(Near(natural.bitmap->pixels().first(4), {255, 0, 0, 255}));
+  CHECK(Near(natural.bitmap->pixels().subspan(12, 4), {0, 0, 0, 0}));
+
+  CHECK(Decode(svg, {.size = PixelSize{400, 200}}).bitmap->size() == PixelSize{400, 200});
+  CHECK(Decode(svg, {.size = PixelSize{100, 100}}).bitmap->size() == PixelSize{100, 50});
+  CHECK(Decode(svg, {.size = PixelSize{100, 10}}).bitmap->size() == PixelSize{20, 10});
+
+  const Bytes faint = Text(Svg(R"(<rect width="4" height="2" fill="#f00" opacity="0.5"/>)"));
+  const DecodedImage mask = Decode(faint, {.mask = true});
+  CHECK(mask.bitmap->format() == BitmapFormat::kMask);
+  CHECK(mask.bitmap->pixels().size() == 8);
+  CHECK(Near(mask.bitmap->pixels().first(4), {128, 128, 128, 128}));
+  // Premultiplied.
+  CHECK(Near(Decode(faint).bitmap->pixels().first(4), {128, 0, 0, 128}));
+}
+
+TEST_CASE("an SVG is told by its content") {
+  const std::string svg =
+    "\xEF\xBB\xBF\n<?xml version=\"1.0\"?>\n<!-- a -->\n<!DOCTYPE svg>\n" + Svg(kRedHalf);
+  CHECK(Decode(Text(svg)).bitmap->size() == PixelSize{4, 2});
+  CHECK_FALSE(DecodeImage(Text("<html></html>"), {}).has_value());
+  CHECK_FALSE(DecodeImage(Text("not <svg/>"), {}).has_value());
+  CHECK_FALSE(DecodeImage(Text(R"(<svg xmlns="http://www.w3.org/2000/svg"/>)"), {}).has_value());
+}
+
+TEST_CASE("a huge SVG is drawn within the limits") {
+  const Bytes svg = Text(Svg(kRedHalf, 100000, 100000));
+  CHECK(Decode(svg, {.size = PixelSize{8, 8}}).bitmap->size() == PixelSize{8, 8});
+  CHECK(FittedSize({100000, 100000}, std::nullopt) == PixelSize{8192, 8192});
+  CHECK(FittedSize({100000, 10}, std::nullopt) == PixelSize{kMaxImageSide, 2});
+}
+
+// Whether something is drawn.
+bool Drawn(const std::string& svg) {
+  const DecodedImage image = Decode(Text(svg), {.mask = true});
+  return std::ranges::any_of(image.bitmap->pixels(), [](uint8_t alpha) { return alpha != 0; });
+}
+
+TEST_CASE("an SVG loads no file and no font") {
+  const std::filesystem::path path =
+    std::filesystem::temp_directory_path() / "mimikit_image_test.png";
+  const Bytes png = MakeRgbaPng(1, 1, {255, 255, 255, 255});
+  std::ofstream(path, std::ios::binary)
+    .write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+  const std::string image =
+    std::format(R"(<image width="4" height="2" href="{}"/>)", path.string());
+  CHECK_FALSE(Drawn(Svg(image)));
+  CHECK_FALSE(Drawn(Svg(
+    std::format(R"(<g><image width="4" height="2" xlink:href="{}"></image></g>)", path.string()))));
+  // Nor is a pipe waited for.
+  std::filesystem::remove(path);
+  REQUIRE(mkfifo(path.c_str(), 0600) == 0);
+  CHECK_FALSE(Drawn(Svg(image)));
+  std::filesystem::remove(path);
+
+  CHECK_FALSE(Drawn(Svg(R"(<text x="0" y="2" font-size="2">M</text>)")));
+  CHECK(Drawn(Svg(R"(<text>M</text><rect width="4" height="2"/>)")));
+}
+
+TEST_CASE("patterns are not drawn, however large") {
+  const std::string svg = Svg(
+    R"~(<pattern id="p" width="30000" height="30000" patternUnits="userSpaceOnUse">
+         <rect width="9" height="9"/></pattern><rect width="4" height="2" fill="url(#p)"/>)~");
+  CHECK(DecodeImage(Text(svg), {}).has_value());
+}
+
+TEST_CASE("references are followed up to a limit") {
+  CHECK(Drawn(Svg(R"(<defs><rect id="r" width="4" height="2"/></defs><use href="#r"/>)")));
+
+  // To itself, around, and into what holds it.
+  for (const char* content :
+       {R"(<use id="a" href="#a"/>)",
+        R"(<g id="a"><use xlink:href="#b"/></g><g id="b"><use href="&#35;a"/></g>)",
+        R"(<g id="a"><use href="#a"/></g>)",
+        // Entities that lunasvg reads as the same id.
+        R"(<g id="&#233;"><use href="#é"/></g>)", R"(<g id="a"><use href="#a&nbsp;b"/></g>)",
+        R"~(<mask id="m"><rect mask="url(#m)"/></mask>)~"}) {
+    CAPTURE(content);
+    CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
+  }
+
+  // Each group holds ten copies of the one before, a billion in all.
+  std::string laughs = R"(<g id="g0"><rect width="1" height="1"/></g>)";
+  for (int i = 1; i <= 9; ++i) {
+    laughs += std::format(R"(<g id="g{}">)", i);
+    for (int copy = 0; copy < 10; ++copy) {
+      laughs += std::format(R"(<use href="#g{}"/>)", i - 1);
+    }
+    laughs += "</g>";
+  }
+  CHECK_FALSE(DecodeImage(Text(Svg(laughs)), {}).has_value());
+
+  // A long chain, and deep nesting, closed or not.
+  std::string chain = R"(<g id="c0"/>)";
+  for (int i = 1; i <= 1000; ++i) {
+    chain += std::format(R"(<g id="c{}"><use href="#c{}"/></g>)", i, i - 1);
+  }
+  CHECK_FALSE(DecodeImage(Text(Svg(chain)), {}).has_value());
+  std::string deep;
+  for (int i = 0; i < 100000; ++i) {
+    deep += "<g>";
+  }
+  CHECK_FALSE(DecodeImage(Text(Svg(deep)), {}).has_value());
+  for (int i = 0; i < 100000; ++i) {
+    deep += "</g>";
+  }
+  CHECK_FALSE(DecodeImage(Text(Svg(deep)), {}).has_value());
+}
+
+TEST_CASE("an unterminated CSS comment is an error, not a loop") {
+  for (const char* content :
+       {"<style>a/*</style>", "<style><![CDATA[a/*]]></style>", "<style><!--a/*--></style>",
+        "<style>a&#47;*</style>", R"(<g style="a/*"/>)"}) {
+    CAPTURE(content);
+    CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
+  }
+  CHECK(Drawn(Svg("<style>/* a */ rect { fill: black }</style><rect width='4' height='2'/>")));
+}
+
+TEST_CASE("truncated and corrupt SVGs do not crash") {
+  const std::string svg = Svg(R"~(<style>.a{fill:url(#f)}</style><defs>
+    <linearGradient id="f"><stop offset="0" stop-color="red"/></linearGradient>
+    <clipPath id="c"><circle r="3"/></clipPath><mask id="m"><rect width="4" height="2"/></mask>
+    <marker id="k" markerWidth="1" markerHeight="1"><path d="M0 0L1 1"/></marker></defs>
+    <path class="a" clip-path="url(#c)" mask="url(#m)" marker-end="url(#k)" d="M0 0h4v2z"/>)~");
+  for (size_t length = 0; length < svg.size(); ++length) {
+    CAPTURE(length);
+    CHECK_FALSE(DecodeImage(Text(std::string_view(svg).substr(0, length)), {}).has_value());
+  }
+  for (size_t at = 0; at < svg.size(); ++at) {
+    for (const int flip : {0x01, 0x04, 0x10, 0x80}) {
+      std::string broken = svg;
+      broken[at] = static_cast<char>(broken[at] ^ flip);
+      const auto decoded = DecodeImage(Text(broken), {.size = PixelSize{8, 8}});
+      CHECK((decoded.has_value() || !decoded.error().message.empty()));
+    }
+  }
 }
 
 TEST_CASE("only regular files are read") {

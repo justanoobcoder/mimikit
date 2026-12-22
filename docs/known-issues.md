@@ -107,6 +107,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   truncated file only gets a warning. A CMYK JPEG is refused as well.
 - **The EXIF orientation of a PNG is ignored**; that of a JPEG is followed.
 - **An image is reduced only by halving**, so it can be up to twice as wide as shown, and is then scaled when drawn.
+- **SVG text, `<image>` and `<pattern>` are not drawn**, see [why](architecture.md#images). An icon needs its text as
+  paths. `.svgz` is not read.
+- **A crafted SVG can still keep a worker busy, or use much memory**: references that a `<style>` sheet adds are not
+  counted by the limits, and neither is the work of long dashed strokes or huge shapes.
 
 ## Text fields
 

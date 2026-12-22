@@ -10,7 +10,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once. `Bitmap`: a decoded image, shared between threads | |
-| `src/image` | [Decoding images](#images) | libpng and libturbojpeg |
+| `src/image` | [Decoding images](#images) | libpng, libturbojpeg and lunasvg |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -469,6 +469,16 @@ decodes. A JPEG is turned as its EXIF orientation says.
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
 `ReadImageFile` reads only regular files.
+
+An SVG is drawn by lunasvg at exactly the wanted size, in its own shape. lunasvg trusts its input, so `GuardSvg`
+(`src/image/svg_guard.hpp`) reads the document first:
+
+- `<image>`, `<text>` and `<pattern>` are renamed, so that lunasvg skips them. It opens whatever file an `<image>`
+  names, also a pipe, which it then waits for; it loads every installed font for the first `<text>`; and a large
+  `<pattern>` makes it crash.
+- References (`href="#..."`, `url(#...)`) may not form a cycle, and counting what they point to as copied, the document
+  may be 256 elements deep and hold 250,000, or lunasvg's recursion and memory are unbounded.
+- An unterminated CSS comment is refused, as lunasvg can loop on it forever.
 
 ## Input methods
 

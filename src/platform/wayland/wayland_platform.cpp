@@ -261,6 +261,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     return std::unexpected(DisplayError(display, errno));
   }
   clipboard_.HandlePoll(std::span(fds_).subspan(2));
+  // What was pasted has changed the text field.
+  seat_.text_input().Flush();
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
   return {};

@@ -86,6 +86,9 @@ class Recorder final : public WindowDelegate {
   }
   void OnPaste(const std::string& text) override {
     pasted.push_back(text);
+    if (on_paste) {
+      on_paste(text);
+    }
     platform_.Quit();
   }
 
@@ -99,6 +102,7 @@ class Recorder final : public WindowDelegate {
   std::vector<TextInputEdit> edits;
   std::function<void(const TextInputEdit&)> on_edit;
   std::function<void(const KeyEvent&)> on_key;
+  std::function<void(const std::string&)> on_paste;
   int text_inputs_lost = 0;
   std::vector<std::string> pasted;
 
@@ -1190,6 +1194,31 @@ TEST_CASE("a caret moved by painting is told before the frame is committed") {
   REQUIRE(session.compositor.WaitFor(
     [](const FakeState& state) { return state.text_input_commits == 2; }));
   CHECK(session.Requests() == Requests{"text  0 0", "type 0 0", "rect 10 40 1 16", "commit"});
+}
+
+TEST_CASE("a text pasted from another client is told to the input method at once") {
+  FieldSession session;
+  session.recorder->on_paste = [&session](const std::string& text) {
+    session.editor.Paste(text);
+    session.window->TextInputChanged(TextChangeCause::kOther);
+  };
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.compositor.OfferSelection({"UTF8_STRING"});
+  session.Requests();
+  session.window->RequestPaste();
+  session.Flush();
+  const int fd = session.compositor.TakeReceiveFd();
+  REQUIRE(fd >= 0);
+  REQUIRE(write(fd, "dán", 4) == 4);
+  close(fd);
+  // Until the paste has arrived. No task may run after it, as those are followed by a flush.
+  CHECK(Run(*session.platform));
+  session.Flush();
+  REQUIRE(session.compositor.WaitFor(
+    [](const FakeState& state) { return state.text_input_commits == 2; }));
+  CHECK(session.Requests() ==
+        Requests{"cause 1", "text dán 4 4", "type 0 0", "rect 10 20 1 16", "commit"});
 }
 
 TEST_CASE("the composition ends when the text input leaves, and nothing is sent after it") {

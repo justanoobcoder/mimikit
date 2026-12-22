@@ -3,9 +3,11 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <ios>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,10 +23,13 @@ inline std::shared_ptr<const FontFace> LoadTestFont(const std::string& file,
                                                     FontFaceOptions options = {}) {
   const char* directory = std::getenv("MIMIKIT_TEST_FONTS");
   REQUIRE(directory != nullptr);
-  std::ifstream stream(std::string(directory) + "/" + file, std::ios::binary);
+  const std::string path = std::string(directory) + "/" + file;
+  std::ifstream stream(path, std::ios::binary);
   REQUIRE(stream.good());
-  auto bytes = std::make_unique<std::vector<char>>(std::istreambuf_iterator<char>(stream),
-                                                   std::istreambuf_iterator<char>());
+  // Read in one piece: the emoji font is large, and a byte at a time is slow under sanitizers.
+  auto bytes = std::make_unique<std::vector<char>>(std::filesystem::file_size(path));
+  stream.read(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+  REQUIRE(stream.good());
   const auto data = std::as_bytes(std::span(*bytes));
   options.name = file;
   return FontFace::Create(data, [bytes = std::move(bytes)] {}, std::move(options));

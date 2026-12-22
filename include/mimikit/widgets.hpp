@@ -73,6 +73,11 @@ struct TextFieldOptions {
 // C, X, V, Z, and Ctrl+Y or Ctrl+Shift+Z to redo) and with the pointer (a click, a drag, a double
 // click for a word, a triple one for everything). Tab moves the focus to it and selects all.
 //
+// A press of the secondary button, the Menu key or Shift+F10 open a menu with Undo, Redo, Cut,
+// Copy, Paste and Select all, whose labels AppOptions::text_menu has. A press outside of the
+// selection moves the caret there first. A password field has neither Cut nor Copy, and a disabled
+// field has no menu.
+//
 //   const ui::Signal<std::string> name{std::string()};
 //   ui::TextField({.value = name, .placeholder = "Your name"})
 Element TextField(TextFieldOptions options);
@@ -559,7 +564,8 @@ struct MenuItem {
 //
 // `items` is called each time the menu is about to open, on the UI thread, and what it reads is not
 // followed. An empty list opens nothing, and then a ContextMenu around this one is asked, as if
-// this one were not there. Of nested ones the innermost with items opens.
+// this one were not there. Of nested ones the innermost with items opens. A TextField has a menu of
+// its own, which comes before this one, unless the field is disabled.
 //
 // Around a ListView, the menu is that of rows without one of their own, and a press selects the row
 // first. For a menu of each row, `builder` of the ListView returns a ContextMenu around the row:

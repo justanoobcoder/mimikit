@@ -6,10 +6,12 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
@@ -52,6 +54,9 @@ class Root {
   void Paint(Size size, Frame& frame);
   // The colors of the next Paint; light until told otherwise. Lays nothing out.
   void set_theme(const Theme& theme);
+  // Of the menus of text fields that open from now on.
+  void set_text_menu(TextMenuLabels labels) { text_menu_ = std::move(labels); }
+  const TextMenuLabels& text_menu() const { return text_menu_; }
   // Makes this the inside of a popup: what is behind shows where nothing is drawn, the first widget
   // gets the focus, and without one the keys go to the top widget.
   void set_popup() { popup_ = true; }
@@ -131,6 +136,7 @@ class Root {
   Shaper& shaper_;
   RootHost& host_;
   Theme theme_ = kLightTheme;
+  TextMenuLabels text_menu_;
   bool popup_ = false;   // See set_popup.
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;

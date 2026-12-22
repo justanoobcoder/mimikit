@@ -6,15 +6,19 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
+#include "ui/context_menu.hpp"
 #include "ui/display_text.hpp"
 #include "ui/follow.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -23,10 +27,10 @@ namespace {
 
 constexpr TextStyle kStyle{.size = style::kTextSize};
 
-class TextFieldWidget : public Widget, public TextInputClient {
+class TextFieldWidget : public MenuOwner, public TextInputClient {
  public:
   explicit TextFieldWidget(TextFieldOptions options)
-      : Widget(Role::kTextField),
+      : MenuOwner(Role::kTextField),
         value_(std::move(options.value)),
         password_(options.password),
         on_submit_(std::move(options.on_submit)),
@@ -74,6 +78,26 @@ class TextFieldWidget : public Widget, public TextInputClient {
                event.action == PointerAction::kLeave) {
       dragging_ = false;
     }
+  }
+
+  bool OnContextMenu(const ContextRequest& request) override {
+    if (disabled_) {
+      return false;
+    }
+    // The composition ends now, and not only when the popup takes the focus of the window.
+    Apply(TextChangeCause::kOther, [this, &request] {
+      if (request.by_pointer) {
+        const size_t offset =
+          OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}).x);
+        const TextRange selected = editor_.selected_range();
+        if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
+          editor_.MoveTo(offset, false);
+        }
+      }
+      editor_.FinishPreedit();
+    });
+    OpenMenu(MenuItems(), request.anchor);
+    return true;
   }
 
   bool OnKey(const KeyEvent& event) override {
@@ -133,9 +157,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
     }
   }
 
-  void OnTabFocus() override {
-    Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
-  }
+  void OnTabFocus() override { SelectAll(); }
 
   void OnTextInput(const TextInputEdit& edit) override {
     Apply(TextChangeCause::kInputMethod, [this, &edit] { editor_.ApplyEdit(edit); });
@@ -297,7 +319,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
         Delete(next);
         return true;
       case Key::kZ:
-        Apply(TextChangeCause::kOther, [this, shift] { shift ? editor_.Redo() : editor_.Undo(); });
+        shift ? Redo() : Undo();
         return true;
       default:
         break;
@@ -307,21 +329,19 @@ class TextFieldWidget : public Widget, public TextInputClient {
     }
     switch (event.key) {
       case Key::kA:
-        Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+        SelectAll();
         return true;
       case Key::kC:
         Copy();
         return true;
       case Key::kX:
-        if (Copy()) {
-          Delete(CaretMotion::kNext);
-        }
+        Cut();
         return true;
       case Key::kV:
         RequestPaste();
         return true;
       case Key::kY:
-        Apply(TextChangeCause::kOther, [this] { editor_.Redo(); });
+        Redo();
         return true;
       default:
         return false;
@@ -335,6 +355,49 @@ class TextFieldWidget : public Widget, public TextInputClient {
     }
     SetClipboard(std::string(editor_.selected_text()));
     return true;
+  }
+
+  void Cut() {
+    if (Copy()) {
+      Delete(CaretMotion::kNext);
+    }
+  }
+
+  void Undo() {
+    Apply(TextChangeCause::kOther, [this] { editor_.Undo(); });
+  }
+
+  void Redo() {
+    Apply(TextChangeCause::kOther, [this] { editor_.Redo(); });
+  }
+
+  void SelectAll() {
+    Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+  }
+
+  // Those of the menu, which the effect of the field runs.
+  std::vector<MenuItem> MenuItems() {
+    const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
+    const bool none = editor_.selected_text().empty();
+    std::vector<MenuItem> items{
+      {.label = labels.undo, .on_click = [this] { Undo(); }, .disabled = !editor_.CanUndo()},
+      {.label = labels.redo, .on_click = [this] { Redo(); }, .disabled = !editor_.CanRedo()}};
+    if (!password_) {
+      items.push_back({.label = labels.cut,
+                       .on_click = [this] { Cut(); },
+                       .disabled = none,
+                       .separator_before = true});
+      items.push_back({.label = labels.copy, .on_click = [this] { Copy(); }, .disabled = none});
+    }
+    // Always enabled: whether there is text is not known.
+    items.push_back({.label = labels.paste,
+                     .on_click = [this] { RequestPaste(); },
+                     .separator_before = password_});
+    items.push_back({.label = labels.select_all,
+                     .on_click = [this] { SelectAll(); },
+                     .disabled = editor_.selected_text().size() == editor_.text().size(),
+                     .separator_before = true});
+    return items;
   }
 
   void Move(CaretMotion motion, bool extend) {
@@ -410,7 +473,8 @@ class TextFieldWidget : public Widget, public TextInputClient {
 
   void PaintText(Painter& painter, const Rect& box) const {
     const TextRange selected = editor_.selected_range();
-    if (focused_ && selected.begin != selected.end) {
+    // The open menu has the focus of the window, and acts on the selection.
+    if ((focused_ || menu_open()) && selected.begin != selected.end) {
       PaintSpans(painter, display_->FromDocument(selected.begin),
                  display_->FromDocument(selected.end), box.y, box.height,
                  painter.theme().selection);

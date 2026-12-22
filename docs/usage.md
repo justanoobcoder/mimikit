@@ -130,6 +130,15 @@ ui::TextField({.value = name, .placeholder = "Your name"});
 ui::TextField({.value = password, .password = true, .on_submit = [password] { password.set(""); }});
 ```
 
+A field has a menu with Undo, Redo, Cut, Copy, Paste and Select all, opened like any [context menu](#context-menus). An
+app in another language gives its labels in `AppOptions::text_menu`:
+
+```cpp
+ui::App::Create({.id = "dev.example.notes",
+                 .text_menu = {.undo = "Hoàn tác", .redo = "Làm lại", .cut = "Cắt",
+                               .copy = "Sao chép", .paste = "Dán", .select_all = "Chọn tất cả"}});
+```
+
 `demo/form.cpp` is a whole form with a placeholder, a password, a field that is enabled by another, and a submit with
 Enter.
 

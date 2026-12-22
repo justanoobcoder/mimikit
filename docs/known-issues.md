@@ -98,7 +98,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Text fields
 
-- **No context menu.** Copy, cut and paste are keys only; there is no menu widget yet.
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
 - **Enter during a composition costs one undo that does nothing**, if the app also rewrites the text, for example to
   capitals: the rewrite becomes a step of its own, as it cannot be told from what `on_submit` sets.

@@ -2,6 +2,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -400,7 +401,6 @@ TEST_CASE("The pointer places the caret and selects") {
   Send(field.window, PointerAction::kMove, kLeft, 10);
   CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
 
-  Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kSecondary);
   Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kMiddle);
   CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
 }
@@ -665,6 +665,196 @@ TEST_CASE("A field without a window or a font does not crash") {
   CHECK(field.client().text() == "abc");
   CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft));
   CHECK(Glyphs(field.window.Paint()) == 0);
+}
+
+// A field and the menu it opens.
+struct MenuField : FieldWindow {
+  using FieldWindow::FieldWindow;
+
+  void RightClick(float x) {
+    window.root.OnPointer({.action = PointerAction::kPress,
+                           .position = {.x = x, .y = FieldHeight() / 2},
+                           .button = PointerButton::kSecondary});
+  }
+  // Shows the popup that was asked for last, which takes the focus of the window.
+  TestWindow& Shown() {
+    REQUIRE_FALSE(window.host.popups.empty());
+    popup.emplace(std::move(window.host.popups.back().content));
+    popup->root.set_popup();
+    popup->root.OnFocusChange(true);
+    window.root.OnFocusChange(false);
+    return *popup;
+  }
+  // Which of the items can be chosen.
+  std::vector<bool> Enabled() {
+    const Size size = window.host.popups.back().size;
+    std::vector<bool> enabled;
+    for (const GlyphRun& run : Runs(popup->Paint(size.width, size.height))) {
+      enabled.push_back(run.color == kLightTheme.text);
+    }
+    return enabled;
+  }
+  // Chooses the item that these keys lead to in the open menu, and gives the window its focus back.
+  void Choose(const std::vector<mimikit::Key>& keys) {
+    for (const mimikit::Key key : keys) {
+      Down(*popup, key);
+    }
+    Down(*popup, mimikit::Key::kEnter);
+    window.root.OnFocusChange(true);
+  }
+
+  std::optional<TestWindow> popup;
+};
+
+TEST_CASE("The menu of a field has what can be done now") {
+  MenuField field({.value = Signal<std::string>{std::string("abc")}});
+  field.RightClick(190);
+  field.Shown();
+  // Undo, Redo, Cut, Copy, Paste, Select all.
+  CHECK(field.Enabled() == std::vector{false, false, false, false, true, true});
+  field.Choose({Key::kEnd});
+  CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 0});
+  field.Type("x");
+  field.Key(Key::kMenu);
+  field.Shown();
+  CHECK(field.Enabled() == std::vector{true, false, false, false, true, true});
+  field.Choose({Key::kHome});
+  CHECK(field.client().text() == "abc");
+  field.Key(Key::kF10, {.shift = true});
+  field.Shown();
+  CHECK(field.Enabled() == std::vector{false, true, true, true, true, false});
+  field.Choose({Key::kHome});
+  CHECK(field.client().text() == "x");
+}
+
+TEST_CASE("The menu of a field cuts and copies") {
+  const Signal<std::string> value{std::string("abc")};
+  MenuField field({.value = value});
+  field.Focus();
+  field.Ctrl(Key::kA);
+  field.Key(Key::kMenu);
+  field.Shown();
+  SUBCASE("Cut") {
+    field.Choose({Key::kDown});
+    CHECK(value.Peek().empty());
+    CHECK(field.window.host.clipboard == "abc");
+  }
+  SUBCASE("Copy") {
+    field.Choose({Key::kDown, Key::kDown});
+    CHECK(value.Peek() == "abc");
+    CHECK(field.window.host.clipboard == "abc");
+  }
+}
+
+TEST_CASE("A password field can neither cut nor copy from its menu") {
+  MenuField field({.value = Signal<std::string>{std::string("abc")}, .password = true});
+  field.Focus();
+  field.Ctrl(Key::kA);
+  field.Key(Key::kMenu);
+  field.Shown();
+  // Undo, Redo, Paste, Select all.
+  CHECK(field.Enabled() == std::vector{false, false, true, false});
+}
+
+TEST_CASE("A secondary press moves the caret unless it is on the selection, which stays painted") {
+  MenuField field({.value = Signal<std::string>{std::string("abcdef")}});
+  field.Click(kLeft);
+  field.Key(Key::kRight, {.shift = true});
+  field.Key(Key::kRight, {.shift = true});
+  field.RightClick(kLeft + Width("a"));
+  CHECK(field.selection() == TextSelection{.cursor = 2, .anchor = 0});
+  field.Shown();
+  CHECK(Filled(field.window.Paint(), kLightTheme.selection).size() == 1);
+  CHECK(Carets(field.window.Paint()).empty());
+  Down(*field.popup, Key::kEscape);
+  field.window.root.OnFocusChange(true);
+  field.window.root.OnFocusChange(false);
+  CHECK(Filled(field.window.Paint(), kLightTheme.selection).empty());
+  field.window.root.OnFocusChange(true);
+  field.RightClick(kLeft + Width("abcd"));
+  CHECK(field.selection() == TextSelection{.cursor = 4, .anchor = 4});
+}
+
+TEST_CASE("Opening the menu ends a composition, and the next one starts afresh") {
+  const Signal<std::string> value{std::string()};
+  MenuField field({.value = value});
+  field.Focus();
+  field.Compose("cha", TextRange{.begin = 3, .end = 3});
+  field.window.host.changes.clear();
+  SUBCASE("by the pointer") { field.RightClick(190); }
+  SUBCASE("by the key") { field.Key(Key::kMenu); }
+  // Told at once, with the cause that resets the input method.
+  CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
+  CHECK(value.Peek() == "cha");
+  CHECK(field.client().text() == "cha");
+  field.Shown();
+  Down(*field.popup, Key::kEscape);
+  field.window.root.OnFocusChange(true);
+  field.Type(" ");
+  field.Compose("ban", TextRange{.begin = 3, .end = 3});
+  field.window.root.OnTextInput({.commit = "bạn"});
+  CHECK(value.Peek() == "cha bạn");
+}
+
+TEST_CASE("Paste from the menu asks for the clipboard, and the answer goes into the field") {
+  const Signal<std::string> value{std::string("ab")};
+  MenuField field({.value = value});
+  field.Focus();
+  field.Key(Key::kMenu);
+  field.Shown();
+  for (const Key key : {Key::kDown, Key::kEnter}) {
+    Down(*field.popup, key);
+  }
+  CHECK(field.window.host.paste_requests == 1);
+  field.window.host.changes.clear();
+  // Before the focus is back.
+  field.window.root.OnPaste("cd");
+  CHECK(value.Peek() == "abcd");
+  CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
+  field.window.root.OnFocusChange(true);
+  field.Type("e");
+  CHECK(value.Peek() == "abcde");
+}
+
+TEST_CASE("A disabled field has no menu, and one that is disabled closes it") {
+  const Signal<bool> disabled{false};
+  const Signal<std::string> value{std::string("abc")};
+  int outer = 0;
+  TestWindow window(
+    ContextMenu(Column({}, TextField({.value = value, .disabled = disabled})), [&outer] {
+      ++outer;
+      return std::vector<MenuItem>{{.label = "outer"}};
+    }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto right_click = [&window] {
+    Send(window, PointerAction::kPress, 190, 10, PointerButton::kSecondary);
+  };
+  right_click();
+  CHECK(outer == 0);
+  REQUIRE(window.host.popups.size() == 1);
+  TestWindow popup(std::move(window.host.popups.back().content));
+  popup.root.set_popup();
+  disabled.set(true);
+  CHECK(window.host.popups_closed == 1);
+  // Select all.
+  Down(popup, Key::kEnd);
+  Down(popup, Key::kEnter);
+  right_click();
+  CHECK(outer == 1);
+}
+
+TEST_CASE("The labels of the menu of a field can be changed") {
+  MenuField field(TextFieldOptions{});
+  const Size english = [&] {
+    field.RightClick(5);
+    return field.window.host.popups.back().size;
+  }();
+  field.window.root.OnPopupClosed();
+  field.window.root.set_text_menu({.undo = std::string(60, 'm')});
+  field.RightClick(5);
+  CHECK(english.width < style::kMenuMaxWidth);
+  CHECK(field.window.host.popups.back().size.width == style::kMenuMaxWidth);
 }
 
 }  // namespace

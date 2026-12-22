@@ -1643,6 +1643,37 @@ struct PopupSession : InputSession {
   }
 };
 
+TEST_CASE("a window copies and pastes for an item of its popup, which has the keyboard") {
+  PopupSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.OfferSelection({"text/plain;charset=utf-8"});
+  session.Sync();
+  const auto popup = session.Open();
+  session.compositor.KeyboardLeave();
+  session.compositor.Target(1);
+  session.Shown();
+  // The press that chooses, on the popup.
+  const uint32_t serial = session.Click();
+  SUBCASE("copy") {
+    session.window->SetClipboard("copied");
+    session.Sync();
+    CHECK(session.compositor.state().selection_serials == std::vector{serial});
+  }
+  SUBCASE("paste") {
+    session.window->RequestPaste();
+    session.Flush();
+    const int fd = session.compositor.TakeReceiveFd();
+    REQUIRE(fd >= 0);
+    std::thread writer([fd] { Feed(fd, "pasted"); });
+    while (session.recorder->pasted.empty()) {
+      REQUIRE(Run(*session.platform));
+    }
+    writer.join();
+    CHECK(session.recorder->pasted == std::vector<std::string>{"pasted"});
+    CHECK(popup.recorder->pasted.empty());
+  }
+}
+
 TEST_CASE("a popup is placed below its anchor, or where the compositor has room") {
   PopupSession session;
   const auto popup = session.Open({.anchor = {10.5F, 20.25F, 30, 10}, .size = {80, 40}});

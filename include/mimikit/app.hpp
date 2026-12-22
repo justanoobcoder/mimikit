@@ -85,6 +85,16 @@ enum class ColorScheme : uint8_t {
   kDark,
 };
 
+// The labels of the menu of a TextField, for an app in another language.
+struct TextMenuLabels {
+  std::string undo{"Undo"};
+  std::string redo{"Redo"};
+  std::string cut{"Cut"};
+  std::string copy{"Copy"};
+  std::string paste{"Paste"};
+  std::string select_all{"Select all"};
+};
+
 struct AppOptions {
   // Names the application to the window system, such as "dev.example.hello": the Wayland app id,
   // and the name of its .desktop file.
@@ -94,6 +104,8 @@ struct AppOptions {
   std::function<void(const Error&)> on_error{};
   // Of all windows. A signal, computed or function is followed.
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
+  // Of the text fields of all windows.
+  TextMenuLabels text_menu{};
 };
 
 struct WindowOptions {

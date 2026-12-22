@@ -171,6 +171,12 @@ the offset under the pointer, which changes nothing that is seen.
 
 It draws the focus ring whenever it has the focus, however it got it.
 
+Its [context menu](#context-menus) acts through the same functions as the keys. Before it opens, the field ends a
+composition in the same event dispatch, as a loss of the focus does, and does not wait for the popup to take the focus of
+the window. The field stays the focused widget of its window meanwhile, so what is chosen reaches it: a paste is asked
+for through its window and answered there, and the selection stays painted. The labels are `AppOptions::text_menu`,
+which `AppCore` gives each `Root`.
+
 The line is as high as the font of the style, and its baseline stays there, also when a fallback font is taller. The
 input method asks for the caret right after an event, before any `Paint`, so shaping and scrolling to the caret happen
 when the caret is asked for or painted, whichever comes first, and only after a change of the text, the caret or the

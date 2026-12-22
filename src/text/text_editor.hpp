@@ -74,6 +74,8 @@ class TextEditor {
   void SelectWord(size_t offset);
   void SelectAll();
 
+  bool CanUndo() const { return !undo_.empty(); }
+  bool CanRedo() const { return !redo_.empty(); }
   // Both return whether there was anything to do.
   bool Undo();
   bool Redo();

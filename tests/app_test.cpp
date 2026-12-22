@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <condition_variable>
 #include <cstdlib>
 #include <expected>
@@ -19,6 +20,7 @@
 #include "fakes.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui_test.hpp"
 
@@ -922,6 +924,37 @@ TEST_CASE("an item of a context menu may open a window or quit") {
   CHECK(f.platform->windows().size() == (quit ? 2 : 3));
   CHECK(f.app->Run() == EXIT_SUCCESS);
   CHECK(f.errors.empty());
+}
+
+TEST_CASE("the menu of a text field pastes into its window, with the labels of the app") {
+  DrawLog log;
+  auto platform = std::make_unique<FakePlatform>(&log.events);
+  FakePlatform* const fake = platform.get();
+  const Signal<std::string> value{std::string()};
+  AppCore app(
+    std::move(platform),
+    std::make_unique<RenderThread>([&log]() -> std::expected<std::unique_ptr<Renderer>, Error> {
+      return std::make_unique<FakeRenderer>(&log, true);
+    }),
+    std::make_unique<CountingProvider>(), {.text_menu = {.paste = std::string(60, 'm')}});
+  app.OpenWindow({}, [value] { return TextField({.value = value}); });
+  WindowDelegate& window = fake->delegate(0);
+  window.OnConfigure(kMetrics);
+  window.OnFocusChange(true);
+  log.events.Take();
+  window.OnPointer({.action = PointerAction::kPress,
+                    .position = {.x = 5, .y = 5},
+                    .button = PointerButton::kSecondary});
+  REQUIRE(fake->popups.size() == 1);
+  CHECK(fake->popups[0].size.width == style::kMenuMaxWidth);
+  // The popup takes the keys and the focus.
+  window.OnFocusChange(false);
+  window.OnKey({.key = Key::kDown});
+  window.OnKey({.key = Key::kEnter});
+  std::vector<std::string> events = log.events.Take();
+  CHECK(std::ranges::count(events, "paste") == 1);
+  window.OnPaste("pasted");
+  CHECK(value.Peek() == "pasted");
 }
 
 }  // namespace

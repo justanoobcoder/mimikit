@@ -196,6 +196,61 @@ TEST_CASE("Moving the caret, pasting and the app start a new undo step") {
   CHECK(editor.text().empty());
 }
 
+TEST_CASE("Text that the app amends goes with the step that made it") {
+  TextEditor editor;
+  // As with an app that wants capitals.
+  Type(editor, "a");
+  CHECK(editor.AmendText("A"));
+  Type(editor, "b");
+  CHECK(editor.AmendText("AB"));
+  Type(editor, " ");
+  Type(editor, "c");
+  CHECK(editor.AmendText("AB C"));
+  CHECK(editor.selection() == TextSelection{.cursor = 4, .anchor = 4});
+  editor.Undo();
+  CHECK(editor.text() == "AB ");
+  editor.Undo();
+  CHECK(editor.text().empty());
+  editor.Redo();
+  editor.Redo();
+  CHECK(editor.text() == "AB C");
+  CHECK_FALSE(editor.Redo());
+}
+
+TEST_CASE("Text that the app amends after an undo stays between its steps") {
+  TextEditor editor("1");
+  editor.Paste("2");
+  editor.Paste("ế");
+  editor.Undo();
+  CHECK(editor.text() == "12");
+  CHECK(editor.AmendText("1ề"));
+  editor.Redo();
+  CHECK(editor.text() == "12ế");
+  editor.Undo();
+  CHECK(editor.text() == "1ề");
+  editor.Undo();
+  CHECK(editor.text() == "1");
+  CHECK_FALSE(editor.Undo());
+}
+
+TEST_CASE("An edit that the app takes back leaves nothing to undo") {
+  TextEditor editor("1");
+  Type(editor, "a");
+  CHECK(editor.AmendText("1"));
+  CHECK_FALSE(editor.Undo());
+  CHECK(editor.text() == "1");
+}
+
+TEST_CASE("A forgotten history can be neither undone nor redone") {
+  TextEditor editor;
+  Type(editor, "a b");
+  editor.Paste("c");
+  editor.Undo();
+  editor.ForgetHistory();
+  CHECK_FALSE(editor.Undo());
+  CHECK_FALSE(editor.Redo());
+}
+
 TEST_CASE("Erasing is one step, apart from the typing before what it erases") {
   TextEditor editor = With("abcd");
   editor.MoveTo(3, false);

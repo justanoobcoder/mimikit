@@ -51,6 +51,11 @@ class TextEditor {
   // Replaces the document, as an undo step, and drops the preedit. A caret at the end stays there.
   // Does nothing, and returns false, if the document is `text` already.
   bool SetText(std::string_view text);
+  // Like SetText, for an app that rewrites what the last edit, undo or redo has made: no undo step
+  // of its own, but part of the steps on both sides, so that undo goes past it.
+  bool AmendText(std::string_view text);
+  // Makes everything up to now impossible to undo or redo.
+  void ForgetHistory();
 
   // Types `text` over the selection. What is typed without a break in between is undone word by
   // word.
@@ -97,6 +102,12 @@ class TextEditor {
     TextSelection before{};
     TextSelection after{};
   };
+
+  // Returns the step that turns `from` into `to`, without what they have in common at both ends.
+  static Step MakeStep(std::string_view from, std::string_view to, TextSelection before,
+                       TextSelection after);
+  // Drops the preedit and returns the selection for when the document becomes `text`.
+  TextSelection PrepareSetText(std::string_view text);
 
   size_t Destination(CaretMotion motion) const;
   // Replaces `range` by `inserted`, which is clean, sets the selection and records the change.

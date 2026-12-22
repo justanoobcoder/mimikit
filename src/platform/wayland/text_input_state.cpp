@@ -45,15 +45,10 @@ SurroundingText CutSurroundingText(const std::string& text, TextSelection select
     end = selection.cursor + kMaxSurroundingText;
   }
   // The clusters at the cuts may be incomplete, so they are left out, but nothing up to the cursor.
-  const auto inside_code_point = [&text](size_t offset) {
-    return offset < text.size() && (static_cast<unsigned char>(text[offset]) & 0xC0) == 0x80;
-  };
-  while (inside_code_point(begin)) {
+  while (!IsCodePointBoundary(text, begin)) {
     ++begin;
   }
-  while (inside_code_point(end)) {
-    --end;
-  }
+  end = FloorCodePoint(text, end);
   const std::vector<size_t> boundaries =
     GraphemeBoundaries(std::string_view(text).substr(begin, end - begin));
   const size_t start = begin;

@@ -12,6 +12,7 @@
 #include <xkbcommon/xkbcommon.h>
 
 #include "core/input.hpp"
+#include "text/unicode.hpp"
 
 namespace mimikit {
 namespace {
@@ -108,11 +109,7 @@ std::string Text(xkb_state* state, xkb_keycode_t keycode) {
   }
   std::string text(static_cast<size_t>(length), '\0');
   xkb_state_key_get_utf8(state, keycode, text.data(), text.size() + 1);
-  const auto first = static_cast<unsigned char>(text[0]);
-  // C0, delete and, in UTF-8, C1.
-  const bool control =
-    first < 0x20 || first == 0x7f || (first == 0xc2 && static_cast<unsigned char>(text[1]) < 0xa0);
-  return control ? std::string() : text;
+  return IsControl(DecodeUtf8(text).code_points.front()) ? std::string() : text;
 }
 
 }  // namespace

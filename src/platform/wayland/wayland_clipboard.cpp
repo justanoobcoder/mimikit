@@ -26,6 +26,7 @@
 #include "platform/wayland/task_queue.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "platform/wayland/wayland_window.hpp"
+#include "text/unicode.hpp"
 
 namespace mimikit {
 namespace {
@@ -85,15 +86,6 @@ bool WriteSome(int fd, std::string_view text, size_t& written) {
     }
   }
   return true;
-}
-
-// Cuts `text` to at most `kMaxPasteSize` bytes, between two code points.
-void Truncate(std::string& text) {
-  size_t size = kMaxPasteSize;
-  while (size > 0 && (static_cast<unsigned char>(text[size]) & 0xC0U) == 0x80U) {
-    --size;
-  }
-  text.resize(size);
 }
 
 }  // namespace
@@ -235,7 +227,7 @@ void WaylandClipboard::Read() {
       return;
     }
   }
-  Truncate(text);
+  text.resize(FloorCodePoint(text, kMaxPasteSize));
   Deliver();
 }
 
@@ -297,13 +289,12 @@ void WaylandClipboard::HandleDrop(void* data, wl_data_device* /*device*/) {
   static_cast<WaylandClipboard*>(data)->drag_.reset();
 }
 
-void WaylandClipboard::HandleSend(void* data, wl_data_source* source, const char* /*type*/,
+void WaylandClipboard::HandleSend(void* data, wl_data_source* /*source*/, const char* /*type*/,
                                   int32_t fd) {
   auto* self = static_cast<WaylandClipboard*>(data);
   Send send = {.fd = UniqueFd(fd), .text = self->text_};
   // Every type offered is the same bytes.
-  if (source != self->source_.get() || !SetNonBlocking(fd) ||
-      WriteSome(fd, *send.text, send.written)) {
+  if (!SetNonBlocking(fd) || WriteSome(fd, *send.text, send.written)) {
     return;
   }
   if (self->sends_.size() == kMaxSends) {
@@ -312,12 +303,10 @@ void WaylandClipboard::HandleSend(void* data, wl_data_source* source, const char
   self->sends_.push_back(std::move(send));
 }
 
-void WaylandClipboard::HandleCancelled(void* data, wl_data_source* source) {
+void WaylandClipboard::HandleCancelled(void* data, wl_data_source* /*source*/) {
   auto* self = static_cast<WaylandClipboard*>(data);
-  if (source == self->source_.get()) {
-    self->source_.reset();
-    self->text_.reset();
-  }
+  self->source_.reset();
+  self->text_.reset();
 }
 
 }  // namespace mimikit

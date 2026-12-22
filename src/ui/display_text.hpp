@@ -17,11 +17,11 @@ class DisplayText {
   DisplayText(std::string_view document, size_t cursor, std::string_view preedit, bool password);
 
   const std::string& text() const { return text_; }
-  // Where an offset of the document is shown; the cursor is before the preedit.
+  // Where an offset of the document is shown. This and ToDocument are for a text without a preedit.
   size_t FromDocument(size_t offset) const;
   // Where an offset of the preedit is shown.
   size_t FromPreedit(size_t offset) const;
-  // The offset of the document that is shown at `offset`; anywhere in the preedit is the cursor.
+  // The offset of the document that is shown at `offset`.
   size_t ToDocument(size_t offset) const;
 
  private:
@@ -29,9 +29,7 @@ class DisplayText {
   // For a password: the grapheme boundaries, each shown as the start of a dot.
   std::vector<size_t> document_boundaries_;
   std::vector<size_t> preedit_boundaries_;
-  size_t cursor_ = 0;         // Of the document.
   size_t preedit_begin_ = 0;  // Where the preedit is shown.
-  size_t preedit_size_ = 0;   // As shown.
   std::string text_;
 };
 

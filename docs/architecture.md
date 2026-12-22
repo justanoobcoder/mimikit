@@ -42,8 +42,8 @@ that it is given, so that tests give it fakes. `App::Create` makes the Wayland p
 fontconfig provider; the renderer starts on the render thread while the fonts load. All windows share one provider and
 one `Shaper`. `AppCore` keeps its members in the order that [closing a window](#closing-a-window) needs.
 
-Each window is a `Window`, the `Root` that paints it and the host of that `Root`, found by an id. Callbacks and posted tasks hold the id, never
-the window:
+Each window is a `Window`, the `Root` that paints it and the host of that `Root`, found by an id. Callbacks and posted
+tasks hold the id, never the window:
 
 - The close button, and a window that cannot be drawn, post a task that destroys that window and its `Root`. Without
   windows left, the platform is told to quit. `Run` enters it again if a later task of the same turn opened one.
@@ -95,7 +95,8 @@ so building a tree needs neither a window nor fonts.
 
 A `Root` holds the tree of one window. `Root::Paint` lays it out in the window's size and appends it to a `Frame`
 through a `Painter`. What it needs from outside, it asks of its `RootHost` (`src/ui/root_host.hpp`): to be painted
-again, and to report the first error of a widget, such as text for which there is no font.
+again, to show another pointer shape, to connect the focused text field with the input method and the clipboard, and to
+report the first error of a widget, such as text for which there is no font.
 
 ### Layout
 
@@ -143,10 +144,15 @@ app may follow. An effect of the field gives the editor what `value` holds; for 
 it already has, so nothing comes back. A text that the app sets while the input method composes ends the composition,
 with the cause `other`.
 
+What the app sets between an edit and the next frame is its answer to that edit, as from an effect that limits or
+rewrites the text. `TextEditor::AmendText` makes it part of the undo steps on both sides, or undo would never get past
+it. Later changes by the app are steps of their own. In a password field they clear the history, so that undo cannot
+bring back a password that the app has cleared.
+
 `DisplayText` is what is shown: the document with the preedit at the cursor, or for a password a dot per grapheme
-cluster of both. It turns offsets of the document and the preedit into ones of the shown text and back, so that the
-rest of the field need not know which it is. A click ends the composition before it looks for the offset under the
-pointer, which changes nothing that is seen.
+cluster of both. It turns offsets of the document, while there is no preedit, and of the preedit into ones of the shown
+text and back, so that the rest of the field need not know which it is. A click ends the composition before it looks for
+the offset under the pointer, which changes nothing that is seen.
 
 It draws the focus ring whenever it has the focus, however it got it.
 

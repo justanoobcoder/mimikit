@@ -39,5 +39,12 @@ TEST_CASE("Word segments tell words from what is between them") {
   CHECK(WordSegments("tie\u0302\u0301ng").size() == 1);
 }
 
+TEST_CASE("Code point boundaries are found, also in bytes that are no text") {
+  CHECK(FloorCodePoint("aưb", 2) == 1);
+  CHECK(FloorCodePoint("aưb", 3) == 3);
+  CHECK(FloorCodePoint("aưb", 9) == 4);
+  CHECK(FloorCodePoint("\x80\x80\x80", 2) == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

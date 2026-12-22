@@ -139,6 +139,23 @@ bool IsLetterOrDigit(char32_t c) {
 
 bool IsControl(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
 
+bool IsNewline(char32_t c) {
+  return (c >= '\n' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029;
+}
+
+bool IsCodePointBoundary(std::string_view text, size_t offset) {
+  return offset == 0 || offset >= text.size() ||
+         (static_cast<unsigned char>(text[offset]) & 0xC0) != 0x80;
+}
+
+size_t FloorCodePoint(std::string_view text, size_t offset) {
+  offset = std::min(offset, text.size());
+  while (!IsCodePointBoundary(text, offset)) {
+    --offset;
+  }
+  return offset;
+}
+
 bool IsDefaultIgnorable(char32_t c) { return InRanges(kDefaultIgnorable, c); }
 
 DecodedText DecodeUtf8(std::string_view text) {

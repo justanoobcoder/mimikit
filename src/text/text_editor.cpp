@@ -23,7 +23,7 @@ std::string Clean(std::string_view text) {
     if (c == '\n' && i > 0 && decoded.code_points[i - 1] == '\r') {
       continue;  // One line break with the character before it.
     }
-    if ((c >= '\t' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029) {
+    if (c == '\t' || IsNewline(c)) {
       clean += ' ';
     } else if (c == 0xFFFD) {
       clean += "\uFFFD";
@@ -32,20 +32,6 @@ std::string Clean(std::string_view text) {
     }
   }
   return clean;
-}
-
-// Whether `text`, valid UTF-8, has a code point that starts at `offset`, or ends there.
-bool IsCodePointBoundary(std::string_view text, size_t offset) {
-  return offset >= text.size() || (static_cast<unsigned char>(text[offset]) & 0xC0) != 0x80;
-}
-
-// The nearest code point boundary of `text` at or before `offset`.
-size_t FloorCodePoint(std::string_view text, size_t offset) {
-  offset = std::min(offset, text.size());
-  while (!IsCodePointBoundary(text, offset)) {
-    --offset;
-  }
-  return offset;
 }
 
 // The nearest grapheme boundary of `text` at or before `offset`.
@@ -72,19 +58,90 @@ std::string_view TextEditor::selected_text() const {
 }
 
 bool TextEditor::SetText(std::string_view text) {
+  // The document is clean, so what equals it is too. That is how every edit comes back.
+  if (text == text_) {
+    return false;
+  }
   const std::string clean = Clean(text);
   if (clean == text_) {
     return false;
   }
-  preedit_.clear();
-  preedit_cursor_.reset();
-  size_t caret = clean.size();
-  if (selection_.cursor < text_.size()) {
-    caret = FloorGrapheme(clean, selection_.cursor);
-  }
-  Replace({.begin = 0, .end = text_.size()}, clean, {.cursor = caret, .anchor = caret},
+  const TextSelection after = PrepareSetText(clean);
+  const Step step = MakeStep(text_, clean, selection_, after);
+  Replace({.begin = step.begin, .end = step.begin + step.removed.size()}, step.inserted, after,
           Kind::kAlone);
   return true;
+}
+
+bool TextEditor::AmendText(std::string_view text) {
+  if (text == text_) {
+    return false;
+  }
+  std::string clean = Clean(text);
+  if (clean == text_) {
+    return false;
+  }
+  const TextSelection after = PrepareSetText(clean);
+  if (!undo_.empty()) {
+    Step& last = undo_.back();
+    std::string from = text_;
+    from.replace(last.begin, last.inserted.size(), last.removed);
+    last = MakeStep(from, clean, last.before, after);
+    if (from == clean) {
+      undo_.pop_back();
+      joinable_ = false;
+    }
+  }
+  if (!redo_.empty()) {
+    Step& next = redo_.back();
+    std::string to = text_;
+    to.replace(next.begin, next.removed.size(), next.inserted);
+    next = MakeStep(clean, to, after, next.after);
+    if (to == clean) {
+      redo_.pop_back();
+    }
+  }
+  text_ = std::move(clean);
+  selection_ = after;
+  return true;
+}
+
+void TextEditor::ForgetHistory() {
+  undo_.clear();
+  redo_.clear();
+  joinable_ = false;
+}
+
+TextEditor::Step TextEditor::MakeStep(std::string_view from, std::string_view to,
+                                      TextSelection before, TextSelection after) {
+  const size_t shorter = std::min(from.size(), to.size());
+  size_t begin = 0;
+  while (begin < shorter && from[begin] == to[begin]) {
+    ++begin;
+  }
+  begin = FloorCodePoint(from.size() < to.size() ? to : from, begin);
+  size_t end = 0;
+  while (end < shorter - begin && from[from.size() - end - 1] == to[to.size() - end - 1]) {
+    ++end;
+  }
+  while (!IsCodePointBoundary(from, from.size() - end)) {
+    --end;
+  }
+  return {.begin = begin,
+          .removed = std::string(from.substr(begin, from.size() - end - begin)),
+          .inserted = std::string(to.substr(begin, to.size() - end - begin)),
+          .before = before,
+          .after = after};
+}
+
+TextSelection TextEditor::PrepareSetText(std::string_view text) {
+  preedit_.clear();
+  preedit_cursor_.reset();
+  size_t caret = text.size();
+  if (selection_.cursor < text_.size()) {
+    caret = FloorGrapheme(text, selection_.cursor);
+  }
+  return {.cursor = caret, .anchor = caret};
 }
 
 void TextEditor::Insert(std::string_view text) {

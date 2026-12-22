@@ -35,12 +35,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
            [this](std::string text) { SetPlaceholder(std::move(text)); });
     Follow(disabled_effect_, std::move(options.disabled),
            [this](bool disabled) { SetDisabled(disabled); });
-    // The field's own changes of the value come back here as the text it already has.
-    value_effect_.emplace([this] {
-      if (editor_.SetText(value_.get())) {
-        Changed(TextChangeCause::kOther);
-      }
-    });
+    value_effect_.emplace([this] { FollowValue(value_.get()); });
   }
 
   const std::string& text() const override { return editor_.text(); }
@@ -113,6 +108,8 @@ class TextFieldWidget : public Widget, public TextInputClient {
           return false;
         }
         if (!event.repeated) {
+          FinishPreedit();     // So that `value` has all that is seen.
+          answering_ = false;  // What the app sets now is no correction of the text.
           // May destroy the field through signals, though only after the handler returned.
           on_submit_();
         }
@@ -151,6 +148,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
   }
 
   void Paint(Painter& painter) override {
+    answering_ = false;
     painter.DrawRect({.rect = bounds(),
                       .radius = style::kFieldRadius,
                       .fill = disabled_ ? style::kButtonDisabledColor : style::kFieldColor,
@@ -364,10 +362,23 @@ class TextFieldWidget : public Widget, public TextInputClient {
       return;
     }
     Changed(cause);
+    answering_ = typed;
     if (typed) {
       // Last, as effects of the app may follow.
       value_.set(editor_.text());
     }
+  }
+
+  // The field's own changes of the value come back here as the text it already has.
+  void FollowValue(const std::string& value) {
+    if (!(answering_ ? editor_.AmendText(value) : editor_.SetText(value))) {
+      return;
+    }
+    if (password_) {
+      // Undo must not bring back what the app has cleared.
+      editor_.ForgetHistory();
+    }
+    Changed(TextChangeCause::kOther);
   }
 
   void Changed(TextChangeCause cause) {
@@ -456,6 +467,8 @@ class TextFieldWidget : public Widget, public TextInputClient {
   bool disabled_ = false;
   bool focused_ = false;  // With the window.
   bool dragging_ = false;
+  // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
+  bool answering_ = false;
   bool measured_ = false;
   float ascent_ = 0;  // Of the font of the style.
   float descent_ = 0;

@@ -41,6 +41,16 @@ bool IsEmojiPresentation(std::u32string_view cluster);
 // Returns whether `c` is a control character (C0, delete or C1). Fonts have no glyph for these.
 bool IsControl(char32_t c);
 
+// Returns whether `c` ends a line wherever it stands.
+bool IsNewline(char32_t c);
+
+// Returns whether `offset` is not inside a code point of `text`. True for 0 and past the end, also
+// if the text is not valid UTF-8.
+bool IsCodePointBoundary(std::string_view text, size_t offset);
+
+// Returns the nearest code point boundary of `text` at or before `offset`.
+size_t FloorCodePoint(std::string_view text, size_t offset);
+
 // Returns whether a font that lacks `c` may show nothing for it: HarfBuzz hides these.
 bool IsDefaultIgnorable(char32_t c);
 

@@ -102,26 +102,21 @@ size_t Glyphs(const Frame& frame) {
 TEST_CASE("The shown text has the preedit at the cursor") {
   const DisplayText shown("abcd", 2, "xy", false);
   CHECK(shown.text() == "abxycd");
-  CHECK(shown.FromDocument(2) == 2);
-  CHECK(shown.FromDocument(3) == 5);
   CHECK(shown.FromPreedit(1) == 3);
-  CHECK(shown.ToDocument(1) == 1);
-  CHECK(shown.ToDocument(3) == 2);
-  CHECK(shown.ToDocument(5) == 3);
 }
 
 TEST_CASE("A password is shown as a dot for each letter") {
   // Each of the two letters that are not ASCII is more than one byte, one of them two code points.
-  const DisplayText shown("ae\u0302b", 4, "ư", true);
-  CHECK(shown.text() == "\u2022\u2022\u2022\u2022");
+  const DisplayText composed("ae\u0302b", 4, "ư", true);
+  CHECK(composed.text() == "\u2022\u2022\u2022\u2022");
+  CHECK(composed.FromPreedit(2) == 9);
+  const DisplayText shown("ae\u0302b", 4, "", true);
   CHECK(shown.FromDocument(1) == 3);
   CHECK(shown.FromDocument(4) == 6);
-  CHECK(shown.FromDocument(5) == 12);
-  CHECK(shown.FromPreedit(2) == 9);
+  CHECK(shown.FromDocument(5) == 9);
   CHECK(shown.ToDocument(3) == 1);
   CHECK(shown.ToDocument(6) == 4);
-  CHECK(shown.ToDocument(9) == 4);
-  CHECK(shown.ToDocument(12) == 5);
+  CHECK(shown.ToDocument(9) == 5);
 }
 
 TEST_CASE("A point of a widget in a scrolled Scroll turns into one of the window and back") {
@@ -276,6 +271,56 @@ TEST_CASE("Keys that the field does not use go to what is around it") {
   Down(window, Key::kBackspace);
   Down(window, Key::kC, {.control = true});
   CHECK(log.empty());
+}
+
+TEST_CASE("Undo goes past what an effect of the app makes of the text") {
+  const Signal<std::string> value{std::string()};
+  const Effect limit([value] {
+    if (value.get().size() > 3) {
+      value.set(value.Peek().substr(0, 3));
+    }
+  });
+  FieldWindow field({.value = value});
+  field.Focus();
+  for (const char* key : {"a", "b", "c", "d"}) {
+    field.Type(key);
+  }
+  CHECK(value.Peek() == "abc");
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kY);
+  CHECK(value.Peek() == "abc");
+  // What the app sets later is a step of its own.
+  field.window.Paint();
+  value.set("x");
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "abc");
+}
+
+TEST_CASE("Undo does not bring back a password that the app has cleared") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow field({.value = value, .password = true, .on_submit = [value] { value.set(""); }});
+  field.Focus();
+  field.Type("secret");
+  field.Key(Key::kEnter);
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek().empty());
+}
+
+TEST_CASE("Enter submits what is being composed too") {
+  const Signal<std::string> value{std::string()};
+  std::string submitted;
+  FieldWindow field({.value = value, .on_submit = [&submitted, value] {
+                       submitted = value.Peek();
+                       value.set("");
+                     }});
+  field.Focus();
+  field.Compose("abc", TextRange{.begin = 3, .end = 3});
+  field.Key(Key::kEnter);
+  CHECK(submitted == "abc");
+  CHECK(value.Peek().empty());
+  CHECK(field.client().text().empty());
 }
 
 TEST_CASE("Enter submits once for each press") {

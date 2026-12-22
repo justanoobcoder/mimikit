@@ -20,10 +20,6 @@ constexpr float kTolerance = 1.0F / 64;
 // and descent, as stacked marks reach past them; as much as the renderer allows outside of a clip.
 constexpr float kOverhang = 3;
 
-bool IsNewline(char32_t c) {
-  return (c >= '\n' && c <= '\r') || c == 0x85 || c == 0x2028 || c == 0x2029;
-}
-
 // Returns whether a line may end before the code point at `end`, which is not the first.
 bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& breaks, size_t end) {
   return end == text.text.code_points.size() ||

@@ -9,6 +9,7 @@ project(
     'cpp_std=c++23',
     'cpp_eh=none',
     'cpp_rtti=false',
+    'b_ndebug=if-release',
     'warning_level=3',
   ],
 )

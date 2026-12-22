@@ -5,6 +5,12 @@ The toolchain only exists in the flake dev shell. The everyday commands are in [
 Meson remembers the dev shell it was set up in: after a change to the flake's dependencies, delete `build` and set it up
 again.
 
+## Asserts
+
+Asserts are on in the `debug` build type, the default, and in `debugoptimized`. `b_ndebug=if-release` turns them off in
+`release` and in `plain`, which Nix packages use, so `nix build` also runs the tests without them. A test that expects
+an abort checks what happens instead there, under `#ifdef NDEBUG`.
+
 ## Tests
 
 | Test | Covers |

@@ -9,7 +9,7 @@ void Painter::PushClip(const Rect& area, Point offset) {
   const State& outer = states_.back();
   const State inner{
     .clip = Intersect(Shown(area), outer.clip),
-    .offset = {.x = outer.offset.x + Snap(offset.x), .y = outer.offset.y + Snap(offset.y)}};
+    .offset = {.x = outer.offset.x + Pixel(offset.x), .y = outer.offset.y + Pixel(offset.y)}};
   states_.push_back(inner);
   frame_.items.emplace_back(SetClip{.rect = inner.clip});
 }
@@ -28,19 +28,14 @@ bool Painter::Visible(const Rect& rect) const {
 }
 
 void Painter::DrawRect(RoundedRect rect) {
-  const Rect from = Shown(rect.rect);
-  const float left = Snap(from.x);
-  const float top = Snap(from.y);
-  rect.rect = {.x = left,
-               .y = top,
-               .width = Snap(from.x + from.width) - left,
-               .height = Snap(from.y + from.height) - top};
+  rect.rect = Shown(rect.rect);
   frame_.items.emplace_back(rect);
 }
 
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
   const Point offset = states_.back().offset;
-  const Point shown{.x = origin.x - offset.x, .y = origin.y - offset.y};
+  const Point shown{.x = origin.x - (offset.x / frame_.scale),
+                    .y = origin.y - (offset.y / frame_.scale)};
   for (GlyphRun& run : layout.GlyphRuns(shown, color)) {
     frame_.items.emplace_back(std::move(run));
   }
@@ -48,10 +43,15 @@ void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
 
 Rect Painter::Shown(const Rect& rect) const {
   const Point offset = states_.back().offset;
-  return {
-    .x = rect.x - offset.x, .y = rect.y - offset.y, .width = rect.width, .height = rect.height};
+  const float left = Pixel(rect.x) - offset.x;
+  const float top = Pixel(rect.y) - offset.y;
+  return {.x = left / frame_.scale,
+          .y = top / frame_.scale,
+          .width = (Pixel(rect.x + rect.width) - offset.x - left) / frame_.scale,
+          .height = (Pixel(rect.y + rect.height) - offset.y - top) / frame_.scale};
 }
 
-float Painter::Snap(float length) const { return std::round(length * frame_.scale) / frame_.scale; }
+// Not std::round, which goes away from zero: a half must go the same way on both sides of it.
+float Painter::Pixel(float length) const { return std::floor((length * frame_.scale) + 0.5F); }
 
 }  // namespace mimikit

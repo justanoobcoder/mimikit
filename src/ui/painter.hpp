@@ -34,13 +34,14 @@ class Painter {
  private:
   struct State {
     Rect clip{};     // In window coordinates.
-    Point offset{};  // Of all clips together.
+    Point offset{};  // Of all clips together, in whole physical pixels.
   };
 
-  // Returns `rect` where it is shown in the window.
+  // Returns `rect` where it is shown in the window, on whole physical pixels. Its edges are rounded
+  // before the offset is taken off, so that it keeps its size while it scrolls.
   Rect Shown(const Rect& rect) const;
-  // Rounds a length to whole physical pixels.
-  float Snap(float length) const;
+  // Returns the physical pixel edge nearest to the logical `length`.
+  float Pixel(float length) const;
 
   Frame& frame_;
   std::vector<State> states_;  // The window, then one for each clip.

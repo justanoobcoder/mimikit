@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -11,6 +14,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "scene/frame.hpp"
+#include "ui/painter.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
@@ -270,6 +274,50 @@ TEST_CASE("the content moves by whole physical pixels") {
   CHECK(Rects(window.Paint(200, 100, 1.25F)).at(0).rect.y == 0);
 }
 
+TEST_CASE("boxes keep their height in physical pixels while they scroll") {
+  // Heights that put edges half way between two pixels, where rounding is decided by the last bit.
+  for (const auto& [scale, height] :
+       {std::pair{1.25F, 10.0F}, std::pair{1.5F, 11.0F}, std::pair{1.75F, 10.0F}}) {
+    CAPTURE(scale);
+    const auto pixels = [scale](float length) {
+      return static_cast<int64_t>(std::lround(length * scale));
+    };
+    const auto edge = [scale, height](int box) {
+      return static_cast<int64_t>(std::floor((static_cast<float>(box) * height * scale) + 0.5F));
+    };
+    for (int step = 0; step < 200; ++step) {
+      Frame frame{.scale = scale};
+      Painter painter(frame, {.width = 100, .height = 1000});
+      const float offset = static_cast<float>(step) * 0.17F;
+      painter.PushClip({.width = 100, .height = 1000}, {.y = offset});
+      for (int box = 0; box < 8; ++box) {
+        painter.DrawRect(
+          {.rect = {.y = static_cast<float>(box) * height, .width = 10, .height = height}});
+      }
+      const std::vector<RoundedRect> rects = Rects(frame);
+      const auto moved = static_cast<int64_t>(std::floor((offset * scale) + 0.5F));
+      for (int box = 0; box < 8; ++box) {
+        const Rect& rect = rects.at(static_cast<std::size_t>(box)).rect;
+        CHECK(pixels(rect.y) == edge(box) - moved);
+        CHECK(pixels(rect.height) == edge(box + 1) - edge(box));
+      }
+    }
+  }
+}
+
+TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
+  Frame frame{.scale = 1.25F};
+  Painter painter(frame, {.width = 100, .height = 100});
+  painter.PushClip({.width = 100, .height = 100}, {.y = 3});
+  const Rect area{.y = 13, .width = 50, .height = 10.3F};
+  painter.DrawRect({.rect = area});
+  painter.PushClip(area, {});
+  const auto rect = std::get<RoundedRect>(frame.items.at(1)).rect;
+  CHECK(std::get<SetClip>(frame.items.at(2)).rect == rect);
+  // What ends where the clip begins has no pixel in it.
+  CHECK_FALSE(painter.Visible({.y = 2.7F, .width = 50, .height = 10.3F}));
+}
+
 TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
   std::string clicked;
   View view(Buttons(10, clicked));
@@ -327,7 +375,7 @@ TEST_CASE("a press stays on its button while the Scroll scrolls") {
   const std::vector<RoundedRect> rects = Rects(window.Paint());
   // Nothing is hovered, as the pointer is on another button now.
   CHECK(std::ranges::count(rects, style::kButtonColor, &RoundedRect::fill) ==
-        static_cast<long>(rects.size()) - 1);
+        static_cast<int64_t>(rects.size()) - 1);
   CHECK(view.offset() == ButtonHeight());
   SUBCASE("a release there does not click") {
     Release(window, 5);

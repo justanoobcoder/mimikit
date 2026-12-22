@@ -38,6 +38,15 @@ std::vector<WordSegment> WordSegments(std::string_view text);
 // selectors and skin tones, or from the default of its first code point.
 bool IsEmojiPresentation(std::u32string_view cluster);
 
+// Returns `text` in the form that a search compares: canonically decomposed, so that precomposed
+// and decomposed text come out alike, without the diacritics of Latin letters and with "\u0111" as
+// "d". Capitals of Latin, Greek and Cyrillic letters are made small. No locale is asked.
+std::u32string FoldForSearch(std::string_view text);
+
+// Returns whether `text`, folded like that, starts with `folded`. It reads no further than it takes
+// to tell, as a search asks this of every item.
+bool StartsWithFolded(std::string_view text, std::u32string_view folded);
+
 // Returns whether `c` is a control character (C0, delete or C1). Fonts have no glyph for these.
 bool IsControl(char32_t c);
 

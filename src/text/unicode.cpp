@@ -135,7 +135,75 @@ bool IsLetterOrDigit(char32_t c) {
   }
 }
 
+// Returns the small letter of `c`, for the capitals that decomposition leaves. HarfBuzz has no case
+// mapping, and that of the C library follows the locale.
+char32_t FoldLetter(char32_t c) {
+  // D with stroke does not decompose, but is looked for as a d.
+  if (c == 0x110 || c == 0x111) {
+    return 'd';
+  }
+  // Basic Latin, Latin-1, Greek and Cyrillic.
+  if ((c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0xDE && c != 0xD7) ||
+      (c >= 0x391 && c <= 0x3AB && c != 0x3A2) || (c >= 0x410 && c <= 0x42F)) {
+    return c + 0x20;
+  }
+  if (c >= 0x400 && c <= 0x40F) {
+    return c + 0x50;
+  }
+  // H with stroke, L with stroke, Eng, the OE ligature and T with stroke.
+  if (c == 0x126 || c == 0x141 || c == 0x14A || c == 0x152 || c == 0x166) {
+    return c + 1;
+  }
+  return c == 0x3C2 ? 0x3C3 : c;  // The sigma at the end of a word.
+}
+
+// Appends the canonical decomposition of `c` to `folded`. `latin` says whether the last base letter
+// was a Latin one, whose marks are left out.
+void AppendFolded(char32_t c, std::u32string& folded, bool& latin) {
+  hb_unicode_funcs_t* unicode = hb_unicode_funcs_get_default();
+  hb_codepoint_t first = 0;
+  hb_codepoint_t second = 0;
+  if (hb_unicode_decompose(unicode, c, &first, &second)) {
+    AppendFolded(first, folded, latin);
+    if (second != 0) {
+      AppendFolded(second, folded, latin);
+    }
+    return;
+  }
+  if (hb_unicode_general_category(unicode, c) == HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK) {
+    if (latin) {
+      return;
+    }
+  } else {
+    latin = hb_unicode_script(unicode, c) == HB_SCRIPT_LATIN;
+  }
+  folded.push_back(FoldLetter(c));
+}
+
 }  // namespace
+
+std::u32string FoldForSearch(std::string_view text) {
+  std::u32string folded;
+  bool latin = false;
+  for (const char32_t c : DecodeUtf8(text).code_points) {
+    AppendFolded(c, folded, latin);
+  }
+  return folded;
+}
+
+bool StartsWithFolded(std::string_view text, std::u32string_view folded) {
+  std::u32string start;
+  bool latin = false;
+  for (size_t offset = 0; start.size() < folded.size() && folded.starts_with(start);) {
+    if (offset >= text.size()) {
+      return false;
+    }
+    const Decoded next = DecodeOne(text.substr(offset));
+    offset += next.length;
+    AppendFolded(next.code_point, start, latin);
+  }
+  return start.starts_with(folded);
+}
 
 bool IsControl(char32_t c) { return c < 0x20 || (c >= 0x7F && c <= 0x9F); }
 

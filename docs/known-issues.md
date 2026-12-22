@@ -80,6 +80,12 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   click cannot reach every offset around them.
 - **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the
   left like the others.
+- **A search ignores case only in Latin, Greek and basic Cyrillic letters.** Capitals of Armenian, Georgian, the extended
+  Cyrillic letters and some Latin ones, such as "Ə", are only found as written, because HarfBuzz has no case mapping and
+  that of the C library follows the locale.
+- **A search ignores the diacritics of Latin letters only**, and of them only those that are marks of their own: "o"
+  does not find "ø" or "ł". Greek accents count. A letter also finds those that decompose to it and a mark, such as
+  Cyrillic "и" finding "й".
 - **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes
   about 2 microseconds, and 700 bytes about 80 (release build). Long documents would need incremental layout.
 

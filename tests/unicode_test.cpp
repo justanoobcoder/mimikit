@@ -39,6 +39,42 @@ TEST_CASE("Word segments tell words from what is between them") {
   CHECK(WordSegments("tie\u0302\u0301ng").size() == 1);
 }
 
+TEST_CASE("Folding for a search ignores case and the diacritics of Latin letters") {
+  CHECK(FoldForSearch("Đà Nẵng") == U"da nang");
+  CHECK(FoldForSearch("đá") == U"da");
+  CHECK(FoldForSearch("Ánh Ưu Ở") == U"anh uu o");
+  // The same, decomposed.
+  CHECK(FoldForSearch("\u0110a\u0300 Na\u0306\u0303ng") == U"da nang");
+  CHECK(FoldForSearch("A\u0301nh U\u031Bu O\u031B\u0309") == U"anh uu o");
+  CHECK(FoldForSearch("") == U"");
+}
+
+TEST_CASE("Folding for a search keeps the marks of other scripts") {
+  // Thai and Devanagari vowel signs.
+  CHECK(FoldForSearch("กี") == U"กี");
+  CHECK(FoldForSearch("कु") == U"कु");
+  // Precomposed and decomposed Cyrillic and Hangul come out alike.
+  CHECK(FoldForSearch("Й") == FoldForSearch("и\u0306"));
+  CHECK(FoldForSearch("Й") == U"и\u0306");
+  CHECK(FoldForSearch("한") == FoldForSearch("\u1112\u1161\u11AB"));
+}
+
+TEST_CASE("Folding for a search makes Latin, Greek and Cyrillic capitals small") {
+  CHECK(FoldForSearch("ÆØŁŒ") == U"æøłœ");
+  // Greek accents stay.
+  CHECK(FoldForSearch("ΑΘΗΝΑ Οδός") == U"αθηνα οδο\u0301σ");
+  CHECK(FoldForSearch("МОСКВА Є") == U"москва є");
+}
+
+TEST_CASE("A folded start is found as in the whole folded text") {
+  CHECK(StartsWithFolded("Đà Nẵng", U"da n"));
+  CHECK(StartsWithFolded("A\u0301nh", U"an"));
+  CHECK(StartsWithFolded("Й", U"и"));
+  CHECK(StartsWithFolded("", U""));
+  CHECK_FALSE(StartsWithFolded("Đà", U"dan"));
+  CHECK_FALSE(StartsWithFolded("Huế", U"a"));
+}
+
 TEST_CASE("Code point boundaries are found, also in bytes that are no text") {
   CHECK(FloorCodePoint("aưb", 2) == 1);
   CHECK(FloorCodePoint("aưb", 3) == 3);

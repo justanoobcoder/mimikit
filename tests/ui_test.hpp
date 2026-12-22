@@ -151,6 +151,12 @@ class CountingProvider : public FontProvider {
   bool broken = false;
 };
 
+struct TestPopup {
+  Rect anchor{};
+  Size size{};
+  Element content;
+};
+
 // Records what a Root asks of its host.
 class TestHost final : public RootHost {
  public:
@@ -160,6 +166,10 @@ class TestHost final : public RootHost {
   void TextInputChanged(TextChangeCause cause) override { changes.push_back(cause); }
   void SetClipboard(std::string text) override { clipboard = std::move(text); }
   void RequestPaste() override { ++paste_requests; }
+  void OpenPopup(const Rect& anchor, Size size, Element content) override {
+    popups.push_back({.anchor = anchor, .size = size, .content = std::move(content)});
+  }
+  void ClosePopup() override { ++popups_closed; }
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
   int invalidations = 0;
@@ -168,6 +178,8 @@ class TestHost final : public RootHost {
   std::vector<TextChangeCause> changes;
   std::string clipboard;
   int paste_requests = 0;
+  std::vector<TestPopup> popups;
+  int popups_closed = 0;
   std::vector<std::string> errors;
 };
 

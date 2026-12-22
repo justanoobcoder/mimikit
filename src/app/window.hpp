@@ -35,6 +35,10 @@ struct WindowCallbacks {
 
   // The window cannot be drawn any more.
   std::function<void(const Error&)> on_error;
+
+  // Some time after the Window is destroyed: the window is gone from the screen. Not called if the
+  // platform stops running first.
+  std::function<void()> on_gone{};
 };
 
 // A window whose content is painted on the UI thread and drawn on the render thread. At most one
@@ -51,6 +55,12 @@ class Window final : public WindowDelegate {
                                                               RenderThread& render_thread,
                                                               const PlatformWindowOptions& options,
                                                               WindowCallbacks callbacks);
+  // The same for a popup of `parent`, which must be destroyed after it.
+  static std::expected<std::unique_ptr<Window>, Error> CreatePopup(Platform& platform,
+                                                                   RenderThread& render_thread,
+                                                                   Window& parent,
+                                                                   const PopupOptions& options,
+                                                                   WindowCallbacks callbacks);
 
   // Does not wait for the GPU: the platform's window disappears once the render thread is done with
   // it.
@@ -82,6 +92,8 @@ class Window final : public WindowDelegate {
  private:
   Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks);
 
+  // Takes over the window that the platform made, or its error, and has the render thread draw it.
+  std::expected<void, Error> Adopt(std::expected<std::unique_ptr<PlatformWindow>, Error> made);
   void DrawIfNeeded();
 
   Platform& platform_;

@@ -96,6 +96,16 @@ void AppCore::WindowHost::RequestPaste() {
   }
 }
 
+void AppCore::WindowHost::OpenPopup(const Rect& anchor, Size size, Element content) {
+  app_.OpenPopup(id_, {.anchor = anchor, .size = size}, std::move(content));
+}
+
+void AppCore::WindowHost::ClosePopup() {
+  if (app_.PopupOf(id_) != nullptr) {
+    app_.CloseSoon(app_.popup_);
+  }
+}
+
 void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
 
 int AppCore::Run() {
@@ -142,10 +152,27 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     .on_close_requested = [this, id] { CloseSoon(id); },
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
-      [this, id](const PointerEvent& event) { windows_.find(id)->second.root->OnPointer(event); },
+      [this, id](const PointerEvent& event) {
+        if (PopupOf(id) != nullptr && event.action != PointerAction::kLeave) {
+          if (event.action == PointerAction::kPress) {
+            CloseSoon(popup_);
+          }
+          return;
+        }
+        windows_.find(id)->second.root->OnPointer(event);
+      },
     .on_scroll =
-      [this, id](const ScrollEvent& event) { windows_.find(id)->second.root->OnScroll(event); },
-    .on_key = [this, id](const KeyEvent& event) { windows_.find(id)->second.root->OnKey(event); },
+      [this, id](const ScrollEvent& event) {
+        if (PopupOf(id) == nullptr) {
+          windows_.find(id)->second.root->OnScroll(event);
+        }
+      },
+    .on_key =
+      [this, id](const KeyEvent& event) {
+        // Not every window system gives the popup the focus.
+        const AppWindow* popup = PopupOf(id);
+        (popup != nullptr ? *popup : windows_.find(id)->second).root->OnKey(event);
+      },
     .on_focus_change =
       [this, id](bool focused) { windows_.find(id)->second.root->OnFocusChange(focused); },
     .on_text_input =
@@ -163,6 +190,55 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
       }};
 }
 
+void AppCore::OpenPopup(uint64_t parent, const PopupOptions& options, Element content) {
+  const auto found = windows_.find(parent);
+  const auto refuse = [this, parent] {
+    // Later, as the widget is still opening it.
+    Post([this, parent] {
+      if (const auto it = windows_.find(parent); it != windows_.end()) {
+        it->second.root->OnPopupClosed();
+      }
+    });
+  };
+  if (found == windows_.end() || popup_exists_) {
+    refuse();
+    return;
+  }
+  const uint64_t id = ++last_window_id_;
+  auto host = std::make_unique<WindowHost>(*this, id);
+  auto root = std::make_unique<Root>(shaper_, *host, std::move(content));
+  auto window = Window::CreatePopup(*platform_, *render_thread_, *found->second.window, options,
+                                    PopupCallbacksFor(id));
+  if (!window) {
+    Report(window.error());
+    refuse();
+    return;
+  }
+  popup_ = id;
+  popup_parent_ = parent;
+  popup_exists_ = true;
+  root->set_theme(theme());
+  root->set_popup();
+  windows_.emplace(
+    id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
+}
+
+AppCore::AppWindow* AppCore::PopupOf(uint64_t id) {
+  return popup_ != 0 && popup_parent_ == id ? &windows_.find(popup_)->second : nullptr;
+}
+
+WindowCallbacks AppCore::PopupCallbacksFor(uint64_t id) {
+  WindowCallbacks callbacks = CallbacksFor(id);
+  callbacks.on_focus_change = [this, id](bool focused) {
+    windows_.find(id)->second.root->OnFocusChange(focused);
+    if (!focused) {
+      CloseSoon(id);
+    }
+  };
+  callbacks.on_gone = [this] { popup_exists_ = false; };
+  return callbacks;
+}
+
 void AppCore::CloseSoon(uint64_t id) {
   AppWindow& window = windows_.find(id)->second;
   if (!window.closing) {
@@ -172,8 +248,20 @@ void AppCore::CloseSoon(uint64_t id) {
 }
 
 void AppCore::Close(uint64_t id) {
+  if (PopupOf(id) != nullptr) {
+    Close(popup_);  // Before its window, as the window system wants it.
+  }
   // Taken out of the list first, so that the list is whole while the window is destroyed.
-  windows_.extract(id);
+  const auto closed = windows_.extract(id);
+  if (closed.empty()) {
+    return;  // A popup that went with its window.
+  }
+  if (id == popup_) {
+    popup_ = 0;
+    if (const auto parent = windows_.find(popup_parent_); parent != windows_.end()) {
+      parent->second.root->OnPopupClosed();
+    }
+  }
   if (windows_.empty()) {
     last_window_closed_ = true;
     platform_->Quit();

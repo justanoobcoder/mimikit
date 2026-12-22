@@ -44,12 +44,17 @@ class Root {
   void OnTextInputLost();
   // Only if it still is the one that asked.
   void OnPaste(std::string_view text);
+  // The popup was closed, other than by RootHost::ClosePopup.
+  void OnPopupClosed();
 
   // Lays the content out in a window of `size`, if something changed, and adds it to `frame`, which
   // must have its scale.
   void Paint(Size size, Frame& frame);
   // The colors of the next Paint; light until told otherwise. Lays nothing out.
   void set_theme(const Theme& theme);
+  // Makes this the inside of a popup: what is behind shows where nothing is drawn, the first widget
+  // gets the focus, and without one the keys go to the top widget.
+  void set_popup() { popup_ = true; }
   // For the widgets: the content no longer matches the last Paint.
   void Invalidate();
   Shaper& shaper() { return shaper_; }
@@ -59,9 +64,12 @@ class Root {
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
   void RequestPaste(const Widget& widget);
+  void OpenPopup(Widget& owner, Size size, Element content);
+  void ClosePopup(const Widget& owner);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
-  // For the widgets: ends a press on `top` or below, and clears the focus if it is there.
+  // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
+  // the focus if it is there.
   void DropInput(const Widget& top);
   // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
   // or belong to a widget in it, are closed.
@@ -101,7 +109,10 @@ class Root {
   void CloseLayers(const Widget& removed);
   // Gives the focus back after the top layer has gone.
   void Restore(const Below& below, const Widget& removed);
+  // Focuses the first widget of a popup or a layer that has not been painted yet.
   void FocusFirst();
+  // Closes the popup because of what happened here, and tells its owner.
+  void DismissPopup();
   // Finds the widget under the pointer again, and tells the host if the pointer's shape changes.
   void UpdateHover();
   void SetHover(Widget* widget);
@@ -117,6 +128,7 @@ class Root {
   Shaper& shaper_;
   RootHost& host_;
   Theme theme_ = kLightTheme;
+  bool popup_ = false;   // See set_popup.
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.
@@ -125,11 +137,14 @@ class Root {
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;  // Of `focused_`, as the host was last told.
-  uint64_t paste_target_ = 0;  // The id of the widget that last asked for the clipboard.
-  std::optional<Place> lost_;  // Only while there is no focus because it was lost.
-  bool ring_ = false;          // The focus was last moved with the keyboard.
-  bool keyboard_ = false;      // The last key or button that went down was a key.
-  bool reveal_focus_ = false;  // The next Paint scrolls to the focused widget.
+  uint64_t paste_target_ = 0;      // The id of the widget that last asked for the clipboard.
+  Widget* popup_owner_ = nullptr;  // While its popup is open.
+  Rect popup_anchor_{};            // Where the owner was in the window when it opened.
+  std::optional<Place> lost_;      // Only while there is no focus because it was lost.
+  bool focus_pending_ = true;      // As in a Layer, for the content of a popup.
+  bool ring_ = false;              // The focus was last moved with the keyboard.
+  bool keyboard_ = false;          // The last key or button that went down was a key.
+  bool reveal_focus_ = false;      // The next Paint scrolls to the focused widget.
   bool window_focused_ = false;
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
   // Destroyed first, so that no widget outlives what it may call.

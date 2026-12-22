@@ -92,6 +92,15 @@ ui::Column({.gap = 8},
 
 The box and the pill are a few pixels in from the edge of their widget, which leaves room for the focus ring.
 
+## Choosing from a list
+
+`Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:
+
+```cpp
+const ui::Signal<int> size{0};
+ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size});
+```
+
 ## Light and dark
 
 The widgets are light or dark as the user prefers, and follow when that changes. `AppOptions::color_scheme` forces

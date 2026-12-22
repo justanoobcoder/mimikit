@@ -1,3 +1,5 @@
+#include "ui/list_view.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -32,8 +34,8 @@ constexpr float kRebaseStep = 120;
 // anchor, the first row in view. All else is placed from there.
 class ListWidget : public Widget {
  public:
-  explicit ListWidget(std::unique_ptr<detail::ListRows> rows)
-      : Widget(Role::kList), rows_(std::move(rows)) {
+  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu)
+      : Widget(Role::kList), rows_(std::move(rows)), menu_(menu) {
     if (rows_->is_constant()) {
       rows_->Update();
     } else {
@@ -75,7 +77,13 @@ class ListWidget : public Widget {
   }
 
   void OnPointer(const PointerEvent& event) override {
-    if (event.action != PointerAction::kPress || event.button != PointerButton::kPrimary) {
+    const bool primary = event.button == PointerButton::kPrimary;
+    const bool selects = menu_ ? event.action == PointerAction::kMove
+                               : primary && event.action == PointerAction::kPress;
+    const bool activates =
+      menu_ ? primary && event.action == PointerAction::kRelease : selects && event.clicks == 2;
+    // A press moves the pointer out of the list too.
+    if ((!selects && !activates) || !Contains(bounds(), event.position)) {
       return;
     }
     const std::optional<size_t> child = ChildAt(event.position.y);
@@ -83,12 +91,12 @@ class ListWidget : public Widget {
       return;
     }
     const size_t index = indices_[*child];
-    if (rows_->selectable() && index != selected_) {
+    if (selects && rows_->selectable() && index != selected_) {
       // A row that is partly in view stays there, for the second click to hit it too.
       clicked_ = true;
       rows_->Select(index);
     }
-    if (event.clicks == 2) {
+    if (activates) {
       rows_->Activate(index);
     }
   }
@@ -523,6 +531,7 @@ class ListWidget : public Widget {
   }
 
   const std::unique_ptr<detail::ListRows> rows_;
+  const bool menu_;              // See MakeMenu.
   std::vector<size_t> indices_;  // Of the items that the children show, ascending.
   // The first and last child of those that follow each other; the others are kept for their focus.
   size_t front_ = 0;
@@ -546,8 +555,13 @@ class ListWidget : public Widget {
 namespace detail {
 
 Element MakeListView(std::unique_ptr<ListRows> rows) {
-  return Element(std::make_unique<ListWidget>(std::move(rows)));
+  return Element(std::make_unique<ListWidget>(std::move(rows), false));
 }
 
 }  // namespace detail
+
+Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
+  return Element(std::make_unique<ListWidget>(std::move(rows), true));
+}
+
 }  // namespace mimikit

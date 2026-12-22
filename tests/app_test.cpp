@@ -491,5 +491,107 @@ TEST_CASE("a color scheme that the app changes is followed") {
   CHECK(f.Background(0) == kDarkTheme.background);
 }
 
+// An app with one window that holds a Select, whose popup, once opened, is window 1.
+struct PopupFixture : Fixture {
+  PopupFixture() {
+    Open([this] {
+      return Column({.align = Align::kStart},
+                    Select({.items = std::vector<std::string>{"a", "b"}, .selected = selected}),
+                    Button({.label = "text", .on_click = [this] { ++clicks; }}));
+    });
+    Show(0);
+    platform->delegate(0).OnFocusChange(true);
+    platform->delegate(0).OnKey({.key = Key::kTab});
+  }
+
+  void Type(Key key) const { platform->delegate(0).OnKey({.key = key}); }
+  void Run() const { CHECK(app->Run() == EXIT_SUCCESS); }
+  // Runs what waits until the closed popup is gone: its last owner is the render thread.
+  void Settle() const {
+    Run();
+    Finish(*render_thread);
+    Run();
+  }
+
+  Signal<int> selected{0};
+  int clicks = 0;
+};
+
+TEST_CASE("the popup of a Select is a window that gets the keys, and its choice closes it") {
+  PopupFixture f;
+  f.Type(Key::kEnter);
+  REQUIRE(f.platform->popups.size() == 1);
+  CHECK(f.platform->popups[0].anchor.width > 0);
+  f.Show(1);
+  REQUIRE(f.Frames() == 2);
+  CHECK(f.log.backgrounds.back().alpha == 0);
+  // As from a window system that leaves the focus where it is.
+  f.Type(Key::kDown);
+  f.Type(Key::kEnter);
+  CHECK(f.selected.Peek() == 1);
+  f.Settle();
+  f.Type(Key::kUp);
+  CHECK(f.selected.Peek() == 0);
+  f.Type(Key::kEnter);
+  CHECK(f.platform->popups.size() == 2);
+}
+
+TEST_CASE("a press in its window closes a popup and does nothing else") {
+  PopupFixture f;
+  f.Type(Key::kEnter);
+  f.Show(1);
+  WindowDelegate& window = f.platform->delegate(0);
+  const auto click = [&window] {
+    const Point button{.x = 10, .y = 45};
+    window.OnPointer({.position = button});
+    window.OnPointer(
+      {.action = PointerAction::kPress, .position = button, .button = PointerButton::kPrimary});
+    window.OnPointer(
+      {.action = PointerAction::kRelease, .position = button, .button = PointerButton::kPrimary});
+  };
+  click();
+  CHECK(f.clicks == 0);
+  f.Settle();
+  click();
+  CHECK(f.clicks == 1);
+}
+
+TEST_CASE("a popup closes when it loses the focus, and with its window") {
+  PopupFixture f;
+  f.Type(Key::kEnter);
+  f.Show(1);
+  f.platform->delegate(1).OnFocusChange(true);
+  f.platform->delegate(1).OnFocusChange(false);
+  f.Settle();
+  f.Type(Key::kEnter);
+  REQUIRE(f.platform->popups.size() == 2);
+  f.platform->delegate(2).OnCloseRequested();
+  f.platform->delegate(0).OnCloseRequested();
+  f.Settle();
+  f.Open();
+  f.Show(3);
+  f.Run();
+}
+
+TEST_CASE("closing a window closes its popup first") {
+  PopupFixture f;
+  f.Type(Key::kEnter);
+  f.Show(1);
+  f.platform->delegate(0).OnCloseRequested();
+  f.Settle();
+  CHECK(f.platform->quits == 1);
+}
+
+TEST_CASE("a popup that cannot be opened is reported, and can be tried again") {
+  PopupFixture f;
+  f.platform->fail_create = true;
+  f.Type(Key::kEnter);
+  CHECK(f.errors == std::vector<std::string>{"no window"});
+  f.app->Run();
+  f.platform->fail_create = false;
+  f.Type(Key::kEnter);
+  CHECK(f.platform->popups.size() == 2);  // The first try counts too.
+}
+
 }  // namespace
 }  // namespace mimikit

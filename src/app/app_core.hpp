@@ -15,6 +15,7 @@
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
+#include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "platform/platform.hpp"
 #include "text/font_provider.hpp"
@@ -54,6 +55,8 @@ class AppCore {
     void TextInputChanged(TextChangeCause cause) override;
     void SetClipboard(std::string text) override;
     void RequestPaste() override;
+    void OpenPopup(const Rect& anchor, Size size, Element content) override;
+    void ClosePopup() override;
     void OnError(const Error& error) override;
 
    private:
@@ -71,6 +74,12 @@ class AppCore {
     bool closing = false;            // A task that closes it is waiting.
   };
 
+  // Opens a popup of the window with this id.
+  void OpenPopup(uint64_t parent, const PopupOptions& options, Element content);
+  // Returns the popup of the window with this id, or null.
+  AppWindow* PopupOf(uint64_t id);
+  // What the popup with this id asks of the app.
+  WindowCallbacks PopupCallbacksFor(uint64_t id);
   // What the window with this id asks of the app: where its events are wired to its Root.
   WindowCallbacks CallbacksFor(uint64_t id);
   // Closes the window in a task of its own, because a window must not be destroyed from inside its
@@ -89,6 +98,11 @@ class AppCore {
   bool quit_ = false;                // Quit was called since the last Run returned.
   bool last_window_closed_ = false;  // Since the platform's Run was entered.
   uint64_t last_window_id_ = 0;
+  // Of the one popup there can be, which is in `windows_` too, and of its window. 0 without one.
+  uint64_t popup_ = 0;
+  uint64_t popup_parent_ = 0;
+  // Until a closed popup is gone from the window system, which allows no other one before.
+  bool popup_exists_ = false;
   // Destroyed bottom up: the platform outlives the render thread, which outlives every Window, and
   // the fonts outlive the shaper, which outlives every Root. A WindowHost outlives its Root.
   std::unique_ptr<Platform> platform_;

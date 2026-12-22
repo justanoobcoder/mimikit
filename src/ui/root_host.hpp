@@ -5,7 +5,9 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
+#include "mimikit/geometry.hpp"
 
 namespace mimikit {
 
@@ -35,6 +37,14 @@ class RootHost {
   virtual void SetClipboard(std::string text) = 0;
   // Asks for the text of the clipboard, which comes later through Root::OnPaste, or never.
   virtual void RequestPaste() = 0;
+
+  // Shows `content` in a popup of `size` next to `anchor`, a part of this window; see PopupOptions.
+  // While it is open, it gets the keys of this window, and a press elsewhere closes it and does
+  // nothing else. Root::OnPopupClosed follows once it is closed, or cannot be opened. Must be asked
+  // for in response to input, and there must be no other popup of this window.
+  virtual void OpenPopup(const Rect& anchor, Size size, Element content) = 0;
+  // Closes it soon. Root::OnPopupClosed does not follow.
+  virtual void ClosePopup() = 0;
 
   // The first thing that goes wrong in a widget, told during Paint.
   virtual void OnError(const Error& error) = 0;

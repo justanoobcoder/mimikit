@@ -25,6 +25,7 @@ mimikit_sources = files(
   'ui/root.cpp',
   'ui/scroll.cpp',
   'ui/scrolling.cpp',
+  'ui/select.cpp',
   'ui/text.cpp',
   'ui/text_field.cpp',
   'ui/toggle.cpp',

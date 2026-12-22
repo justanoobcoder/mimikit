@@ -17,6 +17,7 @@ unit_tests = executable(
   'scale_test.cpp',
   'list_view_test.cpp',
   'scroll_test.cpp',
+  'select_test.cpp',
   'shaper_test.cpp',
   'shelf_packer_test.cpp',
   'signal_test.cpp',

@@ -19,6 +19,13 @@ void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   }
 }
 
+// Returns where the bounds of `widget` are in the window.
+Rect PlaceInWindow(const Widget& widget) {
+  const Rect& bounds = widget.bounds();
+  const Point corner = widget.ToWindow({.x = bounds.x, .y = bounds.y});
+  return {.x = corner.x, .y = corner.y, .width = bounds.width, .height = bounds.height};
+}
+
 // Scrolls everything around `widget` so that it can be seen.
 void ScrollIntoView(const Widget& widget) {
   Rect area = widget.bounds();
@@ -94,10 +101,10 @@ void Root::OnKey(const KeyEvent& event) {
     }
     return;
   }
-  // Without a focus, a dialog still has its Escape.
+  // Without a focus, a dialog or popup still has its Escape.
   Widget* target = focused_;
-  if (target == nullptr && !layers_.empty()) {
-    target = layers_.back().top;
+  if (target == nullptr && (popup_ || !layers_.empty())) {
+    target = &TopTree();
   }
   for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
     if (widget->OnKey(event)) {
@@ -137,6 +144,13 @@ void Root::OnPaste(std::string_view text) {
   }
 }
 
+void Root::OnPopupClosed() {
+  const Batch batch;
+  if (Widget* owner = std::exchange(popup_owner_, nullptr)) {
+    owner->OnPopupClosed();
+  }
+}
+
 void Root::Paint(Size size, Frame& frame) {
   const Batch batch;
   // What changes before the widgets are painted needs no other frame.
@@ -157,10 +171,13 @@ void Root::Paint(Size size, Frame& frame) {
     // A ListView may now show rows that it has not arranged.
     Arrange(size, context);
   }
+  if (popup_owner_ != nullptr && PlaceInWindow(*popup_owner_) != popup_anchor_) {
+    DismissPopup();  // It cannot follow.
+  }
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
-  frame.background = theme_.background;
+  frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
   Painter painter(frame, size, theme_);
   content_->Paint(painter);
   for (const Layer& layer : layers_) {
@@ -211,6 +228,27 @@ void Root::RequestPaste(const Widget& widget) {
   host_.RequestPaste();
 }
 
+void Root::DismissPopup() {
+  host_.ClosePopup();
+  OnPopupClosed();
+}
+
+void Root::OpenPopup(Widget& owner, Size size, Element content) {
+  if (popup_owner_ != nullptr) {
+    return;
+  }
+  popup_owner_ = &owner;
+  popup_anchor_ = PlaceInWindow(owner);
+  host_.OpenPopup(popup_anchor_, size, std::move(content));
+}
+
+void Root::ClosePopup(const Widget& owner) {
+  if (popup_owner_ == &owner) {
+    popup_owner_ = nullptr;
+    host_.ClosePopup();
+  }
+}
+
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
 bool Root::IsWithin(const Widget* widget, const Widget& top) const {
@@ -229,6 +267,9 @@ void Root::DropInput(const Widget& top) {
   if (IsWithin(pressed_, top)) {
     CancelPress();
   }
+  if (popup_owner_ != nullptr && IsWithin(popup_owner_, top)) {
+    ClosePopup(*popup_owner_);
+  }
   if (IsWithin(focused_, top)) {
     LoseFocus();
   }
@@ -246,6 +287,9 @@ void Root::Detach(const Widget& top) {
 
 void Root::OpenLayer(Widget& top, const Widget& owner) {
   CancelPress();
+  if (popup_owner_ != nullptr) {
+    DismissPopup();  // It belongs to what the layer covers.
+  }
   Below below{.place = lost_, .focused = focused_ != nullptr};
   if (focused_ != nullptr) {
     below.place = PlaceOf(*focused_);
@@ -310,8 +354,11 @@ void Root::Restore(const Below& below, const Widget& removed) {
 }
 
 void Root::FocusFirst() {
-  if (layers_.empty() || !std::exchange(layers_.back().focus_pending, false) ||
-      focused_ != nullptr) {
+  if (layers_.empty() && !popup_) {
+    return;
+  }
+  bool& pending = layers_.empty() ? focus_pending_ : layers_.back().focus_pending;
+  if (!std::exchange(pending, false) || focused_ != nullptr) {
     return;
   }
   std::vector<Widget*> tree;

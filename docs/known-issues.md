@@ -35,8 +35,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The clipboard holds text only**, and a paste longer than 1 MiB is cut there.
 - **A popup does not follow its anchor** if the parent's content moves while it is open: `xdg_popup.reposition` needs
   version 3 of `xdg_wm_base`, and version 1 is bound.
-- **A popup opened while another one is still closing gets no grab**, if it is not a popup of that one. It then has no
-  keyboard focus, and a click into another app does not close it.
 - **No primary selection** (select, then paste with the middle button) and no drag and drop.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
   its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
@@ -92,7 +90,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Text fields
 
-- **No context menu.** Copy, cut and paste are keys only; a menu needs popups.
+- **No context menu.** Copy, cut and paste are keys only; there is no menu widget yet.
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
 - **Enter during a composition costs one undo that does nothing**, if the app also rewrites the text, for example to
   capitals: the rewrite becomes a step of its own, as it cannot be told from what `on_submit` sets.
@@ -104,6 +102,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Checkboxes and switches
 
 - **No mixed state** for a checkbox that stands for several, and **no animation**: the knob of a switch jumps.
+
+## Select
+
+- **Typing letters does not go to the item** that starts with them.
+- **The popup is as wide as the `Select`.** A longer item wraps in it, and is cut off in the `Select` itself.
+- **Without a grab, a click into another app leaves the popup open.** It has one after a click or a key, except on a
+  compositor that refuses it.
 
 ## Vulkan
 

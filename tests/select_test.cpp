@@ -1,0 +1,249 @@
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "scene/frame.hpp"
+#include "ui/style.hpp"
+#include "ui/theme.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+using Texts = std::vector<std::string>;
+
+// A window with a Select, and what is in its popup as if it were shown.
+struct Fixture {
+  explicit Fixture(Texts texts = {"one", "two", "three"})
+      : items(std::move(texts)),
+        window(Column(
+          {.align = Align::kStart}, If(shown, [this] {
+            return Select(
+              {.items = items, .selected = selected, .placeholder = "none", .disabled = disabled});
+          }))) {
+    window.root.OnFocusChange(true);
+    window.Paint(300, 200);
+  }
+
+  void Click() {
+    Press(window, 10, 10);
+    Release(window, 10, 10);
+  }
+  // Opens the popup and shows it.
+  TestWindow& Open() {
+    Click();
+    REQUIRE_FALSE(window.host.popups.empty());
+    TestPopup& asked = window.host.popups.back();
+    popup.emplace(std::move(asked.content));
+    popup->root.set_popup();
+    popup->root.OnFocusChange(true);
+    PaintPopup();
+    return *popup;
+  }
+  Frame PaintPopup() {
+    const Size size = window.host.popups.back().size;
+    return popup->Paint(size.width, size.height);
+  }
+  // How often the popup was closed.
+  int closed() const { return window.host.popups_closed; }
+
+  Signal<Texts> items;
+  Signal<int> selected{1};
+  Signal<bool> disabled{false};
+  Signal<bool> shown{true};
+  TestWindow window;
+  std::optional<TestWindow> popup;
+};
+
+// Where the marked row is, or an empty Rect.
+Rect Marked(const Frame& frame) {
+  for (const FrameItem& item : frame.items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect != nullptr && rect->fill == kLightTheme.selected_row) {
+      return rect->rect;
+    }
+  }
+  return {};
+}
+
+float RowHeight() { return TextSize("one").height + (2 * style::kOptionPadding); }
+
+TEST_CASE("a Select shows the chosen item or its placeholder") {
+  Fixture f;
+  const auto shown = [&] { return Runs(f.window.Paint(300, 200)); };
+  const size_t two = shown().at(0).glyphs.size();
+  CHECK(two == 3);
+  CHECK(shown().at(0).color == kLightTheme.text);
+  f.selected.set(2);
+  CHECK(shown().at(0).glyphs.size() == 5);
+  f.selected.set(7);
+  CHECK(shown().at(0).glyphs.size() == 4);
+  CHECK(shown().at(0).color == kLightTheme.placeholder);
+  f.selected.set(-1);
+  CHECK(shown().at(0).color == kLightTheme.placeholder);
+  f.items.set({});
+  CHECK(shown().at(0).glyphs.size() == 4);
+}
+
+TEST_CASE("a click opens a popup as wide as the Select and as high as the items") {
+  Fixture f;
+  f.Click();
+  REQUIRE(f.window.host.popups.size() == 1);
+  const TestPopup& popup = f.window.host.popups.front();
+  CHECK(popup.anchor.x == 0);
+  CHECK(popup.anchor.width == style::kFieldWidth);
+  CHECK(popup.size.width == style::kFieldWidth);
+  CHECK(popup.size.height >= (3 * RowHeight()) + (2 * style::kPopupPadding));
+  CHECK(popup.size.height <= (3 * RowHeight()) + (2 * style::kPopupPadding) + 1);
+}
+
+TEST_CASE("the popup of a Select with many items has a limit and shows the chosen one") {
+  Texts many;
+  for (int i = 0; i < 1000; ++i) {
+    many.push_back(std::to_string(i));
+  }
+  Fixture f(many);
+  f.selected.set(500);
+  f.window.Paint(300, 200);
+  f.Open();
+  CHECK(f.window.host.popups.back().size.height == style::kPopupMaxHeight);
+  const Rect marked = Marked(f.PaintPopup());
+  CHECK(marked.height > 0);
+  CHECK(marked.y >= style::kPopupPadding - 1);
+  CHECK(marked.y + marked.height <= style::kPopupMaxHeight - style::kPopupPadding + 1);
+}
+
+TEST_CASE("the keys choose in the popup") {
+  Fixture f;
+  TestWindow& popup = f.Open();
+  Down(popup, Key::kDown);
+  CHECK(f.selected.Peek() == 1);  // Not yet.
+  CHECK(f.closed() == 0);
+  Down(popup, Key::kEnter);
+  CHECK(f.selected.Peek() == 2);
+  CHECK(f.closed() == 1);
+  // It opens again.
+  f.Open();
+  CHECK(f.window.host.popups.size() == 2);
+}
+
+TEST_CASE("Escape closes the popup and chooses nothing") {
+  Fixture f;
+  TestWindow& popup = f.Open();
+  Down(popup, Key::kDown);
+  Down(popup, Key::kEscape);
+  CHECK(f.selected.Peek() == 1);
+  CHECK(f.closed() == 1);
+}
+
+TEST_CASE("the row under the pointer is marked, and a release chooses it") {
+  Fixture f;
+  TestWindow& popup = f.Open();
+  const float third = style::kPopupPadding + (2.5F * RowHeight());
+  Send(popup, PointerAction::kMove, 20, third);
+  CHECK(Marked(f.PaintPopup()).y == doctest::Approx(third - (RowHeight() / 2)).epsilon(0.05));
+  CHECK(f.selected.Peek() == 1);
+  Press(popup, 20, third);
+  CHECK(f.closed() == 0);
+  Release(popup, 20, third);
+  CHECK(f.selected.Peek() == 2);
+  CHECK(f.closed() == 1);
+}
+
+TEST_CASE("a release outside of the rows chooses nothing") {
+  Fixture f;
+  TestWindow& popup = f.Open();
+  Press(popup, 20, 20);
+  Release(popup, 20, 500);
+  CHECK(f.selected.Peek() == 1);
+  CHECK(f.closed() == 0);
+}
+
+TEST_CASE("Up and Down choose without a popup, and Space and Enter open it") {
+  Fixture f;
+  Down(f.window, Key::kTab);
+  Down(f.window, Key::kDown);
+  CHECK(f.selected.Peek() == 2);
+  Down(f.window, Key::kDown);
+  CHECK(f.selected.Peek() == 2);
+  Down(f.window, Key::kUp);
+  CHECK(f.selected.Peek() == 1);
+  f.selected.set(-1);
+  Down(f.window, Key::kUp);
+  CHECK(f.selected.Peek() == 2);
+  f.selected.set(-1);
+  Down(f.window, Key::kDown);
+  CHECK(f.selected.Peek() == 0);
+  f.items.set({});
+  Down(f.window, Key::kDown);
+  CHECK(f.selected.Peek() == 0);
+  CHECK(f.window.host.popups.empty());
+  Down(f.window, Key::kEnter);
+  CHECK(f.window.host.popups.size() == 1);
+  f.window.root.OnPopupClosed();
+  Down(f.window, Key::kSpace);
+  f.window.root.OnKey({.key = Key::kSpace, .pressed = false});
+  CHECK(f.window.host.popups.size() == 2);
+}
+
+TEST_CASE("the popup closes when its Select moves, is disabled or goes away") {
+  Fixture f;
+  SUBCASE("goes away") { f.shown.set(false); }
+  SUBCASE("is disabled") { f.disabled.set(true); }
+  SUBCASE("moves") {
+    f.Open();
+    f.window.Paint(300, 200);
+    CHECK(f.closed() == 0);
+    f.window.Paint(150, 200);
+    CHECK(f.closed() == 1);
+    f.Open();
+    CHECK(f.window.host.popups.size() == 2);
+    return;
+  }
+  // Again, with the popup open, whose content then outlives the Select.
+  f.shown.set(true);
+  f.disabled.set(false);
+  f.window.Paint(300, 200);
+  TestWindow& popup = f.Open();
+  SUBCASE("while it is open") {
+    f.shown.set(false);
+    CHECK(f.closed() == 1);
+    Down(popup, Key::kDown);
+    Down(popup, Key::kEnter);
+    CHECK(f.selected.Peek() == 2);
+    CHECK(f.closed() == 1);
+  }
+  SUBCASE("disabled while it is open") {
+    f.disabled.set(true);
+    CHECK(f.closed() == 1);
+    f.disabled.set(false);
+    f.Open();
+    Down(*f.popup, Key::kEscape);
+    CHECK(f.closed() == 2);
+  }
+}
+
+TEST_CASE("items that change while the popup is open change in it") {
+  Fixture f;
+  f.Open();
+  CHECK(Runs(f.PaintPopup()).size() == 3);
+  f.items.set({"one"});
+  CHECK(Runs(f.PaintPopup()).size() == 1);
+  f.items.set({});
+  CHECK(Runs(f.PaintPopup()).empty());
+  Down(*f.popup, Key::kEnter);
+  Down(*f.popup, Key::kEscape);
+  CHECK(f.closed() == 1);
+}
+
+}  // namespace
+}  // namespace mimikit

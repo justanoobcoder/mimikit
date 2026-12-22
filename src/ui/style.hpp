@@ -41,6 +41,14 @@ inline constexpr float kScrollbarWidth = 4;
 inline constexpr float kScrollbarMargin = 2;  // Around it.
 inline constexpr float kScrollbarMinLength = 24;
 
+// Around the text of an item in a popup, and around all of them.
+inline constexpr float kOptionPadding = 6;
+inline constexpr float kPopupPadding = 4;
+inline constexpr float kPopupMaxHeight = 300;
+// Half of the width of the arrow of a Select, and its height.
+inline constexpr float kArrowSize = 4;
+inline constexpr float kArrowWidth = 1.5F;
+
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;
 inline constexpr float kListHeight = 240;

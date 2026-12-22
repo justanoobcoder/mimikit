@@ -13,6 +13,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "text/shaper.hpp"
@@ -48,6 +49,7 @@ enum class Role : uint8_t {
   kDialog,
   kCheckbox,
   kSwitch,
+  kSelect,
 };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
@@ -151,6 +153,9 @@ class Widget {
   // The answer to RequestPaste, unless the focus moved meanwhile.
   virtual void OnPaste(std::string_view /*text*/) {}
 
+  // The popup of this widget is gone, but not because of ClosePopup.
+  virtual void OnPopupClosed() {}
+
   // Whether this widget or one below it is the focused one of its window.
   bool HasFocusWithin() const;
 
@@ -181,8 +186,8 @@ class Widget {
   // Returns the Root that shows the tree of this widget, or null.
   Root* FindRoot() const;
 
-  // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
-  // stops taking input.
+  // Ends a press on this widget or one below it, closes its popup and takes the focus from it. For
+  // a widget that stops taking input.
   void DropInput();
 
   // For a widget with a text_input(): its text, selection or cursor may have changed. Every change
@@ -193,6 +198,11 @@ class Widget {
   void SetClipboard(std::string text);
   // Asks for the text of the clipboard, for OnPaste.
   void RequestPaste();
+  // Shows `content` in a popup of `size` below this widget or, without room there, above it. Only
+  // in response to input. The popup is closed when this widget moves, leaves the tree or calls
+  // DropInput. `content` may outlive the widget for a moment, so it must not refer to it.
+  void OpenPopup(Size size, Element content);
+  void ClosePopup();
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;
 

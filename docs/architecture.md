@@ -431,6 +431,19 @@ frames and the input shared, and either an `xdg_toplevel` or an `xdg_popup` as i
 - **Scale.** A popup starts with its parent's scale until the compositor sends its own, so that its first frame is
   likely to have the right one.
 
+Above the platform, a popup is a `Window` with a `Root` of its own, so it is laid out, painted and drawn like any other.
+A widget opens one with `Widget::OpenPopup`, through its `Root` and the `RootHost`, and `AppCore` keeps it in the list of
+windows as the popup of its window. There is one popup at most. A new one is refused until the closed one is destroyed,
+which the render thread has to agree to first, because it could not have the grab before.
+
+While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the keyboard
+where it is, and a press in the window closes the popup and does nothing else. The `Root` of the window closes it when
+its widget has moved, since the popup cannot follow, when that widget goes, and when a layer opens.
+
+The content of a popup may live a moment longer than its widget, and so must not refer to it. That of a `Select` shares
+only signals with it: the items, the choice, and whether the popup is open. It is a `ListView` in which the row under
+the pointer is the selected one and a release chooses (`src/ui/list_view.hpp`).
+
 ## Closing a window
 
 `~Window` does not wait for the GPU:

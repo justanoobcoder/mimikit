@@ -10,22 +10,42 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
                                                              WindowCallbacks callbacks) {
   // Not make_unique: the constructor is private.
   std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
-  auto platform_window = platform.CreateWindow(options, window.get());
-  if (!platform_window) {
-    return std::unexpected(std::move(platform_window).error());
+  if (auto adopted = window->Adopt(platform.CreateWindow(options, window.get())); !adopted) {
+    return std::unexpected(std::move(adopted).error());
   }
-  window->platform_window_ = std::move(*platform_window);
-
-  const std::weak_ptr<Window*> weak = window->self_;
-  window->target_ = render_thread.AddTarget(window->platform_window_->native_surface(),
-                                            [&platform, weak](const Error& error) {
-                                              platform.Post([weak, error] {
-                                                if (const auto self = weak.lock()) {
-                                                  (*self)->callbacks_.on_error(error);
-                                                }
-                                              });
-                                            });
   return window;
+}
+
+std::expected<std::unique_ptr<Window>, Error> Window::CreatePopup(Platform& platform,
+                                                                  RenderThread& render_thread,
+                                                                  Window& parent,
+                                                                  const PopupOptions& options,
+                                                                  WindowCallbacks callbacks) {
+  std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
+  if (auto adopted =
+        window->Adopt(platform.CreatePopup(*parent.platform_window_, options, window.get()));
+      !adopted) {
+    return std::unexpected(std::move(adopted).error());
+  }
+  return window;
+}
+
+std::expected<void, Error> Window::Adopt(
+  std::expected<std::unique_ptr<PlatformWindow>, Error> made) {
+  if (!made) {
+    return std::unexpected(std::move(made).error());
+  }
+  platform_window_ = std::move(*made);
+  target_ = render_thread_.AddTarget(
+    platform_window_->native_surface(),
+    [&platform = platform_, weak = std::weak_ptr<Window*>(self_)](const Error& error) {
+      platform.Post([weak, error] {
+        if (const auto self = weak.lock()) {
+          (*self)->callbacks_.on_error(error);
+        }
+      });
+    });
+  return {};
 }
 
 Window::Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks)
@@ -36,11 +56,16 @@ Window::~Window() {
     return;
   }
   platform_window_->DetachDelegate();
-  render_thread_.RemoveTarget(
-    target_, [&platform = platform_, window = std::move(platform_window_)]() mutable {
-      // Windows belong to the UI thread, so the last owner is a task there.
-      platform.Post([window = std::move(window)] {});
+  render_thread_.RemoveTarget(target_, [&platform = platform_, window = std::move(platform_window_),
+                                        gone = std::move(callbacks_.on_gone)]() mutable {
+    // Windows belong to the UI thread, so the last owner is a task there.
+    platform.Post([window = std::move(window), gone = std::move(gone)]() mutable {
+      window.reset();
+      if (gone) {
+        gone();
+      }
     });
+  });
 }
 
 void Window::Invalidate() {

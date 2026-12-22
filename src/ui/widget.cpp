@@ -246,6 +246,18 @@ void Widget::RequestPaste() {
   }
 }
 
+void Widget::OpenPopup(Size size, Element content) {
+  if (Root* root = FindRoot()) {
+    root->OpenPopup(*this, size, std::move(content));
+  }
+}
+
+void Widget::ClosePopup() {
+  if (Root* root = FindRoot()) {
+    root->ClosePopup(*this);
+  }
+}
+
 Shaper* Widget::shaper() const {
   Root* root = FindRoot();
   return root != nullptr ? &root->shaper() : nullptr;

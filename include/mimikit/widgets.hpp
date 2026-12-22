@@ -109,6 +109,28 @@ struct SwitchOptions {
 //   ui::Switch({.on = wifi, .label = "Wi-Fi"})
 Element Switch(SwitchOptions options);
 
+struct SelectOptions {
+  // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
+  // while the list is open.
+  Prop<std::vector<std::string>> items{};
+  // The place of the chosen item in `items`, shown and written; -1, or any place that is not in the
+  // list, for none. It stays the same number when the items change.
+  Signal<int> selected{-1};
+  // Shown while there is none.
+  Prop<std::string> placeholder{};
+  // A disabled Select is greyed out, ignores input and cannot have the focus.
+  Prop<bool> disabled{};
+};
+
+// Shows one of several texts, and lets the user choose another one from a list in a popup, which
+// may be larger than the window. A click, Space or Enter opens it; in it, the arrow keys and Enter
+// or a click choose, and Escape or a click elsewhere closes it. Up and Down choose the next one
+// without opening it. Tab moves the focus to it.
+//
+//   const ui::Signal<int> size{0};
+//   ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size})
+Element Select(SelectOptions options);
+
 // Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
 // Row.
 enum class Align : uint8_t {

@@ -190,7 +190,8 @@ FontconfigProvider::Pattern FontconfigProvider::MakePattern(const std::string& f
   FcPatternAddDouble(pattern.get(), FC_WEIGHT, FcWeightFromOpenTypeDouble(query.weight));
   FcPatternAddInteger(pattern.get(), FC_SLANT, query.italic ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
   FcConfigSubstitute(config_.get(), pattern.get(), FcMatchPattern);
-  FcDefaultSubstitute(pattern.get());
+  // Not FcDefaultSubstitute, which loads and reads the global configuration.
+  FcConfigSetDefaultSubstitute(config_.get(), pattern.get());
   return pattern;
 }
 

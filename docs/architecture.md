@@ -126,7 +126,8 @@ presentations gets the one asked for.
 ## Shaping
 
 `Shaper` belongs to the UI thread. It takes one bidi paragraph at a time, as UTF-8 decoded to code points that remember
-their byte offsets, so that every glyph names the byte of its grapheme cluster. Invalid bytes become U+FFFD.
+their byte offsets, so that every glyph names the byte where its
+HarfBuzz cluster starts. Invalid bytes become U+FFFD.
 
 1. FriBidi gives each code point a level, and the paragraph its direction from the first letter that has one.
 2. Each code point gets a script. Punctuation, spaces and marks take that of the text before them, and a closing

@@ -223,9 +223,9 @@ window 0 CPU ticks in 1.5 s. While resizing at scale 1.25 and 144 Hz, frames wer
 worst), and every configure was answered about one frame later.
 
 Measured at milestone 2, with a debug build in a headless compositor and the installed fonts: loading the fontconfig
-configuration took 8 to 10 ms and the first layout of `demo/text` 6 to 13 ms. Its first frame came about 15 ms after that
-of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold caches). A window without text costs the same as
-before.
+configuration took 7 to 11 ms and preparing and wrapping the text of `demo/text` for the first time 5 to 8 ms. Its first
+frame came about 15 ms after that of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold caches). A
+window without text costs the same as before.
 
 ## Risks
 

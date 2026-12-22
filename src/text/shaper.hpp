@@ -28,8 +28,10 @@ struct FontMetrics {
 };
 
 struct ShapedGlyph {
-  uint32_t id = 0;     // The index in the font.
-  size_t cluster = 0;  // The byte offset in the text of the grapheme cluster the glyph belongs to.
+  uint32_t id = 0;  // The index in the font.
+  // The byte offset in the text where the glyph's HarfBuzz cluster starts. Such a cluster need not
+  // be a grapheme cluster.
+  size_t cluster = 0;
   float advance = 0;
   Point offset{};  // From the pen position, with y growing downwards.
 

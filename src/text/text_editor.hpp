@@ -1,0 +1,115 @@
+#ifndef MIMIKIT_TEXT_TEXT_EDITOR_HPP_
+#define MIMIKIT_TEXT_TEXT_EDITOR_HPP_
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "core/text_input.hpp"
+
+namespace mimikit {
+
+// Where a key moves the caret, in the order of the text rather than on the screen.
+enum class CaretMotion : uint8_t {
+  kPrevious,  // By grapheme clusters.
+  kNext,
+  kPreviousWord,  // To the start of a word.
+  kNextWord,      // To the end of a word.
+  kStart,
+  kEnd,
+};
+
+// One line of text being edited: the document, its selection, the preedit of an input method and
+// the undo history. Knows nothing about fonts, widgets or the platform.
+//
+// The document is always valid UTF-8 without control characters: whatever goes in has its line
+// breaks and tabs turned into spaces, other control characters left out, and invalid bytes replaced
+// by U+FFFD.
+//
+// Every function but ApplyEdit and SetText first ends a composition by making the preedit part of
+// the document, where the user sees it.
+class TextEditor {
+ public:
+  const std::string& text() const { return text_; }
+  TextSelection selection() const { return selection_; }
+  // The selected bytes, with begin <= end.
+  TextRange selected_range() const;
+  std::string_view selected_text() const;
+
+  // What an input method is composing, shown at the cursor. While there is one, nothing is
+  // selected.
+  const std::string& preedit() const { return preedit_; }
+  const std::optional<TextRange>& preedit_cursor() const { return preedit_cursor_; }
+
+  // Replaces the document, as an undo step, and drops the preedit. A caret at the end stays there.
+  // Does nothing, and returns false, if the document is `text` already.
+  bool SetText(std::string_view text);
+
+  // Types `text` over the selection. What is typed without a break in between is undone word by
+  // word.
+  void Insert(std::string_view text);
+  // Puts `text` over the selection as an undo step of its own.
+  void Paste(std::string_view text);
+  // Deletes the selection or, without one, up to where `motion` leads.
+  void Delete(CaretMotion motion);
+
+  // Moves the caret. Without `extend`, nothing is selected afterwards, and a move by one cluster
+  // from a selection only goes to its end on that side.
+  void Move(CaretMotion motion, bool extend);
+  // Moves the caret to the grapheme boundary at or before `offset`.
+  void MoveTo(size_t offset, bool extend);
+  // Selects the word, or what is between two words, that contains `offset`.
+  void SelectWord(size_t offset);
+  void SelectAll();
+
+  // Both return whether there was anything to do.
+  bool Undo();
+  bool Redo();
+
+  // Does what an input method asks for, in the order of the text-input-v3 protocol: removes the old
+  // preedit, deletes around the cursor, inserts the commit string, sets the new preedit. Lengths
+  // that reach past the document or into a code point are cut short.
+  void ApplyEdit(const TextInputEdit& edit);
+
+  // Ends a composition: the preedit becomes part of the document. Returns whether there was one.
+  bool FinishPreedit();
+
+ private:
+  // How a change goes into the history.
+  enum class Kind : uint8_t {
+    kTyping,  // Joins the typing before it, until a new word starts.
+    kErase,   // Joins the typing it takes back, or the erasing before it.
+    kAlone,
+  };
+
+  // A change that undo takes back: `inserted` stands where `removed` was.
+  struct Step {
+    size_t begin = 0;
+    std::string removed{};
+    std::string inserted{};
+    TextSelection before{};
+    TextSelection after{};
+  };
+
+  size_t Destination(CaretMotion motion) const;
+  // Replaces `range` by `inserted`, which is clean, sets the selection and records the change.
+  void Replace(TextRange range, std::string_view inserted, TextSelection after, Kind kind);
+  // Adds the change to the last step, if it belongs there.
+  bool Join(TextRange range, std::string_view inserted, Kind kind);
+
+  std::string text_;
+  TextSelection selection_{};
+  std::string preedit_;
+  std::optional<TextRange> preedit_cursor_;
+
+  std::deque<Step> undo_;  // The newest last.
+  std::deque<Step> redo_;
+  bool joinable_ = false;  // Whether the next change may join the last undo step.
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_TEXT_TEXT_EDITOR_HPP_

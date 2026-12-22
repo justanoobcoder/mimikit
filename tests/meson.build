@@ -22,6 +22,7 @@ unit_tests = executable(
   'task_queue_test.cpp',
   'test_fonts.cpp',
   'test_main.cpp',
+  'text_editor_test.cpp',
   'text_layout_test.cpp',
   'unicode_test.cpp',
   'window_test.cpp',

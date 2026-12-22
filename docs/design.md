@@ -127,21 +127,7 @@ Implemented, so described in [architecture.md](architecture.md). Decided but not
 
 Wayland pushes a snapshot of the text, while Windows (TSF), macOS (`NSTextInputClient`) and Android
 (`InputConnection`) ask for ranges on demand. The interface is therefore a document the platform can query, and the
-Wayland backend builds its snapshot from it:
-
-```cpp
-class TextInputClient {
- public:
-  virtual ~TextInputClient() = default;
-
-  virtual std::size_t length() const = 0;
-  virtual std::string GetText(TextRange range) const = 0;        // without the preedit
-  virtual Selection selection() const = 0;                      // cursor and anchor
-  virtual Rect GetCaretRect(std::size_t offset) const = 0;      // in window coordinates
-  virtual InputTraits traits() const = 0;                       // purpose, hidden, sensitive, multiline
-  virtual void ApplyEdit(const TextInputEdit& edit) = 0;        // one atomic edit
-};
-```
+Wayland backend builds its snapshot from it: `TextInputClient` in `src/core/text_input.hpp`.
 
 All offsets are UTF-8 bytes, which is what Wayland uses. Backends that need UTF-16 convert at their own edge.
 
@@ -149,7 +135,7 @@ All offsets are UTF-8 bytes, which is what Wayland uses. Backends that need UTF-
 
 1. Collect events until `done`, then apply in the order the protocol gives: remove the preedit, delete surrounding
    text, insert the commit string, compute the surrounding text to send, insert the new preedit, place its cursor.
-2. One `done` is one undo step and one change notification.
+2. One `done` is one change notification, and is never split by undo, which goes back word by word.
 3. Delete lengths apply to the real document in bytes, around the cursor and excluding the selection. They are clamped
    to the document and to code point boundaries, never converted through an old snapshot.
 4. After `done`, send new state only if the serial equals the number of commits sent. Otherwise apply the edit and wait

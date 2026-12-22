@@ -10,6 +10,7 @@ mimikit_sources = files(
   'renderer/shelf_packer.cpp',
   'text/glyph_rasterizer.cpp',
   'text/shaper.cpp',
+  'text/text_editor.cpp',
   'text/text_layout.cpp',
   'text/unicode.cpp',
   'ui/button.cpp',

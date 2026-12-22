@@ -83,7 +83,7 @@ When two goals conflict, the earlier one wins:
 Follow "Rules for the Wayland backend" in `docs/design.md` exactly; each rule prevents a bug seen in a real app. The
 ones easiest to break:
 
-- Apply a `done` in the protocol's order, as one edit and one undo step.
+- Apply a `done` in the protocol's order, as one edit, which undo never splits.
 - Delete lengths are bytes of the real document, never converted through an old snapshot.
 - Report every change to text, cursor or selection in the same event dispatch, whatever caused it.
 - text-input-v3 versions 1 and 2 must both work. Umbriel offers version 1.

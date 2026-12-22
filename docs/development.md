@@ -15,7 +15,7 @@ an abort checks what happens instead there, under `#ifdef NDEBUG`.
 
 | Test | Covers |
 |---|---|
-| `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, font lookup, shaping, text layout, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, and scrolling |
+| `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, font lookup, shaping, text layout, text editing and undo, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, and scrolling |
 | `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor |
 | `vulkan_renderer` | Pixels drawn without a window, and golden images of text, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |

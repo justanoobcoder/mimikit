@@ -7,10 +7,10 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | Directory | What it holds | May use |
 |---|---|---|
 | `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element`, the widgets and `App` | The standard library |
-| `src/core` | Implementation of the public headers, and small types that every part uses, such as input events. `FontFace`: a font file in memory, shared by both threads without a lock | |
+| `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
@@ -356,6 +356,22 @@ the break, and a line that came out wider than estimated gives up its last word.
 on it, and an empty one as the matched font. `TextLayout::Create` does both steps for text that is laid out once.
 
 Color is not part of a layout: `GlyphRuns` takes it, so a change of color shapes nothing again.
+
+## Editing text
+
+`TextEditor` holds one line: the document, the selection, the preedit of an input method and the undo history. It knows
+no fonts and no widgets, so tests drive it directly. Whatever goes in is cleaned first, so the document is always valid
+UTF-8 without line breaks. Offsets are bytes between code points; the caret moves and deletes by grapheme clusters or
+words (UAX 29, libunibreak), in the order of the text.
+
+`ApplyEdit` takes everything an input method wants at once and does it in the order of the protocol. The preedit is kept
+apart from the document. Any other change ends the composition first, and makes the preedit part of the document where
+it was; only text set by the app and an edit from the input method drop it.
+
+An undo step is one replaced piece of text. A change that touches the last step is merged into it, so typing is undone
+word by word, and a correction by the input method, whether it deletes surrounding text or forwards Backspace, is undone
+with its word. Moving the caret, pasting, deleting a selection and text set by the app are the breaks between steps. An
+edit is never split.
 
 ## Errors
 

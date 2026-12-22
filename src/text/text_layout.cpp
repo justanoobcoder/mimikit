@@ -1,7 +1,6 @@
 #include "text/text_layout.hpp"
 
 #include <algorithm>
-#include <cstdint>
 #include <string>
 #include <utility>
 

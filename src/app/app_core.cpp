@@ -68,20 +68,27 @@ void AppCore::Post(std::move_only_function<void()> task) {
 WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // A window calls these only while it is in the list. Each one that can reach code of the app runs
   // in a Batch.
-  return {.paint =
-            [this, id](Size size, Frame& frame) {
-              const Batch batch;
-              windows_.find(id)->second.root->Paint(size, frame);
-            },
-          .on_close_requested = [this, id] { CloseSoon(id); },
-          .on_error =
-            [this, id](const Error& error) {
-              // One report is enough for a window that is about to close.
-              if (!windows_.find(id)->second.closing) {
-                Report(error);
-                CloseSoon(id);
-              }
-            }};
+  return {
+    .paint =
+      [this, id](Size size, Frame& frame) {
+        const Batch batch;
+        windows_.find(id)->second.root->Paint(size, frame);
+      },
+    .on_close_requested = [this, id] { CloseSoon(id); },
+    // A Root opens a Batch for each event itself.
+    .on_pointer =
+      [this, id](const PointerEvent& event) { windows_.find(id)->second.root->OnPointer(event); },
+    .on_key = [this, id](const KeyEvent& event) { windows_.find(id)->second.root->OnKey(event); },
+    .on_focus_change =
+      [this, id](bool focused) { windows_.find(id)->second.root->OnFocusChange(focused); },
+    .on_error =
+      [this, id](const Error& error) {
+        // One report is enough for a window that is about to close.
+        if (!windows_.find(id)->second.closing) {
+          Report(error);
+          CloseSoon(id);
+        }
+      }};
 }
 
 void AppCore::CloseSoon(uint64_t id) {

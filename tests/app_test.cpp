@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include "app/app_core.hpp"
+#include "core/input.hpp"
 #include "fakes.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
@@ -99,6 +100,27 @@ TEST_CASE("a window gets the app's id and its own title, and its content is draw
   f.Show(0);
   CHECK(f.Frames() == 1);
   CHECK(f.errors.empty());
+}
+
+TEST_CASE("a click reaches the widget, and its effects run before the dispatch ends") {
+  Fixture f;
+  const Signal<int> clicks(0);
+  f.Open([clicks] {
+    return Button({.label = "text", .on_click = [clicks] { clicks.set(clicks.Peek() + 1); }});
+  });
+  f.Show(0);
+  int seen = 0;
+  const Effect watch([&seen, clicks] { seen = clicks.get(); });
+  WindowDelegate& window = f.platform->delegate(0);
+  const Point middle{.x = 50, .y = 40};
+  window.OnPointer(
+    {.action = PointerAction::kPress, .position = middle, .button = PointerButton::kPrimary});
+  window.OnPointer(
+    {.action = PointerAction::kRelease, .position = middle, .button = PointerButton::kPrimary});
+  CHECK(seen == 1);
+  window.OnFocusChange(true);
+  window.OnKey({.key = Key::kEnter});
+  CHECK(seen == 2);
 }
 
 TEST_CASE("Run ends when the last window has closed") {

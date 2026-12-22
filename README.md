@@ -3,7 +3,7 @@
 A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan on its own thread, and aims for correct
 text input (surrounding text for input methods such as fcitx5) and light builds.
 
-**Status: early.** An app can open windows with text and layout, but its widgets do not react to input yet;
+**Status: early.** An app can open windows with text, buttons and layout, but there is no text input yet;
 [the milestones](docs/design.md#milestones) say what comes when.
 
 ```sh

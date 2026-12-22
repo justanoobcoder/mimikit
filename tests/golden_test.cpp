@@ -32,6 +32,7 @@ constexpr int kTolerance = 2;
 
 constexpr Size kSize{.width = 240, .height = 88};
 constexpr Size kToggles{.width = 344, .height = 168};
+constexpr Size kRanges{.width = 200, .height = 136};
 
 // Draws `text` in black on white, wrapped to the frame.
 Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
@@ -162,6 +163,27 @@ TEST_CASE("checkboxes and switches match the golden images") {
                           static_cast<uint32_t>(std::lround(kToggles.height * scale))};
       CheckGolden(renderer.Draw(frame), std::string("toggles-") + theme + suffix);
     }
+  }
+}
+
+// Sliders, progress bars and the scrollbar of a Scroll, with the focus ring on the first slider.
+TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  TestWindow window(Column(
+    {.gap = 4, .padding = 8}, Slider({.value = Signal(0.3)}),
+    Slider({.value = Signal(0.7), .disabled = true}), ProgressBar({.value = 0.6}), ProgressBar({}),
+    Grow(Scroll(Column({.gap = 4}, Text("Một"), Text("Hai"), Text("Ba"), Text("Bốn"))))));
+  window.Paint(kRanges.width, kRanges.height);
+  window.root.OnFocusChange(true);
+  window.root.OnKey({.key = Key::kTab});
+  for (const auto& [name, scale] : {std::pair{"ranges-1.00", 1.0F}, {"ranges-1.25", 1.25F}}) {
+    Frame frame = window.Paint(kRanges.width, kRanges.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kRanges.width * scale)),
+                        static_cast<uint32_t>(std::lround(kRanges.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
   }
 }
 

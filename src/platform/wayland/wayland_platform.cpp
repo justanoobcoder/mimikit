@@ -23,6 +23,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
+#include "platform/linux/portal_settings.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
@@ -49,6 +50,20 @@ int PollTimeout(std::optional<WaylandSeat::Clock::time_point> deadline) {
   const auto left =
     std::chrono::ceil<std::chrono::milliseconds>(*deadline - WaylandSeat::Clock::now());
   return static_cast<int>(std::clamp<int64_t>(left.count(), 0, std::numeric_limits<int>::max()));
+}
+
+// How long the first frame waits for the system's color scheme, so that it does not come out light
+// and turn dark right after.
+constexpr std::chrono::milliseconds kColorSchemeWait{100};
+
+// The earlier of two deadlines, where empty means never.
+std::optional<WaylandSeat::Clock::time_point> Earlier(
+  std::optional<WaylandSeat::Clock::time_point> a,
+  std::optional<WaylandSeat::Clock::time_point> b) {
+  if (!a || (b && *b < *a)) {
+    return b;
+  }
+  return a;
 }
 
 // The newest zwp_text_input_manager_v3 whose events are handled.
@@ -85,9 +100,7 @@ class WaylandPlatform final : public Platform {
     WindowDelegate* /*delegate*/) override {
     return std::unexpected(Error{"popups are not built yet"});
   }
-  void WatchColorScheme(std::function<void(bool dark)> handler) override {
-    Post([handler = std::move(handler)] { handler(false); });
-  }
+  void WatchColorScheme(std::function<void(bool dark)> handler) override;
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
@@ -101,8 +114,11 @@ class WaylandPlatform final : public Platform {
   }
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
-  // can go on, or a key repeats.
+  // can go on, a key repeats or the session bus has something to do.
   std::expected<void, Error> Iterate();
+
+  // Tells the handler of `WatchColorScheme` what is new, then lets the windows draw.
+  void UpdateColorScheme();
 
   // Destroyed bottom up: waiting tasks may own a PlatformWindow, which need the globals and the
   // connection.
@@ -117,8 +133,13 @@ class WaylandPlatform final : public Platform {
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
   WaylandSeat seat_;
   WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
+  ConfigureGate gate_;          // Before `tasks_`, whose windows leave it.
   std::unique_ptr<TaskQueue> tasks_;
-  std::vector<pollfd> fds_;  // Of the latest poll; kept to reuse its memory.
+  std::unique_ptr<PortalSettings> portal_;          // Null without a session bus.
+  std::function<void(bool dark)> color_scheme_;     // Empty until `WatchColorScheme`.
+  std::optional<bool> told_dark_;                   // What `color_scheme_` was last told.
+  WaylandSeat::Clock::time_point scheme_deadline_;  // For the first answer.
+  std::vector<pollfd> fds_;                         // Of the latest poll; kept to reuse its memory.
   bool quit_ = false;
 };
 
@@ -197,8 +218,39 @@ std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWin
                                 .fractional_scale_manager = fractional_scale_manager_.get(),
                                 .decoration_manager = decoration_manager_.get(),
                                 .seat = &seat_,
-                                .clipboard = &clipboard_},
+                                .clipboard = &clipboard_,
+                                .gate = &gate_},
                                options, delegate);
+}
+
+void WaylandPlatform::WatchColorScheme(std::function<void(bool dark)> handler) {
+  color_scheme_ = std::move(handler);
+  portal_ = PortalSettings::Open();
+  gate_.closed = portal_ != nullptr;
+  // Without a bus there is nothing to wait for.
+  scheme_deadline_ = WaylandSeat::Clock::now();
+  if (portal_) {
+    scheme_deadline_ += kColorSchemeWait;
+  }
+}
+
+void WaylandPlatform::UpdateColorScheme() {
+  if (!color_scheme_) {
+    return;
+  }
+  std::optional<bool> dark = portal_ ? portal_->dark() : std::nullopt;
+  if (!dark && !told_dark_ && WaylandSeat::Clock::now() >= scheme_deadline_) {
+    dark = false;
+  }
+  if (dark && dark != told_dark_) {
+    told_dark_ = dark;
+    color_scheme_(*dark);
+    seat_.text_input().Flush();
+  }
+  if (told_dark_ && gate_.closed) {
+    gate_.Open();
+    seat_.text_input().Flush();
+  }
 }
 
 std::expected<void, Error> WaylandPlatform::Run() {
@@ -250,8 +302,16 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.clear();
   fds_.push_back({.fd = wl_display_get_fd(display), .events = display_events, .revents = 0});
   fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
+  fds_.push_back(portal_ ? portal_->poll_fd() : pollfd{.fd = -1, .events = 0, .revents = 0});
   clipboard_.AddPollFds(fds_);
-  if (poll(fds_.data(), fds_.size(), PollTimeout(seat_.next_repeat())) < 0) {
+  std::optional<WaylandSeat::Clock::time_point> deadline = seat_.next_repeat();
+  if (portal_) {
+    deadline = Earlier(deadline, portal_->deadline());
+  }
+  if (color_scheme_ && !told_dark_) {
+    deadline = Earlier(deadline, scheme_deadline_);
+  }
+  if (poll(fds_.data(), fds_.size(), PollTimeout(deadline)) < 0) {
     const int error = errno;
     wl_display_cancel_read(display);
     if (error == EINTR) {
@@ -268,9 +328,16 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
-  clipboard_.HandlePoll(std::span(fds_).subspan(2));
+  clipboard_.HandlePoll(std::span(fds_).subspan(3));
   // What was pasted has changed the text field.
   seat_.text_input().Flush();
+  if (portal_) {
+    const auto due = portal_->deadline();
+    if (fds_[2].revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
+      portal_->Process();
+    }
+  }
+  UpdateColorScheme();
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
   return {};

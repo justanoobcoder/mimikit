@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  dbus,
   dejavu_fonts,
   doctest,
   fontconfig,
@@ -18,6 +19,7 @@
   noto-fonts-color-emoji,
   pkg-config,
   python3,
+  systemdLibs,
   vulkan-headers,
   vulkan-loader,
   vulkan-memory-allocator,
@@ -58,6 +60,8 @@ stdenv.mkDerivation {
     harfbuzz
     libunibreak
     libxkbcommon
+    # For sd-bus.
+    systemdLibs
     vulkan-headers
     vulkan-loader
     vulkan-memory-allocator
@@ -66,6 +70,7 @@ stdenv.mkDerivation {
   ];
 
   checkInputs = [ doctest ];
+  nativeCheckInputs = [ dbus ];
 
   # Tests render on the CPU with fixed fonts, so they give the same pixels everywhere, and run with
   # validation.

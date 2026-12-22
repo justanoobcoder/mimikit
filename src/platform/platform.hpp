@@ -131,6 +131,8 @@ class Platform {
 
   // Has `handler` told whether the user prefers dark colors: soon, also if the system does not
   // answer, and then after every change. It is not called before this returns. Called at most once.
+  // So that no window starts in the wrong colors, a first `OnConfigure` may wait for the first
+  // answer, but only for a moment.
   virtual void WatchColorScheme(std::function<void(bool dark)> handler) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.

@@ -6,6 +6,7 @@ mimikit_sources = files(
   'core/font_face.cpp',
   'core/geometry.cpp',
   'platform/linux/fontconfig_provider.cpp',
+  'platform/linux/portal_settings.cpp',
   'reactive/signal.cpp',
   'renderer/shelf_packer.cpp',
   'text/glyph_rasterizer.cpp',
@@ -31,6 +32,7 @@ mimikit_deps = [
   dependency('freetype2'),
   dependency('fribidi'),
   dependency('harfbuzz'),
+  dependency('libsystemd'),  # Only for sd-bus.
   dependency('libunibreak'),
   dependency('threads'),
 ]

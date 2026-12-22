@@ -48,6 +48,7 @@ endforeach
 
 wayland_tests = executable(
   'wayland_tests',
+  'color_scheme_test.cpp',
   'fake_compositor.cpp',
   'test_main.cpp',
   'wayland_platform_test.cpp',
@@ -57,6 +58,8 @@ wayland_tests = executable(
     doctest_dep,
     dependency('wayland-client'),
     dependency('wayland-server'),
+    # The fake portal.
+    dependency('libsystemd'),
   ],
   # The fake compositor leaves out the handlers of requests the client never sends.
   cpp_args: '-Wno-missing-field-initializers',

@@ -1,11 +1,13 @@
 #include "platform/wayland/wayland_window.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <wayland-client.h>
@@ -39,6 +41,28 @@ std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
 WaylandWindow::~WaylandWindow() {
   clipboard_->CancelPaste(this);
   seat_->RemoveWindow(this);
+  std::erase(gate_->waiting, this);
+}
+
+void ConfigureGate::Open() {
+  closed = false;
+  // A delegate cannot destroy a window from here, so the pointers stay good.
+  for (WaylandWindow* window : std::exchange(waiting, {})) {
+    window->Configure();
+  }
+}
+
+void WaylandWindow::Configure() {
+  if (gate_->closed && !configured_) {
+    if (std::ranges::find(gate_->waiting, this) == gate_->waiting.end()) {
+      gate_->waiting.push_back(this);
+    }
+    return;
+  }
+  if (delegate_ != nullptr) {
+    configured_ = true;
+    delegate_->OnConfigure(metrics());
+  }
 }
 
 // Object creation only fails when memory runs out or a message cannot be built.
@@ -172,9 +196,7 @@ void WaylandWindow::HandleSurfaceConfigure(void* data, xdg_surface* /*surface*/,
     window->size_.height = window->pending_height_;
   }
   window->serial_ = serial;
-  if (window->delegate_ != nullptr) {
-    window->delegate_->OnConfigure(window->metrics());
-  }
+  window->Configure();
 }
 
 void WaylandWindow::HandleToplevelConfigure(void* data, xdg_toplevel* /*toplevel*/, int32_t width,
@@ -199,8 +221,8 @@ void WaylandWindow::HandlePreferredScale(void* data, wp_fractional_scale_v1* /*o
   }
   window->scale_ = scale;
   // Before the first configure the window may not draw, so the scale waits for it.
-  if (window->serial_ && window->delegate_ != nullptr) {
-    window->delegate_->OnConfigure(window->metrics());
+  if (window->serial_) {
+    window->Configure();
   }
 }
 

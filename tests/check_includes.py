@@ -7,7 +7,7 @@ import sys
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
 VULKAN = re.compile(r"^(vulkan/|vk_mem_alloc)")
 WAYLAND = re.compile(r"^(wayland-|xkbcommon/|linux/)|-client-protocol\.h$")
-FONTCONFIG = re.compile(r"^fontconfig/")
+LINUX = re.compile(r"^(fontconfig|systemd)/")
 TEXT = re.compile(r"^(hb|ft2build|freetype/|fribidi|linebreak|graphemebreak|wordbreak|unibreak)")
 PORTABLE = ("core", "ui", "text", "reactive", "scene")
 
@@ -26,8 +26,8 @@ def problem(path, bracket, header):
         return "Vulkan belongs in src/renderer/vulkan/"
     if WAYLAND.search(header) and path.parts[1:3] != ("platform", "wayland"):
         return "Wayland belongs in src/platform/wayland/"
-    if FONTCONFIG.search(header) and path.parts[1:3] != ("platform", "linux"):
-        return "fontconfig belongs in src/platform/linux/"
+    if LINUX.search(header) and path.parts[1:3] != ("platform", "linux"):
+        return "fontconfig and systemd belong in src/platform/linux/"
     if TEXT.search(header) and path.parts[1] != "text":
         return "text libraries belong in src/text/"
     if path.parts[1] in PORTABLE and header.startswith(("platform/", "renderer/")):
@@ -63,6 +63,7 @@ def self_test():
     assert not problem(p("src/renderer/vulkan/a.cpp"), "<", "vulkan/vulkan.h")
     assert problem(p("src/text/a.cpp"), "<", "fontconfig/fontconfig.h")
     assert problem(p("src/renderer/vulkan/a.cpp"), "<", "ft2build.h")
+    assert problem(p("src/platform/wayland/a.cpp"), "<", "systemd/sd-bus.h")
     assert problem(p("src/scene/a.hpp"), "<", "hb.h")
     assert not problem(p("src/platform/linux/a.cpp"), "<", "fontconfig/fontconfig.h")
     assert not problem(p("src/text/a.cpp"), "<", "hb-ot.h")

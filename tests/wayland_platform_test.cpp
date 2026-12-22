@@ -37,6 +37,10 @@ namespace {
 using testing::FakeCompositor;
 using testing::FakeState;
 
+// Nothing here may reach the user's session bus. The tests that need a bus start their own.
+[[maybe_unused]] const int kNoSessionBus =
+  setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus", 1);
+
 // Records a window's events and ends `Run` after each.
 class Recorder final : public WindowDelegate {
  public:

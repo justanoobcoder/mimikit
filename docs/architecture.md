@@ -14,7 +14,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
-| `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
+| `src/platform/linux` | `FontconfigProvider`, `PortalSettings` | fontconfig and sd-bus headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces; `App` and `AppCore` | |
@@ -258,6 +258,25 @@ sides of zero.
 their parent, so what counts is the area that `Arrange` computed for the child and everything below it, which ends at
 the bounds of a widget that clips. `TextLayout::GlyphRuns` leaves out the lines of a long text that are outside of the
 clip by more than three font sizes, found by binary search, so that a frame costs what it shows.
+
+## The event loop
+
+`Platform::Run` turns one loop on the UI thread. Each turn runs the waiting tasks, then sleeps in `poll` until there is
+something from the compositor, a posted task, a clipboard transfer or the session bus, or until the next key repeat or
+a timeout of the bus. With nothing pending there is no timeout, so an idle app does not wake up.
+
+### The system's color scheme
+
+`WatchColorScheme` opens the session bus with sd-bus (`PortalSettings`), subscribes to `SettingChanged` of the desktop
+portal's color-scheme, and then asks for its value with `ReadOne`, or `Read` on portals older than that. Everything is
+asynchronous: the calls are only queued, and the loop above polls the bus and processes one message a turn. 1 is dark,
+everything else light.
+
+While the first answer is missing, windows keep their first `OnConfigure` to themselves (`ConfigureGate`). The handler
+is told first, then each waiting window hands its newest metrics to its delegate, so the first frame already has the
+right colors. After 100 ms without an answer the handler is told light, and a later answer is a change like any other.
+An unmapped window gets no input, so nothing else waits. Without a bus, or a portal on it, nothing waits either. Once
+the bus is lost, the last value stays.
 
 ## The life of a frame
 

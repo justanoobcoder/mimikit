@@ -24,6 +24,16 @@ namespace mimikit {
 
 class WaylandClipboard;
 class WaylandSeat;
+class WaylandWindow;
+
+// Holds back the first `OnConfigure` of windows while the colors of the first frame are unknown.
+struct ConfigureGate {
+  // Lets the waiting windows, and all later ones, through.
+  void Open();
+
+  bool closed = false;
+  std::vector<WaylandWindow*> waiting;
+};
 
 // What a window is made from. Not owned; the optional globals may be null.
 struct WindowGlobals {
@@ -35,6 +45,7 @@ struct WindowGlobals {
   zxdg_decoration_manager_v1* decoration_manager = nullptr;
   WaylandSeat* seat = nullptr;            // Never null.
   WaylandClipboard* clipboard = nullptr;  // Never null.
+  ConfigureGate* gate = nullptr;          // Never null.
 };
 
 // An xdg_toplevel window. Belongs to the UI thread; only the closures from `PrepareCommit` run on
@@ -51,7 +62,10 @@ class WaylandWindow final : public PlatformWindow {
   ~WaylandWindow() override;
 
   // Where the seat sends input: null before the first configure and once detached.
-  WindowDelegate* input_delegate() const { return serial_ ? delegate_ : nullptr; }
+  WindowDelegate* input_delegate() const { return configured_ ? delegate_ : nullptr; }
+
+  // Tells the delegate the metrics, unless the gate holds them back.
+  void Configure();
 
   // What the pointer is to look like over this window.
   CursorShape cursor() const { return cursor_; }
@@ -73,6 +87,7 @@ class WaylandWindow final : public PlatformWindow {
       : display_(globals.display),
         seat_(globals.seat),
         clipboard_(globals.clipboard),
+        gate_(globals.gate),
         delegate_(delegate),
         size_(size) {}
 
@@ -91,6 +106,7 @@ class WaylandWindow final : public PlatformWindow {
   wl_display* const display_;
   WaylandSeat* const seat_;            // UI thread only.
   WaylandClipboard* const clipboard_;  // UI thread only.
+  ConfigureGate* const gate_;          // UI thread only.
   // Set by `Init` and constant afterwards, so both threads may use them. Declared in creation
   // order: the protocols require the reverse order for destruction.
   Proxy<wl_surface> surface_;
@@ -109,6 +125,7 @@ class WaylandWindow final : public PlatformWindow {
   int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;
   std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure; empty before the first.
+  bool configured_ = false;         // The delegate has had `OnConfigure`.
 
   // Render thread only. Frames may be dropped before they are presented, so every closure carries
   // the newest serial and the one that runs first acks it.

@@ -10,7 +10,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Wayland
 
-- **`ColorScheme::kSystem` is always light**: the Wayland backend does not ask the system yet.
 - **No title bar without server-side decorations** (GNOME). mimikit only asks for server-side decorations; Umbriel
   draws them.
 - **Scale is 1 without fractional-scale-v1 and viewporter.** Integer `wl_output` scales are not read. The compositor
@@ -37,6 +36,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No primary selection** (select, then paste with the middle button) and no drag and drop.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
   its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
+- **A lost session bus is not reconnected.** The color scheme then stays as it was.
 - **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches.
 
 ## Text

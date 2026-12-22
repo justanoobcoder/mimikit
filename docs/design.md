@@ -26,6 +26,8 @@ Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, them
 | Text | HarfBuzz, FreeType, FriBidi, libunibreak | Portable, unlike Pango. System libraries, so nothing heavy to compile |
 | Fonts lookup | fontconfig, inside the Linux backend | Each platform has its own font database |
 | Key layouts | libxkbcommon, inside the Wayland backend | Wayland sends key codes and an XKB keymap |
+| Light or dark | The desktop portal, over sd-bus from libsystemd, inside the Linux backend | The portal is what desktops share. sd-bus is small, and runs from our `poll` loop; libdbus is harder to use right, and GDBus needs GLib |
+| First frame | Waits up to 100 ms for the portal's answer | A window that starts light and turns dark flashes. A running portal answers within milliseconds; one that does not must not keep the window away |
 | Layout | Own row/column/stack flex | Yoga is not in nixpkgs, and v1 needs a small subset |
 | Shaders | GLSL compiled to SPIR-V by glslang at build time, embedded | No shader compiler at run time |
 | Memory allocation | VulkanMemoryAllocator, in one source file | Header-only, so its compile cost is paid once |

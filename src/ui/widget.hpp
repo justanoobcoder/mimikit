@@ -66,7 +66,8 @@ class Widget {
   // Gives the widget its place, and arranges its children in it. Does nothing if neither the place
   // nor anything in the widget changed. A widget must arrange all of its children.
   void Arrange(const Rect& rect, LayoutContext& context);
-  // Draws the widget and its children, after Arrange.
+  // Draws the widget and its children, after Arrange. A child is left out if neither it nor
+  // anything below it is where the painter draws.
   virtual void Paint(Painter& painter);
 
   // Whether a Column or Row places the children of this widget as its own, as for If and For.
@@ -75,9 +76,22 @@ class Widget {
   // this subtree bounds around what they hold. Does nothing for other widgets.
   void Enclose();
 
-  // Returns the widget at `point`: the deepest one whose bounds contain it, later children on top,
-  // or null; never a transparent one. Children may reach past their parent; a parent that clips
-  // them overrides this.
+  // Scrolling. A widget may show its children moved, without arranging them again; their bounds()
+  // and the points they are given are then not window coordinates. Only a Scroll does.
+
+  // How far above and left of their bounds() the children are shown and hit.
+  virtual Point scroll_offset() const { return {}; }
+  // Turns a point of the window into the coordinates of bounds() of this widget.
+  Point FromWindow(Point point) const;
+  // Whether no child is shown outside bounds().
+  virtual bool clips_children() const { return false; }
+  // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
+  // Returns where it is then shown, in those of this widget.
+  virtual Rect Reveal(const Rect& area) { return area; }
+
+  // Returns the widget at `point`, in the coordinates of bounds(): the deepest one whose bounds
+  // contain it, later children on top, or null; never a transparent one. Children may reach past
+  // their parent; a parent that clips them overrides this.
   virtual Widget* HitTest(Point point);
 
   // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy
@@ -88,6 +102,9 @@ class Widget {
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}
+  // The wheel or touchpad over this widget or one below it: `delta` is that of the ScrollEvent.
+  // Returns whether it was used, or else the parent gets it.
+  virtual bool OnScroll(Point /*delta*/) { return false; }
   // A key event for the focused widget or one below this one. Returns whether it was handled, or
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }
@@ -131,6 +148,8 @@ class Widget {
     Size size{};
   };
 
+  // Sets extent_ from bounds_ and the children.
+  void UpdateExtent();
   // Returns the Root that shows the tree of this widget, or null.
   Root* FindRoot() const;
 
@@ -140,6 +159,7 @@ class Widget {
   Root* root_ = nullptr;  // Only set on the top of a tree.
   float grow_ = 0;
   Rect bounds_{};
+  Rect extent_{};  // Covers bounds_ and all that is shown below the widget, after Arrange.
   bool needs_layout_ = true;
   std::vector<Measurement> measurements_;  // The latest ones, the oldest first.
   std::vector<std::unique_ptr<Widget>> children_;

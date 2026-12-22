@@ -17,6 +17,7 @@ mimikit_sources = files(
   'ui/flex.cpp',
   'ui/painter.cpp',
   'ui/root.cpp',
+  'ui/scroll.cpp',
   'ui/text.cpp',
   'ui/widget.cpp',
 )

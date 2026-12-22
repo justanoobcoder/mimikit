@@ -1,0 +1,519 @@
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "scene/frame.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// Gives its child a height, whatever the parent offers.
+class Fixed : public Widget {
+ public:
+  Fixed(float height, Element child) : Widget(Role::kGroup), height_(height) {
+    Append(std::move(child).Take());
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    children()[0]->Measure({.max = {.width = constraints.max.width, .height = height_}}, context);
+    return {.width = 50, .height = height_};
+  }
+
+  void OnArrange(LayoutContext& context) override {
+    children()[0]->Arrange(
+      {.x = bounds().x, .y = bounds().y, .width = bounds().width, .height = height_}, context);
+  }
+
+ private:
+  float height_;
+};
+
+// Takes the pointer itself, and records where its events were.
+class Recorder : public Fixed {
+ public:
+  using Fixed::Fixed;
+
+  Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
+  void OnPointer(const PointerEvent& event) override { positions.push_back(event.position); }
+
+  std::vector<Point> positions;
+};
+
+Element WithHeight(float height, Element child) {
+  return Element(std::make_unique<Fixed>(height, std::move(child)));
+}
+
+// A Scroll for a tree that is being built, and a pointer to look at it later.
+struct View {
+  explicit View(Element child) : View(Scroll(std::move(child)).Take()) {}
+  explicit View(std::unique_ptr<Widget> made) : widget(made.get()), element(std::move(made)) {}
+
+  float offset() const { return widget->scroll_offset().y; }
+
+  Widget* widget;
+  Element element;
+};
+
+// `count` boxes of 50 by `height` below each other.
+Element Boxes(int count, float height = 30, std::vector<Probe*>* probes = nullptr) {
+  std::vector<Element> list;
+  for (int i = 0; i < count; ++i) {
+    Box box(50, height);
+    if (probes != nullptr) {
+      probes->push_back(box.probe);
+    }
+    list.push_back(std::move(box.element));
+  }
+  return detail::MakeColumn({.align = Align::kStart}, std::move(list));
+}
+
+void Wheel(TestWindow& window, float delta, float y = 10, float x = 10) {
+  window.root.OnScroll({.position = {.x = x, .y = y}, .delta = {.y = delta}});
+}
+void Send(TestWindow& window, PointerAction action, float y,
+          PointerButton button = PointerButton::kNone) {
+  window.root.OnPointer({.action = action, .position = {.x = 10, .y = y}, .button = button});
+}
+void Press(TestWindow& window, float y) {
+  Send(window, PointerAction::kPress, y, PointerButton::kPrimary);
+}
+void Release(TestWindow& window, float y) {
+  Send(window, PointerAction::kRelease, y, PointerButton::kPrimary);
+}
+void Down(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
+  window.root.OnKey({.key = key, .modifiers = modifiers});
+}
+
+std::vector<RoundedRect> Rects(const Frame& frame) {
+  std::vector<RoundedRect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      rects.push_back(*rect);
+    }
+  }
+  return rects;
+}
+
+bool HasIndicator(const RoundedRect& rect) { return rect.fill == style::kScrollbarColor; }
+bool HasRing(const RoundedRect& rect) { return rect.border_color == style::kRingColor; }
+
+// Buttons "0", "1", ... in a column without gaps.
+Element Buttons(int count, std::string& clicked) {
+  std::vector<Element> list;
+  for (int i = 0; i < count; ++i) {
+    const std::string name = std::to_string(i);
+    list.push_back(Button({.label = name, .on_click = [&clicked, name] { clicked += name; }}));
+  }
+  return detail::MakeColumn({}, std::move(list));
+}
+
+float ButtonHeight() { return TextSize("0").height + (2 * style::kButtonPaddingY); }
+
+TEST_CASE("the wheel scrolls and stops at both ends") {
+  View view(Boxes(10));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, -10);
+  CHECK(view.offset() == 0);
+  Wheel(window, 48);
+  CHECK(view.offset() == 48);
+  CHECK(window.invalidations == 1);
+  CHECK(Rects(window.Paint()).at(0).rect.y == 30 - 48);
+  Wheel(window, 1000);
+  CHECK(view.offset() == 200);
+  window.Paint();
+  window.invalidations = 0;
+  Wheel(window, 1);
+  window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.x = -48}});
+  CHECK(view.offset() == 200);
+  CHECK(window.invalidations == 0);
+}
+
+TEST_CASE("the offset follows content that shrinks and a window that grows") {
+  const Signal<std::string> text("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
+  View view{Text(text)};
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  const float height = TextSize(text.get()).height;
+  REQUIRE(height > 150);
+  Wheel(window, 1000);
+  CHECK(view.offset() == height - 100);
+  window.Paint(200, 150);
+  CHECK(view.offset() == height - 150);
+  window.Paint(200, 100);
+  CHECK(view.offset() == height - 150);
+  text.set("1\n2");
+  window.Paint();
+  CHECK(view.offset() == 0);
+}
+
+TEST_CASE("in a Column a growing Scroll gets the space that is left") {
+  View view(Boxes(10));
+  TestWindow window(Column({}, Box(10, 40).element, Grow(std::move(view.element))));
+  window.Paint();
+  CHECK(view.widget->bounds() == Rect{.y = 40, .width = 200, .height = 60});
+  Wheel(window, 1000, 50);
+  CHECK(view.offset() == 240);
+}
+
+TEST_CASE("an inner Scroll scrolls first, and the outer one when it is at its end") {
+  View inner(Boxes(5));
+  Widget* const inner_widget = inner.widget;
+  View outer(Column({}, WithHeight(60, std::move(inner.element)), Box(10, 200).element));
+  TestWindow window(std::move(outer.element));
+  window.Paint();
+  const auto inner_offset = [inner_widget] { return inner_widget->scroll_offset().y; };
+  Wheel(window, 80);
+  CHECK(inner_offset() == 80);
+  Wheel(window, 48);
+  CHECK(inner_offset() == 90);
+  CHECK(outer.offset() == 0);
+  Wheel(window, 48);
+  CHECK(outer.offset() == 48);
+  // The inner one has moved up, and only 12 pixels of it are left in view.
+  Wheel(window, -20);
+  CHECK(inner_offset() == 70);
+  Wheel(window, -20, 40);
+  CHECK(outer.offset() == 28);
+  CHECK(inner_offset() == 70);
+}
+
+TEST_CASE("the wheel over a widget in a Scroll scrolls it") {
+  std::string clicked;
+  View view(Buttons(20, clicked));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, 30);
+  CHECK(view.offset() == 30);
+}
+
+TEST_CASE("scrolling lays nothing out") {
+  std::vector<Probe*> rows;
+  View view(Boxes(1000, 20, &rows));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  const int measures = rows[0]->measures();
+  const int arranges = rows[0]->arranges();
+  Wheel(window, 500);
+  window.Paint();
+  Wheel(window, -100);
+  window.Paint();
+  CHECK(std::ranges::all_of(rows, [&](const Probe* row) {
+    return row->measures() == measures && row->arranges() == arranges;
+  }));
+}
+
+TEST_CASE("only what is in view is painted") {
+  View view(Boxes(1000, 20));
+  TestWindow window(std::move(view.element));
+  // Five rows and the indicator.
+  CHECK(Rects(window.Paint()).size() == 6);
+  Wheel(window, 10);
+  CHECK(Rects(window.Paint()).size() == 7);
+}
+
+TEST_CASE("a child that reaches past its parent into view is painted") {
+  // The first box of the content is 10 high and holds one of 80.
+  auto tall = std::make_unique<Box>(50, 80);
+  auto column = Column({}, std::move(tall->element));
+  View view(Column({}, WithHeight(10, std::move(column)), Box(10, 200).element));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, 40);
+  const std::vector<RoundedRect> rects = Rects(window.Paint());
+  CHECK(std::ranges::any_of(rects, [](const RoundedRect& r) { return r.rect.height == 80; }));
+}
+
+TEST_CASE("widgets outside the window are not painted") {
+  TestWindow window(Boxes(10));
+  CHECK(Rects(window.Paint()).size() == 4);
+}
+
+TEST_CASE("clips nest in the frame") {
+  View inner(Boxes(5));
+  View outer(Column({}, Box(10, 70).element, WithHeight(60, std::move(inner.element))));
+  TestWindow window(std::move(outer.element));
+  const auto clips = [&window] {
+    std::vector<std::optional<Rect>> list;
+    for (const FrameItem& item : window.Paint().items) {
+      if (const auto* clip = std::get_if<SetClip>(&item)) {
+        list.push_back(clip->rect);
+      }
+    }
+    return list;
+  };
+  const Rect window_rect{.width = 200, .height = 100};
+  CHECK(clips() == std::vector<std::optional<Rect>>{
+                     window_rect, Rect{.y = 70, .width = 200, .height = 30}, window_rect, {}});
+  Wheel(window, 30);
+  CHECK(clips() == std::vector<std::optional<Rect>>{
+                     window_rect, Rect{.y = 40, .width = 200, .height = 60}, window_rect, {}});
+}
+
+TEST_CASE("the content moves by whole physical pixels") {
+  View view(Boxes(10));
+  TestWindow window(std::move(view.element));
+  window.Paint(200, 100, 1.25F);
+  Wheel(window, 0.3F);
+  CHECK(Rects(window.Paint(200, 100, 1.25F)).at(0).rect.y == 0);
+}
+
+TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(Column({}, WithHeight(60, std::move(view.element)), Box(10, 40).element));
+  window.Paint();
+  Press(window, 70);
+  Release(window, 70);
+  CHECK(clicked.empty());
+  Wheel(window, 2 * ButtonHeight());
+  window.Paint();
+  Press(window, 5);
+  Release(window, 5);
+  CHECK(clicked == "2");
+}
+
+TEST_CASE("positions of pointer events are in the coordinates of the widget") {
+  auto target = std::make_unique<Recorder>(300, Box(10, 10).element);
+  Recorder* const recorder = target.get();
+  View view(Column({}, Element(std::move(target))));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, 25);
+  window.Paint();
+  window.root.OnPointer({.position = {.x = 120, .y = 40}});
+  REQUIRE(!recorder->positions.empty());
+  CHECK(recorder->positions.back() == Point{.x = 120, .y = 65});
+}
+
+TEST_CASE("the widget that a scroll brings under a still pointer is hovered") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Send(window, PointerAction::kMove, 5);
+  CHECK(Rects(window.Paint()).at(0).fill == style::kButtonHoveredColor);
+  // The second button comes to where the first was.
+  Wheel(window, ButtonHeight(), 5);
+  const std::vector<RoundedRect> rects = Rects(window.Paint());
+  CHECK(std::ranges::count(rects, style::kButtonHoveredColor, &RoundedRect::fill) == 1);
+  const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
+  REQUIRE(hovered != rects.end());
+  CHECK(Contains(hovered->rect, {.x = 10, .y = 5}));
+  Press(window, 5);
+  Release(window, 5);
+  CHECK(clicked == "1");
+}
+
+TEST_CASE("a press stays on its button while the Scroll scrolls") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Press(window, 5);
+  Wheel(window, ButtonHeight(), 5);
+  const std::vector<RoundedRect> rects = Rects(window.Paint());
+  // Nothing is hovered, as the pointer is on another button now.
+  CHECK(std::ranges::count(rects, style::kButtonColor, &RoundedRect::fill) ==
+        static_cast<long>(rects.size()) - 1);
+  CHECK(view.offset() == ButtonHeight());
+  SUBCASE("a release there does not click") {
+    Release(window, 5);
+    CHECK(clicked.empty());
+  }
+  SUBCASE("scrolled back, the release clicks") {
+    Wheel(window, -ButtonHeight(), 5);
+    window.Paint();
+    Release(window, 5);
+    CHECK(clicked == "0");
+  }
+}
+
+TEST_CASE("keys scroll a Scroll that has the focus itself") {
+  View view(Boxes(20));
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  CHECK(std::ranges::none_of(Rects(window.Paint()), HasRing));
+  Down(window, Key::kTab);
+  CHECK(std::ranges::any_of(Rects(window.Paint()), HasRing));
+  Down(window, Key::kDown);
+  CHECK(view.offset() == style::kScrollLine);
+  Down(window, Key::kUp);
+  CHECK(view.offset() == 0);
+  Down(window, Key::kPageDown);
+  CHECK(view.offset() == 100 - style::kScrollLine);
+  Down(window, Key::kPageUp);
+  CHECK(view.offset() == 0);
+  Down(window, Key::kEnd);
+  CHECK(view.offset() == 500);
+  Down(window, Key::kHome);
+  CHECK(view.offset() == 0);
+  Down(window, Key::kDown, {.control = true});
+  window.root.OnKey({.key = Key::kDown, .pressed = false});
+  CHECK(view.offset() == 0);
+}
+
+TEST_CASE("keys that a widget in a Scroll does not take scroll it, then the one around it") {
+  std::string clicked;
+  View inner(Buttons(3, clicked));
+  Widget* const inner_widget = inner.widget;
+  View outer(Column({}, WithHeight(60, std::move(inner.element)), Box(10, 200).element));
+  TestWindow window(std::move(outer.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.Paint();
+  Down(window, Key::kEnd);
+  CHECK(inner_widget->scroll_offset().y == (3 * ButtonHeight()) - 60);
+  CHECK(outer.offset() == 0);
+  Down(window, Key::kEnd);
+  CHECK(outer.offset() == 160);
+}
+
+TEST_CASE("a Scroll can have the focus only if it does not fit and nothing in it can") {
+  std::string clicked;
+  View fits(Boxes(2));
+  View buttons(Buttons(10, clicked));
+  View plain(Boxes(10));
+  Widget* const widgets[] = {fits.widget, buttons.widget, plain.widget};
+  TestWindow window(
+    Row({}, std::move(fits.element), std::move(buttons.element), std::move(plain.element)));
+  window.Paint(400, 100);
+  CHECK(!widgets[0]->focusable());
+  CHECK(!widgets[1]->focusable());
+  CHECK(widgets[2]->focusable());
+}
+
+TEST_CASE("Tab scrolls the focused widget into view, and no further than needed") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const float height = ButtonHeight();
+  const auto tab = [&window](bool backwards = false) {
+    Down(window, Key::kTab, {.shift = backwards});
+    window.Paint();
+  };
+  tab();
+  CHECK(view.offset() == 0);
+  for (int i = 0; i < 5; ++i) {
+    tab();
+  }
+  CHECK(view.offset() == doctest::Approx((6 * height) - 100));
+  tab(true);
+  CHECK(view.offset() == doctest::Approx((6 * height) - 100));
+  for (int i = 0; i < 4; ++i) {
+    tab(true);
+  }
+  CHECK(view.offset() == 0);
+  // Backwards from the first to the last.
+  tab(true);
+  CHECK(view.offset() == doctest::Approx((10 * height) - 100));
+  // Scrolled away again, the only way the focus can go brings it back.
+  Wheel(window, -1000);
+  window.Paint();
+  tab();
+  CHECK(view.offset() == 0);
+}
+
+TEST_CASE("a press does not scroll what it focuses into view") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 99);
+  Release(window, 99);
+  window.Paint();
+  CHECK(view.offset() == 0);
+}
+
+TEST_CASE("Tab scrolls through nested Scrolls") {
+  std::string clicked;
+  View inner(Buttons(10, clicked));
+  Widget* const inner_widget = inner.widget;
+  View outer(Column({}, Box(10, 300).element, WithHeight(60, std::move(inner.element)),
+                    Box(10, 300).element));
+  TestWindow window(std::move(outer.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  for (int i = 0; i < 6; ++i) {
+    Down(window, Key::kTab);
+    window.Paint();
+  }
+  // The sixth button is at the bottom of the inner one, which ends at the bottom of the window.
+  CHECK(inner_widget->scroll_offset().y == doctest::Approx((6 * ButtonHeight()) - 60));
+  CHECK(outer.offset() == doctest::Approx(260));
+  Press(window, 99);
+  Release(window, 99);
+  CHECK(clicked == "5");
+}
+
+TEST_CASE("the indicator shows how much is in view and where") {
+  View view(Boxes(10));
+  TestWindow window(std::move(view.element));
+  const auto indicator = [&window](float height = 100) {
+    return Rects(window.Paint(200, height)).back();
+  };
+  const float x = 200 - style::kScrollbarMargin - style::kScrollbarWidth;
+  const float track = 100 - (2 * style::kScrollbarMargin);
+  RoundedRect shown = indicator();
+  CHECK(HasIndicator(shown));
+  CHECK(shown.rect == Rect{.x = x, .y = 2, .width = style::kScrollbarWidth, .height = 32});
+  CHECK(shown.radius == style::kScrollbarWidth / 2);
+  Wheel(window, 1000);
+  shown = indicator();
+  CHECK(shown.rect.y + shown.rect.height == doctest::Approx(2 + track));
+  CHECK(!HasIndicator(indicator(300)));
+  // In a low window it has a least length.
+  CHECK(indicator(40).rect.height == style::kScrollbarMinLength);
+  CHECK(indicator(10).rect.height == 6);
+}
+
+TEST_CASE("the rows of a For and the content of an If are painted and scroll") {
+  const Signal<std::vector<int>> rows({0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+  const auto list = [rows] {
+    return For(
+      rows, [](int row) { return row; },
+      [](const Signal<int>& row) {
+        return If(true, [row] { return Text([row] { return std::to_string(row.get()); }); });
+      });
+  };
+  const auto painted = [](TestWindow& window) { return Runs(window.Paint(100, 40)).size(); };
+  SUBCASE("directly in a Scroll") {
+    TestWindow window(Scroll(list()));
+    const size_t visible = painted(window);
+    CHECK(visible > 0);
+    CHECK(visible < 10);
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
+    CHECK(painted(window) > 0);
+  }
+  SUBCASE("in a Column") {
+    TestWindow window(Scroll(Column({}, list())));
+    const size_t visible = painted(window);
+    CHECK(visible > 0);
+    CHECK(visible < 10);
+    // A row that comes later is laid out and painted too.
+    rows.set({0});
+    CHECK(painted(window) == 1);
+    rows.set({0, 1});
+    CHECK(painted(window) == 2);
+  }
+}
+
+}  // namespace
+}  // namespace mimikit

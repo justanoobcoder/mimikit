@@ -171,6 +171,8 @@ TEST_CASE("a change to a window that has closed is harmless") {
   f.Open([text] { return Text(text); });
   f.Open();
   f.Show(0);
+  // Closing would drop the first frame if it still waited.
+  REQUIRE(f.Frames() == 1);
   f.platform->delegate(0).OnCloseRequested();
   text.set("two");
   CHECK(f.app->Run() == EXIT_SUCCESS);

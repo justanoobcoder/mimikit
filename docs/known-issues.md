@@ -77,9 +77,18 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Layout
 
 - **Nothing shrinks in a row.** Children get their width from left to right, so long text before a button leaves it no
-  room, and text that gets no width puts each letter on its own line. Make the text grow, which gives it what the others
-  leave. Shrinking would need each widget to tell its smallest width.
-- **Widgets outside the window are painted too.** The renderer leaves them out, but they cost a frame item each.
+  room, and text that gets no width puts each letter on its own line, where it has no area and is not painted. Make the
+  text grow, which gives it what the others leave. Shrinking would need each widget to tell its smallest width.
+- **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content and reaches past the column,
+  because nothing shrinks in a column either.
+- **Every child is still looked at when painting**, to see whether it is in view. This is one comparison each; a list of
+  very many rows needs the virtualized `ListView` of milestone 5.
+
+## Scrolling
+
+- **Only vertical.** Horizontal wheel and touchpad movements are ignored.
+- **The position indicator cannot be dragged**, and a press on it goes to what is under it.
+- **The keys only scroll while the focus is in the `Scroll`**: without a focus, no key goes anywhere.
 
 ## Signals
 

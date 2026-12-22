@@ -235,6 +235,16 @@ Element Row(FlexOptions options, Children... children) {
 // less does not grow. Returns the same element.
 Element Grow(Element element, float factor = 1);
 
+// Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
+// focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
+// Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator
+// at the right shows the position when the child does not fit. A Scroll that does not fit and has
+// nothing focusable in it can have the focus itself.
+//
+// A Scroll wants the size of its child. A Column lets its children be as high as they like, so
+// there a Scroll must be wrapped in Grow to get only the height that is left.
+Element Scroll(Element child);
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_WIDGETS_HPP_

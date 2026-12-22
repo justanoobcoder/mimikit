@@ -101,7 +101,7 @@ A `Column` or `Row` first measures the children that do not grow: a column lets 
 gives each at most the width that the ones before it left. Growing children then share the rest by their factors,
 starting from nothing, not from their own size. Without a bound on the length, the container reports one that gives each
 growing child at least its own size when shared by factor, because it is arranged in a bounded length afterwards.
-Children that do not fit reach past the end, and nothing clips them.
+Children that do not fit reach past the end, and nothing clips them but a `Scroll` around them.
 
 ### Changing structure
 
@@ -125,6 +125,24 @@ update does not run its effects in it. Builders and keys run untracked.
 A text widget keeps a `PreparedText`, which it makes again only when the text changes, and its `TextLayout`, which it
 wraps again only for another width.
 
+### Scrolling
+
+A `Scroll` arranges its child once, as if not scrolled, in the child's own height. The offset is state of the widget,
+and scrolling only asks for a repaint: nothing is measured or arranged, so its cost does not grow with the content. The
+layout clamps the offset again when the content or the `Scroll` changes size.
+
+So inside a `Scroll`, `bounds()` are not window coordinates. A widget reports how far it shows its children moved in
+`scroll_offset`, which is applied by `Painter::PushClip`, by `HitTest` of the `Scroll` on the way down, and by
+`Widget::FromWindow`, with which the `Root` translates the position of a pointer event. Re-arranging the content instead
+would keep one coordinate system, but walk the whole content on every scroll.
+
+The wheel goes to the widget under the pointer, also during a press on another one, and then up until a widget uses it;
+a `Scroll` uses it unless it is at that end already. Keys bubble to a `Scroll` in the same way. After Tab moved the
+focus, the next `Paint` asks every ancestor, from the inside out, to `Reveal` the focused widget. A press is kept while
+the content moves under it, so its button looks released until the content is scrolled back.
+
+A `Scroll` is focusable when its content does not fit and has nothing focusable, as in browsers.
+
 ### Events and focus
 
 A `Root` takes the pointer, key and focus events of its window and hands them to widgets through virtual handlers. Each
@@ -132,7 +150,7 @@ call opens a `Batch`, so effects, which may remove widgets, run after the handle
 widget or one above it.
 
 - **Hit testing.** `Widget::HitTest` returns the deepest widget whose bounds contain the point, later children on top. A
-  widget overrides it to take the pointer from its children or, as a clipping parent will, to limit them.
+  widget overrides it to take the pointer from its children or, like `Scroll`, to limit them.
 - **Hover.** The `Root` remembers where the pointer is and hit tests again on every pointer event and in `Paint`, after
   the layout and before painting. So a widget that moved under a still pointer is found in the same frame.
 - **Capture.** A press of the primary button captures the pointer: the pressed widget gets every pointer event until the
@@ -154,6 +172,12 @@ when its look differs from the last one. When disabled it calls `DropInput`.
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a
 scale such as 1.25 and rectangles that share an edge still do. It leaves the origins of text to the renderer.
+
+It keeps a stack of clips, each inside the one before, and writes a `SetClip` whenever the top changes. A clip may also
+move what is drawn in it, by whole physical pixels, so that boxes and text move together. `Widget::Paint` leaves out
+each child that lies wholly outside the clip, or outside the window. Children may reach past their parent, so what
+counts is the area that `Arrange` computed for the child and everything below it, which ends at the bounds of a widget
+that clips.
 
 ## The life of a frame
 

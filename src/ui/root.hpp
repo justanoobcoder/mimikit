@@ -32,6 +32,8 @@ class Root {
   // that effects run once the widgets have handled it.
 
   void OnPointer(const PointerEvent& event);
+  // Goes to the widget under the pointer, and up until one uses it.
+  void OnScroll(const ScrollEvent& event);
   // Tab and Shift+Tab move the focus; other keys go to the focused widget.
   void OnKey(const KeyEvent& event);
   // Whether the window has the keyboard focus; it does not until this says so.
@@ -52,7 +54,8 @@ class Root {
   void UpdateHover();
   void SetHover(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
-  // Focuses the next widget in tree order, or the one before, and shows the ring.
+  // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
+  // Paint scroll to it.
   void MoveFocus(bool backwards);
   void CancelPress();
 
@@ -65,7 +68,8 @@ class Root {
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
-  bool ring_ = false;  // The focus was last moved with the keyboard.
+  bool ring_ = false;          // The focus was last moved with the keyboard.
+  bool reveal_focus_ = false;  // The next Paint scrolls to the focused widget.
   bool window_focused_ = false;
   // Destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;

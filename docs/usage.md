@@ -72,6 +72,16 @@ ui::Row({.gap = 8},
         ui::Grow(ui::Text("takes the rest")));
 ```
 
+`Scroll(child)` shows content that may be higher than the space for it. It takes the wheel, touchpads and, while the
+focus is in it, the arrow, Page Up, Page Down, Home and End keys, and keeps the widget that Tab moves to in view. In a
+`Column`, wrap it in `Grow`, so that it gets the height that is left and not that of its content:
+
+```cpp
+ui::Column({},
+           ui::Text("Files", {.size = 24}),
+           ui::Grow(ui::Scroll(ui::Column({.gap = 4, .padding = 8}, ui::Text("a"), ui::Text("b")))));
+```
+
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.
 
 ## Changing structure

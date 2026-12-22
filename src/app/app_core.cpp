@@ -78,6 +78,8 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     // A Root opens a Batch for each event itself.
     .on_pointer =
       [this, id](const PointerEvent& event) { windows_.find(id)->second.root->OnPointer(event); },
+    .on_scroll =
+      [this, id](const ScrollEvent& event) { windows_.find(id)->second.root->OnScroll(event); },
     .on_key = [this, id](const KeyEvent& event) { windows_.find(id)->second.root->OnKey(event); },
     .on_focus_change =
       [this, id](bool focused) { windows_.find(id)->second.root->OnFocusChange(focused); },

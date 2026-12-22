@@ -1,6 +1,8 @@
 #ifndef MIMIKIT_UI_PAINTER_HPP_
 #define MIMIKIT_UI_PAINTER_HPP_
 
+#include <vector>
+
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
@@ -11,8 +13,16 @@ namespace mimikit {
 // What widgets draw with: appends to a frame, back to front.
 class Painter {
  public:
-  // `frame` must have its scale and outlive the painter.
-  explicit Painter(Frame& frame) : frame_(frame) {}
+  // `frame` must have its scale and outlive the painter. `size` is that of the window.
+  Painter(Frame& frame, Size size)
+      : frame_(frame), states_{{.clip = {.width = size.width, .height = size.height}}} {}
+
+  // Until the matching PopClip, draws only within `area` and the clips around it, and shows
+  // everything `offset` further up and left than it says, in whole physical pixels.
+  void PushClip(const Rect& area, Point offset);
+  void PopClip();
+  // Whether anything drawn within `rect` could be seen.
+  bool Visible(const Rect& rect) const;
 
   // Draws a rectangle with its edges moved to the nearest physical pixels, so that they are sharp
   // at any scale. Rectangles that share an edge still do.
@@ -22,7 +32,18 @@ class Painter {
   void DrawText(const TextLayout& layout, Point origin, Color color);
 
  private:
+  struct State {
+    Rect clip{};     // In window coordinates.
+    Point offset{};  // Of all clips together.
+  };
+
+  // Returns `rect` where it is shown in the window.
+  Rect Shown(const Rect& rect) const;
+  // Rounds a length to whole physical pixels.
+  float Snap(float length) const;
+
   Frame& frame_;
+  std::vector<State> states_;  // The window, then one for each clip.
 };
 
 }  // namespace mimikit

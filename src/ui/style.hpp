@@ -24,6 +24,14 @@ inline constexpr float kButtonPaddingY = 6;
 inline constexpr Color kRingColor{.red = 0.2F, .green = 0.45F, .blue = 0.9F};
 inline constexpr float kRingWidth = 2;
 
+// How far Up and Down scroll.
+inline constexpr float kScrollLine = 40;
+// The indicator of the position of a Scroll, at its right edge.
+inline constexpr Color kScrollbarColor{.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.35F};
+inline constexpr float kScrollbarWidth = 4;
+inline constexpr float kScrollbarMargin = 2;  // Around it.
+inline constexpr float kScrollbarMinLength = 24;
+
 }  // namespace mimikit::style
 
 #endif  // MIMIKIT_UI_STYLE_HPP_

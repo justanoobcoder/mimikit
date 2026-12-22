@@ -47,11 +47,14 @@ void Widget::Arrange(const Rect& rect, LayoutContext& context) {
   bounds_ = rect;
   needs_layout_ = false;
   OnArrange(context);
+  UpdateExtent();
 }
 
 void Widget::Paint(Painter& painter) {
   for (const std::unique_ptr<Widget>& child : children_) {
-    child->Paint(painter);
+    if (painter.Visible(child->extent_)) {
+      child->Paint(painter);
+    }
   }
 }
 
@@ -67,6 +70,24 @@ void Widget::Enclose() {
   }
   bounds_ = around;
   needs_layout_ = false;
+  UpdateExtent();
+}
+
+void Widget::UpdateExtent() {
+  extent_ = bounds_;
+  if (!clips_children()) {
+    for (const std::unique_ptr<Widget>& child : children_) {
+      extent_ = Unite(extent_, child->extent_);
+    }
+  }
+}
+
+Point Widget::FromWindow(Point point) const {
+  for (const Widget* above = parent_; above != nullptr; above = above->parent_) {
+    const Point offset = above->scroll_offset();
+    point = {.x = point.x + offset.x, .y = point.y + offset.y};
+  }
+  return point;
 }
 
 Widget* Widget::HitTest(Point point) {

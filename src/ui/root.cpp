@@ -30,6 +30,14 @@ void CollectFocusable(Widget& widget, std::vector<Widget*>& list) {
   }
 }
 
+// Scrolls everything around `widget` so that it can be seen.
+void ScrollIntoView(const Widget& widget) {
+  Rect area = widget.bounds();
+  for (Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
+    area = above->Reveal(area);
+  }
+}
+
 }  // namespace
 
 Root::Root(Shaper& shaper, Element content, std::function<void()> on_invalidate,
@@ -63,11 +71,24 @@ void Root::OnPointer(const PointerEvent& event) {
   }
   // The members are read again after each call, which may have removed widgets.
   if (Widget* target = pressed_ != nullptr ? pressed_ : hovered_) {
-    target->OnPointer(event);
+    PointerEvent local = event;
+    local.position = target->FromWindow(event.position);
+    target->OnPointer(local);
   }
   if (event.action == PointerAction::kRelease && event.button == PointerButton::kPrimary) {
     pressed_ = nullptr;
     UpdateHover();
+  }
+}
+
+void Root::OnScroll(const ScrollEvent& event) {
+  const Batch batch;
+  // Not the hovered widget, which is none while a press is elsewhere.
+  for (Widget* widget = content_->HitTest(event.position); widget != nullptr;
+       widget = widget->parent()) {
+    if (widget->OnScroll(event.delta)) {
+      return;
+    }
   }
 }
 
@@ -107,11 +128,14 @@ void Root::Paint(Size size, Frame& frame) {
     error_reported_ = true;
     on_error_(*context.error);
   }
-  // Layout may have moved another widget under the pointer.
+  if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
+    ScrollIntoView(*focused_);
+  }
+  // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
   frame.background = style::kBackground;
-  Painter painter(frame);
+  Painter painter(frame, size);
   content_->Paint(painter);
 }
 
@@ -183,6 +207,9 @@ void Root::MoveFocus(bool backwards) {
     next = (current + (backwards ? count - 1 : 1)) % count;
   }
   SetFocus(list[next], true);
+  reveal_focus_ = true;
+  // Also when the focus stayed where it was, out of sight.
+  Invalidate();
 }
 
 void Root::CancelPress() {

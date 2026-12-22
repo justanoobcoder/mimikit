@@ -8,6 +8,7 @@
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/image.hpp"
 #include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"

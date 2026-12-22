@@ -7,6 +7,7 @@ mimikit_sources = files(
   'core/font_face.cpp',
   'core/geometry.cpp',
   'image/decoder.cpp',
+  'image/image_state.cpp',
   'image/svg_decoder.cpp',
   'image/svg_guard.cpp',
   'platform/linux/fontconfig_provider.cpp',

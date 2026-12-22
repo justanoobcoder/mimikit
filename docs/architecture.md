@@ -6,11 +6,11 @@ How the code works today. Why it was built this way, and what comes next, is in 
 
 | Directory | What it holds | May use |
 |---|---|---|
-| `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element`, the widgets and `App` | The standard library |
+| `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element`, the widgets, `ImageSource` and `App` | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once. `Bitmap`: a decoded image, shared between threads | |
-| `src/image` | [Decoding images](#images) | libpng, libturbojpeg and lunasvg |
+| `src/image` | [Decoding images](#images), and what an `ImageSource` holds | libpng, libturbojpeg and lunasvg |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -469,6 +469,20 @@ decodes. A JPEG is turned as its EXIF orientation says.
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
 `ReadImageFile` reads only regular files.
+
+### Sources
+
+The copies of an `ImageSource` share a `detail::ImageState`, which belongs to the UI thread. A widget asks it with
+`Request` for a size in pixels, as a color image or a mask. If the bitmap is not there, the state makes one `detail::Job`
+for it, however often it is asked meanwhile, and the widget gives it to the workers. The job holds the path or the bytes
+itself and only a weak pointer to the state, which it uses after it has run, back on the UI thread. Then the state's
+signal changes, so that an effect that asked runs again.
+
+- A color bitmap belongs to the widgets that show it: the state keeps a weak pointer for each size, and holds the bitmap
+  itself only until it is first asked for. Once the natural size is known, a request is answered by any bitmap of the
+  size that it would be decoded at.
+- A mask is small and stays with the state.
+- A failure is remembered for the source and not tried again.
 
 An SVG is drawn by lunasvg at exactly the wanted size, in its own shape. lunasvg trusts its input, so `GuardSvg`
 (`src/image/svg_guard.hpp`) reads the document first:

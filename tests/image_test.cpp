@@ -1,3 +1,5 @@
+#include "mimikit/image.hpp"
+
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -10,8 +12,11 @@
 #include <fstream>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -20,6 +25,9 @@
 
 #include "core/pixel_size.hpp"
 #include "image/decoder.hpp"
+#include "image/image_state.hpp"
+#include "mimikit/app.hpp"
+#include "mimikit/signal.hpp"
 #include "scene/bitmap.hpp"
 
 namespace mimikit {
@@ -517,6 +525,137 @@ TEST_CASE("only regular files are read") {
   CHECK_FALSE(ReadImageFile(dir / "fifo").has_value());
   CHECK_FALSE(ReadImageFile("/dev/zero").has_value());
   std::filesystem::remove_all(dir);
+}
+
+// The jobs of sources, run by hand.
+struct Jobs {
+  std::vector<std::unique_ptr<detail::Job>> waiting;
+  int started = 0;
+
+  std::shared_ptr<const Bitmap> Request(const ImageSource& source,
+                                        std::optional<PixelSize> size = std::nullopt,
+                                        bool mask = false) {
+    return source.state()->Request(size, mask, [this](std::unique_ptr<detail::Job> job) {
+      ++started;
+      waiting.push_back(std::move(job));
+    });
+  }
+
+  // As WorkerPool does: on another thread, then back on this one.
+  void Finish() {
+    for (const auto& job : std::exchange(waiting, {})) {
+      std::jthread([&job] { job->Run(); }).join();
+      job->Finish();
+    }
+  }
+};
+
+ImageSource PngSource(uint32_t side) {
+  return ImageSource::Bytes(MakeRgbaPng(side, side, Noise(size_t{side} * side * 4)));
+}
+
+TEST_CASE("sources are equal when they are copies") {
+  const ImageSource source = ImageSource::Bytes("<svg/>");
+  // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the copy is what is tested.
+  const ImageSource copy = source;
+  CHECK(copy == source);
+  CHECK(source != ImageSource::Bytes("<svg/>"));
+  CHECK(ImageSource() == ImageSource());
+  CHECK(ImageSource().state() == nullptr);
+}
+
+TEST_CASE("equal requests of a source start one job, and its end is followed") {
+  const ImageSource source = PngSource(40);
+  Jobs jobs;
+  std::shared_ptr<const Bitmap> first;
+  std::shared_ptr<const Bitmap> second;
+  int runs = 0;
+  const Effect effect([&] {
+    ++runs;
+    first = jobs.Request(source, PixelSize{10, 10});
+  });
+  CHECK(jobs.Request(source, PixelSize{10, 10}) == nullptr);
+  CHECK(jobs.started == 1);
+  CHECK_FALSE(source.state()->natural_size().has_value());
+
+  jobs.Finish();
+  CHECK(runs == 2);
+  CHECK(source.state()->natural_size() == PixelSize{40, 40});
+  CHECK_FALSE(source.state()->failed());
+  REQUIRE(first != nullptr);
+  CHECK(first->size() == PixelSize{10, 10});
+  // Also for a size that is reduced to the same.
+  second = jobs.Request(source, PixelSize{8, 8});
+  CHECK(second == first);
+  CHECK(jobs.started == 1);
+}
+
+TEST_CASE("sizes that reduce to the same share a job once the natural size is known") {
+  const ImageSource source = PngSource(40);
+  Jobs jobs;
+  jobs.Request(source);
+  jobs.Finish();
+  jobs.Request(source, PixelSize{10, 10});
+  jobs.Request(source, PixelSize{9, 9});
+  CHECK(jobs.started == 2);
+  jobs.Request(source, PixelSize{10, 10}, true);
+  CHECK(jobs.started == 3);
+}
+
+TEST_CASE("a color image is freed with the last that shows it, a mask stays") {
+  const ImageSource source = PngSource(4);
+  Jobs jobs;
+  jobs.Request(source);
+  jobs.Request(source, std::nullopt, true);
+  jobs.Finish();
+  std::shared_ptr<const Bitmap> color = jobs.Request(source);
+  std::shared_ptr<const Bitmap> mask = jobs.Request(source, std::nullopt, true);
+  REQUIRE(color != nullptr);
+  REQUIRE(mask != nullptr);
+  const std::weak_ptr weak_color = color;
+  const std::weak_ptr weak_mask = mask;
+  color.reset();
+  mask.reset();
+  CHECK(weak_color.expired());
+  CHECK_FALSE(weak_mask.expired());
+  CHECK(jobs.Request(source) == nullptr);
+  CHECK(jobs.started == 3);
+}
+
+TEST_CASE("a failure is remembered") {
+  const ImageSource source = ImageSource::File("/nonexistent/image.png");
+  Jobs jobs;
+  CHECK(jobs.Request(source) == nullptr);
+  jobs.Finish();
+  CHECK(source.state()->failed());
+  CHECK(jobs.Request(source) == nullptr);
+  CHECK(jobs.Request(source, PixelSize{1, 1}, true) == nullptr);
+  CHECK(jobs.started == 1);
+}
+
+TEST_CASE("a source may go before its job is finished") {
+  Jobs jobs;
+  jobs.Request(ImageSource::Bytes(Svg(kRedHalf)));
+  jobs.Request(PngSource(4));
+  jobs.Finish();
+  CHECK(jobs.started == 2);
+  // Or the job before it has run.
+  jobs.Request(PngSource(4));
+  jobs.waiting.clear();
+}
+
+TEST_CASE("an SVG source is drawn again for another size") {
+  const ImageSource source = ImageSource::Bytes(Svg(kRedHalf));
+  Jobs jobs;
+  jobs.Request(source, PixelSize{8, 8});
+  jobs.Finish();
+  const std::shared_ptr<const Bitmap> small = jobs.Request(source, PixelSize{8, 8});
+  REQUIRE(small != nullptr);
+  CHECK(small->size() == PixelSize{8, 4});
+  CHECK(jobs.Request(source, PixelSize{80, 80}) == nullptr);
+  jobs.Finish();
+  CHECK(jobs.Request(source, PixelSize{80, 80})->size() == PixelSize{80, 40});
+  CHECK(jobs.started == 2);
 }
 
 }  // namespace

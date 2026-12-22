@@ -52,8 +52,9 @@ When two goals conflict, the earlier one wins:
      nothing is left, or only a few nits. This replaces the 3-round limit in the global instructions; if a finding
      comes back after two attempts to fix it, ask the user instead of trying again.
   5. Record what is left in `docs/known-issues.md` with the reason.
-  6. Run `nix build`. If it needs a code change, go back to step 1.
-  7. Report to the user: what was fixed, what is left, and the `nix build` result.
+  6. Report to the user: what was fixed and what is left.
+- **No `nix build`** in this workflow, also not where the global instructions ask for it: it rebuilds everything each
+  time, and a library has no package to install. Build and test with meson.
 - The agent's own checklist does not cover everything wanted here, so the prompt must ask for:
   1. Bugs: memory, lifetime, data races, protocol order, unhandled errors.
   2. Dead code: unused functions, parameters, includes, options and branches that cannot run.

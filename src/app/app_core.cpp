@@ -11,6 +11,10 @@ namespace mimikit {
 AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
                  std::unique_ptr<FontProvider> fonts, AppOptions options)
     : options_(std::move(options)),
+      dark_([scheme = options_.color_scheme, system = system_dark_] {
+        const ColorScheme chosen = scheme.get();
+        return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
+      }),
       platform_(std::move(platform)),
       fonts_(std::move(fonts)),
       shaper_(*fonts_),
@@ -18,6 +22,14 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
   if (!options_.on_error) {
     options_.on_error = [](const Error& error) { std::cerr << error.message << '\n'; };
   }
+  theme_effect_.emplace([this] {
+    const Theme& chosen = dark_.get() ? kDarkTheme : kLightTheme;
+    for (auto& [id, window] : windows_) {
+      window.root->set_theme(chosen);
+    }
+  });
+  // Holds the signal and not the app, which the platform may outlive.
+  platform_->WatchColorScheme([system = system_dark_](bool dark) { system.set(dark); });
 }
 
 void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& build) {
@@ -34,6 +46,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     Report(window.error());
     return;
   }
+  root->set_theme(theme());
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
 }

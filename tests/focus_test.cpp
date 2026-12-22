@@ -523,16 +523,16 @@ TEST_CASE("a press and release on a button clicks it") {
   Buttons buttons;
   TestWindow& window = buttons.window;
   Move(window, 5, buttons.Middle(0));
-  CHECK(buttons.Fill(0) == style::kButtonHoveredColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button_hovered);
   Press(window, 5, buttons.Middle(0));
-  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button_pressed);
   CHECK(buttons.clicks == Clicks{});
   Release(window, 5, buttons.Middle(0));
   CHECK(buttons.clicks == Clicks{1, 0, 0});
-  CHECK(buttons.Fill(0) == style::kButtonHoveredColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button_hovered);
   CHECK(!buttons.Ring(0));
   Leave(window);
-  CHECK(buttons.Fill(0) == style::kButtonColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button);
 }
 
 TEST_CASE("a release outside does not click") {
@@ -540,11 +540,11 @@ TEST_CASE("a release outside does not click") {
   TestWindow& window = buttons.window;
   Press(window, 5, buttons.Middle(0));
   Move(window, 5, buttons.Middle(1));
-  CHECK(buttons.Fill(0) == style::kButtonColor);
-  CHECK(buttons.Fill(1) == style::kButtonColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button);
+  CHECK(buttons.Fill(1) == kLightTheme.button);
   Release(window, 5, buttons.Middle(1));
   CHECK(buttons.clicks == Clicks{});
-  CHECK(buttons.Fill(1) == style::kButtonHoveredColor);
+  CHECK(buttons.Fill(1) == kLightTheme.button_hovered);
 }
 
 TEST_CASE("a press that leaves the button and returns clicks") {
@@ -553,7 +553,7 @@ TEST_CASE("a press that leaves the button and returns clicks") {
   Press(window, 5, buttons.Middle(0));
   Move(window, 5, 190);
   Move(window, 5, buttons.Middle(0));
-  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button_pressed);
   Release(window, 5, buttons.Middle(0));
   CHECK(buttons.clicks == Clicks{1, 0, 0});
 }
@@ -577,7 +577,7 @@ TEST_CASE("a press given up does not click") {
   }
   SUBCASE("by disabling the button") {
     buttons.disabled[0].set(true);
-    CHECK(buttons.Fill(0) == style::kButtonDisabledColor);
+    CHECK(buttons.Fill(0) == kLightTheme.button_disabled);
     buttons.disabled[0].set(false);
   }
   Release(window, 5, buttons.Middle(0));
@@ -593,11 +593,11 @@ TEST_CASE("Enter clicks on the press and Space on the release") {
   Up(window, Key::kEnter);
   Down(window, Key::kSpace);
   CHECK(buttons.clicks == Clicks{1, 0, 0});
-  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button_pressed);
   // A modifier that joined does not keep the button down.
   Up(window, Key::kSpace, {.control = true});
   CHECK(buttons.clicks == Clicks{2, 0, 0});
-  CHECK(buttons.Fill(0) == style::kButtonColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button);
   Down(window, Key::kEnter, {.control = true});
   Down(window, Key::kSpace, {.alt = true});
   Up(window, Key::kSpace);
@@ -619,7 +619,7 @@ TEST_CASE("Space that lost the focus does not click") {
   }
   Up(window, Key::kSpace);
   CHECK(buttons.clicks == Clicks{});
-  CHECK(buttons.Fill(0) == style::kButtonColor);
+  CHECK(buttons.Fill(0) == kLightTheme.button);
 }
 
 TEST_CASE("a held Enter or Space clicks once") {
@@ -651,7 +651,7 @@ TEST_CASE("the ring of a button follows the keyboard") {
   TestWindow& window = buttons.window;
   Tab(window);
   CHECK(buttons.Ring(0));
-  CHECK(buttons.Rect(0).border_color == style::kRingColor);
+  CHECK(buttons.Rect(0).border_color == kLightTheme.ring);
   window.root.OnFocusChange(false);
   CHECK(!buttons.Ring(0));
   window.root.OnFocusChange(true);
@@ -673,14 +673,14 @@ TEST_CASE("disabled buttons are skipped, lose the focus and ignore input") {
   Move(window, 5, buttons.Middle(2));
   Press(window, 5, buttons.Middle(2));
   Release(window, 5, buttons.Middle(2));
-  CHECK(buttons.Fill(2) == style::kButtonDisabledColor);
+  CHECK(buttons.Fill(2) == kLightTheme.button_disabled);
   CHECK(buttons.clicks == Clicks{});
   buttons.disabled[0].set(true);
   Tab(window);
   Down(window, Key::kEnter);
   CHECK(buttons.clicks == Clicks{});
   buttons.Paint();
-  CHECK(Runs(buttons.frame).at(0).color == style::kDisabledTextColor);
+  CHECK(Runs(buttons.frame).at(0).color == kLightTheme.disabled_text);
 }
 
 TEST_CASE("a button that was always disabled is skipped") {
@@ -694,7 +694,7 @@ TEST_CASE("a button that was always disabled is skipped") {
   CHECK(clicks == 1);
   Move(window, 5, 5);
   const Frame frame = window.Paint();
-  CHECK(std::get<RoundedRect>(frame.items.at(0)).fill == style::kButtonDisabledColor);
+  CHECK(std::get<RoundedRect>(frame.items.at(0)).fill == kLightTheme.button_disabled);
   CHECK(std::get<RoundedRect>(frame.items.at(0)).border_width == 0);
 }
 

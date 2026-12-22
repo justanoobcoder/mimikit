@@ -96,8 +96,8 @@ std::vector<RoundedRect> Rects(const Frame& frame) {
   return rects;
 }
 
-bool HasIndicator(const RoundedRect& rect) { return rect.fill == style::kScrollbarColor; }
-bool HasRing(const RoundedRect& rect) { return rect.border_color == style::kRingColor; }
+bool HasIndicator(const RoundedRect& rect) { return rect.fill == kLightTheme.scrollbar; }
+bool HasRing(const RoundedRect& rect) { return rect.border_color == kLightTheme.ring; }
 
 // Buttons "0", "1", ... in a column without gaps.
 Element Buttons(int count, std::string& clicked) {
@@ -294,7 +294,7 @@ TEST_CASE("boxes keep their height in physical pixels while they scroll") {
     };
     for (int step = 0; step < 200; ++step) {
       Frame frame{.scale = scale};
-      Painter painter(frame, {.width = 100, .height = 1000});
+      Painter painter(frame, {.width = 100, .height = 1000}, kLightTheme);
       const float offset = static_cast<float>(step) * 0.17F;
       painter.PushClip({.width = 100, .height = 1000}, {.y = offset});
       for (int box = 0; box < 8; ++box) {
@@ -331,7 +331,7 @@ TEST_CASE("text stays in its box while they scroll at a fractional scale") {
 
 TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
   Frame frame{.scale = 1.25F};
-  Painter painter(frame, {.width = 100, .height = 100});
+  Painter painter(frame, {.width = 100, .height = 100}, kLightTheme);
   painter.PushClip({.width = 100, .height = 100}, {.y = 3});
   const Rect area{.y = 13, .width = 50, .height = 10.3F};
   painter.DrawRect({.rect = area});
@@ -382,12 +382,12 @@ TEST_CASE("the widget that a scroll brings under a still pointer is hovered") {
   TestWindow window(std::move(view.element));
   window.Paint();
   Send(window, PointerAction::kMove, 10, 5);
-  CHECK(Rects(window.Paint()).at(0).fill == style::kButtonHoveredColor);
+  CHECK(Rects(window.Paint()).at(0).fill == kLightTheme.button_hovered);
   // The second button comes to where the first was.
   Wheel(window, ButtonHeight(), 5);
   const std::vector<RoundedRect> rects = Rects(window.Paint());
-  CHECK(std::ranges::count(rects, style::kButtonHoveredColor, &RoundedRect::fill) == 1);
-  const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
+  CHECK(std::ranges::count(rects, kLightTheme.button_hovered, &RoundedRect::fill) == 1);
+  const auto hovered = std::ranges::find(rects, kLightTheme.button_hovered, &RoundedRect::fill);
   REQUIRE(hovered != rects.end());
   CHECK(Contains(hovered->rect, {.x = 10, .y = 5}));
   Press(window, 10, 5);
@@ -407,7 +407,7 @@ TEST_CASE("what a new window size brings under the pointer is hovered in the sam
   window.host.invalidations = 0;
   // The content stays at its end, so a higher window moves it down.
   const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100 + ButtonHeight()));
-  const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
+  const auto hovered = std::ranges::find(rects, kLightTheme.button_hovered, &RoundedRect::fill);
   REQUIRE(hovered != rects.end());
   CHECK(Contains(hovered->rect, {.x = 10, .y = 50}));
   CHECK(window.host.invalidations == 0);
@@ -422,7 +422,7 @@ TEST_CASE("a press stays on its button while the Scroll scrolls") {
   Wheel(window, ButtonHeight(), 5);
   const std::vector<RoundedRect> rects = Rects(window.Paint());
   // Nothing is hovered, as the pointer is on another button now.
-  CHECK(std::ranges::count(rects, style::kButtonColor, &RoundedRect::fill) ==
+  CHECK(std::ranges::count(rects, kLightTheme.button, &RoundedRect::fill) ==
         static_cast<int64_t>(rects.size()) - 1);
   CHECK(view.offset() == ButtonHeight());
   SUBCASE("a release there does not click") {

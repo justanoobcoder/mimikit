@@ -76,6 +76,18 @@ ui::Button({.label = "Clear",
 Tab and Shift+Tab move the focus through buttons and text fields in the order they were given, skipping disabled ones.
 When the focused widget is disabled or removed, the next Tab goes on from where it was.
 
+## Light and dark
+
+The widgets are light or dark as the user prefers, and follow when that changes. `AppOptions::color_scheme` forces
+`kLight` or `kDark`; a signal there lets the app have a setting for it. A `Text` without a color of its own follows too.
+An app that chooses colors picks them by `App::dark`:
+
+```cpp
+ui::Text("warning", {.color = [dark = app->dark()] {
+  return dark.get() ? ui::Color{.red = 1, .green = 0.6F, .blue = 0.6F} : ui::Color{.red = 0.7F};
+}});
+```
+
 ## Text fields
 
 `TextField` edits one line. It is bound to a signal in both directions: what the user types sets it, and setting it

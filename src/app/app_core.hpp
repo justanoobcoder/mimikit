@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -14,11 +15,13 @@
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
+#include "mimikit/signal.hpp"
 #include "platform/platform.hpp"
 #include "text/font_provider.hpp"
 #include "text/shaper.hpp"
 #include "ui/root.hpp"
 #include "ui/root_host.hpp"
+#include "ui/theme.hpp"
 
 namespace mimikit {
 
@@ -33,6 +36,7 @@ class AppCore {
   ~AppCore() = default;
 
   void OpenWindow(WindowOptions options, const std::function<Element()>& build);
+  Computed<bool> dark() const { return dark_; }
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);
@@ -74,8 +78,12 @@ class AppCore {
   void CloseSoon(uint64_t id);
   void Close(uint64_t id);
   void Report(const Error& error);
+  // Of all windows, by `dark_`.
+  const Theme& theme() const { return dark_.Peek() ? kDarkTheme : kLightTheme; }
 
   AppOptions options_;
+  Signal<bool> system_dark_{false};  // What the platform last said.
+  Computed<bool> dark_;
   bool failed_ = false;
   bool running_ = false;             // In the platform's Run.
   bool quit_ = false;                // Quit was called since the last Run returned.
@@ -88,6 +96,8 @@ class AppCore {
   Shaper shaper_;
   std::unique_ptr<RenderThread> render_thread_;
   std::unordered_map<uint64_t, AppWindow> windows_;
+  // Gives the windows their theme. Last, so that it stops before they are destroyed.
+  std::optional<Effect> theme_effect_;
 };
 
 }  // namespace mimikit

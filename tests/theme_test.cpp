@@ -1,0 +1,99 @@
+#include "ui/theme.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/widgets.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// The relative luminance and the contrast ratio of WCAG 2.
+float Luminance(Color color) {
+  const auto linear = [](float value) {
+    return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+  };
+  return (0.2126F * linear(color.red)) + (0.7152F * linear(color.green)) +
+         (0.0722F * linear(color.blue));
+}
+
+float Contrast(Color a, Color b) {
+  const float first = Luminance(a);
+  const float second = Luminance(b);
+  return (std::max(first, second) + 0.05F) / (std::min(first, second) + 0.05F);
+}
+
+TEST_CASE("text is readable on everything it is drawn on, in both themes") {
+  for (const Theme& theme : {kLightTheme, kDarkTheme}) {
+    CAPTURE(theme.background.red);
+    for (const Color under :
+         {theme.background, theme.button, theme.button_hovered, theme.button_pressed, theme.field,
+          theme.selection, theme.selected_row, theme.hovered_row, theme.surface}) {
+      CAPTURE(under.red);
+      CAPTURE(under.blue);
+      CHECK(Contrast(theme.text, under) >= 4.5F);
+    }
+    // Marks need less than text.
+    CHECK(Contrast(theme.on_accent, theme.accent) >= 3);
+    CHECK(Contrast(theme.accent, theme.background) >= 3);
+    CHECK(Contrast(theme.ring, theme.background) >= 3);
+    // Fainter on purpose.
+    CHECK(Contrast(theme.placeholder, theme.field) >= 3);
+  }
+  CHECK(Contrast(kDarkTheme.placeholder, kDarkTheme.field) >= 4.5F);
+}
+
+std::vector<Color> Fills(const Frame& frame) {
+  std::vector<Color> fills;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      fills.push_back(rect->fill);
+    }
+  }
+  return fills;
+}
+
+std::vector<Color> TextColors(const Frame& frame) {
+  std::vector<Color> colors;
+  for (const GlyphRun& run : Runs(frame)) {
+    colors.push_back(run.color);
+  }
+  return colors;
+}
+
+TEST_CASE("another theme repaints the widgets with its colors and lays nothing out") {
+  Box box(10, 10);
+  Probe* const probe = box.probe;
+  const Signal<std::string> empty{std::string()};
+  TestWindow window(Column({}, Button({.label = "off", .disabled = true}), Button({.label = "on"}),
+                           Text("plain"), Text("own", {.color = kRed}),
+                           TextField({.value = empty, .placeholder = "hint"}),
+                           std::move(box.element)));
+  window.Paint(200, 300);
+  const int measures = probe->measures();
+  const int arranges = probe->arranges();
+  const int matches = window.fonts.matches;
+
+  window.root.set_theme(kLightTheme);
+  CHECK(window.host.invalidations == 0);
+  window.root.set_theme(kDarkTheme);
+  CHECK(window.host.invalidations == 1);
+  const Frame frame = window.Paint(200, 300);
+
+  const Theme& dark = kDarkTheme;
+  CHECK(frame.background == dark.background);
+  CHECK(TextColors(frame) ==
+        std::vector{dark.disabled_text, dark.text, dark.text, kRed, dark.placeholder});
+  CHECK(Fills(frame) == std::vector{dark.button_disabled, dark.button, dark.field, Color{}});
+  CHECK(probe->measures() == measures);
+  CHECK(probe->arranges() == arranges);
+  CHECK(window.fonts.matches == matches);
+}
+
+}  // namespace
+}  // namespace mimikit

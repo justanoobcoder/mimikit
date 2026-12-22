@@ -22,6 +22,7 @@
 #include "ui/root.hpp"
 #include "ui/root_host.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {

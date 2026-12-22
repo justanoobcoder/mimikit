@@ -16,6 +16,7 @@
 #include "fakes.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/theme.hpp"
 #include "ui_test.hpp"
 
 namespace mimikit {
@@ -27,7 +28,8 @@ constexpr WindowMetrics kMetrics = {.size = {.width = 100, .height = 80},
 enum class Broken : uint8_t { kNothing, kRenderer, kFonts };
 
 struct Fixture {
-  explicit Fixture(Broken broken = Broken::kNothing) {
+  explicit Fixture(Broken broken = Broken::kNothing,
+                   Prop<ColorScheme> scheme = ColorScheme::kSystem) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken]() -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -43,7 +45,8 @@ struct Fixture {
     app = std::make_unique<AppCore>(
       std::move(fake_platform), std::move(thread), std::move(fonts),
       AppOptions{.id = "dev.mimikit.test",
-                 .on_error = [this](const Error& error) { errors.push_back(error.message); }});
+                 .on_error = [this](const Error& error) { errors.push_back(error.message); },
+                 .color_scheme = std::move(scheme)});
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
@@ -58,6 +61,15 @@ struct Fixture {
   size_t Frames() const {
     Finish(*render_thread);
     return log.sizes.size();
+  }
+
+  // Runs what waits and returns the background of the last frame, after which its window may
+  // draw the next one.
+  Color Background(size_t window) const {
+    CHECK(app->Run() == EXIT_SUCCESS);
+    Finish(*render_thread);
+    platform->delegate(window).OnFrameDone();
+    return log.backgrounds.back();
   }
 
   DrawLog log;
@@ -416,6 +428,67 @@ TEST_CASE("destroying the app closes its windows, the platform's last") {
   f.app.reset();
   CHECK(f.log.events.Take() == std::vector<std::string>{"delegate", "target", "window"});
   text.set("three");
+}
+
+TEST_CASE("the windows and App::dark follow the system's color scheme") {
+  const Fixture f;
+  std::vector<bool> seen;
+  const Effect watch([&seen, dark = f.app->dark()] { seen.push_back(dark.get()); });
+  f.Open();
+  f.Open();
+  f.Show(0);
+  f.Show(1);
+  CHECK(f.Background(0) == kLightTheme.background);
+  REQUIRE(f.platform->color_scheme);
+  const size_t frames = f.Frames();
+
+  f.platform->color_scheme(true);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.Frames() == frames + 2);
+  CHECK(f.log.backgrounds.at(frames) == kDarkTheme.background);
+  // The same answer again draws nothing.
+  f.platform->delegate(1).OnFrameDone();
+  f.platform->color_scheme(true);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.Frames() == frames + 2);
+  CHECK(seen == std::vector{false, true});
+}
+
+TEST_CASE("a window opened after the system turned dark is dark") {
+  const Fixture f;
+  f.platform->color_scheme(true);
+  f.Open();
+  f.Show(0);
+  CHECK(f.Background(0) == kDarkTheme.background);
+}
+
+TEST_CASE("a forced color scheme ignores the system") {
+  for (const bool dark : {false, true}) {
+    const Fixture f(Broken::kNothing, dark ? ColorScheme::kDark : ColorScheme::kLight);
+    const Color expected = dark ? kDarkTheme.background : kLightTheme.background;
+    f.Open();
+    f.Show(0);
+    CHECK(f.Background(0) == expected);
+    f.platform->color_scheme(!dark);
+    CHECK(f.Background(0) == expected);
+    CHECK(f.Frames() == 1);
+    CHECK(f.app->dark().Peek() == dark);
+  }
+}
+
+TEST_CASE("a color scheme that the app changes is followed") {
+  const Signal<ColorScheme> scheme(ColorScheme::kLight);
+  const Fixture f(Broken::kNothing, scheme);
+  f.platform->color_scheme(true);
+  f.Open();
+  f.Show(0);
+  CHECK(f.Background(0) == kLightTheme.background);
+  scheme.set(ColorScheme::kDark);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  scheme.set(ColorScheme::kLight);
+  CHECK(f.Background(0) == kLightTheme.background);
+  scheme.set(ColorScheme::kSystem);
+  CHECK(f.Background(0) == kDarkTheme.background);
 }
 
 }  // namespace

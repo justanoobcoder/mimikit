@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -15,19 +16,11 @@
 namespace mimikit {
 namespace {
 
-Prop<Color> LabelColor(const Prop<bool>& disabled) {
-  const auto color = [](bool off) { return off ? style::kDisabledTextColor : style::kTextColor; };
-  if (disabled.is_constant()) {
-    return color(disabled.get());
-  }
-  return [disabled, color] { return color(disabled.get()); };
-}
-
 class ButtonWidget : public Widget {
  public:
   explicit ButtonWidget(ButtonOptions options)
       : Widget(Role::kButton), on_click_(std::move(options.on_click)) {
-    Append(Text(std::move(options.label), {.color = LabelColor(options.disabled)}).Take());
+    Append(Text(std::move(options.label)).Take());
     Follow(disabled_effect_, std::move(options.disabled),
            [this](bool disabled) { SetDisabled(disabled); });
   }
@@ -92,12 +85,18 @@ class ButtonWidget : public Widget {
   }
 
   void Paint(Painter& painter) override {
+    const Theme& theme = painter.theme();
     painter.DrawRect({.rect = bounds(),
                       .radius = style::kButtonRadius,
-                      .fill = look_.fill,
+                      .fill = Fill(theme),
                       .border_width = look_.ring ? style::kRingWidth : 0,
-                      .border_color = style::kRingColor});
+                      .border_color = theme.ring});
+    const Color outer = painter.text_color();
+    if (look_.state == State::kDisabled) {
+      painter.set_text_color(theme.disabled_text);
+    }
     Widget::Paint(painter);
+    painter.set_text_color(outer);
   }
 
  protected:
@@ -118,8 +117,10 @@ class ButtonWidget : public Widget {
   }
 
  private:
+  enum class State : uint8_t { kNormal, kHovered, kPressed, kDisabled };
+
   struct Look {
-    Color fill{};
+    State state = State::kNormal;
     bool ring = false;
 
     bool operator==(const Look&) const = default;
@@ -135,13 +136,27 @@ class ButtonWidget : public Widget {
 
   Look CurrentLook() const {
     if (disabled_) {
-      return {.fill = style::kButtonDisabledColor};
+      return {.state = State::kDisabled};
     }
-    Color fill = hovered_ ? style::kButtonHoveredColor : style::kButtonColor;
+    State state = hovered_ ? State::kHovered : State::kNormal;
     if (space_down_ || (armed_ && hovered_)) {
-      fill = style::kButtonPressedColor;
+      state = State::kPressed;
     }
-    return {.fill = fill, .ring = ring_};
+    return {.state = state, .ring = ring_};
+  }
+
+  Color Fill(const Theme& theme) const {
+    switch (look_.state) {
+      case State::kNormal:
+        break;
+      case State::kHovered:
+        return theme.button_hovered;
+      case State::kPressed:
+        return theme.button_pressed;
+      case State::kDisabled:
+        return theme.button_disabled;
+    }
+    return theme.button;
   }
 
   // Asks for a repaint if the button no longer looks as it did.
@@ -174,7 +189,7 @@ class ButtonWidget : public Widget {
   bool armed_ = false;  // The primary pointer button went down on it.
   bool space_down_ = false;
   bool ring_ = false;
-  Look look_{.fill = style::kButtonColor};
+  Look look_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> disabled_effect_;
 };

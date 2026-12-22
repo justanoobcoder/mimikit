@@ -285,7 +285,7 @@ TEST_CASE("text takes its size, weight and color from the options or the style")
   const std::vector<GlyphRun> runs = Runs(window.Paint());
   REQUIRE(runs.size() == 2);
   CHECK(runs[0].size == style::kTextSize);
-  CHECK(runs[0].color == style::kTextColor);
+  CHECK(runs[0].color == kLightTheme.text);
   CHECK(runs[1].size == 30);
   CHECK(runs[1].color == kRed);
   CHECK(runs[0].font != runs[1].font);
@@ -320,7 +320,7 @@ TEST_CASE("text that cannot be shaped is reported once and not drawn") {
 
 TEST_CASE("the window gets the background of the style") {
   TestWindow window(Text(""));
-  CHECK(window.Paint().background == style::kBackground);
+  CHECK(window.Paint().background == kLightTheme.background);
 }
 
 TEST_CASE("rectangles are on physical pixels, and text is not moved") {

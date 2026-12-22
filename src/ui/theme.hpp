@@ -1,0 +1,86 @@
+#ifndef MIMIKIT_UI_THEME_HPP_
+#define MIMIKIT_UI_THEME_HPP_
+
+#include "mimikit/color.hpp"
+
+namespace mimikit {
+
+// The colors of the widgets, chosen while painting, so that another theme only repaints.
+struct Theme {
+  Color background{};  // Of a window.
+  Color text{};
+  Color disabled_text{};
+
+  Color button{};
+  Color button_hovered{};
+  Color button_pressed{};
+  Color button_disabled{};  // Also of a disabled text field.
+
+  Color field{};
+  Color field_border{};
+  Color placeholder{};
+  Color selection{};  // Behind selected text.
+
+  Color ring{};       // Around the widget that has the keyboard focus.
+  Color scrollbar{};  // Translucent.
+
+  Color accent{};     // Fill of a checked checkbox or a switch that is on.
+  Color on_accent{};  // The tick and the knob on it.
+  Color selected_row{};
+  Color hovered_row{};
+  Color scrim{};    // Translucent, dims what is below a dialog.
+  Color surface{};  // Background of a dialog or a popup.
+  Color surface_border{};
+
+  bool operator==(const Theme&) const = default;
+};
+
+inline constexpr Theme kLightTheme{
+  .background = {.red = 0.96F, .green = 0.96F, .blue = 0.97F},
+  .text = {.red = 0.11F, .green = 0.11F, .blue = 0.13F},
+  .disabled_text = {.red = 0.58F, .green = 0.58F, .blue = 0.61F},
+  .button = {.red = 0.89F, .green = 0.89F, .blue = 0.91F},
+  .button_hovered = {.red = 0.85F, .green = 0.85F, .blue = 0.88F},
+  .button_pressed = {.red = 0.77F, .green = 0.77F, .blue = 0.81F},
+  .button_disabled = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
+  .field = {.red = 1, .green = 1, .blue = 1},
+  .field_border = {.red = 0.75F, .green = 0.75F, .blue = 0.79F},
+  .placeholder = {.red = 0.5F, .green = 0.5F, .blue = 0.54F},
+  .selection = {.red = 0.72F, .green = 0.83F, .blue = 0.98F},
+  .ring = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
+  .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.35F},
+  .accent = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
+  .on_accent = {.red = 1, .green = 1, .blue = 1},
+  .selected_row = {.red = 0.8F, .green = 0.87F, .blue = 0.98F},
+  .hovered_row = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
+  .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
+  .surface = {.red = 1, .green = 1, .blue = 1},
+  .surface_border = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
+};
+
+inline constexpr Theme kDarkTheme{
+  .background = {.red = 0.12F, .green = 0.12F, .blue = 0.13F},
+  .text = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
+  .disabled_text = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
+  .button = {.red = 0.23F, .green = 0.23F, .blue = 0.25F},
+  .button_hovered = {.red = 0.27F, .green = 0.27F, .blue = 0.3F},
+  .button_pressed = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
+  .button_disabled = {.red = 0.17F, .green = 0.17F, .blue = 0.18F},
+  .field = {.red = 0.16F, .green = 0.16F, .blue = 0.17F},
+  .field_border = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
+  .placeholder = {.red = 0.62F, .green = 0.62F, .blue = 0.65F},
+  .selection = {.red = 0.2F, .green = 0.35F, .blue = 0.6F},
+  .ring = {.red = 0.4F, .green = 0.62F, .blue = 1},
+  .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.35F},
+  .accent = {.red = 0.26F, .green = 0.5F, .blue = 0.92F},
+  .on_accent = {.red = 1, .green = 1, .blue = 1},
+  .selected_row = {.red = 0.2F, .green = 0.31F, .blue = 0.5F},
+  .hovered_row = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},
+  .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},
+  .surface = {.red = 0.18F, .green = 0.18F, .blue = 0.2F},
+  .surface_border = {.red = 0.32F, .green = 0.32F, .blue = 0.35F},
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_UI_THEME_HPP_

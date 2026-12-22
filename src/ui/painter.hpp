@@ -7,15 +7,26 @@
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
 #include "text/text_layout.hpp"
+#include "ui/theme.hpp"
 
 namespace mimikit {
 
 // What widgets draw with: appends to a frame, back to front.
 class Painter {
  public:
-  // `frame` must have its scale and outlive the painter. `size` is that of the window.
-  Painter(Frame& frame, Size size)
-      : frame_(frame), states_{{.clip = {.width = size.width, .height = size.height}}} {}
+  // `frame` must have its scale, and it and `theme` outlive the painter. `size` is that of the
+  // window.
+  Painter(Frame& frame, Size size, const Theme& theme)
+      : frame_(frame),
+        theme_(theme),
+        text_color_(theme.text),
+        states_{{.clip = {.width = size.width, .height = size.height}}} {}
+
+  const Theme& theme() const { return theme_; }
+  // The color of a Text that the app gave none. A widget that sets it for its children sets it
+  // back.
+  Color text_color() const { return text_color_; }
+  void set_text_color(Color color) { text_color_ = color; }
 
   // Until the matching PopClip, draws only within `area` and the clips around it, and shows
   // everything `offset` further up and left than it says, in whole physical pixels.
@@ -46,6 +57,8 @@ class Painter {
   float Pixel(float length) const;
 
   Frame& frame_;
+  const Theme& theme_;
+  Color text_color_;
   std::vector<State> states_;  // The window, then one for each clip.
 };
 

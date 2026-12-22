@@ -231,11 +231,20 @@ its widget or one above it.
 - **Detaching.** `Widget::Remove` is the only way out of a tree that stays. It calls `Root::Detach`, which forgets the
   hovered, pressed and focused widgets that are in what was removed.
 
-A `Button` is a widget around a `Text`, which it centers and whose color it dims when disabled. It overrides `HitTest`,
+A `Button` is a widget around a `Text`, which it centers and paints in the disabled color when disabled. It overrides `HitTest`,
 so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and
 only when its look differs from the last one. When disabled it calls `DropInput`.
 
 ### Painting
+
+The colors are in a `Theme` (`src/ui/theme.hpp`), with a light and a dark one; the sizes are in `style.hpp`. A widget
+picks its colors in `Paint`, through `Painter::theme`, and keeps none that depend on it, so `Root::set_theme` only asks
+for a repaint. A `Text` without a color from the app takes `Painter::text_color`, which is the theme's unless the widget
+around it sets another, as a disabled `Button` does.
+
+`AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,
+which is light until it says anything. That `Computed` is `App::dark`. An effect on it gives each window its theme, and a
+window that is opened gets it before its first frame.
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a
 scale such as 1.25 and rectangles that share an edge still do. It leaves the origins of text to the renderer.

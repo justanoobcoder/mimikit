@@ -22,13 +22,15 @@ class TextWidget : public Widget {
                .size = options.size.value_or(style::kTextSize)} {
     // The effects only store what they read: the text is shaped when it is laid out.
     Follow(text_effect_, std::move(text), [this](std::string value) { SetText(std::move(value)); });
-    Follow(color_effect_, std::move(options.color).value_or(style::kTextColor),
-           [this](Color value) { SetColor(value); });
+    if (options.color) {
+      Follow(color_effect_, *std::move(options.color), [this](Color value) { SetColor(value); });
+    }
   }
 
   void Paint(Painter& painter) override {
     if (layout_) {
-      painter.DrawText(*layout_, {.x = bounds().x, .y = bounds().y}, color_);
+      painter.DrawText(*layout_, {.x = bounds().x, .y = bounds().y},
+                       color_.value_or(painter.text_color()));
     }
   }
 
@@ -84,8 +86,8 @@ class TextWidget : public Widget {
 
   const TextStyle style_;
   std::string text_;
-  Color color_{};
-  bool outdated_ = true;  // `prepared_` does not show `text_`.
+  std::optional<Color> color_;  // The one of the app; without it, that of the theme.
+  bool outdated_ = true;        // `prepared_` does not show `text_`.
   std::optional<PreparedText> prepared_;
   std::optional<TextLayout> layout_;
   std::optional<float> wrapped_at_;

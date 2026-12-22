@@ -74,8 +74,9 @@ class ScrollWidget : public Widget {
     painter.PopClip();
     PaintScrollIndicator(painter, bounds(), content_height_, offset_);
     if (ring_) {
-      painter.DrawRect(
-        {.rect = bounds(), .border_width = style::kRingWidth, .border_color = style::kRingColor});
+      painter.DrawRect({.rect = bounds(),
+                        .border_width = style::kRingWidth,
+                        .border_color = painter.theme().ring});
     }
   }
 

@@ -80,13 +80,13 @@ std::vector<Rect> Filled(const Frame& frame, Color color) {
 }
 
 std::vector<Rect> Carets(const Frame& frame) {
-  std::vector<Rect> carets = Filled(frame, style::kTextColor);
+  std::vector<Rect> carets = Filled(frame, kLightTheme.text);
   std::erase_if(carets, [](const Rect& rect) { return rect.height < 4; });  // Underlines.
   return carets;
 }
 
 std::vector<Rect> Underlines(const Frame& frame) {
-  std::vector<Rect> lines = Filled(frame, style::kTextColor);
+  std::vector<Rect> lines = Filled(frame, kLightTheme.text);
   std::erase_if(lines, [](const Rect& rect) { return rect.height >= 4; });
   return lines;
 }
@@ -456,10 +456,10 @@ TEST_CASE("Tab selects all, a click does not, and the window coming back changes
   CHECK(Carets(field.window.Paint()).size() == 1);
 
   field.Key(Key::kRight, {.shift = true});
-  CHECK(Filled(field.window.Paint(), style::kSelectionColor).size() == 1);
+  CHECK(Filled(field.window.Paint(), kLightTheme.selection).size() == 1);
   field.Key(Key::kTab);
   const Frame frame = field.window.Paint();
-  CHECK(Filled(frame, style::kSelectionColor).empty());
+  CHECK(Filled(frame, kLightTheme.selection).empty());
   CHECK(Carets(frame).empty());
 }
 
@@ -480,8 +480,8 @@ TEST_CASE("A disabled field follows its value and takes no input") {
   value.set("xy");
   const Frame frame = field.window.Paint();
   CHECK(Glyphs(frame) == 2);
-  CHECK(Runs(frame)[0].color == style::kDisabledTextColor);
-  CHECK(Filled(frame, style::kButtonDisabledColor).size() == 1);
+  CHECK(Runs(frame)[0].color == kLightTheme.disabled_text);
+  CHECK(Filled(frame, kLightTheme.button_disabled).size() == 1);
 }
 
 TEST_CASE("The preedit is underlined at the cursor, with the caret it asks for") {
@@ -502,7 +502,7 @@ TEST_CASE("The preedit is underlined at the cursor, with the caret it asks for")
   field.Compose("xyz", TextRange{.begin = 0, .end = 2});
   CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft + Width("a")));
   frame = field.window.Paint();
-  CHECK(Filled(frame, style::kSelectionColor).size() == 1);
+  CHECK(Filled(frame, kLightTheme.selection).size() == 1);
   CHECK(Carets(frame).empty());
 
   field.Compose("xyz", std::nullopt);
@@ -600,21 +600,21 @@ TEST_CASE("The line stays where it is, whatever the field holds") {
   const Signal<std::string> value{std::string()};
   FieldWindow field({.value = value, .placeholder = "Tên"});
   Frame frame = field.window.Paint();
-  CHECK(Runs(frame).at(0).color == style::kPlaceholderColor);
+  CHECK(Runs(frame).at(0).color == kLightTheme.placeholder);
   const float baseline = Runs(frame)[0].origin.y;
-  const float border = Filled(frame, style::kFieldColor).at(0).height;
+  const float border = Filled(frame, kLightTheme.field).at(0).height;
   // Rounded to whole pixels.
   CHECK(border == doctest::Approx(FieldHeight()).epsilon(0.02));
   value.set("Tên");
   frame = field.window.Paint();
-  CHECK(Runs(frame).at(0).color == style::kTextColor);
+  CHECK(Runs(frame).at(0).color == kLightTheme.text);
   CHECK(Runs(frame)[0].origin.y == baseline);
   value.set("a 😀 漢");
   frame = field.window.Paint();
   for (const GlyphRun& run : Runs(frame)) {
     CHECK(run.origin.y == doctest::Approx(baseline));
   }
-  CHECK(Filled(frame, style::kFieldColor).at(0).height == border);
+  CHECK(Filled(frame, kLightTheme.field).at(0).height == border);
 }
 
 TEST_CASE("The caret never disappears") {

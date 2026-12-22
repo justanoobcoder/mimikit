@@ -149,11 +149,12 @@ class TextFieldWidget : public Widget, public TextInputClient {
 
   void Paint(Painter& painter) override {
     answering_ = false;
+    const Theme& theme = painter.theme();
     painter.DrawRect({.rect = bounds(),
                       .radius = style::kFieldRadius,
-                      .fill = disabled_ ? style::kButtonDisabledColor : style::kFieldColor,
+                      .fill = disabled_ ? theme.button_disabled : theme.field,
                       .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
-                      .border_color = focused_ ? style::kRingColor : style::kFieldBorderColor});
+                      .border_color = focused_ ? theme.ring : theme.field_border});
     Update();
     if (!layout_) {
       return;
@@ -172,7 +173,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
                                  .y = box.y,
                                  .width = std::max(style::kCaretWidth, 1 / painter.scale()),
                                  .height = box.height},
-                        .fill = style::kTextColor});
+                        .fill = theme.text});
     }
     painter.PopClip();
   }
@@ -411,14 +412,15 @@ class TextFieldWidget : public Widget, public TextInputClient {
     const TextRange selected = editor_.selected_range();
     if (focused_ && selected.begin != selected.end) {
       PaintSpans(painter, display_->FromDocument(selected.begin),
-                 display_->FromDocument(selected.end), box.y, box.height, style::kSelectionColor);
+                 display_->FromDocument(selected.end), box.y, box.height,
+                 painter.theme().selection);
     }
     const auto& cursor = editor_.preedit_cursor();
     if (cursor && cursor->begin != cursor->end) {
       PaintSpans(painter, display_->FromPreedit(cursor->begin), display_->FromPreedit(cursor->end),
-                 box.y, box.height, style::kSelectionColor);
+                 box.y, box.height, painter.theme().selection);
     }
-    const Color color = disabled_ ? style::kDisabledTextColor : style::kTextColor;
+    const Color color = disabled_ ? painter.theme().disabled_text : painter.theme().text;
     // The baseline stays where the font of the style has it, also below taller ones.
     painter.DrawText(
       *layout_, {.x = TextLeft(), .y = box.y + ascent_ - layout_->lines().front().baseline}, color);
@@ -439,7 +441,7 @@ class TextFieldWidget : public Widget, public TextInputClient {
     painter.DrawText(
       *placeholder_layout_,
       {.x = box.x, .y = box.y + ascent_ - placeholder_layout_->lines().front().baseline},
-      style::kPlaceholderColor);
+      painter.theme().placeholder);
   }
 
   void SetPlaceholder(std::string text) {

@@ -126,14 +126,14 @@ class ListWidget : public Widget {
     painter.PushClip(bounds(), scroll_offset());
     if (const auto row = std::ranges::find(indices_, selected_); row != indices_.end()) {
       const auto child = static_cast<size_t>(row - indices_.begin());
-      painter.DrawRect({.rect = children()[child]->bounds(), .fill = style::kSelectionColor});
+      painter.DrawRect({.rect = children()[child]->bounds(), .fill = painter.theme().selected_row});
     }
     Widget::Paint(painter);
     painter.PopClip();
     PaintIndicator(painter);
     if (ring_) {
       painter.DrawRect(
-        {.rect = bounds(), .border_width = style::kRingWidth, .border_color = style::kRingColor});
+        {.rect = bounds(), .border_width = style::kRingWidth, .border_color = painter.theme().ring});
     }
   }
 

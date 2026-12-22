@@ -10,6 +10,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Wayland
 
+- **`ColorScheme::kSystem` is always light**: the Wayland backend does not ask the system yet.
 - **No title bar without server-side decorations** (GNOME). mimikit only asks for server-side decorations; Umbriel
   draws them.
 - **Scale is 1 without fractional-scale-v1 and viewporter.** Integer `wl_output` scales are not read. The compositor

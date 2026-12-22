@@ -38,6 +38,8 @@ void App::OpenWindow(WindowOptions options, const std::function<Element()>& buil
   core_->OpenWindow(std::move(options), build);
 }
 
+Computed<bool> App::dark() const { return core_->dark(); }
+
 int App::Run() { return core_->Run(); }
 
 void App::Quit() { core_->Quit(); }

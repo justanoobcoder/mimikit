@@ -153,6 +153,7 @@ class FakePlatform final : public Platform {
 // Written by the render thread, read by the test after `Finish`.
 struct DrawLog {
   std::vector<PixelSize> sizes;
+  std::vector<Color> backgrounds;
   std::vector<std::thread::id> threads;
   bool fail = false;
   EventLog events;
@@ -172,6 +173,7 @@ class FakeTarget final : public RenderTarget {
       return std::unexpected(Error{"draw failed"});
     }
     log_->sizes.push_back(frame.pixel_size);
+    log_->backgrounds.push_back(frame.background);
     before_present();
     return {};
   }

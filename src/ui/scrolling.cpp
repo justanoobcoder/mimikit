@@ -48,7 +48,7 @@ void PaintScrollIndicator(Painter& painter, const Rect& bounds, float height, fl
               .width = style::kScrollbarWidth,
               .height = length},
      .radius = style::kScrollbarWidth / 2,
-     .fill = style::kScrollbarColor});
+     .fill = painter.theme().scrollbar});
 }
 
 }  // namespace mimikit

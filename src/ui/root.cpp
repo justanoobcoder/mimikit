@@ -7,7 +7,6 @@
 
 #include "mimikit/signal.hpp"
 #include "ui/painter.hpp"
-#include "ui/style.hpp"
 
 namespace mimikit {
 namespace {
@@ -155,9 +154,16 @@ void Root::Paint(Size size, Frame& frame) {
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
-  frame.background = style::kBackground;
-  Painter painter(frame, size);
+  frame.background = theme_.background;
+  Painter painter(frame, size, theme_);
   content_->Paint(painter);
+}
+
+void Root::set_theme(const Theme& theme) {
+  if (theme != theme_) {
+    theme_ = theme;
+    Invalidate();
+  }
 }
 
 void Root::Invalidate() {

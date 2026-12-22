@@ -3,6 +3,7 @@
 
 // The application: the connection to the window system, its windows and the event loop.
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -11,11 +12,20 @@
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/prop.hpp"
+#include "mimikit/signal.hpp"
 
 namespace mimikit {
 
 // The library's side of an App. Apps only see App.
 class AppCore;
+
+// Whether the widgets are drawn light or dark.
+enum class ColorScheme : uint8_t {
+  kSystem,  // What the user prefers; light while the system has not said.
+  kLight,
+  kDark,
+};
 
 struct AppOptions {
   // Names the application to the window system, such as "dev.example.hello": the Wayland app id,
@@ -24,6 +34,8 @@ struct AppOptions {
   // Told what goes wrong once the App exists, on the UI thread. Without it, errors are printed to
   // stderr. Either way, Run then returns EXIT_FAILURE.
   std::function<void(const Error&)> on_error{};
+  // Of all windows. A signal, computed or function is followed.
+  Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
 };
 
 struct WindowOptions {
@@ -62,6 +74,12 @@ class App {
   // open, without running the tasks that wait. Losing the connection to the window system is an
   // error. Must not be called from a handler, task or effect that the App runs.
   int Run();
+
+  // Whether the windows are dark now, by AppOptions::color_scheme: for an app that chooses colors
+  // of its own, which follow it as they follow any Computed, such as
+  // `{.color = [dark = app.dark()] { return dark.get() ? kPale : kDeep; }}`. Stays usable after the
+  // App, but then no longer changes.
+  Computed<bool> dark() const;
 
   // Makes Run return, leaving the windows open. Called before Run, the next Run returns at once.
   void Quit();

@@ -15,6 +15,7 @@
 #include "scene/frame.hpp"
 #include "text/shaper.hpp"
 #include "ui/root_host.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -47,6 +48,8 @@ class Root {
   // Lays the content out in a window of `size`, if something changed, and adds it to `frame`, which
   // must have its scale.
   void Paint(Size size, Frame& frame);
+  // The colors of the next Paint; light until told otherwise. Lays nothing out.
+  void set_theme(const Theme& theme);
   // For the widgets: the content no longer matches the last Paint.
   void Invalidate();
   Shaper& shaper() { return shaper_; }
@@ -85,6 +88,7 @@ class Root {
 
   Shaper& shaper_;
   RootHost& host_;
+  Theme theme_ = kLightTheme;
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.

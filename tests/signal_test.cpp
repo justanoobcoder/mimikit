@@ -211,6 +211,8 @@ TEST_CASE("Effects run in the order they were made") {
     static_cast<void>(count.get());
     order += 'c';
   });
+  // Makes the first one the last to subscribe to `count`.
+  other.set(1);
   order.clear();
   count.set(1);
   CHECK(order == "abc");
@@ -412,7 +414,7 @@ TEST_CASE("A computed may drop its last handle while it computes") {
     count.set(2);
     CHECK_FALSE(holder.has_value());
     count.set(3);
-    CHECK(runs <= 2);
+    CHECK(runs == 1);
   }
 }
 

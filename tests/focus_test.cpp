@@ -616,10 +616,14 @@ TEST_CASE("disabled buttons are skipped, lose the focus and ignore input") {
 }
 
 TEST_CASE("a button that was always disabled is skipped") {
-  TestWindow window(Column({}, Button({.label = "a", .disabled = true})));
+  int clicks = 0;
+  TestWindow window(Column({}, Button({.label = "a", .disabled = true}),
+                           Button({.label = "b", .on_click = [&clicks] { ++clicks; }})));
   window.root.OnFocusChange(true);
   window.Paint();
   Tab(window);
+  Down(window, Key::kEnter);
+  CHECK(clicks == 1);
   Move(window, 5, 5);
   const Frame frame = window.Paint();
   CHECK(std::get<RoundedRect>(frame.items.at(0)).fill == style::kButtonDisabledColor);

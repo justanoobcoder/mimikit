@@ -49,6 +49,7 @@ struct Numbers {
 
 TEST_CASE("an If builds its content when shown and destroys it when hidden") {
   const Signal<bool> shown(false);
+  const auto held = std::make_shared<int>(0);
   int builds = 0;
   Probe* content = nullptr;
   Box above(10, 10);
@@ -57,7 +58,7 @@ TEST_CASE("an If builds its content when shown and destroys it when hidden") {
                            If(shown,
                               [&] {
                                 ++builds;
-                                Box box(10, 30);
+                                Box box(Text([held] { return std::to_string(*held); }));
                                 content = box.probe;
                                 return std::move(box.element);
                               }),
@@ -69,10 +70,13 @@ TEST_CASE("an If builds its content when shown and destroys it when hidden") {
   CHECK(window.invalidations == 1);
   window.Paint();
   CHECK(builds == 1);
-  CHECK(content->bounds() == Rect{.x = 0, .y = 15, .width = 200, .height = 30});
+  const float height = TextSize("0").height;
+  CHECK(content->bounds() == Rect{.x = 0, .y = 15, .width = 200, .height = height});
   CHECK(content->parent()->bounds() == content->bounds());
-  CHECK(below.probe->bounds().y == 50);
+  CHECK(below.probe->bounds().y == 20 + height);
+  const auto owners = held.use_count();
   shown.set(false);
+  CHECK(held.use_count() == owners - 1);
   window.Paint();
   CHECK(below.probe->bounds().y == 15);
   shown.set(true);
@@ -109,15 +113,20 @@ TEST_CASE("what builders and keys read is not followed") {
   const Signal<bool> shown(true);
   const Signal<Ints> items({1});
   const Signal<int> other(0);
+  int conditions = 0;
   int builds = 0;
   int keys = 0;
   TestWindow window(Column({},
-                           If(shown,
-                              [&] {
-                                ++builds;
-                                other.get();
-                                return std::move(Box(1, 1).element);
-                              }),
+                           If(
+                             [&] {
+                               ++conditions;
+                               return shown.get();
+                             },
+                             [&] {
+                               ++builds;
+                               other.get();
+                               return std::move(Box(1, 1).element);
+                             }),
                            For(
                              items,
                              [&](int item) {
@@ -132,6 +141,7 @@ TEST_CASE("what builders and keys read is not followed") {
                                return std::move(Box(1, 1).element);
                              })));
   other.set(1);
+  CHECK(conditions == 1);
   CHECK(builds == 2);
   CHECK(keys == 1);
 }

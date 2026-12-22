@@ -192,16 +192,22 @@ TEST_CASE("the wheel over a widget in a Scroll scrolls it") {
 TEST_CASE("scrolling lays nothing out") {
   std::vector<Probe*> rows;
   View view(Boxes(1000, 20, &rows));
-  TestWindow window(std::move(view.element));
+  Box around(std::move(view.element));
+  rows.push_back(around.probe);
+  TestWindow window(std::move(around.element));
   window.Paint();
-  const int measures = rows[0]->measures();
-  const int arranges = rows[0]->arranges();
+  std::vector<std::pair<int, int>> counts;
+  counts.reserve(rows.size());
+  for (const Probe* row : rows) {
+    counts.emplace_back(row->measures(), row->arranges());
+  }
   Wheel(window, 500);
   window.Paint();
   Wheel(window, -100);
   window.Paint();
-  CHECK(std::ranges::all_of(rows, [&](const Probe* row) {
-    return row->measures() == measures && row->arranges() == arranges;
+  CHECK(view.offset() == 400);
+  CHECK(std::ranges::equal(rows, counts, {}, [](const Probe* row) {
+    return std::pair(row->measures(), row->arranges());
   }));
 }
 
@@ -306,6 +312,23 @@ TEST_CASE("boxes keep their height in physical pixels while they scroll") {
   }
 }
 
+TEST_CASE("text stays in its box while they scroll at a fractional scale") {
+  constexpr float kScale = 1.25F;
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  const auto distance = [&window] {
+    const Frame frame = window.Paint(200, 100, kScale);
+    return Runs(frame).at(0).origin.y - Rects(frame).at(0).rect.y;
+  };
+  const float still = distance();
+  for (int step = 0; step < 20; ++step) {
+    Wheel(window, 1);
+    CHECK(std::abs(distance() - still) <= 1 / kScale);
+  }
+  CHECK(view.offset() == 20);
+}
+
 TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
   Frame frame{.scale = 1.25F};
   Painter painter(frame, {.width = 100, .height = 100});
@@ -322,15 +345,21 @@ TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
 TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
   std::string clicked;
   View view(Buttons(10, clicked));
-  TestWindow window(Column({}, WithHeight(60, std::move(view.element)), Box(10, 40).element));
+  // The Scroll is asked before the box above it, and nothing is below it.
+  TestWindow window(Column({}, Box(10, 10).element, WithHeight(60, std::move(view.element))));
   window.Paint();
-  Press(window, 10, 70);
-  Release(window, 10, 70);
+  const auto click = [&window](float y) {
+    Press(window, 10, y);
+    Release(window, 10, y);
+  };
+  click(75);
   CHECK(clicked.empty());
-  Wheel(window, 2 * ButtonHeight());
+  Wheel(window, 2 * ButtonHeight(), 20);
   window.Paint();
-  Press(window, 10, 5);
-  Release(window, 10, 5);
+  click(5);
+  click(75);
+  CHECK(clicked.empty());
+  click(15);
   CHECK(clicked == "2");
 }
 
@@ -364,6 +393,24 @@ TEST_CASE("the widget that a scroll brings under a still pointer is hovered") {
   Press(window, 10, 5);
   Release(window, 10, 5);
   CHECK(clicked == "1");
+}
+
+TEST_CASE("what a new window size brings under the pointer is hovered in the same frame") {
+  std::string clicked;
+  View view(Buttons(10, clicked));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, 1000);
+  window.Paint();
+  Send(window, PointerAction::kMove, 10, 50);
+  window.Paint();
+  window.invalidations = 0;
+  // The content stays at its end, so a higher window moves it down.
+  const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100 + ButtonHeight()));
+  const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
+  REQUIRE(hovered != rects.end());
+  CHECK(Contains(hovered->rect, {.x = 10, .y = 50}));
+  CHECK(window.invalidations == 0);
 }
 
 TEST_CASE("a press stays on its button while the Scroll scrolls") {
@@ -493,10 +540,36 @@ TEST_CASE("Tab scrolls the focused widget into view, and no further than needed"
   // Backwards from the first to the last.
   tab(true);
   CHECK(view.offset() == doctest::Approx((10 * height) - 100));
-  // Scrolled away again, the only way the focus can go brings it back.
+  // Up to the top edge of the fourth, and not further.
+  for (int i = 0; i < 6; ++i) {
+    tab(true);
+  }
+  CHECK(view.offset() == doctest::Approx(3 * height));
+  // Scrolled away it stays there, until the focus moves again.
   Wheel(window, -1000);
   window.Paint();
-  tab();
+  window.Paint();
+  CHECK(view.offset() == 0);
+  for (int i = 0; i < 5; ++i) {
+    tab();
+  }
+  CHECK(view.offset() == doctest::Approx((9 * height) - 100));
+}
+
+TEST_CASE("Tab brings the only focusable widget back into view") {
+  View view(Column({}, Button({.label = "a"}), Box(10, 300).element));
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.Paint();
+  Wheel(window, 200);
+  window.Paint();
+  CHECK(view.offset() == 200);
+  window.invalidations = 0;
+  Down(window, Key::kTab);
+  CHECK(window.invalidations == 1);
+  window.Paint();
   CHECK(view.offset() == 0);
 }
 

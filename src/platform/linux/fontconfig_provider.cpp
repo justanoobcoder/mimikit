@@ -151,36 +151,53 @@ std::shared_ptr<const FontFace> FontconfigProvider::Fallback(const FontQuery& qu
   if (const auto found = fallbacks_.find(key); found != fallbacks_.end()) {
     return found->second;
   }
+  // Any text can ask for new clusters, so this cache alone is bounded. Starting over is enough:
+  // only text with thousands of them fills it, and a lookup is cheap once the fonts are sorted.
+  if (fallbacks_.size() == kMaxFallbacks) {
+    fallbacks_.clear();
+  }
   auto face = FindFallback(query, code_points, emoji);
   return fallbacks_.emplace(std::move(key), std::move(face)).first->second;
+}
+
+FontconfigProvider::Sorted& FontconfigProvider::Sort(const FontQuery& query, bool emoji) {
+  Sorted& sorted = sorted_[{query, emoji}];
+  if (!sorted.set) {
+    sorted.pattern = MakePattern(emoji ? "emoji" : Family(query), query);
+    FcResult result = FcResultNoMatch;
+    // Without trimming: a trimmed set drops fonts whose characters earlier ones already have, and
+    // those may be the only ones with all of a cluster.
+    sorted.set.reset(FcFontSort(config_.get(), sorted.pattern.get(), FcFalse, nullptr, &result));
+    if (sorted.set) {
+      sorted.faces.resize(sorted.set->nfont);
+    }
+  }
+  return sorted;
 }
 
 std::shared_ptr<const FontFace> FontconfigProvider::FindFallback(const FontQuery& query,
                                                                  std::u32string_view code_points,
                                                                  bool emoji) {
-  auto& set = sorted_[{query, emoji}];
-  const Pattern pattern = MakePattern(emoji ? "emoji" : Family(query), query);
-  if (!set) {
-    FcResult result = FcResultNoMatch;
-    // Without trimming: a trimmed set drops fonts whose characters earlier ones already have, and
-    // those may be the only ones with all of a cluster.
-    set.reset(FcFontSort(config_.get(), pattern.get(), FcFalse, nullptr, &result));
-    if (!set) {
-      return nullptr;
-    }
+  Sorted& sorted = Sort(query, emoji);
+  if (!sorted.set) {
+    return nullptr;
   }
-  const std::span fonts(set->fonts, set->nfont);
+  const std::span fonts(sorted.set->fonts, sorted.set->nfont);
   // First the fonts with the presentation asked for, then any.
   for (const bool any : {false, true}) {
-    for (const FcPattern* candidate : fonts) {
-      if ((!any && HasColor(candidate) != emoji) || !IsSfnt(candidate) ||
-          !Covers(candidate, code_points)) {
+    for (size_t i = 0; i < fonts.size(); ++i) {
+      if ((!any && HasColor(fonts[i]) != emoji) || !IsSfnt(fonts[i]) ||
+          !Covers(fonts[i], code_points)) {
         continue;
       }
-      const Pattern font(
-        FcFontRenderPrepare(config_.get(), pattern.get(), const_cast<FcPattern*>(candidate)));
+      std::optional<std::shared_ptr<const FontFace>>& face = sorted.faces[i];
+      if (!face) {
+        const Pattern font(FcFontRenderPrepare(config_.get(), sorted.pattern.get(), fonts[i]));
+        auto loaded = font ? Load(font.get()) : std::unexpected(Error{});
+        face = loaded ? *std::move(loaded) : nullptr;
+      }
       // A file that cannot be read should not hide the next font that can.
-      if (auto face = font ? Load(font.get()) : std::unexpected(Error{})) {
+      if (*face) {
         return *face;
       }
     }
@@ -215,15 +232,15 @@ std::expected<std::shared_ptr<const FontFace>, Error> FontconfigProvider::Load(
   if (const auto found = faces_.find(key); found != faces_.end()) {
     return found->second;
   }
-  std::shared_ptr<const Mapping> mapping = mappings_[path].lock();
-  if (!mapping) {
+  std::shared_ptr<const Mapping>& shared = mappings_[path];
+  if (!shared) {
     auto opened = Mapping::Open(path);
     if (!opened) {
       return std::unexpected(opened.error());
     }
-    mapping = *std::move(opened);
-    mappings_[path] = mapping;
+    shared = *std::move(opened);
   }
+  std::shared_ptr<const Mapping> mapping = shared;
   const std::span<const std::byte> data = mapping->data();
   // As FreeType numbers them: the face in the low 16 bits, the named instance above.
   auto face = FontFace::Create(data, [mapping = std::move(mapping)] {},

@@ -4,9 +4,11 @@
 #include <expected>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 #include <fontconfig/fontconfig.h>
 
@@ -42,24 +44,33 @@ class FontconfigProvider final : public FontProvider {
   using Pattern = std::unique_ptr<FcPattern, PatternDeleter>;
   using FontSet = std::unique_ptr<FcFontSet, FontSetDeleter>;
   class Mapping;
+  // All fonts in the order of preference for a query; sorting is slow, and so is making its
+  // pattern.
+  struct Sorted {
+    Pattern pattern{};
+    FontSet set{};
+    // The face of each font in the set, once loaded; null if its file cannot be read.
+    std::vector<std::optional<std::shared_ptr<const FontFace>>> faces{};
+  };
+  static constexpr size_t kMaxFallbacks = 4096;
 
   explicit FontconfigProvider(FcConfig* config) : config_(config) {}
 
   Pattern MakePattern(const std::string& family, const FontQuery& query) const;
   // Returns the face that a matched and prepared pattern names, mapping its file if needed.
   std::expected<std::shared_ptr<const FontFace>, Error> Load(const FcPattern* font);
+  Sorted& Sort(const FontQuery& query, bool emoji);
   std::shared_ptr<const FontFace> FindFallback(const FontQuery& query,
                                                std::u32string_view code_points, bool emoji);
 
   std::unique_ptr<FcConfig, ConfigDeleter> config_;
   std::map<FontQuery, std::expected<std::shared_ptr<const FontFace>, Error>> matches_;
   std::map<std::tuple<FontQuery, std::u32string, bool>, std::shared_ptr<const FontFace>> fallbacks_;
-  // All fonts in the order of preference for a query, with or without emoji; sorting is slow.
-  std::map<std::tuple<FontQuery, bool>, FontSet> sorted_;
+  std::map<std::tuple<FontQuery, bool>, Sorted> sorted_;  // With or without emoji.
   // By file, fontconfig index and variations.
   std::map<std::tuple<std::string, int, std::string>, std::shared_ptr<const FontFace>> faces_;
   // Faces of one collection share its mapping; each face keeps it alive.
-  std::map<std::string, std::weak_ptr<const Mapping>> mappings_;
+  std::map<std::string, std::shared_ptr<const Mapping>> mappings_;
 };
 
 }  // namespace mimikit

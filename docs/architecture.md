@@ -115,8 +115,9 @@ because a frame can be prepared and then not drawn, when the swapchain is out of
 `FontProvider` turns a family, weight and slant into a `FontFace`, and finds another face for characters the first one
 lacks. Only SFNT files (TrueType, OpenType) are used: HarfBuzz reads no others.
 The fontconfig implementation maps each font file once, and hands out one `FontFace` per file, face index and
-variations, so that the id of a face can be a cache key. It caches every answer, including "no font has this", because
-sorting all installed fonts takes too long to repeat.
+variations, so that the id of a face can be a cache key. It keeps the fonts sorted for each query, because sorting all
+installed fonts takes too long to repeat, and caches its answers, including "no font has this". Only the answers for
+clusters are bounded, since any text can ask for new ones.
 
 A variable font is used through its named instances where one has the weight asked for, and with its axes set otherwise.
 For emoji the provider looks for color fonts first; for text, for fonts without color, so that a character with both

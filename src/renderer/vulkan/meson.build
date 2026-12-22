@@ -21,6 +21,8 @@ mimikit_sources += files(
   'memory.cpp',
   'offscreen.cpp',
   'rect_pipeline.cpp',
+  'swapchain.cpp',
+  'swapchain_target.cpp',
   'vma.cpp',
   'vulkan_renderer.cpp',
 )

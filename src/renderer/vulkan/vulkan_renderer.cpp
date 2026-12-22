@@ -6,6 +6,7 @@
 #include "renderer/vulkan/frame_slot.hpp"
 #include "renderer/vulkan/offscreen.hpp"
 #include "renderer/vulkan/rect_pipeline.hpp"
+#include "renderer/vulkan/swapchain_target.hpp"
 
 namespace mimikit {
 namespace {
@@ -24,8 +25,8 @@ class VulkanRenderer final : public Renderer {
   }
 
   std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
-    const NativeSurface& /*surface*/) override {
-    return std::unexpected(Error{"drawing to a window is not implemented yet"});
+    const NativeSurface& surface) override {
+    return SwapchainTarget::Create(*device_, pipelines_, surface);
   }
 
   std::expected<Image, Error> DrawToImage(const Frame& frame) override {

@@ -247,8 +247,18 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Keyboard.** `XkbKeyboard` compiles the keymap the compositor sends, without reading installed files, and turns key
   codes into `Key`s. The modifiers reported are those held, also when the layout used them to pick the symbol, so that
   Shift+Tab is `kTab` with shift. A release is only reported for a key pressed while the window had the focus, and as
-  the `Key` of that press, even if a modifier changed meanwhile and the code now means something else. No text is
-  produced yet.
+  the `Key` of that press, even if a modifier changed meanwhile and the code now means something else.
+- **Text.** A press carries the UTF-8 it types, taken from the keymap alone; control characters and keys pressed with
+  Ctrl, Alt or Super type nothing, while AltGr is none of these. With such a modifier held, a key whose symbol in the
+  active layout is not ASCII becomes the shortcut letter another layout has on it, so that Ctrl+C works with a Russian
+  layout active. A Latin layout keeps its own letters.
+- **Key repeat** is the client's job. The seat holds the deadline of the last repeating key pressed, from
+  `wl_keyboard.repeat_info` (rate 0 turns it off; before version 4, 25 per second after 600 ms), and the event loop
+  sleeps in `poll` no longer than that; without one it has no timeout. The loop dispatches the events that arrived
+  before it repeats, so a release that is waiting wins. A stall gives one repeat, not the missed ones. A press of a key
+  already held, which is how fcitx5 forwards a repeat, is reported as `repeated` and adds nothing to what is held.
+- **Clicks.** The seat numbers the presses of one button that follow each other within 400 ms and 4 logical pixels.
+  Pointer events carry the modifiers only while a window of the app has the keyboard, the only time they are known.
 
 ## Closing a window
 

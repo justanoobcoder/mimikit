@@ -578,6 +578,30 @@ TEST_CASE("Space that lost the focus does not click") {
   CHECK(buttons.Fill(0) == style::kButtonColor);
 }
 
+TEST_CASE("a held Enter or Space clicks once") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  const auto repeat = [&window](Key key) { window.root.OnKey({.key = key, .repeated = true}); };
+  Tab(window);
+  Down(window, Key::kEnter);
+  repeat(Key::kEnter);
+  CHECK(buttons.clicks == Clicks{1, 0, 0});
+  Down(window, Key::kSpace);
+  repeat(Key::kSpace);
+  Up(window, Key::kSpace);
+  CHECK(buttons.clicks == Clicks{2, 0, 0});
+  // Space that was held while the focus moved does not arm the next button.
+  Down(window, Key::kSpace);
+  Tab(window);
+  repeat(Key::kSpace);
+  Up(window, Key::kSpace);
+  CHECK(buttons.clicks == Clicks{2, 0, 0});
+  // The repeats are still the button's, so nothing above it acts on them.
+  const std::unique_ptr<Widget> button = Button({.label = "a"}).Take();
+  CHECK(button->OnKey({.key = Key::kEnter, .repeated = true}));
+  CHECK(button->OnKey({.key = Key::kSpace, .repeated = true}));
+}
+
 TEST_CASE("the ring of a button follows the keyboard") {
   Buttons buttons;
   TestWindow& window = buttons.window;

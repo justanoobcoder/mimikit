@@ -2,6 +2,7 @@
 #define MIMIKIT_PLATFORM_WAYLAND_WAYLAND_SEAT_HPP_
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -22,6 +23,8 @@ class WaylandWindow;
 // delegates. Belongs to the UI thread.
 class WaylandSeat {
  public:
+  using Clock = std::chrono::steady_clock;
+
   WaylandSeat() = default;
   WaylandSeat(const WaylandSeat&) = delete;
   WaylandSeat& operator=(const WaylandSeat&) = delete;
@@ -39,6 +42,12 @@ class WaylandSeat {
   void AddWindow(const wl_surface* surface, WaylandWindow* window);
   void RemoveWindow(const WaylandWindow* window);
 
+  // When the held key is due to repeat. Empty while none repeats, so the event loop need not wake.
+  std::optional<Clock::time_point> next_repeat() const;
+
+  // Sends the held key again if it is due at `now`: once, however many intervals have passed.
+  void Repeat(Clock::time_point now);
+
  private:
   // An event that waits for the end of its wl_pointer.frame.
   struct Pending {
@@ -50,6 +59,21 @@ class WaylandSeat {
   struct Axis {
     float value = 0;               // Logical pixels of continuous scrolling.
     std::optional<float> notches;  // Of a wheel; `value` repeats them in another unit.
+  };
+
+  // The key that repeats while it is held.
+  struct Repeating {
+    uint32_t code = 0;  // Of evdev.
+    Clock::time_point deadline{};
+  };
+
+  // The last press of a button, which the next one may continue.
+  struct Click {
+    const WaylandWindow* window = nullptr;
+    uint32_t button = 0;  // Of evdev.
+    uint32_t time = 0;    // Of the event, in milliseconds that wrap around.
+    Point position{};
+    int count = 0;
   };
 
   static void HandleCapabilities(void* data, wl_seat* seat, uint32_t capabilities);
@@ -83,8 +107,7 @@ class WaylandSeat {
   static void HandleModifiers(void* data, wl_keyboard* keyboard, uint32_t serial,
                               uint32_t depressed, uint32_t latched, uint32_t locked,
                               uint32_t group);
-  static void HandleRepeatInfo(void* /*data*/, wl_keyboard* /*keyboard*/, int32_t /*rate*/,
-                               int32_t /*delay*/) {}
+  static void HandleRepeatInfo(void* data, wl_keyboard* keyboard, int32_t rate, int32_t delay);
 
   void AddPointer();
   void RemovePointer();
@@ -93,6 +116,10 @@ class WaylandSeat {
 
   // Null for a surface that is null, as for one destroyed by this client, or not a window's.
   WaylandWindow* Find(const wl_surface* surface) const;
+  // Returns which press in a row this one of `button` is.
+  int CountClick(uint32_t button, uint32_t time);
+  // Sends `event` to the window with the keyboard focus.
+  void DeliverKey(const KeyEvent& event) const;
   // Queues `event` for the window under the pointer, if any.
   void Queue(PointerEvent event);
   void Scroll(uint32_t axis, float value, std::optional<float> notches);
@@ -114,6 +141,7 @@ class WaylandSeat {
   std::vector<Pending> pending_;
   WaylandWindow* scroll_window_ = nullptr;  // Null while the frame has not scrolled.
   std::array<Axis, 2> axes_{};              // Indexed by wl_pointer.axis.
+  Click last_click_{};
 
   Proxy<wl_keyboard> keyboard_;
   XkbKeyboard xkb_;
@@ -121,6 +149,10 @@ class WaylandSeat {
   // The evdev codes of the keys pressed since the focus came, which may be released, and what each
   // was pressed as.
   std::vector<std::pair<uint32_t, Key>> pressed_;
+  std::optional<Repeating> repeating_;
+  // What wl_keyboard.repeat_info says; these hold before version 4, which has no such event.
+  int32_t repeat_rate_ = 25;  // Per second; 0 turns repeating off.
+  std::chrono::milliseconds repeat_delay_{600};
 };
 
 }  // namespace mimikit

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <string>
 
 #include <wayland-client.h>
 #include <xkbcommon/xkbcommon.h>
@@ -56,9 +57,62 @@ Key ToKey(xkb_keysym_t symbol) {
     case XKB_KEY_Page_Down:
     case XKB_KEY_KP_Page_Down:
       return Key::kPageDown;
+    case XKB_KEY_BackSpace:
+      return Key::kBackspace;
+    case XKB_KEY_Delete:
+    case XKB_KEY_KP_Delete:
+      return Key::kDelete;
+    case XKB_KEY_a:
+    case XKB_KEY_A:
+      return Key::kA;
+    case XKB_KEY_c:
+    case XKB_KEY_C:
+      return Key::kC;
+    case XKB_KEY_v:
+    case XKB_KEY_V:
+      return Key::kV;
+    case XKB_KEY_x:
+    case XKB_KEY_X:
+      return Key::kX;
+    case XKB_KEY_y:
+    case XKB_KEY_Y:
+      return Key::kY;
+    case XKB_KEY_z:
+    case XKB_KEY_Z:
+      return Key::kZ;
     default:
       return Key::kUnknown;
   }
+}
+
+// The shortcut letter that some layout has on `keycode` without any modifier.
+Key ShortcutLetter(xkb_keymap* keymap, xkb_keycode_t keycode) {
+  const xkb_layout_index_t layouts = xkb_keymap_num_layouts_for_key(keymap, keycode);
+  for (xkb_layout_index_t layout = 0; layout < layouts; ++layout) {
+    const xkb_keysym_t* symbols = nullptr;
+    if (xkb_keymap_key_get_syms_by_level(keymap, keycode, layout, 0, &symbols) == 1) {
+      const Key key = ToKey(symbols[0]);
+      if (key >= Key::kA && key <= Key::kZ) {
+        return key;
+      }
+    }
+  }
+  return Key::kUnknown;
+}
+
+// What the key types, unless that is a control character.
+std::string Text(xkb_state* state, xkb_keycode_t keycode) {
+  const int length = xkb_state_key_get_utf8(state, keycode, nullptr, 0);
+  if (length <= 0) {
+    return {};
+  }
+  std::string text(static_cast<size_t>(length), '\0');
+  xkb_state_key_get_utf8(state, keycode, text.data(), text.size() + 1);
+  const auto first = static_cast<unsigned char>(text[0]);
+  // C0, delete and, in UTF-8, C1.
+  const bool control =
+    first < 0x20 || first == 0x7f || (first == 0xc2 && static_cast<unsigned char>(text[1]) < 0xa0);
+  return control ? std::string() : text;
 }
 
 }  // namespace
@@ -104,19 +158,38 @@ std::optional<KeyEvent> XkbKeyboard::Translate(uint32_t code, bool pressed) cons
   if (!state_) {
     return std::nullopt;
   }
+  const xkb_keycode_t keycode = code + kEvdevOffset;
+  const xkb_keysym_t symbol = xkb_state_key_get_one_sym(state_.get(), keycode);
+  KeyEvent event{.key = ToKey(symbol), .modifiers = modifiers(), .pressed = pressed};
+  const bool command = HasCommandModifier(event.modifiers);
+  // A Latin layout keeps its own symbols, or Ctrl+J of Dvorak would copy as Ctrl+C of US.
+  const bool ascii = symbol >= XKB_KEY_space && symbol <= XKB_KEY_asciitilde;
+  if (command && event.key == Key::kUnknown && !ascii) {
+    event.key = ShortcutLetter(keymap_.get(), keycode);
+  }
+  if (pressed && !command) {
+    event.text = Text(state_.get(), keycode);
+  }
+  return event;
+}
+
+bool XkbKeyboard::Repeats(uint32_t code) const {
+  return keymap_ && xkb_keymap_key_repeats(keymap_.get(), code + kEvdevOffset) != 0;
+}
+
+KeyModifiers XkbKeyboard::modifiers() const {
+  if (!state_) {
+    return {};
+  }
   // The modifiers held, including those the layout consumed to pick the symbol: Shift+Tab is Tab
   // with shift, although shift already turned the symbol into ISO_Left_Tab.
   const auto active = [this](const char* name) {
     return xkb_state_mod_name_is_active(state_.get(), name, XKB_STATE_MODS_EFFECTIVE) > 0;
   };
-  return KeyEvent{
-    .key = ToKey(xkb_state_key_get_one_sym(state_.get(), code + kEvdevOffset)),
-    .modifiers = {.shift = active(XKB_MOD_NAME_SHIFT),
-                  .control = active(XKB_MOD_NAME_CTRL),
-                  .alt = active(XKB_MOD_NAME_ALT),
-                  .super = active(XKB_MOD_NAME_LOGO)},
-    .pressed = pressed,
-  };
+  return {.shift = active(XKB_MOD_NAME_SHIFT),
+          .control = active(XKB_MOD_NAME_CTRL),
+          .alt = active(XKB_MOD_NAME_ALT),
+          .super = active(XKB_MOD_NAME_LOGO)};
 }
 
 }  // namespace mimikit

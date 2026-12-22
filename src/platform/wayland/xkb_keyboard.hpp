@@ -27,8 +27,17 @@ class XkbKeyboard {
   // Takes a wl_keyboard.modifiers event.
   void UpdateModifiers(uint32_t depressed, uint32_t latched, uint32_t locked, uint32_t group);
 
-  // Translates the evdev key `code`, with the modifiers in effect. Empty without a keymap.
+  // Translates the evdev key `code`, with the modifiers in effect. Empty without a keymap. With a
+  // command modifier, a key of a non-Latin layout is the shortcut letter that another layout of the
+  // keymap has on it.
   std::optional<KeyEvent> Translate(uint32_t code, bool pressed) const;
+
+  // Whether holding the evdev key `code` repeats it. False without a keymap.
+  bool Repeats(uint32_t code) const;
+
+  // The modifiers in effect, including those a layout consumes to pick a symbol. None without a
+  // keymap.
+  KeyModifiers modifiers() const;
 
  private:
   std::unique_ptr<xkb_context, XkbDeleter> context_;

@@ -195,7 +195,8 @@ struct FakeCompositor::Handlers {
       Make(client, &wl_keyboard_interface, wl_resource_get_version(resource), id, &kKeyboard, self);
     SendKeymap(self);
     if (wl_resource_get_version(resource) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION) {
-      wl_keyboard_send_repeat_info(self->keyboard_, 25, 600);
+      wl_keyboard_send_repeat_info(self->keyboard_, self->options_.repeat_rate,
+                                   self->options_.repeat_delay);
     }
     self->Update([](FakeState& state) { ++state.keyboards; });
   }
@@ -456,10 +457,10 @@ void FakeCompositor::PointerMotion(double x, double y) {
   });
 }
 
-void FakeCompositor::PointerButton(uint32_t button, bool pressed) {
+void FakeCompositor::PointerButton(uint32_t button, bool pressed, uint32_t time) {
   Send(pointer_, [&] {
     wl_pointer_send_button(
-      pointer_, wl_display_next_serial(display_), 0, button,
+      pointer_, wl_display_next_serial(display_), time, button,
       pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
   });
 }
@@ -512,9 +513,9 @@ void FakeCompositor::Key(uint32_t key, bool pressed) {
   });
 }
 
-void FakeCompositor::Modifiers(uint32_t depressed) {
+void FakeCompositor::Modifiers(uint32_t depressed, uint32_t group) {
   Send(keyboard_, [&] {
-    wl_keyboard_send_modifiers(keyboard_, wl_display_next_serial(display_), depressed, 0, 0, 0);
+    wl_keyboard_send_modifiers(keyboard_, wl_display_next_serial(display_), depressed, 0, 0, group);
   });
 }
 

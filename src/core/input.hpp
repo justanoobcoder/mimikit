@@ -2,6 +2,7 @@
 #define MIMIKIT_CORE_INPUT_HPP_
 
 #include <cstdint>
+#include <string>
 
 #include "mimikit/geometry.hpp"
 
@@ -21,21 +22,6 @@ enum class PointerAction : uint8_t {
 
 enum class PointerButton : uint8_t { kNone, kPrimary, kSecondary, kMiddle, kOther };
 
-struct PointerEvent {
-  PointerKind kind = PointerKind::kMouse;
-  int32_t id = 0;  // Tells fingers apart; 0 for the mouse.
-  PointerAction action = PointerAction::kMove;
-  Point position{};                             // Meaningless for `kLeave`.
-  PointerButton button = PointerButton::kNone;  // Only for `kPress` and `kRelease`.
-};
-
-struct ScrollEvent {
-  Point position{};  // Of the pointer.
-  // How far to move the view over the content, in logical pixels: positive shows what is further
-  // right or down.
-  Point delta{};
-};
-
 struct KeyModifiers {
   bool shift = false;
   bool control = false;
@@ -49,6 +35,24 @@ struct KeyModifiers {
 constexpr bool HasCommandModifier(const KeyModifiers& held) {
   return held.control || held.alt || held.super;
 }
+
+struct PointerEvent {
+  PointerKind kind = PointerKind::kMouse;
+  int32_t id = 0;  // Tells fingers apart; 0 for the mouse.
+  PointerAction action = PointerAction::kMove;
+  Point position{};                             // Meaningless for `kLeave`.
+  PointerButton button = PointerButton::kNone;  // Only for `kPress` and `kRelease`.
+  KeyModifiers modifiers{};                     // Held at the time, as far as the platform knows.
+  // Only for `kPress`: which press in a row this is, 1 for a single click, 2 for a double one.
+  int clicks = 0;
+};
+
+struct ScrollEvent {
+  Point position{};  // Of the pointer.
+  // How far to move the view over the content, in logical pixels: positive shows what is further
+  // right or down.
+  Point delta{};
+};
 
 // The keys that widgets act on, after the keyboard layout was applied.
 enum class Key : uint8_t {
@@ -65,12 +69,25 @@ enum class Key : uint8_t {
   kEnd,
   kPageUp,
   kPageDown,
+  kBackspace,
+  kDelete,
+  // The letters of the shortcuts in text fields, in either case.
+  kA,
+  kC,
+  kV,
+  kX,
+  kY,
+  kZ,
 };
 
 struct KeyEvent {
   Key key = Key::kUnknown;
   KeyModifiers modifiers{};
   bool pressed = true;
+  // The UTF-8 that the press types. Empty for a release, for a key that types a control character
+  // or nothing, and while `HasCommandModifier`.
+  std::string text{};
+  bool repeated = false;  // A press of a key that is being held down.
 };
 
 }  // namespace mimikit

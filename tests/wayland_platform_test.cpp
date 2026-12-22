@@ -104,6 +104,8 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     minimum = 8;
     maximum = 255;
     <ESC> = 9; <TAB> = 23; <RTRN> = 36; <LFSH> = 50; <AC01> = 38; <SPCE> = 65;
+    <BKSP> = 22; <AD06> = 29; <AC03> = 40; <AB01> = 52; <AB02> = 53; <AB03> = 54; <AB04> = 55;
+    <AB07> = 58; <KPDL> = 91; <DELE> = 119;
     <KP7> = 79; <KP8> = 80; <KP9> = 81; <KP4> = 83; <KP6> = 85; <KP1> = 87; <KP2> = 88;
     <KP3> = 89; <KPEN> = 104; <HOME> = 110; <UP> = 111; <PGUP> = 112; <LEFT> = 113;
     <RGHT> = 114; <END> = 115; <DOWN> = 116; <PGDN> = 117;
@@ -111,14 +113,29 @@ constexpr const char* kKeymap = R"(xkb_keymap {
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; map[none] = Level1; };
     type "TWO_LEVEL" { modifiers = Shift; map[Shift] = Level2; };
+    type "ALT_GR" { modifiers = Mod5; map[Mod5] = Level2; };
   };
   xkb_compatibility {};
   xkb_symbols {
     key <ESC> { [ Escape ] };
     key <TAB> { type = "TWO_LEVEL", symbols[Group1] = [ Tab, ISO_Left_Tab ] };
     key <RTRN> { [ Return ] };
-    key <LFSH> { [ Shift_L ] };
-    key <AC01> { type = "TWO_LEVEL", symbols[Group1] = [ a, A ] };
+    key <LFSH> { repeat = no, symbols[Group1] = [ Shift_L ] };
+    // The second group is Russian.
+    key <AC01> { type = "TWO_LEVEL", symbols[Group1] = [ a, A ],
+                 symbols[Group2] = [ Cyrillic_ef, Cyrillic_EF ] };
+    key <AB03> { type = "TWO_LEVEL", symbols[Group1] = [ c, C ],
+                 symbols[Group2] = [ Cyrillic_es, Cyrillic_ES ] };
+    // A second Latin layout with another letter here, as Dvorak has.
+    key <AB07> { symbols[Group1] = [ m ], symbols[Group2] = [ v ] };
+    key <AC03> { type = "ALT_GR", symbols[Group1] = [ d, dstroke ] };
+    key <AD06> { [ y ] };
+    key <AB01> { [ z ] };
+    key <AB02> { [ x ] };
+    key <AB04> { [ v ] };
+    key <BKSP> { [ BackSpace ] };
+    key <DELE> { [ Delete ] };
+    key <KPDL> { [ KP_Delete ] };
     key <SPCE> { type = "TWO_LEVEL", symbols[Group1] = [ space, nobreakspace ] };
     key <KP7> { [ KP_Home ] };
     key <KP8> { [ KP_Up ] };
@@ -147,6 +164,7 @@ constexpr uint32_t kShift = 1;
 constexpr uint32_t kControl = 4;
 constexpr uint32_t kAlt = 8;
 constexpr uint32_t kSuper = 64;
+constexpr uint32_t kAltGr = 128;  // Mod5.
 
 // A compositor, a platform connected to it and one window the compositor has seen.
 struct Session {
@@ -606,7 +624,7 @@ TEST_CASE("Shift+Tab is Tab with shift, and modifiers are reported") {
   CHECK_FALSE(session.keys()[1].pressed);
   CHECK(session.keys()[2].key == Key::kTab);
   CHECK(session.keys()[2].modifiers == KeyModifiers{.shift = true});
-  CHECK(session.keys()[4].key == Key::kUnknown);
+  CHECK(session.keys()[4].key == Key::kA);
   CHECK(session.keys()[4].modifiers == KeyModifiers{.control = true, .alt = true, .super = true});
 }
 
@@ -614,13 +632,16 @@ TEST_CASE("the keys widgets act on are told apart, on the keypad too") {
   InputSession session;
   session.compositor.KeyboardEnter();
   const std::vector<std::pair<uint32_t, Key>> expected = {
-    {KEY_ENTER, Key::kEnter}, {KEY_KPENTER, Key::kEnter}, {KEY_SPACE, Key::kSpace},
-    {KEY_ESC, Key::kEscape},  {KEY_LEFT, Key::kLeft},     {KEY_RIGHT, Key::kRight},
-    {KEY_UP, Key::kUp},       {KEY_DOWN, Key::kDown},     {KEY_HOME, Key::kHome},
-    {KEY_END, Key::kEnd},     {KEY_PAGEUP, Key::kPageUp}, {KEY_PAGEDOWN, Key::kPageDown},
-    {KEY_KP4, Key::kLeft},    {KEY_KP6, Key::kRight},     {KEY_KP8, Key::kUp},
-    {KEY_KP2, Key::kDown},    {KEY_KP7, Key::kHome},      {KEY_KP1, Key::kEnd},
-    {KEY_KP9, Key::kPageUp},  {KEY_KP3, Key::kPageDown},
+    {KEY_ENTER, Key::kEnter},   {KEY_KPENTER, Key::kEnter}, {KEY_SPACE, Key::kSpace},
+    {KEY_ESC, Key::kEscape},    {KEY_LEFT, Key::kLeft},     {KEY_RIGHT, Key::kRight},
+    {KEY_UP, Key::kUp},         {KEY_DOWN, Key::kDown},     {KEY_HOME, Key::kHome},
+    {KEY_END, Key::kEnd},       {KEY_PAGEUP, Key::kPageUp}, {KEY_PAGEDOWN, Key::kPageDown},
+    {KEY_KP4, Key::kLeft},      {KEY_KP6, Key::kRight},     {KEY_KP8, Key::kUp},
+    {KEY_KP2, Key::kDown},      {KEY_KP7, Key::kHome},      {KEY_KP1, Key::kEnd},
+    {KEY_KP9, Key::kPageUp},    {KEY_KP3, Key::kPageDown},  {KEY_BACKSPACE, Key::kBackspace},
+    {KEY_DELETE, Key::kDelete}, {KEY_KPDOT, Key::kDelete},  {KEY_A, Key::kA},
+    {KEY_C, Key::kC},           {KEY_V, Key::kV},           {KEY_X, Key::kX},
+    {KEY_Y, Key::kY},           {KEY_Z, Key::kZ},
   };
   for (const auto& [code, key] : expected) {
     session.compositor.Key(code, true);
@@ -779,6 +800,196 @@ TEST_CASE("an old seat is released with what it has") {
   session.Sync();
   CHECK(session.keys().size() == 2);
   CHECK(session.focus() == std::vector{true, false});
+}
+
+TEST_CASE("a press carries the text it types, and a release none") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_A);
+  session.compositor.Modifiers(kShift);
+  session.compositor.Key(KEY_A, true);
+  session.compositor.Modifiers(kAltGr);
+  session.compositor.Key(KEY_D, true);
+  session.compositor.Modifiers(0);
+  for (const uint32_t code : {KEY_SPACE, KEY_ENTER, KEY_TAB, KEY_BACKSPACE, KEY_DELETE, KEY_ESC}) {
+    session.compositor.Key(code, true);
+  }
+  session.Sync();
+  REQUIRE(session.keys().size() == 10);
+  CHECK(session.keys()[0].text == "a");
+  CHECK(session.keys()[1].text.empty());
+  CHECK(session.keys()[2].text == "A");
+  CHECK(session.keys()[3].text == "đ");
+  CHECK(session.keys()[4].text == " ");
+  for (size_t i = 5; i < session.keys().size(); ++i) {
+    CAPTURE(i);
+    CHECK(session.keys()[i].text.empty());
+  }
+}
+
+TEST_CASE("a command modifier takes the text, and finds the letter behind another layout") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.Modifiers(0, 1);
+  session.Press(KEY_C);
+  for (const uint32_t modifier : {kControl, kAlt, kSuper}) {
+    session.compositor.Modifiers(modifier, 1);
+    session.compositor.Key(KEY_C, true);
+    session.compositor.Key(KEY_C, false);
+  }
+  // A Latin letter stays what its layout says, although another layout has v on the key.
+  session.compositor.Modifiers(kControl);
+  session.compositor.Key(KEY_M, true);
+  session.Sync();
+  REQUIRE(session.keys().size() == 9);
+  CHECK(session.keys()[0].key == Key::kUnknown);
+  CHECK(session.keys()[0].text == "с");  // Cyrillic.
+  for (const size_t i : {2, 4, 6}) {
+    CAPTURE(i);
+    CHECK(session.keys()[i].key == Key::kC);
+    CHECK(session.keys()[i].text.empty());
+    CHECK(session.keys()[i + 1].key == Key::kC);
+  }
+  CHECK(session.keys()[8].key == Key::kUnknown);
+}
+
+// An input session whose keys repeat soon.
+struct RepeatSession : InputSession {
+  explicit RepeatSession(int32_t rate = 200, int32_t delay = 20)
+      : InputSession({.keymap = kKeymap, .repeat_rate = rate, .repeat_delay = delay}) {
+    compositor.KeyboardEnter();
+    Sync();
+  }
+
+  // Runs the loop until the window has had `count` key events.
+  void WaitForKeys(size_t count) {
+    while (keys().size() < count) {
+      const size_t before = keys().size();
+      REQUIRE(Run(*platform));
+      REQUIRE(keys().size() > before);
+    }
+  }
+
+  // Gives a repetition that should have stopped the time to show.
+  void CheckNoMoreKeys() {
+    Sync();
+    const size_t count = keys().size();
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    Sync();
+    CHECK(keys().size() == count);
+  }
+};
+
+TEST_CASE("a held key repeats until it is released") {
+  RepeatSession session;
+  session.compositor.Key(KEY_A, true);
+  session.WaitForKeys(3);
+  CHECK_FALSE(session.keys()[0].repeated);
+  CHECK(session.keys()[2].repeated);
+  CHECK(session.keys()[2].pressed);
+  CHECK(session.keys()[2].key == Key::kA);
+  CHECK(session.keys()[2].text == "a");
+
+  // A modifier does not end it, and applies to what follows.
+  session.compositor.Key(KEY_LEFTSHIFT, true);
+  session.compositor.Modifiers(kShift);
+  session.Sync();
+  session.WaitForKeys(session.keys().size() + 1);
+  CHECK(session.keys().back().key == Key::kA);
+  CHECK(session.keys().back().text == "A");
+  CHECK(session.keys().back().modifiers == KeyModifiers{.shift = true});
+
+  session.compositor.Key(KEY_A, false);
+  session.CheckNoMoreKeys();
+  CHECK_FALSE(session.keys().back().pressed);
+}
+
+TEST_CASE("the loss of the focus ends the repetition") {
+  RepeatSession session;
+  session.compositor.Key(KEY_A, true);
+  session.WaitForKeys(2);
+  session.compositor.KeyboardLeave();
+  session.CheckNoMoreKeys();
+}
+
+TEST_CASE("a release that has arrived wins over a repetition that is due") {
+  RepeatSession session(200, 200);
+  session.compositor.Key(KEY_A, true);
+  session.Sync();
+  session.compositor.Key(KEY_A, false);
+  std::this_thread::sleep_for(std::chrono::milliseconds(220));
+  session.Sync();
+  CHECK(session.keys().size() == 2);
+}
+
+TEST_CASE("a modifier does not repeat, and nothing does at rate 0") {
+  SUBCASE("a modifier") {
+    RepeatSession session;
+    session.compositor.Key(KEY_LEFTSHIFT, true);
+    session.CheckNoMoreKeys();
+    CHECK(session.keys().size() == 1);
+  }
+  SUBCASE("rate 0") {
+    RepeatSession session(0);
+    session.compositor.Key(KEY_A, true);
+    session.CheckNoMoreKeys();
+    CHECK(session.keys().size() == 1);
+  }
+}
+
+TEST_CASE("a second press of a held key repeats it, and one release ends it") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.Key(KEY_A, true);
+  session.compositor.Key(KEY_A, true);
+  session.compositor.Key(KEY_A, false);
+  // Nothing is held any more.
+  session.compositor.Key(KEY_A, false);
+  session.Sync();
+  REQUIRE(session.keys().size() == 3);
+  CHECK_FALSE(session.keys()[0].repeated);
+  CHECK(session.keys()[1].repeated);
+  CHECK_FALSE(session.keys()[2].pressed);
+}
+
+TEST_CASE("presses close in time and space are counted") {
+  InputSession session;
+  session.compositor.PointerEnter(10, 10);
+  uint32_t time = 0xFFFFFF00;  // The times wrap around during the test.
+  const auto click = [&session, &time](uint32_t after, uint32_t button = BTN_LEFT) {
+    time += after;
+    session.compositor.PointerButton(button, true, time);
+    session.compositor.PointerButton(button, false, time);
+    session.Frame();
+    const PointerEvent& press = session.pointer()[session.pointer().size() - 2];
+    CHECK(session.pointer().back().clicks == 0);
+    return press.clicks;
+  };
+  CHECK(click(0) == 1);
+  CHECK(click(100) == 2);
+  CHECK(click(400) == 3);
+  CHECK(click(401) == 1);
+  CHECK(click(10, BTN_RIGHT) == 1);
+  CHECK(click(10) == 1);
+  // 4 pixels from the previous press, then more.
+  session.compositor.PointerMotion(14, 10);
+  CHECK(click(10) == 2);
+  session.compositor.PointerMotion(17, 13);
+  CHECK(click(10) == 1);
+}
+
+TEST_CASE("pointer events carry the modifiers while the window has the keyboard") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.Modifiers(kShift);
+  session.compositor.PointerEnter(1, 1);
+  session.Frame();
+  session.compositor.KeyboardLeave();
+  session.compositor.PointerMotion(2, 2);
+  session.Frame();
+  REQUIRE(session.pointer().size() == 2);
+  CHECK(session.pointer()[0].modifiers == KeyModifiers{.shift = true});
+  CHECK(session.pointer()[1].modifiers == KeyModifiers{});
 }
 
 TEST_CASE("posted tasks run in order, from any thread, without starving events") {

@@ -3,6 +3,7 @@
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -29,6 +30,10 @@ constexpr float kPixelsPerNotch = 48;
 
 // What wl_pointer.axis_value120 calls one notch.
 constexpr float kValuePerNotch = 120;
+
+// How long after a press, and how far from it in logical pixels, the next one continues it.
+constexpr uint32_t kClickMilliseconds = 400;
+constexpr float kClickDistance = 4;
 
 Point ToPoint(wl_fixed_t x, wl_fixed_t y) {
   return {static_cast<float>(wl_fixed_to_double(x)), static_cast<float>(wl_fixed_to_double(y))};
@@ -73,6 +78,9 @@ void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
     if (*held == window) {
       *held = nullptr;
     }
+  }
+  if (last_click_.window == window) {
+    last_click_ = {};
   }
 }
 
@@ -147,9 +155,28 @@ void WaylandSeat::RemoveKeyboard() {
   xkb_ = {};
 }
 
+int WaylandSeat::CountClick(uint32_t button, uint32_t time) {
+  const float dx = position_.x - last_click_.position.x;
+  const float dy = position_.y - last_click_.position.y;
+  // The subtraction of the times is right across their wrap.
+  const bool continues = last_click_.window == pointer_focus_ && last_click_.button == button &&
+                         time - last_click_.time <= kClickMilliseconds &&
+                         (dx * dx) + (dy * dy) <= kClickDistance * kClickDistance;
+  last_click_ = {.window = pointer_focus_,
+                 .button = button,
+                 .time = time,
+                 .position = position_,
+                 .count = continues ? last_click_.count + 1 : 1};
+  return last_click_.count;
+}
+
 void WaylandSeat::Queue(PointerEvent event) {
   if (pointer_focus_ != nullptr) {
     event.position = position_;
+    // Without the focus no wl_keyboard.modifiers arrives, so what is known may be long released.
+    if (keyboard_focus_ != nullptr) {
+      event.modifiers = xkb_.modifiers();
+    }
     pending_.push_back({.window = pointer_focus_, .event = event});
   }
 }
@@ -235,11 +262,12 @@ void WaylandSeat::HandleMotion(void* data, wl_pointer* /*pointer*/, uint32_t /*t
 }
 
 void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t /*serial*/,
-                               uint32_t /*time*/, uint32_t button, uint32_t state) {
+                               uint32_t time, uint32_t button, uint32_t state) {
   auto* self = static_cast<WaylandSeat*>(data);
-  self->Queue({.action = state == WL_POINTER_BUTTON_STATE_PRESSED ? PointerAction::kPress
-                                                                  : PointerAction::kRelease,
-               .button = ToButton(button)});
+  const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+  self->Queue({.action = pressed ? PointerAction::kPress : PointerAction::kRelease,
+               .button = ToButton(button),
+               .clicks = pressed ? self->CountClick(button, time) : 0});
   self->FinishUnframed();
 }
 
@@ -268,7 +296,9 @@ void WaylandSeat::HandleAxisValue120(void* data, wl_pointer* /*pointer*/, uint32
 
 void WaylandSeat::HandleKeymap(void* data, wl_keyboard* /*keyboard*/, uint32_t format, int32_t fd,
                                uint32_t size) {
-  static_cast<WaylandSeat*>(data)->xkb_.SetKeymap(format, fd, size);
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->repeating_.reset();
+  self->xkb_.SetKeymap(format, fd, size);
 }
 
 // The keys already held are not presses, so `keys` is not read.
@@ -277,6 +307,7 @@ void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uin
   auto* self = static_cast<WaylandSeat*>(data);
   self->keyboard_focus_ = self->Find(surface);
   self->pressed_.clear();
+  self->repeating_.reset();
   if (self->keyboard_focus_ != nullptr) {
     if (WindowDelegate* delegate = self->keyboard_focus_->input_delegate()) {
       delegate->OnFocusChange(true);
@@ -290,6 +321,7 @@ void WaylandSeat::HandleKeyboardLeave(void* data, wl_keyboard* /*keyboard*/, uin
 }
 
 void WaylandSeat::Unfocus() {
+  repeating_.reset();
   if (WaylandWindow* window = std::exchange(keyboard_focus_, nullptr)) {
     if (WindowDelegate* delegate = window->input_delegate()) {
       delegate->OnFocusChange(false);
@@ -305,12 +337,23 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*se
   }
   const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
   std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
+  const auto held = std::ranges::find(self->pressed_, key, &std::pair<uint32_t, Key>::first);
   if (pressed) {
-    if (event) {
+    if (!event) {
+      return;
+    }
+    // An input method forwards a held key as one press after another.
+    event->repeated = held != self->pressed_.end();
+    if (event->repeated) {
+      held->second = event->key;
+    } else {
       self->pressed_.emplace_back(key, event->key);
     }
+    // A key that does not repeat, as a modifier, leaves the repetition running.
+    if (self->repeat_rate_ > 0 && self->xkb_.Repeats(key)) {
+      self->repeating_ = {.code = key, .deadline = Clock::now() + self->repeat_delay_};
+    }
   } else {
-    const auto held = std::ranges::find(self->pressed_, key, &std::pair<uint32_t, Key>::first);
     if (held == self->pressed_.end()) {
       return;  // Held since before the focus came.
     }
@@ -319,10 +362,51 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*se
       event->key = held->second;
     }
     self->pressed_.erase(held);
+    if (self->repeating_ && self->repeating_->code == key) {
+      self->repeating_.reset();
+    }
   }
-  WindowDelegate* delegate = self->keyboard_focus_->input_delegate();
-  if (event && delegate != nullptr) {
-    delegate->OnKey(*event);
+  if (event) {
+    self->DeliverKey(*event);
+  }
+}
+
+void WaylandSeat::DeliverKey(const KeyEvent& event) const {
+  if (WindowDelegate* delegate = keyboard_focus_->input_delegate()) {
+    delegate->OnKey(event);
+  }
+}
+
+std::optional<WaylandSeat::Clock::time_point> WaylandSeat::next_repeat() const {
+  if (!repeating_ || keyboard_focus_ == nullptr || keyboard_focus_->input_delegate() == nullptr) {
+    return std::nullopt;
+  }
+  return repeating_->deadline;
+}
+
+void WaylandSeat::Repeat(Clock::time_point now) {
+  const std::optional<Clock::time_point> due = next_repeat();
+  if (!due || now < *due) {
+    return;
+  }
+  // From now, not from the deadline: after a stall the missed repeats are dropped.
+  repeating_->deadline = now + (Clock::duration(std::chrono::seconds(1)) / repeat_rate_);
+  std::optional<KeyEvent> event = xkb_.Translate(repeating_->code, true);
+  const auto held = std::ranges::find(pressed_, repeating_->code, &std::pair<uint32_t, Key>::first);
+  if (event && held != pressed_.end()) {
+    event->key = held->second;
+    event->repeated = true;
+    DeliverKey(*event);
+  }
+}
+
+void WaylandSeat::HandleRepeatInfo(void* data, wl_keyboard* /*keyboard*/, int32_t rate,
+                                   int32_t delay) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->repeat_rate_ = rate;
+  self->repeat_delay_ = std::chrono::milliseconds(delay);
+  if (rate <= 0) {
+    self->repeating_.reset();
   }
 }
 

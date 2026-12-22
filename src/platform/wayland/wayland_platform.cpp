@@ -5,10 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -33,6 +36,17 @@ namespace {
 
 // The newest wl_compositor whose behaviour mimikit and the Vulkan driver rely on.
 constexpr uint32_t kCompositorVersion = 4;
+
+// The timeout for poll that reaches `deadline`, or forever without one. Rounded up, or the last
+// fraction of a millisecond would be spent spinning.
+int PollTimeout(std::optional<WaylandSeat::Clock::time_point> deadline) {
+  if (!deadline) {
+    return -1;
+  }
+  const auto left =
+    std::chrono::ceil<std::chrono::milliseconds>(*deadline - WaylandSeat::Clock::now());
+  return static_cast<int>(std::clamp<int64_t>(left.count(), 0, std::numeric_limits<int>::max()));
+}
 
 // Describes why `display` stopped working. `system_error` is the errno of the failed call, for
 // failures that libwayland does not record.
@@ -72,7 +86,7 @@ class WaylandPlatform final : public Platform {
     xdg_wm_base_pong(wm_base, serial);
   }
 
-  // Runs the waiting tasks, then sleeps until there are events or more tasks.
+  // Runs the waiting tasks, then sleeps until there are events or more tasks, or a key repeats.
   std::expected<void, Error> Iterate();
 
   // Destroyed bottom up: waiting tasks may own a PlatformWindow, which need the globals and the
@@ -207,7 +221,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     {.fd = wl_display_get_fd(display), .events = display_events, .revents = 0},
     {.fd = tasks_->fd(), .events = POLLIN, .revents = 0},
   }};
-  if (poll(fds.data(), fds.size(), -1) < 0) {
+  if (poll(fds.data(), fds.size(), PollTimeout(seat_.next_repeat())) < 0) {
     const int error = errno;
     wl_display_cancel_read(display);
     if (error == EINTR) {
@@ -224,6 +238,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
+  // After the events, so that a release which has arrived stops the repetition first.
+  seat_.Repeat(WaylandSeat::Clock::now());
   return {};
 }
 

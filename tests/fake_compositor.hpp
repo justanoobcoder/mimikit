@@ -25,6 +25,9 @@ struct FakeOptions {
   uint32_t seat_version = 8;  // 0 leaves the wl_seat out.
   // Sent to every new wl_keyboard; empty sends the no_keymap format.
   std::string keymap;
+  // wl_keyboard.repeat_info, from version 4. Off by default, so that a slow test sees no repeats.
+  int32_t repeat_rate = 0;   // Per second.
+  int32_t repeat_delay = 0;  // Milliseconds.
 };
 
 // What the client asked for so far.
@@ -79,7 +82,7 @@ class FakeCompositor {
   uint32_t PointerEnter(double x, double y);
   void PointerLeave();
   void PointerMotion(double x, double y);
-  void PointerButton(uint32_t button, bool pressed);
+  void PointerButton(uint32_t button, bool pressed, uint32_t time = 0);
   void PointerAxis(uint32_t axis, double value);
   void PointerAxisDiscrete(uint32_t axis, int32_t steps);
   void PointerAxisValue120(uint32_t axis, int32_t value);
@@ -90,7 +93,7 @@ class FakeCompositor {
   void KeyboardEnter(const std::vector<uint32_t>& held = {});
   void KeyboardLeave();
   void Key(uint32_t key, bool pressed);
-  void Modifiers(uint32_t depressed);
+  void Modifiers(uint32_t depressed, uint32_t group = 0);
 
  private:
   // The request handlers, defined with the server's protocol headers.

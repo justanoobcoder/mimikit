@@ -62,6 +62,9 @@ class ButtonWidget : public Widget {
     if (event.pressed && HasCommandModifier(event.modifiers)) {
       return false;
     }
+    if (event.repeated) {
+      return true;  // A held key clicks once, and does not arm a button that got the focus.
+    }
     if (event.key == Key::kEnter) {
       if (event.pressed) {
         Click();

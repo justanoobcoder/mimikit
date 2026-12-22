@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -103,6 +104,9 @@ class WaylandPlatform final : public Platform {
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
+  void PostAt(WaylandSeat::Clock::time_point when, std::move_only_function<void()> task) override {
+    timers_.emplace(when, std::move(task));
+  }
 
  private:
   static void HandleGlobal(void* data, wl_registry* registry, uint32_t name, const char* interface,
@@ -115,8 +119,11 @@ class WaylandPlatform final : public Platform {
   WindowGlobals window_globals();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
-  // can go on, a key repeats or the session bus has something to do.
+  // can go on, a key repeats, a timer is due or the session bus has something to do.
   std::expected<void, Error> Iterate();
+
+  // Runs the tasks of `PostAt` whose time has come, but not those that they add.
+  void RunTimers();
 
   // Tells the handler of `WatchColorScheme` what is new, then lets the windows draw.
   void UpdateColorScheme();
@@ -136,6 +143,8 @@ class WaylandPlatform final : public Platform {
   WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
   ConfigureGate gate_;          // Before `tasks_`, whose windows leave it.
   std::unique_ptr<TaskQueue> tasks_;
+  // The tasks of `PostAt`, those for the same time in the order they were added.
+  std::multimap<WaylandSeat::Clock::time_point, std::move_only_function<void()>> timers_;
   std::unique_ptr<PortalSettings> portal_;       // Null without a session bus.
   std::function<void(bool dark)> color_scheme_;  // Empty until `WatchColorScheme`.
   std::optional<bool> told_dark_;                // What `color_scheme_` was last told.
@@ -261,6 +270,21 @@ void WaylandPlatform::UpdateColorScheme() {
   }
 }
 
+void WaylandPlatform::RunTimers() {
+  if (timers_.empty()) {
+    return;
+  }
+  const auto now = WaylandSeat::Clock::now();
+  std::vector<std::move_only_function<void()>> due;
+  while (!timers_.empty() && timers_.begin()->first <= now) {
+    due.push_back(std::move(timers_.extract(timers_.begin()).mapped()));
+  }
+  for (auto& task : due) {
+    task();
+    seat_.text_input().Flush();
+  }
+}
+
 std::expected<void, Error> WaylandPlatform::Run() {
   while (!quit_) {
     if (auto result = Iterate(); !result) {
@@ -315,6 +339,9 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.push_back(portal_ ? portal_->poll_fd() : pollfd{.fd = -1, .events = 0, .revents = 0});
   clipboard_.AddPollFds(fds_);
   std::optional<WaylandSeat::Clock::time_point> deadline = seat_.next_repeat();
+  if (!timers_.empty()) {
+    deadline = Earlier(deadline, timers_.begin()->first);
+  }
   if (portal_) {
     deadline = Earlier(deadline, portal_->deadline());
   }
@@ -355,6 +382,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   UpdateColorScheme();
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
+  RunTimers();
   return {};
 }
 

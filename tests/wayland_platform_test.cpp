@@ -1294,6 +1294,25 @@ TEST_CASE("posted tasks run in order, from any thread, without starving events")
   poster.join();
 }
 
+TEST_CASE("timed tasks run at their time and in its order, and wake a sleeping loop") {
+  Session session;
+  Platform& platform = *session.platform;
+  const auto start = std::chrono::steady_clock::now();
+  std::vector<int> ran;
+  platform.PostAt(start + std::chrono::milliseconds(30), [&ran, &platform] {
+    ran.push_back(3);
+    platform.Quit();
+  });
+  platform.PostAt(start + std::chrono::milliseconds(10), [&ran, &platform, start] {
+    ran.push_back(1);
+    // Due already, but only in the next turn of the loop.
+    platform.PostAt(start, [&ran] { ran.push_back(2); });
+  });
+  CHECK(Run(platform));
+  CHECK(ran == std::vector{1, 2, 3});
+  CHECK(std::chrono::steady_clock::now() >= start + std::chrono::milliseconds(30));
+}
+
 // The limit of a paste.
 constexpr size_t kMegabyte = size_t{1} << 20;
 

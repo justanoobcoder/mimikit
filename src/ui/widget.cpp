@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <ranges>
 #include <utility>
@@ -149,6 +150,17 @@ void Widget::RequestPaint() {
   if (Root* root = FindRoot()) {
     root->Invalidate();
   }
+}
+
+void Widget::RequestPaintAt(std::chrono::steady_clock::time_point when) {
+  if (Root* root = FindRoot()) {
+    root->InvalidateAt(when);
+  }
+}
+
+std::chrono::steady_clock::time_point Widget::Now() const {
+  const Root* root = FindRoot();
+  return root != nullptr ? root->Now() : std::chrono::steady_clock::time_point{};
 }
 
 void Widget::Append(std::unique_ptr<Widget> child) {

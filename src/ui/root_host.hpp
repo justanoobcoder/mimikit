@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_ROOT_HOST_HPP_
 #define MIMIKIT_UI_ROOT_HOST_HPP_
 
+#include <chrono>
 #include <string>
 
 #include "core/input.hpp"
@@ -22,6 +23,11 @@ class RootHost {
   // The content no longer matches the last Paint. Called once until the next one; it must not paint
   // right away, as it may run in the middle of a change. The first Paint is not asked for.
   virtual void Invalidate() = 0;
+
+  // The time that animations and delays go by.
+  virtual std::chrono::steady_clock::time_point Now() const = 0;
+  // Has Root::Invalidate called at `when`, or soon after. Cannot be undone.
+  virtual void InvalidateAt(std::chrono::steady_clock::time_point when) = 0;
 
   // The pointer is to have this shape over the window from now on. Called only when it changes; it
   // is kDefault until then. Without a pointer in the window it is kDefault.

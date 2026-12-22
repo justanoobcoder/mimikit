@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <expected>
@@ -919,6 +920,69 @@ TEST_CASE("a job is destroyed on the UI thread, whether or not it ran") {
   f.app.reset();
   const std::scoped_lock lock(mutex);
   CHECK(destroyed == std::vector(14, std::this_thread::get_id()));
+}
+
+// Asks for a new frame during its first few.
+class Moving : public Widget {
+ public:
+  Moving() : Widget(Role::kGroup) {}
+
+  void Paint(Painter& /*painter*/) override {
+    if (++paints < 3) {
+      RequestPaint();
+    }
+  }
+
+  using Widget::RequestPaintAt;
+
+  int paints = 0;
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    return {.width = 10, .height = 10};
+  }
+};
+
+TEST_CASE("a widget that asks for a frame while it is painted gets one after each frame shown") {
+  Fixture f;
+  auto owned = std::make_unique<Moving>();
+  Moving* moving = owned.get();
+  f.Open([&owned] { return Element(std::move(owned)); });
+  f.platform->delegate().OnConfigure(kMetrics);
+  CHECK(moving->paints == 1);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(moving->paints == 1);  // The first frame was not shown yet.
+  f.platform->delegate().OnFrameDone();
+  CHECK(moving->paints == 2);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  f.platform->delegate().OnFrameDone();
+  CHECK(moving->paints == 3);
+  // Nothing goes on once it stops asking.
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  f.platform->delegate().OnFrameDone();
+  CHECK(moving->paints == 3);
+}
+
+TEST_CASE("a widget can ask for a frame at a time, also if its window is gone by then") {
+  Fixture f;
+  auto owned = std::make_unique<Moving>();
+  Moving* moving = owned.get();
+  moving->paints = 5;  // It asks for nothing itself.
+  f.Open([&owned] { return Element(std::move(owned)); });
+  f.Show(0);
+  const auto when = std::chrono::steady_clock::now() + std::chrono::hours(1);
+  moving->RequestPaintAt(when);
+  moving->RequestPaintAt(when);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(moving->paints == 6);
+  REQUIRE(f.platform->timers.size() == 2);
+  CHECK(f.platform->timers[0].first == when);
+  f.platform->timers[0].second();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(moving->paints == 7);
+  f.platform->delegate().OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  f.platform->timers[1].second();
 }
 
 TEST_CASE("an item of a context menu may open a window or quit") {

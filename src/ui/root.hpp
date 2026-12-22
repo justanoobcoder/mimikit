@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_ROOT_HPP_
 #define MIMIKIT_UI_ROOT_HPP_
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -62,8 +63,12 @@ class Root {
   // Makes this the inside of a popup: what is behind shows where nothing is drawn, the first widget
   // gets the focus, and without one the keys go to the top widget.
   void set_popup() { popup_ = true; }
-  // For the widgets: the content no longer matches the last Paint.
+  // The content no longer matches the last Paint. For the widgets, also while they are painted, and
+  // for the host.
   void Invalidate();
+  // For the widgets: see Widget::RequestPaintAt.
+  void InvalidateAt(std::chrono::steady_clock::time_point when) { host_.InvalidateAt(when); }
+  std::chrono::steady_clock::time_point Now() const { return host_.Now(); }
   Shaper& shaper() { return shaper_; }
   // For the widgets: see Widget. `widget` is the one that calls.
   void TextInputChanged(const Widget& widget, TextChangeCause cause);

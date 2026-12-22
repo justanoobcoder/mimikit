@@ -4,6 +4,7 @@
 // What the tests of the widgets share: widgets that count and record, a window to show a tree in,
 // and input for it.
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -161,6 +162,10 @@ struct TestPopup {
 class TestHost final : public RootHost {
  public:
   void Invalidate() override { ++invalidations; }
+  std::chrono::steady_clock::time_point Now() const override { return now; }
+  void InvalidateAt(std::chrono::steady_clock::time_point when) override {
+    wakeups.push_back(when);
+  }
   void SetCursor(CursorShape shape) override { cursors.push_back(shape); }
   void SetTextInput(TextInputClient* client) override { text_input = client; }
   void TextInputChanged(TextChangeCause cause) override { changes.push_back(cause); }
@@ -177,6 +182,8 @@ class TestHost final : public RootHost {
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
   int invalidations = 0;
+  std::chrono::steady_clock::time_point now{};  // Moved on by the test.
+  std::vector<std::chrono::steady_clock::time_point> wakeups;
   std::vector<CursorShape> cursors;
   TextInputClient* text_input = nullptr;
   std::vector<TextChangeCause> changes;

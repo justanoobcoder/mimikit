@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_APP_APP_CORE_HPP_
 #define MIMIKIT_APP_APP_CORE_HPP_
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -53,6 +54,10 @@ class AppCore {
     WindowHost(AppCore& app, uint64_t id) : app_(app), id_(id) {}
 
     void Invalidate() override;
+    std::chrono::steady_clock::time_point Now() const override {
+      return std::chrono::steady_clock::now();
+    }
+    void InvalidateAt(std::chrono::steady_clock::time_point when) override;
     void SetCursor(CursorShape shape) override;
     void SetTextInput(TextInputClient* client) override;
     void TextInputChanged(TextChangeCause cause) override;

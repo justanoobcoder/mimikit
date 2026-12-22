@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_PAINTER_HPP_
 #define MIMIKIT_UI_PAINTER_HPP_
 
+#include <chrono>
 #include <vector>
 
 #include "mimikit/color.hpp"
@@ -15,14 +16,18 @@ namespace mimikit {
 class Painter {
  public:
   // `frame` must have its scale, and it and `theme` outlive the painter. `size` is that of the
-  // window.
-  Painter(Frame& frame, Size size, const Theme& theme)
+  // window, and `now` the time that animations go by.
+  Painter(Frame& frame, Size size, const Theme& theme, std::chrono::steady_clock::time_point now)
       : frame_(frame),
         theme_(theme),
+        now_(now),
         text_color_(theme.text),
         states_{{.clip = {.width = size.width, .height = size.height}}} {}
 
   const Theme& theme() const { return theme_; }
+  // The same for the whole frame. A widget that is not finished moving calls Widget::RequestPaint
+  // while it paints, and gets the next frame once this one was shown.
+  std::chrono::steady_clock::time_point now() const { return now_; }
   // The color of a Text that the app gave none. A widget that sets it for its children sets it
   // back.
   Color text_color() const { return text_color_; }
@@ -67,6 +72,7 @@ class Painter {
 
   Frame& frame_;
   const Theme& theme_;
+  std::chrono::steady_clock::time_point now_;
   Color text_color_;
   std::vector<State> states_;  // The window, then one for each clip.
 };

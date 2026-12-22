@@ -313,11 +313,19 @@ their parent, so what counts is the area that `Arrange` computed for the child a
 the bounds of a widget that clips. `TextLayout::GlyphRuns` leaves out the lines of a long text that are outside of the
 clip by more than three font sizes, found by binary search, so that a frame costs what it shows.
 
+### Animations and delays
+
+`Painter::now` is one time for the whole frame. A widget that is not where it is going yet calls `RequestPaint` while it
+paints, which asks for one more frame once this one was shown. So an animation runs at the speed of the output, stops in
+a hidden window, and leaves nothing running when it ends. A widget that waits for a moment, such as a tooltip, asks for a
+frame at that time with `RequestPaintAt`, a timer of the event loop. Both take the time from the `RootHost`, so that tests
+set the clock.
+
 ## The event loop
 
 `Platform::Run` turns one loop on the UI thread. Each turn runs the waiting tasks, then sleeps in `poll` until there is
-something from the compositor, a posted task, a clipboard transfer or the session bus, or until the next key repeat or
-a timeout of the bus. With nothing pending there is no timeout, so an idle app does not wake up.
+something from the compositor, a posted task, a clipboard transfer or the session bus, or until the next key repeat, a
+timer of `Platform::PostAt` or a timeout of the bus. With nothing pending there is no timeout, so an idle app does not wake up.
 
 ### The system's color scheme
 

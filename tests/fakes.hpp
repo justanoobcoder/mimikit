@@ -3,6 +3,7 @@
 
 // A window system and a renderer that only record what they are asked to do.
 
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
@@ -126,6 +127,11 @@ class FakePlatform final : public Platform {
     tasks_.push_back(std::move(task));
     posted_.notify_one();
   }
+  // The test runs them itself.
+  void PostAt(std::chrono::steady_clock::time_point when,
+              std::move_only_function<void()> task) override {
+    timers.emplace_back(when, std::move(task));
+  }
   // Blocks until a task waits, for those that another thread posts.
   void WaitForTask() {
     std::unique_lock lock(mutex_);
@@ -141,6 +147,8 @@ class FakePlatform final : public Platform {
   const std::vector<CursorShape>& cursors() const { return cursors_; }
 
   std::vector<PopupOptions> popups;
+  std::vector<std::pair<std::chrono::steady_clock::time_point, std::move_only_function<void()>>>
+    timers;
   std::function<void(bool dark)> color_scheme;  // Null until it was asked for.
   bool fail_create = false;
   bool lose_connection = false;

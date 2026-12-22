@@ -246,7 +246,7 @@ void Root::Paint(Size size, Frame& frame) {
   UpdateHover();
   invalid_ = false;
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
-  Painter painter(frame, size, theme_);
+  Painter painter(frame, size, theme_, host_.Now());
   content_->Paint(painter);
   for (const Layer& layer : layers_) {
     layer.top->Paint(painter);

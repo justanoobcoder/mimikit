@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_PLATFORM_PLATFORM_HPP_
 #define MIMIKIT_PLATFORM_PLATFORM_HPP_
 
+#include <chrono>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -149,6 +150,11 @@ class Platform {
   // Runs `task` on the UI thread, in the order posted. Callable from any thread. Tasks still
   // waiting when the platform is destroyed are dropped.
   virtual void Post(std::move_only_function<void()> task) = 0;
+
+  // Runs `task` on the UI thread once, at `when` or soon after. UI thread only. Cannot be undone,
+  // so the task looks for what it needs by an id. Dropped like the tasks of `Post`.
+  virtual void PostAt(std::chrono::steady_clock::time_point when,
+                      std::move_only_function<void()> task) = 0;
 };
 
 }  // namespace mimikit

@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_WIDGET_HPP_
 #define MIMIKIT_UI_WIDGET_HPP_
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -178,8 +179,11 @@ class Widget {
 
   // Forgets the measurements of this widget and of those above it, and asks for a new frame.
   void RequestLayout();
-  // Asks for a new frame.
+  // Asks for a new frame. While the widget is painted, for the one after it: an animation does so
+  // until it ends. The window system says when that comes, which is never for a hidden window.
   void RequestPaint();
+  // Asks for a new frame at `when`, without one until then.
+  void RequestPaintAt(std::chrono::steady_clock::time_point when);
 
  protected:
   explicit Widget(Role role);
@@ -224,6 +228,9 @@ class Widget {
   // while there is another one, and then OnPopupClosed is not called.
   bool OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
+  // The time, for a handler; Painter::now is that of a frame. The epoch while no Root shows the
+  // widget.
+  std::chrono::steady_clock::time_point Now() const;
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;
 

@@ -1,5 +1,6 @@
 #include "app/app_core.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <utility>
@@ -62,6 +63,14 @@ void AppCore::WindowHost::Invalidate() {
   app_.Post([&app = app_, id = id_] {
     if (const auto it = app.windows_.find(id); it != app.windows_.end()) {
       it->second.window->Invalidate();
+    }
+  });
+}
+
+void AppCore::WindowHost::InvalidateAt(std::chrono::steady_clock::time_point when) {
+  app_.platform_->PostAt(when, [&app = app_, id = id_] {
+    if (const auto it = app.windows_.find(id); it != app.windows_.end()) {
+      it->second.root->Invalidate();
     }
   });
 }

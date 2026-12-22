@@ -38,6 +38,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   kernel can drop the pages of a mapped file, so this costs little.
 - **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
 - **No tab stops.** A tab is as wide as a space. Other control characters are invisible.
+- **No language is passed to HarfBuzz**, so the `locl` rules of a font, such as Serbian or Turkish forms, never apply.
+  It needs a decision on how an app names the language of its text.
+- **A break at a soft hyphen draws no hyphen.**
+- **The optical size axis (`opsz`) does not follow the text size.** It is what fontconfig set for the font.
 - **Each item is shaped without the text around it**, so letters are not joined or kerned across a change of font, such
   as a fallback in the middle of an Arabic word.
 - **Right-to-left lines are only aligned to the right when a maximum width is given.** Without one they start at the

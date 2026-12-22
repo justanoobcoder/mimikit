@@ -57,7 +57,7 @@ class App {
   // window that cannot be opened is reported to on_error.
   void OpenWindow(WindowOptions options, const std::function<Element()>& build);
 
-  // Handles events until the last window has closed or Quit is called, and returns the exit code
+  // Handles events until no window is open or Quit is called, and returns the exit code
   // for main: EXIT_FAILURE if anything was reported to on_error. Returns at once if no window is
   // open, without running the tasks that wait. Losing the connection to the window system is an
   // error.

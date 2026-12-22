@@ -274,6 +274,41 @@ TEST_CASE("Quit ends Run and leaves the windows open") {
   CHECK(f.Frames() == 1);
 }
 
+TEST_CASE("Run goes on when a window is opened just after the last one closed") {
+  Fixture f;
+  f.Open();
+  bool ran = false;
+  f.app->Post([&f, &ran] {
+    f.platform->delegate().OnCloseRequested();
+    // Runs after the task that closes the window, in the same turn of the loop.
+    f.app->Post([&f, &ran] {
+      f.Open();
+      f.app->Post([&ran] { ran = true; });
+    });
+  });
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.platform->windows().size() == 2);
+  CHECK(ran);
+}
+
+TEST_CASE("Quit before Run holds for the next Run only, also without a window") {
+  Fixture f;
+  bool ran = false;
+  f.app->Post([&ran] { ran = true; });
+  f.app->Quit();
+  SUBCASE("with a window") {
+    f.Open();
+    CHECK(f.app->Run() == EXIT_SUCCESS);
+    CHECK_FALSE(ran);
+  }
+  SUBCASE("without one") {
+    CHECK(f.app->Run() == EXIT_SUCCESS);
+    f.Open();
+  }
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(ran);
+}
+
 TEST_CASE("tasks posted by another thread run on the UI thread, in order") {
   Fixture f;
   f.Open();

@@ -50,6 +50,9 @@ class AppCore {
 
   AppOptions options_;
   bool failed_ = false;
+  bool running_ = false;             // In the platform's Run.
+  bool quit_ = false;                // Quit was called since the last Run returned.
+  bool last_window_closed_ = false;  // Since the platform's Run was entered.
   uint64_t last_window_id_ = 0;
   // Destroyed bottom up: the platform outlives the render thread, which outlives every Window, and
   // the fonts outlive the shaper, which outlives every Root.

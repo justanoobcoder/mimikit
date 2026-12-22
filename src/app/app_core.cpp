@@ -48,15 +48,32 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
 }
 
 int AppCore::Run() {
-  if (!windows_.empty()) {
-    if (const auto run = platform_->Run(); !run) {
+  while (!quit_ && !windows_.empty()) {
+    last_window_closed_ = false;
+    running_ = true;
+    const auto run = platform_->Run();
+    running_ = false;
+    if (!run) {
       Report(run.error());
+      break;
+    }
+    // Closing the last window ends the platform's Run, but a task of the same turn of the loop may
+    // have opened another one.
+    if (!last_window_closed_) {
+      break;
     }
   }
+  quit_ = false;
   return failed_ ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
-void AppCore::Quit() { platform_->Quit(); }
+void AppCore::Quit() {
+  quit_ = true;
+  // Told outside of its Run, the platform would end a later one.
+  if (running_) {
+    platform_->Quit();
+  }
+}
 
 void AppCore::Post(std::move_only_function<void()> task) {
   platform_->Post([task = std::move(task)]() mutable {
@@ -105,6 +122,7 @@ void AppCore::Close(uint64_t id) {
   // Taken out of the list first, so that the list is whole while the window is destroyed.
   windows_.extract(id);
   if (windows_.empty()) {
+    last_window_closed_ = true;
     platform_->Quit();
   }
 }

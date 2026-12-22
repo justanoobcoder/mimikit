@@ -46,7 +46,8 @@ Each window is a `Window` and the `Root` that paints it, found by an id. Callbac
 the window:
 
 - The close button, and a window that cannot be drawn, post a task that destroys that window and its `Root`. Without
-  windows left, the platform is told to quit.
+  windows left, the platform is told to quit. `Run` enters it again if a later task of the same turn opened one.
+- `Quit` tells the platform only while `Run` is in it, so that no request stays behind for a later `Run`.
 - A `Root` that changed posts a task that invalidates its `Window`. It may change in the middle of an update, where
   nothing must be painted.
 

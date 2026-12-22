@@ -72,6 +72,9 @@ class Window final : public WindowDelegate {
   // Passes the shape of the pointer over this window on to the platform.
   void SetCursor(CursorShape shape);
 
+  // For a popup: moves it next to `anchor`; see PlatformWindow::Reposition.
+  bool Reposition(const Rect& anchor);
+
   // These go to the platform's window as they are.
   void SetTextInput(TextInputClient* client);
   void TextInputChanged(TextChangeCause cause);

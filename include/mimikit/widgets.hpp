@@ -124,7 +124,8 @@ struct SelectOptions {
 
 // Shows one of several texts, and lets the user choose another one from a list in a popup, which
 // may be larger than the window. A click, Space or Enter opens it; in it, the arrow keys and Enter
-// or a click choose, and Escape or a click elsewhere closes it. Up and Down choose the next one
+// or a click choose, and Escape or a click elsewhere closes it. The wheel still scrolls the window
+// around it, and the popup follows until the Select is out of view. Up and Down choose the next one
 // without opening it. Tab moves the focus to it.
 //
 // Typing goes to the item that starts with what was typed, ignoring case and the diacritics of

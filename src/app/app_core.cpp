@@ -103,6 +103,11 @@ void AppCore::WindowHost::OpenPopup(const Rect& anchor, Size size, Element conte
   app_.OpenPopup(id_, {.anchor = anchor, .size = size}, std::move(content));
 }
 
+bool AppCore::WindowHost::MovePopup(const Rect& anchor) {
+  const AppWindow* popup = app_.PopupOf(id_);
+  return popup != nullptr && popup->window->Reposition(anchor);
+}
+
 void AppCore::WindowHost::ClosePopup() {
   if (app_.PopupOf(id_) != nullptr) {
     app_.CloseSoon(app_.popup_);
@@ -165,12 +170,9 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         }
         windows_.find(id)->second.root->OnPointer(event);
       },
+    // Also while the window has a popup, which then follows what opened it.
     .on_scroll =
-      [this, id](const ScrollEvent& event) {
-        if (PopupOf(id) == nullptr) {
-          windows_.find(id)->second.root->OnScroll(event);
-        }
-      },
+      [this, id](const ScrollEvent& event) { windows_.find(id)->second.root->OnScroll(event); },
     .on_key =
       [this, id](const KeyEvent& event) {
         // Not every window system gives the popup the focus.

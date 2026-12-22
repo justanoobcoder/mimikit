@@ -40,10 +40,13 @@ class RootHost {
 
   // Shows `content` in a popup of `size` next to `anchor`, a part of this window; see PopupOptions.
   // While it is open, it gets the keys of this window, and a press elsewhere closes it, which
-  // does nothing else in this window. Root::OnPopupClosed follows once it is closed, or cannot be
-  // opened. Must be asked for in response to input, and there must be no other popup of this
-  // window.
+  // does nothing else in this window; the wheel still works. Root::OnPopupClosed follows once it is
+  // closed, or cannot be opened. Must be asked for in response to input, and there must be no other
+  // popup of this window.
   virtual void OpenPopup(const Rect& anchor, Size size, Element content) = 0;
+  // Puts the open popup next to `anchor` instead. Returns false if it cannot be moved. Also called
+  // during Paint.
+  virtual bool MovePopup(const Rect& anchor) = 0;
   // Closes it soon, which Root::OnPopupClosed follows too.
   virtual void ClosePopup() = 0;
 

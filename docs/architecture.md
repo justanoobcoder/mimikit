@@ -447,9 +447,13 @@ the list of windows as the popup of its window. There is one popup at most. A ne
 is destroyed, which the render thread has to agree to first, because it could not have the grab before.
 
 While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the
-keyboard where it is, and a press in the window closes the popup and does nothing else. A press in another window of
-the app closes it too, and is used there. The `Root` of the window closes it when its widget has moved, since the
-popup cannot follow, when that widget goes, and when a layer opens.
+keyboard where it is, and a press in the window closes the popup and does nothing else. The wheel scrolls the window
+as usual. A press in another window of the app closes the popup too, and is used there. The `Root` of the window closes
+it when its widget goes and when a layer opens.
+
+The popup is anchored to what is seen of its widget: its bounds cut by the window and by every ancestor that clips its
+children. The whole bounds of a widget that is partly scrolled away would put the popup away from it. `Root::Paint`
+moves the popup when that part has changed, and closes it when nothing is left of it or the popup cannot be moved.
 
 The content of a popup may live a moment longer than its widget, and so must not refer to it. That of a `Select` shares
 only signals with it: the items, the choice, and whether the popup is open. It is a `ListView` in which the row under

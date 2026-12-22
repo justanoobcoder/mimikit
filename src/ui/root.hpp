@@ -140,7 +140,7 @@ class Root {
   TextInputClient* text_input_ = nullptr;  // Of `focused_`, as the host was last told.
   uint64_t paste_target_ = 0;      // The id of the widget that last asked for the clipboard.
   Widget* popup_owner_ = nullptr;  // While its popup is open.
-  Rect popup_anchor_{};            // Where the owner was in the window when it opened.
+  Rect popup_anchor_{};            // What was last seen of the owner, where the popup is.
   std::optional<Place> lost_;      // Only while there is no focus because it was lost.
   bool focus_pending_ = true;      // As in a Layer, for the content of a popup.
   bool ring_ = false;              // The focus was last moved with the keyboard.

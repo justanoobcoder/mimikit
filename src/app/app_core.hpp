@@ -56,6 +56,7 @@ class AppCore {
     void SetClipboard(std::string text) override;
     void RequestPaste() override;
     void OpenPopup(const Rect& anchor, Size size, Element content) override;
+    bool MovePopup(const Rect& anchor) override;
     void ClosePopup() override;
     void OnError(const Error& error) override;
 

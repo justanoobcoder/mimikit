@@ -199,8 +199,10 @@ class Widget {
   // Asks for the text of the clipboard, for OnPaste.
   void RequestPaste();
   // Shows `content` in a popup of `size` below this widget or, without room there, above it. Only
-  // in response to input. The popup is closed when this widget moves, leaves the tree or calls
-  // DropInput. `content` may outlive the widget for a moment, so it must not refer to it.
+  // in response to input. The popup follows this widget when it moves or is scrolled. It is closed
+  // when this widget leaves the tree or calls DropInput, when nothing of it is seen any more, and
+  // when it moves and the window system cannot move the popup. `content` may outlive the widget for
+  // a moment, so it must not refer to it.
   void OpenPopup(Size size, Element content);
   void ClosePopup();
   // What shapes the text of the window; null while no Root shows the widget.

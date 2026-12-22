@@ -169,6 +169,10 @@ class TestHost final : public RootHost {
   void OpenPopup(const Rect& anchor, Size size, Element content) override {
     popups.push_back({.anchor = anchor, .size = size, .content = std::move(content)});
   }
+  bool MovePopup(const Rect& anchor) override {
+    moves.push_back(anchor);
+    return can_move;
+  }
   void ClosePopup() override { ++popups_closed; }
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
@@ -179,6 +183,8 @@ class TestHost final : public RootHost {
   std::string clipboard;
   int paste_requests = 0;
   std::vector<TestPopup> popups;
+  std::vector<Rect> moves;  // Of the popup.
+  bool can_move = true;
   int popups_closed = 0;
   std::vector<std::string> errors;
 };

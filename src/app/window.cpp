@@ -75,6 +75,8 @@ void Window::Invalidate() {
 
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 
+bool Window::Reposition(const Rect& anchor) { return platform_window_->Reposition(anchor); }
+
 void Window::SetTextInput(TextInputClient* client) { platform_window_->SetTextInput(client); }
 
 void Window::TextInputChanged(TextChangeCause cause) { platform_window_->TextInputChanged(cause); }

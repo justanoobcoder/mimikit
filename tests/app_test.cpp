@@ -556,6 +556,42 @@ TEST_CASE("a press in its window closes a popup and does nothing else") {
   CHECK(f.clicks == 1);
 }
 
+TEST_CASE("the wheel scrolls a window with a popup, which follows what opened it") {
+  PopupFixture f;
+  // A window of 200 by 100 with more below the Select, so that it scrolls.
+  f.Open([&f] {
+    return Scroll(
+      Column({.align = Align::kStart}, Text("above"),
+             Select({.items = std::vector<std::string>{"a", "b"}, .selected = f.selected}),
+             Column({.padding = 200}, Text("below"))));
+  });
+  f.Show(1);
+  f.platform->delegate(1).OnFocusChange(true);
+  f.platform->delegate(1).OnKey({.key = Key::kTab});
+  f.platform->delegate(1).OnKey({.key = Key::kEnter});
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(2);
+  f.Run();
+  Finish(*f.render_thread);
+  f.platform->delegate(1).OnFrameDone();
+  f.platform->delegate(2).OnFrameDone();
+  f.log.events.Take();
+
+  f.platform->delegate(1).OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 5}});
+  f.Run();
+  Finish(*f.render_thread);
+  const int y = static_cast<int>(f.platform->popups[0].anchor.y) - 5;
+  std::vector<std::string> events = f.log.events.Take();
+  std::erase(events, "target");  // Of Finish.
+  CHECK(events == std::vector<std::string>{"reposition " + std::to_string(y)});
+  f.platform->delegate(1).OnFrameDone();
+
+  // The window system configures the popup anew, which takes a frame even without a change.
+  const size_t frames = f.Frames();
+  f.platform->delegate(2).OnConfigure(kMetrics);
+  CHECK(f.Frames() == frames + 1);
+}
+
 TEST_CASE("a popup closes when it loses the focus, and with its window") {
   PopupFixture f;
   f.Type(Key::kEnter);

@@ -195,11 +195,12 @@ TEST_CASE("Up and Down choose without a popup, and Space and Enter open it") {
   CHECK(f.window.host.popups.size() == 2);
 }
 
-TEST_CASE("the popup closes when its Select moves, is disabled or goes away") {
+TEST_CASE("the popup closes when its Select is disabled, goes away or moves and cannot follow") {
   Fixture f;
   SUBCASE("goes away") { f.shown.set(false); }
   SUBCASE("is disabled") { f.disabled.set(true); }
-  SUBCASE("moves") {
+  SUBCASE("moves and cannot follow") {
+    f.window.host.can_move = false;
     f.Open();
     f.window.Paint(300, 200);
     CHECK(f.closed() == 0);
@@ -230,6 +231,74 @@ TEST_CASE("the popup closes when its Select moves, is disabled or goes away") {
     Down(*f.popup, Key::kEscape);
     CHECK(f.closed() == 2);
   }
+}
+
+TEST_CASE("the popup follows its Select, to what is seen of it") {
+  // A Select in a list that shows 100 of its height, with 40 above the Select.
+  const Signal<int> selected{0};
+  Box above(0, 40);
+  Box below(0, 300);
+  TestWindow window(Scroll(Column({.align = Align::kStart}, std::move(above.element),
+                                  Select({.items = Texts{"one", "two"}, .selected = selected}),
+                                  std::move(below.element))));
+  window.root.OnFocusChange(true);
+  window.Paint(300, 100);
+  Press(window, 10, 50);
+  Release(window, 10, 50);
+  REQUIRE(window.host.popups.size() == 1);
+  const Rect whole = window.host.popups[0].anchor;
+  CHECK(whole.y == 40);
+  const auto scroll = [&window](float by) {
+    window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.y = by}});
+    window.Paint(300, 100);
+  };
+
+  SUBCASE("scrolled") {
+    scroll(30);
+    REQUIRE(window.host.moves.size() == 1);
+    CHECK(window.host.moves[0] ==
+          Rect{.x = whole.x, .y = 10, .width = whole.width, .height = whole.height});
+    // Nothing moved, so it is not asked for again.
+    window.root.Invalidate();
+    window.Paint(300, 100);
+    CHECK(window.host.moves.size() == 1);
+  }
+  SUBCASE("partly out of view") {
+    scroll(50);
+    REQUIRE(window.host.moves.size() == 1);
+    CHECK(window.host.moves[0] ==
+          Rect{.x = whole.x, .y = 0, .width = whole.width, .height = whole.height - 10});
+    window.Paint(100, 100);
+    CHECK(window.host.moves.back().width == 100);
+    CHECK(window.host.popups_closed == 0);
+  }
+  SUBCASE("out of view") {
+    scroll(40 + whole.height);
+    CHECK(window.host.popups_closed == 1);
+    CHECK(window.host.moves.empty());
+  }
+  SUBCASE("cannot follow") {
+    window.host.can_move = false;
+    scroll(30);
+    CHECK(window.host.popups_closed == 1);
+  }
+}
+
+TEST_CASE("a Select that is out of view opens its popup by its whole place, and it stays") {
+  Box below(0, 300);
+  TestWindow window(Scroll(
+    Column({.align = Align::kStart}, Select({.items = Texts{"one"}}), std::move(below.element))));
+  window.root.OnFocusChange(true);
+  window.Paint(300, 100);
+  Down(window, Key::kTab);
+  window.Paint(300, 100);
+  window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.y = 200}});
+  window.Paint(300, 100);
+  Down(window, Key::kEnter);
+  REQUIRE(window.host.popups.size() == 1);
+  CHECK(window.host.popups[0].anchor.y == -200);
+  window.Paint(300, 100);
+  CHECK(window.host.popups_closed == 0);
 }
 
 TEST_CASE("items that change while the popup is open change in it") {

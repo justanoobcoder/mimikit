@@ -26,6 +26,17 @@ Rect PlaceInWindow(const Widget& widget) {
   return {.x = corner.x, .y = corner.y, .width = bounds.width, .height = bounds.height};
 }
 
+// Returns the part of `widget` that is seen in `window`: cut by all that clips it. Empty if none.
+Rect SeenPart(const Widget& widget, const Rect& window) {
+  Rect seen = Intersect(PlaceInWindow(widget), window);
+  for (const Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
+    if (above->clips_children()) {
+      seen = Intersect(seen, PlaceInWindow(*above));
+    }
+  }
+  return seen;
+}
+
 // Scrolls everything around `widget` so that it can be seen.
 void ScrollIntoView(const Widget& widget) {
   Rect area = widget.bounds();
@@ -173,8 +184,17 @@ void Root::Paint(Size size, Frame& frame) {
     // A ListView may now show rows that it has not arranged.
     Arrange(size, context);
   }
-  if (popup_owner_ != nullptr && PlaceInWindow(*popup_owner_) != popup_anchor_) {
-    DismissPopup();  // It cannot follow.
+  if (popup_owner_ != nullptr) {
+    // The popup is put beside what is seen of its widget: next to the whole of one that is partly
+    // scrolled away, it could be far from it, over something else.
+    const Rect anchor = SeenPart(*popup_owner_, content_->bounds());
+    if (anchor != popup_anchor_) {
+      popup_anchor_ = anchor;
+      // Closed once nothing of the widget is seen, or if the popup cannot follow.
+      if (IsEmpty(anchor) || !host_.MovePopup(anchor)) {
+        DismissPopup();
+      }
+    }
   }
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
@@ -240,8 +260,11 @@ void Root::OpenPopup(Widget& owner, Size size, Element content) {
     return;
   }
   popup_owner_ = &owner;
-  popup_anchor_ = PlaceInWindow(owner);
-  host_.OpenPopup(popup_anchor_, size, std::move(content));
+  popup_anchor_ = SeenPart(owner, content_->bounds());
+  // A widget out of sight can still get a key. Its whole place then has the window system put the
+  // popup at the edge of the window nearest to it.
+  host_.OpenPopup(IsEmpty(popup_anchor_) ? PlaceInWindow(owner) : popup_anchor_, size,
+                  std::move(content));
 }
 
 void Root::ClosePopup(const Widget& owner) {

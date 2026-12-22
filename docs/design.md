@@ -121,8 +121,10 @@ Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kC
 
 Implemented, so described in [architecture.md](architecture.md). Decided but not built yet:
 
-- A small pool of worker threads for image decoding, shaping of long text and the app's own background jobs.
-  `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. It is dropped if its owner is destroyed.
+- A small pool of worker threads for the app's own background jobs, and later for image decoding and shaping of long
+  text. `App::Spawn(work, done)` runs `work` on a worker and `done` on the UI thread. A job has no owner that cancels it:
+  `done` holds signals, which cannot dangle, and an app that wants only the newest result counts its requests. `~App`
+  drops the jobs that wait and waits for those that run, because a thread that outlives the app could use what is gone.
 - Glyph rasterising may move to the workers if measurements call for it.
 
 ## Text input and surrounding text
@@ -206,6 +208,7 @@ interfaces honest until then.
 | 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll`, `If`, `For` | The example above runs; ASan and UBSan are clean |
 | 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
 | 5 | `ListView`, `Checkbox`, `Switch`, `Select` with popup, dialog, light and dark theme | A sample settings app uses all of them |
+| 6 | `App::Spawn`, context menus, also in `TextField`, type-ahead in `Select` and `ListView`, popups that follow their anchor | A sample file browser uses all of them; the input method types correctly also when a menu opens in the middle of a word |
 
 ### Budgets
 

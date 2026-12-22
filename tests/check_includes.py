@@ -9,7 +9,8 @@ VULKAN = re.compile(r"^(vulkan/|vk_mem_alloc)")
 WAYLAND = re.compile(r"^(wayland-|xkbcommon/|linux/)|-client-protocol\.h$")
 LINUX = re.compile(r"^(fontconfig|systemd)/")
 TEXT = re.compile(r"^(hb|ft2build|freetype/|fribidi|linebreak|graphemebreak|wordbreak|unibreak)")
-PORTABLE = ("core", "ui", "text", "reactive", "scene")
+IMAGE = re.compile(r"^(png|turbojpeg|jpeglib|lunasvg|plutovg)")
+PORTABLE = ("core", "ui", "text", "reactive", "scene", "image")
 
 
 def problem(path, bracket, header):
@@ -30,6 +31,8 @@ def problem(path, bracket, header):
         return "fontconfig and systemd belong in src/platform/linux/"
     if TEXT.search(header) and path.parts[1] != "text":
         return "text libraries belong in src/text/"
+    if IMAGE.search(header) and path.parts[1] != "image":
+        return "image libraries belong in src/image/"
     if path.parts[1] in PORTABLE and header.startswith(("platform/", "renderer/")):
         return f"{path.parts[1]} must not know the platform or the renderer"
     return None
@@ -65,6 +68,11 @@ def self_test():
     assert problem(p("src/renderer/vulkan/a.cpp"), "<", "ft2build.h")
     assert problem(p("src/platform/wayland/a.cpp"), "<", "systemd/sd-bus.h")
     assert problem(p("src/scene/a.hpp"), "<", "hb.h")
+    assert problem(p("src/ui/a.cpp"), "<", "png.h")
+    assert problem(p("src/renderer/vulkan/a.cpp"), "<", "turbojpeg.h")
+    assert problem(p("src/scene/a.hpp"), "<", "lunasvg.h")
+    assert problem(p("src/image/a.cpp"), '"', "renderer/renderer.hpp")
+    assert not problem(p("src/image/a.cpp"), "<", "lunasvg.h")
     assert not problem(p("src/platform/linux/a.cpp"), "<", "fontconfig/fontconfig.h")
     assert not problem(p("src/text/a.cpp"), "<", "hb-ot.h")
 

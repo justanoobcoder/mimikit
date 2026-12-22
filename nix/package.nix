@@ -10,14 +10,18 @@
   glslang,
   harfbuzz,
   inter,
+  libjpeg,
+  libpng,
   libunibreak,
   libxkbcommon,
   linkFarm,
+  lunasvg,
   mesa,
   meson,
   ninja,
   noto-fonts-color-emoji,
   pkg-config,
+  plutovg,
   python3,
   systemdLibs,
   vulkan-headers,
@@ -58,8 +62,14 @@ stdenv.mkDerivation {
     freetype
     fribidi
     harfbuzz
+    # For libturbojpeg.
+    libjpeg
+    libpng
     libunibreak
     libxkbcommon
+    lunasvg
+    # lunasvg.pc requires it.
+    plutovg
     # For sd-bus.
     systemdLibs
     vulkan-headers

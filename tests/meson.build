@@ -14,6 +14,7 @@ unit_tests = executable(
   'font_provider_test.cpp',
   'geometry_test.cpp',
   'glyph_rasterizer_test.cpp',
+  'image_test.cpp',
   'layout_test.cpp',
   'scale_test.cpp',
   'list_view_test.cpp',
@@ -38,7 +39,15 @@ unit_tests = executable(
   'type_ahead_test.cpp',
   'unicode_test.cpp',
   'window_test.cpp',
-  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('threads')],
+  dependencies: [
+    mimikit_dep,
+    doctest_dep,
+    dependency('fontconfig'),
+    # The tests encode the images that they decode.
+    dependency('libpng'),
+    dependency('libturbojpeg'),
+    dependency('threads'),
+  ],
 )
 test('unit', unit_tests)
 

@@ -96,6 +96,18 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Strokes that share an end overlap there**, so a translucent tick is darker at its joint. Joined lines would need a
   path of their own.
 
+## Images
+
+- **Only PNG and JPEG.** No WebP, GIF, AVIF or other formats, and no animation: an animated PNG shows its still image.
+- **Color profiles are ignored**, so an image in a wide gamut looks pale. libpng does apply the gamma and primaries of
+  a PNG without a profile.
+- **The limits** are 16384 pixels a side, 8192 x 8192 pixels in all and 64 MiB a file. Images beyond them are refused,
+  also if they would be shown much smaller.
+- **A JPEG with any warning of libjpeg is refused**, such as one with stray bytes that other viewers skip, because a
+  truncated file only gets a warning. A CMYK JPEG is refused as well.
+- **The EXIF orientation of a PNG is ignored**; that of a JPEG is followed.
+- **An image is reduced only by halving**, so it can be up to twice as wide as shown, and is then scaled when drawn.
+
 ## Text fields
 
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.

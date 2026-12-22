@@ -9,7 +9,8 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element`, the widgets and `App` | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
-| `src/scene` | `Frame`: everything needed to draw a window once | |
+| `src/scene` | `Frame`: everything needed to draw a window once. `Bitmap`: a decoded image, shared between threads | |
+| `src/image` | [Decoding images](#images) | libpng and libturbojpeg |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -453,6 +454,21 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **SIGPIPE** from a reader that has gone is blocked around the write and consumed, because a library must not change
   the process's signal handling.
 - Offers of a drag over a window are kept only until they can be destroyed, and never accepted.
+
+## Images
+
+`DecodeImage` (`src/image/decoder.hpp`) turns the bytes of a file into a `Bitmap`: premultiplied 8-bit RGBA, or only
+the alpha as a mask for an icon, without padding between rows. A `Bitmap` never changes and has an id of its own, so
+that any thread may read it and it can be a cache key. Decoding is a free function without global state, meant for a
+worker thread. The format is told from the content, never from a name.
+
+A PNG or JPEG is not decoded larger than needed: it is halved, rounding up, for as long as both sides stay at least as
+long as wanted, and never enlarged. Halving averages premultiplied pixels. libjpeg does up to three halvings while it
+decodes. A JPEG is turned as its EXIF orientation says.
+
+The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
+is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
+`ReadImageFile` reads only regular files.
 
 ## Input methods
 

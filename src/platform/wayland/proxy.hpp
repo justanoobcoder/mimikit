@@ -5,6 +5,7 @@
 
 #include <wayland-client.h>
 
+#include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -20,6 +21,21 @@ struct ProxyDeleter {
   void operator()(wl_compositor* object) const { wl_compositor_destroy(object); }
   void operator()(wl_surface* object) const { wl_surface_destroy(object); }
   void operator()(wl_callback* object) const { wl_callback_destroy(object); }
+  // The requests that release a seat and its devices are newer than the objects.
+  void operator()(wl_seat* object) const {
+    if (wl_seat_get_version(object) >= WL_SEAT_RELEASE_SINCE_VERSION) {
+      wl_seat_release(object);
+    } else {
+      wl_seat_destroy(object);
+    }
+  }
+  void operator()(wl_pointer* object) const {
+    if (wl_pointer_get_version(object) >= WL_POINTER_RELEASE_SINCE_VERSION) {
+      wl_pointer_release(object);
+    } else {
+      wl_pointer_destroy(object);
+    }
+  }
   void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
   void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
   void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }
@@ -34,6 +50,12 @@ struct ProxyDeleter {
   }
   void operator()(zxdg_toplevel_decoration_v1* object) const {
     zxdg_toplevel_decoration_v1_destroy(object);
+  }
+  void operator()(wp_cursor_shape_manager_v1* object) const {
+    wp_cursor_shape_manager_v1_destroy(object);
+  }
+  void operator()(wp_cursor_shape_device_v1* object) const {
+    wp_cursor_shape_device_v1_destroy(object);
   }
 };
 

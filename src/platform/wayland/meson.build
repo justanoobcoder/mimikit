@@ -11,6 +11,9 @@ wayland_protocol_xml = [
   wayland_protocols_dir / 'stable/viewporter/viewporter.xml',
   wayland_protocols_dir / 'staging/fractional-scale/fractional-scale-v1.xml',
   wayland_protocols_dir / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml',
+  wayland_protocols_dir / 'staging/cursor-shape/cursor-shape-v1.xml',
+  # cursor-shape refers to its tools.
+  wayland_protocols_dir / 'stable/tablet/tablet-v2.xml',
 ]
 foreach xml : wayland_protocol_xml
   foreach output : [['client-header', '-client-protocol.h'], ['private-code', '-protocol.c']]
@@ -26,5 +29,6 @@ mimikit_sources += files(
   'scale.cpp',
   'task_queue.cpp',
   'wayland_platform.cpp',
+  'wayland_seat.cpp',
   'wayland_window.cpp',
 )

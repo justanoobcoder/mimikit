@@ -12,7 +12,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/scene` | `Frame`: everything needed to draw a window once | |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
-| `src/platform/wayland` | The Wayland backend | Wayland headers |
+| `src/platform/wayland` | The Wayland backend | Wayland and Linux input headers |
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
@@ -79,6 +79,24 @@ presents of the old one, through present fences, or for an idle queue if the dri
 swapchain then goes into the deletion queue, which destroys it once the timeline semaphore has passed the last frame
 that used it. So do the images of an offscreen draw that timed out. Other Vulkan objects are destroyed directly, after a
 wait has shown that the GPU is done with them.
+
+## Input
+
+`WindowDelegate` receives pointer and scroll events in the types of `src/core/input.hpp`. On Wayland they
+come from `WaylandSeat`, which serves the first `wl_seat`, up to version 8. Its events are on the UI thread's default
+queue like all others, so the delegates get them in the order the compositor sent them.
+
+- A capability may go and come back at any time. A lost pointer sends `kLeave`.
+- Every window registers its surface with the seat and removes it when destroyed. An event's surface is looked up in
+  that list, so a destroyed surface, which arrives as null, matches nothing, and no user data of a surface is trusted.
+  A window passes on no input before its first configure, or once its delegate is detached.
+- **Pointer.** The events of a `wl_pointer.frame` are delivered together at its end; before version 5 there are no
+  frames, and each is delivered at once. While a button is held, Wayland keeps sending the moves outside the window.
+- **Scrolling.** A frame makes one `ScrollEvent` with both axes. A wheel scrolls 48 logical pixels per notch, counted
+  by `axis_value120` or, before version 8, `axis_discrete`; the axis value it sends as well is ignored. Without
+  notches, as from a touchpad, the axis value is the distance.
+- **Cursor.** It is undefined on each entry until set, so every `wl_pointer.enter` asks cursor-shape-v1 for the default
+  arrow.
 
 ## Closing a window
 

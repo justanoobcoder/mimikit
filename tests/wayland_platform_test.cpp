@@ -1,5 +1,7 @@
 #include "platform/wayland/wayland_platform.hpp"
 
+#include <linux/input-event-codes.h>
+
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -124,6 +126,28 @@ struct Session {
     }).join();
   }
 
+  // Handles everything the compositor has sent, and lets it handle what that made the client send.
+  void Sync() {
+    const size_t pongs = compositor.state().pongs.size();
+    compositor.Ping(1);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (compositor.state().pongs.size() == pongs) {
+      REQUIRE(std::chrono::steady_clock::now() < deadline);
+      // Quits on the second turn of the loop, after events were read. A delegate may end `Run`
+      // before that, so a task of an earlier round must not quit a later one.
+      const int current = ++round;
+      platform->Post([this, current] {
+        platform->Post([this, current] {
+          if (current == round) {
+            platform->Quit();
+          }
+        });
+      });
+      REQUIRE(platform->Run());
+    }
+    ++round;
+  }
+
   uint32_t Configure(int32_t width, int32_t height) {
     const uint32_t serial = compositor.Configure(width, height);
     CHECK(Run(*platform));
@@ -135,6 +159,7 @@ struct Session {
   std::unique_ptr<Platform> platform;
   std::unique_ptr<Recorder> recorder;
   std::unique_ptr<PlatformWindow> window;
+  int round = 0;  // Of `Sync`.
 };
 
 TEST_CASE("the initial commit has no buffer and describes the window") {
@@ -344,6 +369,173 @@ TEST_CASE("a protocol error names the interface and the code") {
   const auto result = Run(*session.platform);
   REQUIRE_FALSE(result);
   CHECK(result.error().message == "Wayland protocol error on xdg_surface, code 3");
+}
+
+// A session whose window may get input, with the pointer already made.
+struct InputSession : Session {
+  explicit InputSession(const testing::FakeOptions& options = {})
+      : Session(options) {
+    Configure(0, 0);
+    Sync();
+  }
+
+  // Sends one pointer frame's events, then handles them.
+  void Frame() {
+    compositor.PointerFrame();
+    Sync();
+  }
+
+  const std::vector<PointerEvent>& pointer() const { return recorder->pointer_events; }
+  const std::vector<ScrollEvent>& scrolls() const { return recorder->scroll_events; }
+};
+
+void CheckPointer(const PointerEvent& event, PointerAction action, Point position,
+                  PointerButton button = PointerButton::kNone) {
+  CHECK(event.kind == PointerKind::kMouse);
+  CHECK(event.id == 0);
+  CHECK(event.action == action);
+  if (action != PointerAction::kLeave) {
+    CHECK(event.position == position);
+  }
+  CHECK(event.button == button);
+}
+
+TEST_CASE("the pointer enters, moves, clicks and leaves") {
+  InputSession session;
+  session.compositor.PointerEnter(10, 20);
+  session.Frame();
+  session.compositor.PointerMotion(11.5, 21);
+  session.Frame();
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.Frame();
+  // Outside the window, which the held button allows.
+  session.compositor.PointerMotion(-30, 400);
+  session.Frame();
+  session.compositor.PointerButton(BTN_LEFT, false);
+  session.Frame();
+  session.compositor.PointerLeave();
+  session.Frame();
+
+  REQUIRE(session.pointer().size() == 6);
+  CheckPointer(session.pointer()[0], PointerAction::kMove, {10, 20});
+  CheckPointer(session.pointer()[1], PointerAction::kMove, {11.5F, 21});
+  CheckPointer(session.pointer()[2], PointerAction::kPress, {11.5F, 21}, PointerButton::kPrimary);
+  CheckPointer(session.pointer()[3], PointerAction::kMove, {-30, 400});
+  CheckPointer(session.pointer()[4], PointerAction::kRelease, {-30, 400}, PointerButton::kPrimary);
+  CheckPointer(session.pointer()[5], PointerAction::kLeave, {});
+}
+
+TEST_CASE("the other buttons are told apart") {
+  InputSession session;
+  session.compositor.PointerEnter(1, 2);
+  session.compositor.PointerButton(BTN_RIGHT, true);
+  session.compositor.PointerButton(BTN_MIDDLE, true);
+  session.compositor.PointerButton(BTN_SIDE, true);
+  session.Frame();
+  REQUIRE(session.pointer().size() == 4);
+  CHECK(session.pointer()[1].button == PointerButton::kSecondary);
+  CHECK(session.pointer()[2].button == PointerButton::kMiddle);
+  CHECK(session.pointer()[3].button == PointerButton::kOther);
+}
+
+TEST_CASE("pointer events wait for their frame") {
+  InputSession session;
+  session.compositor.PointerEnter(1, 2);
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+  session.Sync();
+  CHECK(session.pointer().empty());
+  CHECK(session.scrolls().empty());
+  session.Frame();
+  REQUIRE(session.pointer().size() == 2);
+  CHECK(session.pointer()[0].action == PointerAction::kMove);
+  CHECK(session.pointer()[1].action == PointerAction::kPress);
+  CHECK(session.scrolls().size() == 1);
+}
+
+TEST_CASE("a pointer too old for frames delivers at once") {
+  InputSession session({.seat_version = 4});
+  session.compositor.PointerEnter(1, 2);
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, -3);
+  session.compositor.PointerLeave();
+  session.Sync();
+  REQUIRE(session.pointer().size() == 3);
+  CHECK(session.pointer()[2].action == PointerAction::kLeave);
+  REQUIRE(session.scrolls().size() == 2);
+  CHECK(session.scrolls()[0].delta == Point{0, 5});
+  CHECK(session.scrolls()[1].delta == Point{-3, 0});
+}
+
+TEST_CASE("a wheel scrolls by notches, not by the axis value") {
+  SUBCASE("in 120ths, from version 8") {
+    InputSession session;
+    session.compositor.PointerEnter(3, 4);
+    session.Frame();
+    // A high resolution wheel: two parts of a notch in one frame.
+    session.compositor.PointerAxisValue120(WL_POINTER_AXIS_VERTICAL_SCROLL, 30);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 3.75);
+    session.compositor.PointerAxisValue120(WL_POINTER_AXIS_VERTICAL_SCROLL, 30);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 3.75);
+    session.compositor.PointerAxisValue120(WL_POINTER_AXIS_HORIZONTAL_SCROLL, -120);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, -15);
+    session.Frame();
+    REQUIRE(session.scrolls().size() == 1);
+    CHECK(session.scrolls()[0].position == Point{3, 4});
+    CHECK(session.scrolls()[0].delta == Point{-48, 24});
+  }
+  SUBCASE("in whole steps, before version 8") {
+    InputSession session({.seat_version = 5});
+    session.compositor.PointerEnter(3, 4);
+    session.compositor.PointerAxisDiscrete(WL_POINTER_AXIS_VERTICAL_SCROLL, -2);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, -30);
+    session.Frame();
+    REQUIRE(session.scrolls().size() == 1);
+    CHECK(session.scrolls()[0].delta == Point{0, -96});
+  }
+}
+
+TEST_CASE("continuous scrolling takes the axis values, both in one event") {
+  InputSession session;
+  session.compositor.PointerEnter(3, 4);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 2.5);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, -1.25);
+  session.Frame();
+  REQUIRE(session.scrolls().size() == 1);
+  CHECK(session.scrolls()[0].delta == Point{-1.25F, 2.5F});
+
+  // Nothing of a frame carries over to the next.
+  session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, 4);
+  session.Frame();
+  session.Frame();
+  REQUIRE(session.scrolls().size() == 2);
+  CHECK(session.scrolls()[1].delta == Point{4, 0});
+}
+
+TEST_CASE("every entry sets the default cursor with its serial") {
+  InputSession session;
+  const uint32_t first = session.compositor.PointerEnter(1, 1);
+  session.compositor.PointerLeave();
+  const uint32_t second = session.compositor.PointerEnter(2, 2);
+  session.Frame();
+  // 1 is the default arrow.
+  CHECK(session.compositor.state().cursor_shapes ==
+        std::vector<std::pair<uint32_t, uint32_t>>{{first, 1}, {second, 1}});
+}
+
+TEST_CASE("without cursor-shape the pointer works and no cursor is set") {
+  InputSession session({.cursor_shape = false});
+  session.compositor.PointerEnter(1, 1);
+  session.Frame();
+  CHECK(session.pointer().size() == 1);
+  CHECK(session.compositor.state().cursor_shapes.empty());
+}
+
+TEST_CASE("a compositor without a seat still shows windows") {
+  InputSession session({.seat_version = 0});
+  CHECK(session.recorder->configures.size() == 1);
+  CHECK(session.compositor.state().pointers == 0);
 }
 
 TEST_CASE("posted tasks run in order, from any thread, without starving events") {

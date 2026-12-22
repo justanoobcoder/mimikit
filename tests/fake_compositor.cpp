@@ -1,6 +1,7 @@
 #include "fake_compositor.hpp"
 
 #include <sys/eventfd.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -18,6 +19,7 @@
 
 #include <wayland-server.h>
 
+#include "cursor-shape-v1-server-protocol.h"
 #include "fractional-scale-v1-server-protocol.h"
 #include "viewporter-server-protocol.h"
 #include "xdg-decoration-unstable-v1-server-protocol.h"
@@ -38,7 +40,8 @@ struct FakeCompositor::Handlers {
   static void OnDestroyed(wl_resource* resource) {
     FakeCompositor* self = Self(resource);
     for (wl_resource** held :
-         {&self->wm_base_, &self->xdg_surface_, &self->toplevel_, &self->fractional_scale_}) {
+         {&self->wm_base_, &self->xdg_surface_, &self->toplevel_, &self->fractional_scale_,
+          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_}) {
       if (*held == resource) {
         *held = nullptr;
       }
@@ -80,8 +83,9 @@ struct FakeCompositor::Handlers {
     .destroy = &Destroy, .attach = &Attach, .frame = &Frame, .commit = &Commit};
 
   static void CreateSurface(wl_client* client, wl_resource* resource, uint32_t id) {
-    Make(client, &wl_surface_interface, wl_resource_get_version(resource), id, &kSurface,
-         Self(resource));
+    FakeCompositor* self = Self(resource);
+    self->surface_ =
+      Make(client, &wl_surface_interface, wl_resource_get_version(resource), id, &kSurface, self);
   }
 
   static constexpr struct wl_compositor_interface kCompositor = {.create_surface = &CreateSurface};
@@ -173,7 +177,82 @@ struct FakeCompositor::Handlers {
   static constexpr struct wp_fractional_scale_manager_v1_interface kScaleManager = {
     .destroy = &Destroy, .get_fractional_scale = &GetScale};
 
+  // wl_seat
+
+  static constexpr struct wl_pointer_interface kPointer = {.release = &Destroy};
+  static constexpr struct wl_keyboard_interface kKeyboard = {.release = &Destroy};
+
+  static void GetPointer(wl_client* client, wl_resource* resource, uint32_t id) {
+    FakeCompositor* self = Self(resource);
+    self->pointer_ = Make(client, &wl_pointer_interface, wl_resource_get_version(resource), id,
+                          &kPointer, self);
+    self->Update([](FakeState& state) { ++state.pointers; });
+  }
+
+  static void GetKeyboard(wl_client* client, wl_resource* resource, uint32_t id) {
+    FakeCompositor* self = Self(resource);
+    self->keyboard_ = Make(client, &wl_keyboard_interface, wl_resource_get_version(resource), id,
+                           &kKeyboard, self);
+    SendKeymap(self);
+    if (wl_resource_get_version(resource) >= WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION) {
+      wl_keyboard_send_repeat_info(self->keyboard_, 25, 600);
+    }
+    self->Update([](FakeState& state) { ++state.keyboards; });
+  }
+
+  static void SendKeymap(FakeCompositor* self) {
+    const std::string& keymap = self->options_.keymap;
+    const size_t size = keymap.size() + 1;  // With the terminating zero.
+    const int fd = memfd_create("keymap", MFD_CLOEXEC);
+    if (fd < 0 || write(fd, keymap.c_str(), size) != static_cast<ssize_t>(size)) {
+      std::abort();
+    }
+    wl_keyboard_send_keymap(self->keyboard_,
+                            keymap.empty() ? WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP
+                                           : WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
+                            fd, static_cast<uint32_t>(size));
+    close(fd);  // libwayland sends a duplicate.
+  }
+
+  static constexpr struct wl_seat_interface kSeat = {
+    .get_pointer = &GetPointer, .get_keyboard = &GetKeyboard, .release = &Destroy};
+
+  // cursor-shape
+
+  static void SetShape(wl_client* /*client*/, wl_resource* resource, uint32_t serial,
+                       uint32_t shape) {
+    Self(resource)->Update(
+      [serial, shape](FakeState& state) { state.cursor_shapes.emplace_back(serial, shape); });
+  }
+
+  static constexpr struct wp_cursor_shape_device_v1_interface kShapeDevice = {
+    .destroy = &Destroy, .set_shape = &SetShape};
+
+  static void GetShapeDevice(wl_client* client, wl_resource* resource, uint32_t id,
+                             wl_resource* /*pointer*/) {
+    Make(client, &wp_cursor_shape_device_v1_interface, 1, id, &kShapeDevice, Self(resource));
+  }
+
+  static constexpr struct wp_cursor_shape_manager_v1_interface kShapeManager = {
+    .destroy = &Destroy, .get_pointer = &GetShapeDevice};
+
   // Globals
+
+  static void BindSeat(wl_client* client, void* data, uint32_t version, uint32_t id) {
+    auto* self = static_cast<FakeCompositor*>(data);
+    self->seat_ =
+      Make(client, &wl_seat_interface, static_cast<int>(version), id, &kSeat, self);
+    if (version >= WL_SEAT_NAME_SINCE_VERSION) {
+      wl_seat_send_name(self->seat_, "seat0");
+    }
+    wl_seat_send_capabilities(self->seat_,
+                              WL_SEAT_CAPABILITY_POINTER | WL_SEAT_CAPABILITY_KEYBOARD);
+  }
+
+  static void BindShapeManager(wl_client* client, void* data, uint32_t version, uint32_t id) {
+    Make(client, &wp_cursor_shape_manager_v1_interface, static_cast<int>(version), id,
+         &kShapeManager, static_cast<FakeCompositor*>(data));
+  }
 
   static void BindCompositor(wl_client* client, void* data, uint32_t version, uint32_t id) {
     Make(client, &wl_compositor_interface, static_cast<int>(version), id, &kCompositor,
@@ -222,7 +301,7 @@ struct FakeCompositor::Handlers {
 };
 
 FakeCompositor::FakeCompositor(const FakeOptions& options)
-    : display_(wl_display_create()), wake_fd_(eventfd(0, EFD_CLOEXEC)) {
+    : display_(wl_display_create()), wake_fd_(eventfd(0, EFD_CLOEXEC)), options_(options) {
   std::array<int, 2> sockets = {-1, -1};
   if (display_ == nullptr || wake_fd_ < 0 ||
       socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets.data()) != 0) {
@@ -241,6 +320,9 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
   add(options.viewporter, &wp_viewporter_interface, 1, &Handlers::BindViewporter);
   add(options.fractional_scale, &wp_fractional_scale_manager_v1_interface, 1,
       &Handlers::BindScaleManager);
+  add(options.cursor_shape, &wp_cursor_shape_manager_v1_interface, 1, &Handlers::BindShapeManager);
+  add(options.seat_version > 0, &wl_seat_interface, static_cast<int>(options.seat_version),
+      &Handlers::BindSeat);
   client_ = wl_client_create(display_, sockets[0]);
   wake_source_ = wl_event_loop_add_fd(wl_display_get_event_loop(display_), wake_fd_,
                                       WL_EVENT_READABLE, &Handlers::Wake, this);
@@ -340,6 +422,105 @@ void FakeCompositor::PostSurfaceError(uint32_t code) {
 
 void FakeCompositor::Disconnect() {
   Invoke([this] { wl_client_destroy(client_); });
+}
+
+void FakeCompositor::Send(wl_resource* const& resource, const std::function<void()>& send) {
+  Invoke([&] {
+    if (resource != nullptr) {
+      send();
+    }
+  });
+}
+
+void FakeCompositor::SetCapabilities(uint32_t capabilities) {
+  Send(seat_, [&] { wl_seat_send_capabilities(seat_, capabilities); });
+}
+
+uint32_t FakeCompositor::PointerEnter(double x, double y) {
+  uint32_t serial = 0;
+  Send(pointer_, [&] {
+    serial = wl_display_next_serial(display_);
+    wl_pointer_send_enter(pointer_, serial, surface_, wl_fixed_from_double(x),
+                          wl_fixed_from_double(y));
+  });
+  return serial;
+}
+
+void FakeCompositor::PointerLeave() {
+  Send(pointer_, [&] {
+    wl_pointer_send_leave(pointer_, wl_display_next_serial(display_), surface_);
+  });
+}
+
+void FakeCompositor::PointerMotion(double x, double y) {
+  Send(pointer_, [&] {
+    wl_pointer_send_motion(pointer_, 0, wl_fixed_from_double(x), wl_fixed_from_double(y));
+  });
+}
+
+void FakeCompositor::PointerButton(uint32_t button, bool pressed) {
+  Send(pointer_, [&] {
+    wl_pointer_send_button(
+      pointer_, wl_display_next_serial(display_), 0, button,
+      pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
+  });
+}
+
+void FakeCompositor::PointerAxis(uint32_t axis, double value) {
+  Send(pointer_,
+       [&] { wl_pointer_send_axis(pointer_, 0, axis, wl_fixed_from_double(value)); });
+}
+
+void FakeCompositor::PointerAxisDiscrete(uint32_t axis, int32_t steps) {
+  Send(pointer_, [&] { wl_pointer_send_axis_discrete(pointer_, axis, steps); });
+}
+
+void FakeCompositor::PointerAxisValue120(uint32_t axis, int32_t value) {
+  Send(pointer_, [&] { wl_pointer_send_axis_value120(pointer_, axis, value); });
+}
+
+void FakeCompositor::PointerFrame() {
+  Send(pointer_, [&] {
+    if (wl_resource_get_version(pointer_) >= WL_POINTER_FRAME_SINCE_VERSION) {
+      wl_pointer_send_frame(pointer_);
+    }
+  });
+}
+
+void FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
+  Send(keyboard_, [&] {
+    wl_array keys;
+    wl_array_init(&keys);
+    for (const uint32_t key : held) {
+      auto* added = static_cast<uint32_t*>(wl_array_add(&keys, sizeof(key)));
+      if (added == nullptr) {
+        std::abort();
+      }
+      *added = key;
+    }
+    wl_keyboard_send_enter(keyboard_, wl_display_next_serial(display_), surface_, &keys);
+    wl_array_release(&keys);
+  });
+}
+
+void FakeCompositor::KeyboardLeave() {
+  Send(keyboard_, [&] {
+    wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), surface_);
+  });
+}
+
+void FakeCompositor::Key(uint32_t key, bool pressed) {
+  Send(keyboard_, [&] {
+    wl_keyboard_send_key(
+      keyboard_, wl_display_next_serial(display_), 0, key,
+      pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
+  });
+}
+
+void FakeCompositor::Modifiers(uint32_t depressed) {
+  Send(keyboard_, [&] {
+    wl_keyboard_send_modifiers(keyboard_, wl_display_next_serial(display_), depressed, 0, 0, 0);
+  });
 }
 
 }  // namespace mimikit::testing

@@ -16,11 +16,13 @@
 
 #include <wayland-client.h>
 
+#include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
+#include "platform/wayland/wayland_seat.hpp"
 #include "platform/wayland/wayland_window.hpp"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -82,6 +84,8 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_viewporter> viewporter_;
   Proxy<wp_fractional_scale_manager_v1> fractional_scale_manager_;
   Proxy<zxdg_decoration_manager_v1> decoration_manager_;
+  Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
+  WaylandSeat seat_;
   std::unique_ptr<TaskQueue> tasks_;
   bool quit_ = false;
 };
@@ -115,6 +119,11 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
          wp_fractional_scale_manager_v1_interface, 1);
   } else if (offered == zxdg_decoration_manager_v1_interface.name) {
     Bind(platform->decoration_manager_, registry, name, zxdg_decoration_manager_v1_interface, 1);
+  } else if (offered == wp_cursor_shape_manager_v1_interface.name) {
+    Bind(platform->cursor_shape_manager_, registry, name, wp_cursor_shape_manager_v1_interface, 1);
+    platform->seat_.set_cursor_shape_manager(platform->cursor_shape_manager_.get());
+  } else if (offered == wl_seat_interface.name) {
+    platform->seat_.Bind(registry, name, version);
   }
 }
 
@@ -145,7 +154,8 @@ std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWin
                                 .wm_base = wm_base_.get(),
                                 .viewporter = viewporter_.get(),
                                 .fractional_scale_manager = fractional_scale_manager_.get(),
-                                .decoration_manager = decoration_manager_.get()},
+                                .decoration_manager = decoration_manager_.get(),
+                                .seat = &seat_},
                                options, delegate);
 }
 

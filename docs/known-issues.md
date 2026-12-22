@@ -10,6 +10,12 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   then scales the window up, which is blurry.
 - **Unmaximizing keeps the maximized size** if the compositor leaves the size to the window. Most compositors, Umbriel
   included, send the size to restore.
+- **No touch or pen.** Only the pointer of the seat is used; tablet-v2 and `wl_touch` are not.
+- **The cursor is not set without cursor-shape-v1.** It then stays whatever it was when the pointer came in. Setting
+  it by hand would need a cursor theme and libwayland-cursor.
+- **No kinetic scrolling.** A touchpad scroll stops when the fingers lift.
+- **Only the first seat is used**, and no other takes its place if the compositor removes it.
+- **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches.
 
 ## Text
 

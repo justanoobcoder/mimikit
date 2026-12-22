@@ -16,6 +16,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/scale.hpp"
+#include "platform/wayland/wayland_seat.hpp"
 #include "renderer/renderer.hpp"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -26,12 +27,14 @@ namespace mimikit {
 std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
   const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate) {
   std::unique_ptr<WaylandWindow> window(
-    new WaylandWindow(globals.display, ToLogicalSize(options.size), delegate));
+    new WaylandWindow(globals.display, globals.seat, ToLogicalSize(options.size), delegate));
   if (!window->Init(globals, options)) {
     return std::unexpected(Error{"cannot create a Wayland window"});
   }
   return window;
 }
+
+WaylandWindow::~WaylandWindow() { seat_->RemoveWindow(this); }
 
 // Object creation only fails when memory runs out or a message cannot be built.
 bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptions& options) {
@@ -50,6 +53,7 @@ bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptio
   if (!surface_) {
     return false;
   }
+  globals.seat->AddWindow(surface_.get(), this);
   xdg_surface_.reset(xdg_wm_base_get_xdg_surface(globals.wm_base, surface_.get()));
   if (!xdg_surface_) {
     return false;

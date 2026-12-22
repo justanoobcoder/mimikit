@@ -21,6 +21,10 @@ struct FakeOptions {
   bool viewporter = true;
   bool fractional_scale = true;
   bool decoration = true;
+  bool cursor_shape = true;
+  uint32_t seat_version = 8;  // 0 leaves the wl_seat out.
+  // Sent to every new wl_keyboard; empty sends the no_keymap format.
+  std::string keymap;
 };
 
 // What the client asked for so far.
@@ -35,6 +39,9 @@ struct FakeState {
   int frame_requests = 0;
   std::vector<uint32_t> pongs;
   std::vector<std::string> destroyed;  // Interface names, in the order destroyed.
+  int pointers = 0;                    // wl_pointer objects asked for.
+  int keyboards = 0;
+  std::vector<std::pair<uint32_t, uint32_t>> cursor_shapes;  // Serial and shape of each.
 };
 
 // A Wayland server with just enough of a compositor for one window, running on its own thread.
@@ -65,6 +72,26 @@ class FakeCompositor {
   // Drops the client's connection.
   void Disconnect();
 
+  // The seat. What needs a wl_pointer or a wl_keyboard does nothing while the client has none.
+  void SetCapabilities(uint32_t capabilities);
+
+  // Positions are surface coordinates. Returns the serial of the enter.
+  uint32_t PointerEnter(double x, double y);
+  void PointerLeave();
+  void PointerMotion(double x, double y);
+  void PointerButton(uint32_t button, bool pressed);
+  void PointerAxis(uint32_t axis, double value);
+  void PointerAxisDiscrete(uint32_t axis, int32_t steps);
+  void PointerAxisValue120(uint32_t axis, int32_t value);
+  // Ends a group of pointer events. Sends nothing to a wl_pointer too old for frames.
+  void PointerFrame();
+
+  // `held` are evdev key codes, as for `Key`.
+  void KeyboardEnter(const std::vector<uint32_t>& held = {});
+  void KeyboardLeave();
+  void Key(uint32_t key, bool pressed);
+  void Modifiers(uint32_t depressed);
+
  private:
   // The request handlers, defined with the server's protocol headers.
   struct Handlers;
@@ -79,8 +106,17 @@ class FakeCompositor {
   wl_event_source* wake_source_ = nullptr;
   std::thread thread_;
 
+  // Sends to `resource` with `send`, on the server thread, if the client has that resource.
+  void Send(wl_resource* const& resource, const std::function<void()>& send);
+
+  const FakeOptions options_;
+
   // Server thread only.
   wl_client* client_ = nullptr;
+  wl_resource* seat_ = nullptr;
+  wl_resource* surface_ = nullptr;  // The newest one.
+  wl_resource* pointer_ = nullptr;
+  wl_resource* keyboard_ = nullptr;
   wl_resource* wm_base_ = nullptr;
   wl_resource* xdg_surface_ = nullptr;
   wl_resource* toplevel_ = nullptr;

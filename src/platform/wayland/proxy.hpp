@@ -7,6 +7,7 @@
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -64,6 +65,10 @@ struct ProxyDeleter {
   void operator()(wp_cursor_shape_device_v1* object) const {
     wp_cursor_shape_device_v1_destroy(object);
   }
+  void operator()(zwp_text_input_manager_v3* object) const {
+    zwp_text_input_manager_v3_destroy(object);
+  }
+  void operator()(zwp_text_input_v3* object) const { zwp_text_input_v3_destroy(object); }
 };
 
 // Sole owner of a Wayland object.

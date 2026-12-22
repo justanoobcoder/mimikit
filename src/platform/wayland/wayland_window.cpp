@@ -104,9 +104,14 @@ void WaylandWindow::SetCursor(CursorShape shape) {
   seat_->UpdateCursor(this);
 }
 
-void WaylandWindow::SetTextInput(TextInputClient* client) { text_input_ = client; }
+void WaylandWindow::SetTextInput(TextInputClient* client) {
+  text_input_ = client;
+  seat_->text_input().UpdateClient(this);
+}
 
-void WaylandWindow::TextInputChanged(TextChangeCause /*cause*/) {}
+void WaylandWindow::TextInputChanged(TextChangeCause cause) {
+  seat_->text_input().Changed(this, cause);
+}
 
 void WaylandWindow::SetClipboard(std::string /*text*/) {}
 
@@ -118,6 +123,9 @@ void WaylandWindow::DetachDelegate() {
 }
 
 std::move_only_function<void()> WaylandWindow::PrepareCommit() {
+  // Painting may have moved the cursor. Before the frame is committed, as version 2 of text-input
+  // applies the cursor rectangle with that commit.
+  seat_->text_input().Flush();
   return [this, serial = *serial_, size = size_] { ApplySurfaceState(serial, size); };
 }
 

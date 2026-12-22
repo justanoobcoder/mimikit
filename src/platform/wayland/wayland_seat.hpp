@@ -13,6 +13,7 @@
 #include "core/input.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/wayland/proxy.hpp"
+#include "platform/wayland/wayland_text_input.hpp"
 #include "platform/wayland/xkb_keyboard.hpp"
 
 namespace mimikit {
@@ -38,6 +39,12 @@ class WaylandSeat {
     cursor_shape_manager_ = manager;
   }
 
+  // Without it there are no input methods. Not owned; must outlive the seat.
+  void set_text_input_manager(zwp_text_input_manager_v3* manager);
+
+  // The text input of the windows, which tells input methods about the focused text field.
+  WaylandTextInput& text_input() { return text_input_; }
+
   // Events of `surface` go to `window` until it is removed, which it must be before it dies.
   void AddWindow(const wl_surface* surface, WaylandWindow* window);
   void RemoveWindow(const WaylandWindow* window);
@@ -47,6 +54,9 @@ class WaylandSeat {
 
   // Sends the held key again if it is due at `now`: once, however many intervals have passed.
   void Repeat(Clock::time_point now);
+
+  // Null for a surface that is null, as for one destroyed by this client, or not a window's.
+  WaylandWindow* Find(const wl_surface* surface) const;
 
   // Sets the cursor to the shape of `window`, if the pointer is over it.
   void UpdateCursor(const WaylandWindow* window);
@@ -112,6 +122,8 @@ class WaylandSeat {
                               uint32_t group);
   static void HandleRepeatInfo(void* data, wl_keyboard* keyboard, int32_t rate, int32_t delay);
 
+  // Makes the text input once both the seat and the manager are known.
+  void BindTextInput();
   void AddPointer();
   void RemovePointer();
   void AddKeyboard();
@@ -119,12 +131,10 @@ class WaylandSeat {
 
   // Sets the cursor with the serial of the latest entry, if the compositor has cursor-shape.
   void SendCursorShape(CursorShape shape);
-  // Null for a surface that is null, as for one destroyed by this client, or not a window's.
-  WaylandWindow* Find(const wl_surface* surface) const;
   // Returns which press in a row this one of `button` is.
   int CountClick(uint32_t button, uint32_t time);
   // Sends `event` to the window with the keyboard focus.
-  void DeliverKey(const KeyEvent& event) const;
+  void DeliverKey(const KeyEvent& event);
   // Queues `event` for the window under the pointer, if any.
   void Queue(PointerEvent event);
   void Scroll(uint32_t axis, float value, std::optional<float> notches);
@@ -137,7 +147,9 @@ class WaylandSeat {
 
   Proxy<wl_seat> seat_;
   wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
+  zwp_text_input_manager_v3* text_input_manager_ = nullptr;
   std::vector<std::pair<const wl_surface*, WaylandWindow*>> windows_;
+  WaylandTextInput text_input_{*this};
 
   Proxy<wl_pointer> pointer_;
   Proxy<wp_cursor_shape_device_v1> cursor_shape_;  // Of `pointer_`.

@@ -22,7 +22,8 @@ struct FakeOptions {
   bool fractional_scale = true;
   bool decoration = true;
   bool cursor_shape = true;
-  uint32_t seat_version = 8;  // 0 leaves the wl_seat out.
+  uint32_t text_input_version = 1;  // 0 leaves the manager out.
+  uint32_t seat_version = 8;        // 0 leaves the wl_seat out.
   // Sent to every new wl_keyboard; empty sends the no_keymap format.
   std::string keymap;
   // wl_keyboard.repeat_info, from version 4. Off by default, so that a slow test sees no repeats.
@@ -44,6 +45,10 @@ struct FakeState {
   std::vector<std::string> destroyed;  // Interface names, in the order destroyed.
   int pointers = 0;                    // wl_pointer objects asked for.
   int keyboards = 0;
+  // The requests of zwp_text_input_v3 in order, such as "text abc 1 2", with "commit" as the last
+  // of each group.
+  std::vector<std::string> text_input;
+  uint32_t text_input_commits = 0;
   std::vector<std::pair<uint32_t, uint32_t>> cursor_shapes;  // Serial and shape of each.
 };
 
@@ -93,6 +98,14 @@ class FakeCompositor {
   void KeyboardEnter(const std::vector<uint32_t>& held = {});
   void KeyboardLeave();
   void Key(uint32_t key, bool pressed);
+  // The text input, for the window. Events other than these only take effect with a done.
+  void TextInputEnter();
+  void TextInputLeave();
+  void Preedit(const char* text, int32_t cursor_begin, int32_t cursor_end);
+  void CommitString(const char* text);
+  void DeleteSurrounding(uint32_t before, uint32_t after);
+  // With the number of commits seen as the serial, less `behind`.
+  void TextInputDone(uint32_t behind = 0);
   void Modifiers(uint32_t depressed, uint32_t group = 0);
 
  private:
@@ -120,6 +133,7 @@ class FakeCompositor {
   wl_resource* surface_ = nullptr;  // The newest one.
   wl_resource* pointer_ = nullptr;
   wl_resource* keyboard_ = nullptr;
+  wl_resource* text_input_ = nullptr;
   wl_resource* wm_base_ = nullptr;
   wl_resource* xdg_surface_ = nullptr;
   wl_resource* toplevel_ = nullptr;

@@ -27,6 +27,7 @@
 #include "platform/wayland/task_queue.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "platform/wayland/wayland_window.hpp"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -47,6 +48,9 @@ int PollTimeout(std::optional<WaylandSeat::Clock::time_point> deadline) {
     std::chrono::ceil<std::chrono::milliseconds>(*deadline - WaylandSeat::Clock::now());
   return static_cast<int>(std::clamp<int64_t>(left.count(), 0, std::numeric_limits<int>::max()));
 }
+
+// The newest zwp_text_input_manager_v3 whose events are handled.
+constexpr uint32_t kTextInputVersion = 2;
 
 // Describes why `display` stopped working. `system_error` is the errno of the failed call, for
 // failures that libwayland does not record.
@@ -99,6 +103,7 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_fractional_scale_manager_v1> fractional_scale_manager_;
   Proxy<zxdg_decoration_manager_v1> decoration_manager_;
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
+  Proxy<zwp_text_input_manager_v3> text_input_manager_;
   WaylandSeat seat_;
   std::unique_ptr<TaskQueue> tasks_;
   bool quit_ = false;
@@ -136,6 +141,12 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
   } else if (offered == wp_cursor_shape_manager_v1_interface.name) {
     Bind(platform->cursor_shape_manager_, registry, name, wp_cursor_shape_manager_v1_interface, 1);
     platform->seat_.set_cursor_shape_manager(platform->cursor_shape_manager_.get());
+  } else if (offered == zwp_text_input_manager_v3_interface.name) {
+    if (!platform->text_input_manager_) {
+      Bind(platform->text_input_manager_, registry, name, zwp_text_input_manager_v3_interface,
+           std::min(version, kTextInputVersion));
+      platform->seat_.set_text_input_manager(platform->text_input_manager_.get());
+    }
   } else if (offered == wl_seat_interface.name) {
     platform->seat_.Bind(registry, name, version);
   }
@@ -189,6 +200,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   wl_display* display = display_.get();
   for (auto& task : tasks_->TakeAll()) {
     task();
+    // Effects may change a text field in a task too.
+    seat_.text_input().Flush();
   }
   if (quit_) {
     return {};

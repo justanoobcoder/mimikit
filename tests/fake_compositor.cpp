@@ -21,6 +21,7 @@
 
 #include "cursor-shape-v1-server-protocol.h"
 #include "fractional-scale-v1-server-protocol.h"
+#include "text-input-unstable-v3-server-protocol.h"
 #include "viewporter-server-protocol.h"
 #include "xdg-decoration-unstable-v1-server-protocol.h"
 #include "xdg-shell-server-protocol.h"
@@ -41,7 +42,7 @@ struct FakeCompositor::Handlers {
     FakeCompositor* self = Self(resource);
     for (wl_resource** held :
          {&self->wm_base_, &self->xdg_surface_, &self->toplevel_, &self->fractional_scale_,
-          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_}) {
+          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_, &self->text_input_}) {
       if (*held == resource) {
         *held = nullptr;
       }
@@ -237,6 +238,62 @@ struct FakeCompositor::Handlers {
   static constexpr struct wp_cursor_shape_manager_v1_interface kShapeManager = {
     .destroy = &Destroy, .get_pointer = &GetShapeDevice};
 
+  // text-input
+
+  static void Note(wl_resource* resource, const std::string& request) {
+    Self(resource)->Update([&](FakeState& state) { state.text_input.push_back(request); });
+  }
+  static void Enable(wl_client* /*client*/, wl_resource* resource) { Note(resource, "enable"); }
+  static void Disable(wl_client* /*client*/, wl_resource* resource) { Note(resource, "disable"); }
+  static void SetSurrounding(wl_client* /*client*/, wl_resource* resource, const char* text,
+                             int32_t cursor, int32_t anchor) {
+    Note(resource,
+         std::string("text ") + text + " " + std::to_string(cursor) + " " + std::to_string(anchor));
+  }
+  static void SetCause(wl_client* /*client*/, wl_resource* resource, uint32_t cause) {
+    Note(resource, "cause " + std::to_string(cause));
+  }
+  static void SetContentType(wl_client* /*client*/, wl_resource* resource, uint32_t hint,
+                             uint32_t purpose) {
+    Note(resource, "type " + std::to_string(hint) + " " + std::to_string(purpose));
+  }
+  static void SetCursorRectangle(wl_client* /*client*/, wl_resource* resource, int32_t x, int32_t y,
+                                 int32_t width, int32_t height) {
+    Note(resource, "rect " + std::to_string(x) + " " + std::to_string(y) + " " +
+                     std::to_string(width) + " " + std::to_string(height));
+  }
+  static void CommitTextInput(wl_client* /*client*/, wl_resource* resource) {
+    Self(resource)->Update([](FakeState& state) {
+      ++state.text_input_commits;
+      state.text_input.emplace_back("commit");
+    });
+  }
+
+  static constexpr struct zwp_text_input_v3_interface kTextInput = {
+    .destroy = &Destroy,
+    .enable = &Enable,
+    .disable = &Disable,
+    .set_surrounding_text = &SetSurrounding,
+    .set_text_change_cause = &SetCause,
+    .set_content_type = &SetContentType,
+    .set_cursor_rectangle = &SetCursorRectangle,
+    .commit = &CommitTextInput};
+
+  static void GetTextInput(wl_client* client, wl_resource* resource, uint32_t id,
+                           wl_resource* /*seat*/) {
+    FakeCompositor* self = Self(resource);
+    self->text_input_ = Make(client, &zwp_text_input_v3_interface,
+                             wl_resource_get_version(resource), id, &kTextInput, self);
+  }
+
+  static constexpr struct zwp_text_input_manager_v3_interface kTextInputManager = {
+    .destroy = &Destroy, .get_text_input = &GetTextInput};
+
+  static void BindTextInputManager(wl_client* client, void* data, uint32_t version, uint32_t id) {
+    Make(client, &zwp_text_input_manager_v3_interface, static_cast<int>(version), id,
+         &kTextInputManager, static_cast<FakeCompositor*>(data));
+  }
+
   // Globals
 
   static void BindSeat(wl_client* client, void* data, uint32_t version, uint32_t id) {
@@ -321,6 +378,8 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
   add(options.fractional_scale, &wp_fractional_scale_manager_v1_interface, 1,
       &Handlers::BindScaleManager);
   add(options.cursor_shape, &wp_cursor_shape_manager_v1_interface, 1, &Handlers::BindShapeManager);
+  add(options.text_input_version > 0, &zwp_text_input_manager_v3_interface,
+      static_cast<int>(options.text_input_version), &Handlers::BindTextInputManager);
   add(options.seat_version > 0, &wl_seat_interface, static_cast<int>(options.seat_version),
       &Handlers::BindSeat);
   client_ = wl_client_create(display_, sockets[0]);
@@ -511,6 +570,33 @@ void FakeCompositor::Key(uint32_t key, bool pressed) {
     wl_keyboard_send_key(keyboard_, wl_display_next_serial(display_), 0, key,
                          pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
   });
+}
+
+void FakeCompositor::TextInputEnter() {
+  Send(text_input_, [&] { zwp_text_input_v3_send_enter(text_input_, surface_); });
+}
+
+void FakeCompositor::TextInputLeave() {
+  Send(text_input_, [&] { zwp_text_input_v3_send_leave(text_input_, surface_); });
+}
+
+void FakeCompositor::Preedit(const char* text, int32_t cursor_begin, int32_t cursor_end) {
+  Send(text_input_,
+       [&] { zwp_text_input_v3_send_preedit_string(text_input_, text, cursor_begin, cursor_end); });
+}
+
+void FakeCompositor::CommitString(const char* text) {
+  Send(text_input_, [&] { zwp_text_input_v3_send_commit_string(text_input_, text); });
+}
+
+void FakeCompositor::DeleteSurrounding(uint32_t before, uint32_t after) {
+  Send(text_input_,
+       [&] { zwp_text_input_v3_send_delete_surrounding_text(text_input_, before, after); });
+}
+
+void FakeCompositor::TextInputDone(uint32_t behind) {
+  Send(text_input_,
+       [&] { zwp_text_input_v3_send_done(text_input_, state_.text_input_commits - behind); });
 }
 
 void FakeCompositor::Modifiers(uint32_t depressed, uint32_t group) {

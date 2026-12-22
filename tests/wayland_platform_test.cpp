@@ -22,6 +22,7 @@
 #include "core/text_input.hpp"
 #include "fake_compositor.hpp"
 #include "platform/platform.hpp"
+#include "text/text_editor.hpp"
 
 namespace mimikit {
 namespace {
@@ -56,6 +57,9 @@ class Recorder final : public WindowDelegate {
   }
   void OnKey(const KeyEvent& event) override {
     key_events.push_back(event);
+    if (on_key) {
+      on_key(event);
+    }
     platform_.Quit();
   }
   void OnFocusChange(bool focused) override {
@@ -64,6 +68,9 @@ class Recorder final : public WindowDelegate {
   }
   void OnTextInput(const TextInputEdit& edit) override {
     edits.push_back(edit);
+    if (on_edit) {
+      on_edit(edit);
+    }
     platform_.Quit();
   }
   void OnTextInputLost() override {
@@ -83,6 +90,8 @@ class Recorder final : public WindowDelegate {
   std::vector<KeyEvent> key_events;
   std::vector<bool> focus_changes;
   std::vector<TextInputEdit> edits;
+  std::function<void(const TextInputEdit&)> on_edit;
+  std::function<void(const KeyEvent&)> on_key;
   int text_inputs_lost = 0;
   std::vector<std::string> pasted;
 
@@ -1030,6 +1039,188 @@ TEST_CASE("pointer events carry the modifiers while the window has the keyboard"
   REQUIRE(session.pointer().size() == 2);
   CHECK(session.pointer()[0].modifiers == KeyModifiers{.shift = true});
   CHECK(session.pointer()[1].modifiers == KeyModifiers{});
+}
+
+// A focused text field in a window that a real protocol connection gives edits and keys.
+class FieldSession : public InputSession, public TextInputClient {
+ public:
+  explicit FieldSession(uint32_t version = 1)
+      : InputSession({.text_input_version = version, .keymap = kKeymap}) {
+    recorder->on_edit = [this](const TextInputEdit& edit) {
+      editor.ApplyEdit(edit);
+      window->TextInputChanged(TextChangeCause::kInputMethod);
+    };
+    recorder->on_key = [this](const KeyEvent& event) {
+      if (event.pressed && event.key == Key::kBackspace) {
+        editor.Delete(CaretMotion::kPrevious);
+        window->TextInputChanged(TextChangeCause::kOther);
+      }
+    };
+  }
+
+  const std::string& text() const override { return editor.text(); }
+  TextSelection selection() const override { return editor.selection(); }
+  Rect GetCaretRect() const override { return caret; }
+  bool password() const override { return secret; }
+
+  // The requests of the text input since the last call.
+  std::vector<std::string> Requests() {
+    Sync();
+    std::vector<std::string> all = compositor.state().text_input;
+    std::vector<std::string> fresh(all.begin() + static_cast<ptrdiff_t>(seen_), all.end());
+    seen_ = all.size();
+    return fresh;
+  }
+
+  TextEditor editor;
+  Rect caret{.x = 10, .y = 20, .width = 1, .height = 16};
+  bool secret = false;
+
+ private:
+  size_t seen_ = 0;
+};
+
+using Requests = std::vector<std::string>;
+
+TEST_CASE("a focused text field is told to the input method when the text input enters") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  CHECK(session.Requests().empty());
+  session.compositor.TextInputEnter();
+  CHECK(session.Requests() ==
+        Requests{"enable", "text  0 0", "type 0 0", "rect 10 20 1 16", "commit"});
+  session.window->SetTextInput(nullptr);
+  session.platform->Post([] {});
+  CHECK(session.Requests() == Requests{"disable", "commit"});
+}
+
+TEST_CASE("a password field is told as one, and version 2 that the preedit is shown") {
+  uint32_t version = 1;
+  std::string type;
+  SUBCASE("version 1") { type = "type 192 8"; }
+  SUBCASE("version 2") {
+    version = 2;
+    type = "type 4288 8";
+  }
+  FieldSession session(version);
+  session.secret = true;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  CHECK(session.Requests() == Requests{"enable", type, "rect 10 20 1 16", "commit"});
+}
+
+TEST_CASE("Backspaces forwarded by an input method and the commit after them stay in order") {
+  uint32_t version = 1;
+  SUBCASE("version 1") {}
+  SUBCASE("version 2") { version = 2; }
+  FieldSession session(version);
+  session.editor.SetText("xin chao");
+  session.window->SetTextInput(&session);
+  session.compositor.KeyboardEnter();
+  session.compositor.TextInputEnter();
+  session.Requests();
+  // All of it arrives in one go.
+  for (int i = 0; i < 2; ++i) {
+    session.compositor.Key(KEY_BACKSPACE, true);
+    session.compositor.Key(KEY_BACKSPACE, false);
+  }
+  session.compositor.CommitString("ào");
+  session.compositor.TextInputDone();
+  Requests texts = session.Requests();
+  std::erase_if(texts, [](const std::string& request) { return !request.starts_with("text "); });
+  CHECK(session.editor.text() == "xin chào");
+  // The input method had not seen the reports of the keys when it sent the commit, so its serial is
+  // old, and the result waits for the next done.
+  CHECK(texts == Requests{"text xin cha 7 7", "text xin ch 6 6"});
+  session.compositor.TextInputDone();
+  CHECK(session.Requests().front() == "text xin chào 9 9");
+}
+
+TEST_CASE("surrounding text is deleted, the commit goes in and the preedit is set, on done") {
+  FieldSession session;
+  session.editor.SetText("chao");
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.compositor.Preedit("n", 1, 1);
+  session.compositor.CommitString("ào ");
+  session.compositor.DeleteSurrounding(2, 0);
+  session.Sync();
+  CHECK(session.recorder->edits.empty());
+  session.compositor.TextInputDone();
+  CHECK(session.Requests() == Requests{"text chào  6 6", "type 0 0", "rect 10 20 1 16", "commit"});
+  CHECK(session.editor.text() == "chào ");
+  CHECK(session.editor.preedit() == "n");
+  CHECK(session.editor.preedit_cursor() == TextRange{.begin = 1, .end = 1});
+}
+
+TEST_CASE("a done with an old serial is applied but not answered") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.editor.Insert("a");
+  session.window->TextInputChanged(TextChangeCause::kOther);
+  session.platform->Post([] {});
+  CHECK(session.Requests().front() == "cause 1");
+  session.compositor.CommitString("b");
+  session.compositor.TextInputDone(1);
+  CHECK(session.Requests().empty());
+  CHECK(session.editor.text() == "ab");
+  session.compositor.TextInputDone();
+  CHECK(session.Requests().front() == "text ab 2 2");
+}
+
+TEST_CASE("a caret moved by painting is told before the frame is committed") {
+  FieldSession session;
+  session.Configure(0, 0);
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.caret.y = 40;
+  const auto frame = session.window->PrepareCommit();
+  session.Flush();
+  REQUIRE(session.compositor.WaitFor(
+    [](const FakeState& state) { return state.text_input_commits == 2; }));
+  CHECK(session.Requests() == Requests{"text  0 0", "type 0 0", "rect 10 40 1 16", "commit"});
+}
+
+TEST_CASE("the composition ends when the text input leaves, and nothing is sent after it") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.compositor.TextInputLeave();
+  CHECK(session.Requests().empty());
+  CHECK(session.recorder->text_inputs_lost == 1);
+  session.window->TextInputChanged(TextChangeCause::kOther);
+  session.platform->Post([] {});
+  CHECK(session.Requests().empty());
+}
+
+TEST_CASE("a detached or destroyed window leaves the text input nothing to use") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.window->DetachDelegate();
+  session.compositor.CommitString("a");
+  session.compositor.TextInputDone();
+  session.Sync();
+  CHECK(session.recorder->edits.empty());
+  session.window.reset();
+  session.compositor.CommitString("a");
+  session.compositor.TextInputDone();
+  session.compositor.TextInputLeave();
+  session.Sync();
+  CHECK(session.recorder->edits.empty());
+}
+
+TEST_CASE("without text-input-v3 a text field does nothing") {
+  FieldSession session(0);
+  session.window->SetTextInput(&session);
+  session.window->TextInputChanged(TextChangeCause::kOther);
+  CHECK(session.Requests().empty());
 }
 
 TEST_CASE("posted tasks run in order, from any thread, without starving events") {

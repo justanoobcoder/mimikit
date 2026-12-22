@@ -75,6 +75,18 @@ void WaylandSeat::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
   if (seat_) {
     wl_seat_add_listener(seat_.get(), &kListener, this);
   }
+  BindTextInput();
+}
+
+void WaylandSeat::set_text_input_manager(zwp_text_input_manager_v3* manager) {
+  text_input_manager_ = manager;
+  BindTextInput();
+}
+
+void WaylandSeat::BindTextInput() {
+  if (seat_ && text_input_manager_ != nullptr) {
+    text_input_.Bind(text_input_manager_, seat_.get());
+  }
 }
 
 void WaylandSeat::AddWindow(const wl_surface* surface, WaylandWindow* window) {
@@ -92,6 +104,7 @@ void WaylandSeat::RemoveWindow(const WaylandWindow* window) {
   if (last_click_.window == window) {
     last_click_ = {};
   }
+  text_input_.RemoveWindow(window);
 }
 
 void WaylandSeat::UpdateCursor(const WaylandWindow* window) {
@@ -216,6 +229,7 @@ void WaylandSeat::Flush() {
     if (WindowDelegate* delegate = pending.window->input_delegate()) {
       delegate->OnPointer(pending.event);
     }
+    text_input_.Flush();
   }
   pending_.clear();
 
@@ -235,6 +249,7 @@ void WaylandSeat::Flush() {
   if (WindowDelegate* delegate = window->input_delegate()) {
     delegate->OnScroll(event);
   }
+  text_input_.Flush();
 }
 
 void WaylandSeat::FinishUnframed() {
@@ -335,6 +350,7 @@ void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uin
       delegate->OnFocusChange(true);
     }
   }
+  self->text_input_.Flush();
 }
 
 void WaylandSeat::HandleKeyboardLeave(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
@@ -349,6 +365,7 @@ void WaylandSeat::Unfocus() {
       delegate->OnFocusChange(false);
     }
   }
+  text_input_.Flush();
 }
 
 void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
@@ -393,10 +410,11 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*se
   }
 }
 
-void WaylandSeat::DeliverKey(const KeyEvent& event) const {
+void WaylandSeat::DeliverKey(const KeyEvent& event) {
   if (WindowDelegate* delegate = keyboard_focus_->input_delegate()) {
     delegate->OnKey(event);
   }
+  text_input_.Flush();
 }
 
 std::optional<WaylandSeat::Clock::time_point> WaylandSeat::next_repeat() const {

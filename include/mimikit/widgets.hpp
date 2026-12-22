@@ -186,6 +186,26 @@ struct ImageOptions {
 //   ui::Image(photo, {.size = ui::Size{160, 90}, .fit = ui::Fit::kCover, .alt = "A lake"})
 Element Image(Prop<ImageSource> source, ImageOptions options = {});
 
+struct IconOptions {
+  // The width and the height.
+  float size = 16;
+  // A color, or a signal, computed or function that gives one. Without it, that of the text around
+  // the icon.
+  std::optional<Prop<Color>> color{};
+};
+
+// A square that shows the shape of an image in one color: only its alpha counts, so the colors in
+// the file do not matter. It is decoded to the exact physical pixels, which keeps an SVG sharp. An
+// image that is not square is centred. `source` is as for an Image; while it is decoded, and if
+// that fails, the square is empty. It does not shrink.
+//
+//   const ui::ImageSource plus = ui::ImageSource::Bytes(
+//     R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+//          <path d="M7 2h2v5h5v2H9v5H7V9H2V7h5z"/>
+//        </svg>)");
+//   ui::Icon(plus, {.size = 20})
+Element Icon(Prop<ImageSource> source, IconOptions options = {});
+
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
   // while the list is open.

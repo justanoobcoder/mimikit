@@ -138,6 +138,18 @@ Decoding happens on a worker, when the image is first painted, at the size it is
 that nothing around it moves when it arrives, and so that only those in view are decoded. If it cannot be decoded, the
 `alt` text is shown in its place; the app is not told of an error.
 
+`Icon` is a small square in the color of the text, made from the shape of an image: only its alpha counts, so any
+single-color icon works, in light and dark. An SVG is drawn to the exact pixels of the screen, so it is the format to
+use. A string literal does:
+
+```cpp
+const ui::ImageSource plus = ui::ImageSource::Bytes(
+  R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+       <path d="M7 2h2v5h5v2H9v5H7V9H2V7h5z"/>
+     </svg>)");
+ui::Row({.gap = 8}, ui::Icon(plus), ui::Text("New file"));
+```
+
 ## Choosing from a list
 
 `Select` shows one of several texts and opens a popup with all of them. `selected` is the place of the chosen one, or -1:

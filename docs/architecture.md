@@ -488,23 +488,6 @@ signal changes, so that an effect that asked runs again.
 - A mask is small and stays with the state.
 - A failure is remembered for the source and not tried again.
 
-### Widgets
-
-A widget hands a job to the workers with `Widget::RunJob`, which goes through the `Root` to its `RootHost`, and in an
-app to the `WorkerPool`.
-
-`Image` (`src/ui/image.cpp`) asks its source only while it is painted, so what is scrolled out of view decodes
-nothing. It asks for the physical size of its bounds, to fit or to cover them, and keeps the bitmap it has until the
-new one is there, stretched. A size that differs from the last one asked for is only asked for once it has stayed the
-same for 150 ms, with a frame requested for then: a resize would else draw an SVG again for each of its frames.
-
-It follows its source with two effects. The first one follows the `Prop` and puts the source into a signal; the second
-one follows that signal and the source's own, and asks for a layout or a frame. With one effect for both, a function
-that makes a new source would be called for each finished job, and so decode for ever. `Paint` asks untracked.
-
-An image without a size is 0 x 0 until its source knows its own, but must be painted to learn it. So culling goes by
-`Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image.
-
 An SVG is drawn by lunasvg at exactly the size that is shown, in its own shape. lunasvg trusts its input, so `GuardSvg`
 (`src/image/svg_guard.hpp`) reads the document first:
 
@@ -514,6 +497,25 @@ An SVG is drawn by lunasvg at exactly the size that is shown, in its own shape. 
 - References (`href="#..."`, `url(#...)`) may not form a cycle, and counting what they point to as copied, the document
   may be 256 elements deep and hold 250,000, or lunasvg's recursion and memory are unbounded.
 - An unterminated CSS comment is refused, as lunasvg can loop on it forever.
+
+### Widgets
+
+A widget hands a job to the workers with `Widget::RunJob`, which goes through the `Root` to its `RootHost`, and in an
+app to the `WorkerPool`.
+
+`Image` and `Icon` (`src/ui/image.cpp`) ask their source only while they are painted, so what is scrolled out of view
+decodes nothing. Both follow the source with two effects (`SourceWidget`). The first one follows the `Prop` and puts
+the source into a signal; the second one follows that signal and the source's own, and asks for a layout or a frame.
+With one effect for both, a function that makes a new source would be called for each finished job, and so decode for
+ever. `Paint` asks untracked.
+
+- `Image` asks for the physical size of its bounds, to fit or to cover them, and keeps the bitmap it has until the new
+  one is there, stretched. A size that differs from the last one asked for is only asked for once it has stayed the
+  same for 150 ms, with a frame requested for then: a resize would else draw an SVG again for each of its frames.
+- An `Image` without a size is 0 x 0 until its source knows its own, but must be painted to learn it. So culling goes
+  by `Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image.
+- `Icon` asks for a mask of the physical pixels that its square covers, at once, as that only changes with the scale.
+  The mask is placed on whole pixels in the middle of the square.
 
 ## Input methods
 

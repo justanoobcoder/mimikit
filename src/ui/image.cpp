@@ -1,4 +1,4 @@
-// Image: a picture from an ImageSource.
+// Image and Icon: pictures from an ImageSource.
 
 #include <algorithm>
 #include <chrono>
@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/pixel_size.hpp"
+#include "image/decoder.hpp"
 #include "image/image_state.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
@@ -38,18 +39,58 @@ Rect Centered(const Rect& around, Size size) {
           .height = size.height};
 }
 
-class ImageWidget final : public Widget {
- public:
-  ImageWidget(Prop<ImageSource> source, ImageOptions options)
-      : Widget(Role::kImage), size_(options.size), fit_(options.fit) {
+// What Image and Icon share: the source they show, and the bitmap they have of it.
+class SourceWidget : public Widget {
+ protected:
+  SourceWidget() : Widget(Role::kImage) {}
+
+  // Follows `source`, and calls OnState now and whenever it, or what it knows, changes. Call it
+  // once, at the end of the constructor.
+  void Show(Prop<ImageSource> source) {
     Follow(source_effect_, std::move(source), [this](const ImageSource& value) {
       if (value != source_.Peek()) {
         // The old picture goes at once.
         bitmap_.reset();
-        asked_.reset();
+        OnOtherSource();
         source_.set(value);
       }
     });
+    // Apart from the one above: the source changes whenever it has decoded something, and what
+    // gives it must not be called for that, as it may make a new one.
+    state_effect_.emplace([this] { OnState(source_.get().state()); });
+  }
+
+  // Null for an empty source.
+  detail::ImageState* state() const { return source_.Peek().state(); }
+  const std::shared_ptr<const Bitmap>& bitmap() const { return bitmap_; }
+
+  // Takes the bitmap that `request` asks `state` for, if it is there, or else keeps the one before.
+  void Request(detail::ImageState& state, const DecodeRequest& request) {
+    const detail::UntrackedScope untracked;
+    std::shared_ptr<const Bitmap> bitmap =
+      state.Request(request, [this](std::unique_ptr<detail::Job> job) { RunJob(std::move(job)); });
+    if (bitmap) {
+      bitmap_ = std::move(bitmap);
+    }
+  }
+
+  // The source is about to be replaced.
+  virtual void OnOtherSource() {}
+  // Reads what the widget shows of `state`, which subscribes the effect to it.
+  virtual void OnState(const detail::ImageState* state) = 0;
+
+ private:
+  Signal<ImageSource> source_{ImageSource()};
+  std::shared_ptr<const Bitmap> bitmap_;  // Kept while it is shown.
+  // Last, so that they stop before what they write to is destroyed.
+  std::optional<Effect> source_effect_;
+  std::optional<Effect> state_effect_;
+};
+
+class ImageWidget final : public SourceWidget {
+ public:
+  ImageWidget(Prop<ImageSource> source, ImageOptions options)
+      : size_(options.size), fit_(options.fit) {
     Follow(alt_effect_, std::move(options.alt), [this](std::string value) {
       if (value != alt_) {
         alt_ = std::move(value);
@@ -59,20 +100,18 @@ class ImageWidget final : public Widget {
         }
       }
     });
-    // Apart from the one above: the source changes whenever it has decoded something, and what
-    // gives it must not be called for that, as it may make a new one.
-    state_effect_.emplace([this] { Update(source_.get().state()); });
+    Show(std::move(source));
   }
 
   void Paint(Painter& painter) override {
-    detail::ImageState* const state = source_.Peek().state();
-    if (state == nullptr) {
+    detail::ImageState* const source = state();
+    if (source == nullptr) {
       return;
     }
-    Load(*state, painter);
-    if (bitmap_ && natural_) {
+    Load(*source, painter);
+    if (bitmap() && natural_) {
       painter.PushClip(bounds(), {});
-      painter.DrawPicture(bitmap_, Place());
+      painter.DrawPicture(bitmap(), Place());
       painter.PopClip();
     } else if (failed_ && layout_) {
       const Rect place = Centered(bounds(), layout_->size());
@@ -117,8 +156,9 @@ class ImageWidget final : public Widget {
   }
 
  private:
-  // Takes what the layout depends on from the source, which subscribes the effect to it.
-  void Update(const detail::ImageState* state) {
+  void OnOtherSource() override { asked_.reset(); }
+
+  void OnState(const detail::ImageState* state) override {
     const std::optional<PixelSize> natural =
       state != nullptr ? state->natural_size() : std::nullopt;
     const bool failed = state != nullptr && state->failed();
@@ -152,13 +192,7 @@ class ImageWidget final : public Widget {
     if (!asked_ || painter.now() - changed_at_ >= kSettle) {
       asked_ = wanted;
     }
-    const detail::UntrackedScope untracked;
-    std::shared_ptr<const Bitmap> bitmap =
-      state.Request({.size = asked_, .cover = fit_ != Fit::kContain},
-                    [this](std::unique_ptr<detail::Job> job) { RunJob(std::move(job)); });
-    if (bitmap) {
-      bitmap_ = std::move(bitmap);
-    }
+    Request(state, {.size = asked_, .cover = fit_ != Fit::kContain});
   }
 
   // Where the picture goes, which for Cover reaches past the bounds.
@@ -192,26 +226,88 @@ class ImageWidget final : public Widget {
 
   const std::optional<Size> size_;
   const Fit fit_;
-  Signal<ImageSource> source_{ImageSource()};
   std::string alt_;
   std::optional<PixelSize> natural_;  // Of the source, once it is known.
   bool failed_ = false;
-  std::shared_ptr<const Bitmap> bitmap_;              // Kept while it is shown.
   std::optional<PixelSize> wanted_;                   // The size in the last Paint.
   std::optional<PixelSize> asked_;                    // What the source was last asked for.
   std::chrono::steady_clock::time_point changed_at_;  // When wanted_ last changed.
   std::optional<PreparedText> prepared_;              // Of alt_.
   std::optional<TextLayout> layout_;
-  // Last, so that they stop before what they write to is destroyed.
-  std::optional<Effect> source_effect_;
+  // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> alt_effect_;
-  std::optional<Effect> state_effect_;
+};
+
+class IconWidget final : public SourceWidget {
+ public:
+  IconWidget(Prop<ImageSource> source, IconOptions options) : size_(options.size) {
+    if (options.color) {
+      Follow(color_effect_, *std::move(options.color), [this](Color value) {
+        if (value != color_) {
+          color_ = value;
+          RequestPaint();
+        }
+      });
+    }
+    Show(std::move(source));
+  }
+
+  void Paint(Painter& painter) override {
+    detail::ImageState* const source = state();
+    if (source == nullptr) {
+      return;
+    }
+    const Rect square = painter.Snapped(Centered(bounds(), {.width = size_, .height = size_}));
+    const PixelSize box = Pixels(square, painter.scale());
+    if (box.width == 0 || box.height == 0) {
+      return;
+    }
+    Request(*source, {.size = box, .mask = true});
+    if (!bitmap()) {
+      return;
+    }
+    // The size of the mask, unless that is a halved PNG or one for another scale.
+    const PixelSize shown = FittedSize(bitmap()->size(), box);
+    const auto middle = [&](uint32_t space, uint32_t side) {
+      const uint32_t before = (space - std::min(side, space)) / 2;
+      return static_cast<float>(before) / painter.scale();
+    };
+    painter.DrawPicture(bitmap(),
+                        {.x = square.x + middle(box.width, shown.width),
+                         .y = square.y + middle(box.height, shown.height),
+                         .width = static_cast<float>(shown.width) / painter.scale(),
+                         .height = static_cast<float>(shown.height) / painter.scale()},
+                        color_.value_or(painter.text_color()));
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    return {.width = size_, .height = size_};
+  }
+
+ private:
+  void OnState(const detail::ImageState* state) override {
+    if (state != nullptr) {
+      // Only to subscribe: any change of the source may bring the mask.
+      static_cast<void>(state->failed());
+    }
+    RequestPaint();
+  }
+
+  const float size_;
+  std::optional<Color> color_;  // The one of the app; without it, that of the text.
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> color_effect_;
 };
 
 }  // namespace
 
 Element Image(Prop<ImageSource> source, ImageOptions options) {
   return Element(std::make_unique<ImageWidget>(std::move(source), std::move(options)));
+}
+
+Element Icon(Prop<ImageSource> source, IconOptions options) {
+  return Element(std::make_unique<IconWidget>(std::move(source), std::move(options)));
 }
 
 }  // namespace mimikit

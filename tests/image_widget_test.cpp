@@ -301,5 +301,74 @@ TEST_CASE("images shrink in a row, down to nothing") {
   CHECK(beside.probe->bounds().x == 0);
 }
 
+TEST_CASE("an icon is a mask of its square in the color of the text") {
+  TestWindow window(InRow(Icon(Wide())));
+  const Picture picture = Shown(window);
+  CHECK(picture.bitmap->format() == BitmapFormat::kMask);
+  CHECK(picture.bitmap->size() == PixelSize{16, 8});
+  CHECK(picture.rect == Rect{.y = 4, .width = 16, .height = 8});
+  CHECK(picture.color == kLightTheme.text);
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.empty());
+
+  window.root.set_theme(kDarkTheme);
+  CHECK(Shown(window).color == kDarkTheme.text);
+}
+
+TEST_CASE("an icon is decoded in the physical pixels it covers, and placed on whole ones") {
+  TestWindow window(Row({.padding = 1, .align = Align::kStart}, Icon(Wide(), {.size = 20})));
+  const Picture picture = Shown(window, 200, 100, 1.25F);
+  CHECK(picture.bitmap->size() == PixelSize{25, 13});
+  // The square starts at pixel 1, and 6 pixels are above the picture.
+  CHECK(picture.rect.x == doctest::Approx(1 / 1.25F));
+  CHECK(picture.rect.y == doctest::Approx(7 / 1.25F));
+  CHECK(picture.rect.width == doctest::Approx(25 / 1.25F));
+  CHECK(picture.rect.height == doctest::Approx(13 / 1.25F));
+
+  // Another scale is asked for at once.
+  window.Paint(200, 100, 2);
+  CHECK(window.host.jobs.size() == 1);
+  CHECK(Shown(window, 200, 100, 2).bitmap->size() == PixelSize{40, 20});
+}
+
+TEST_CASE("an icon takes the color of the app and follows it") {
+  const Signal<Color> color(kRed);
+  TestWindow window(InRow(Icon(Wide(), {.color = color})));
+  CHECK(Shown(window).color == kRed);
+  color.set(Color{.blue = 1});
+  CHECK(Shown(window).color == Color{.blue = 1});
+}
+
+TEST_CASE("a PNG icon is stretched to its square") {
+  TestWindow window(InRow(Icon(Png(40, 40))));
+  const Picture picture = Shown(window);
+  CHECK(picture.bitmap->size() == PixelSize{20, 20});
+  CHECK(picture.rect == Rect{.width = 16, .height = 16});
+}
+
+TEST_CASE("icons of one source share their mask, and a new source replaces it") {
+  const Signal<ImageSource> source(Wide());
+  TestWindow window(Row({.align = Align::kStart}, Icon(source), Icon(source)));
+  window.Paint();
+  CHECK(window.host.jobs.size() == 1);
+  std::vector<Picture> pictures = Pictures(Settle(window));
+  REQUIRE(pictures.size() == 2);
+  CHECK(pictures[0].bitmap == pictures[1].bitmap);
+
+  source.set(ImageSource::Bytes("broken"));
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(Pictures(Settle(window)).empty());
+  CHECK(window.host.errors.empty());
+}
+
+TEST_CASE("an icon does not shrink, and is centred where it is stretched") {
+  Box beside(100, 10);
+  TestWindow window(Column({}, Row({}, Icon(Wide()), std::move(beside.element)), Icon(Wide())));
+  const std::vector<Picture> pictures = Pictures(Settle(window, 50));
+  REQUIRE(pictures.size() == 2);
+  CHECK(beside.probe->bounds().x == 16);
+  CHECK(pictures[1].rect.x == 17);
+}
+
 }  // namespace
 }  // namespace mimikit

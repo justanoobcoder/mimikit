@@ -1,6 +1,5 @@
 #include "renderer/vulkan/device.hpp"
 
-#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>

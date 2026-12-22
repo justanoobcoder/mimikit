@@ -92,7 +92,9 @@ std::expected<void, Error> SwapchainTarget::Draw(const Frame& frame,
     }
     if (*outcome == Outcome::kPresented) {
       // Frees a swapchain that this frame replaced, since the next frame may be hours away.
-      return device_.CollectGarbage();
+      // The frame was shown, so a failure here is left for the next frame to report.
+      static_cast<void>(device_.CollectGarbage());
+      return {};
     }
     stale_ = true;
   }

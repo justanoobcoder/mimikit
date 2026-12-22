@@ -44,6 +44,8 @@ HeaderFilterRegex: '(^|/)(include/mimikit|src|tests)/'
 ExcludeHeaderFilterRegex: '-protocol\.h$'
 
 CheckOptions:
+  # A result dropped on purpose is written as static_cast<void>(...).
+  - { key: bugprone-unused-return-value.AllowCastToVoid,       value: true       }
   - { key: readability-identifier-naming.NamespaceCase,          value: lower_case }
   - { key: readability-identifier-naming.ClassCase,              value: CamelCase  }
   - { key: readability-identifier-naming.StructCase,             value: CamelCase  }

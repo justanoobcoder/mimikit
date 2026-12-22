@@ -21,58 +21,6 @@
 namespace mimikit {
 namespace {
 
-// A focusable widget of 40 by 20, or around others, that records what it is told.
-class Control : public Widget {
- public:
-  explicit Control(std::vector<std::string>* log, std::string name)
-      : Widget(Role::kGroup), log_(log), name_(std::move(name)) {}
-
-  bool focusable() const override { return can_focus; }
-  void OnPointer(const PointerEvent& event) override {
-    constexpr const char* kActions[] = {"move", "press", "release", "leave"};
-    Log(kActions[static_cast<int>(event.action)]);
-  }
-  bool OnKey(const KeyEvent& /*event*/) override {
-    Log("key");
-    return handles_keys;
-  }
-  void OnHover(bool hovered) override { Log(hovered ? "over" : "out"); }
-  void OnFocusChange(bool focused, bool ring) override {
-    const char* shown = ring ? "ring" : "focus";
-    Log(focused ? shown : "blur");
-  }
-
-  using Widget::Append;
-  using Widget::DropInput;
-  using Widget::Remove;
-
-  bool can_focus = true;
-  bool handles_keys = true;
-
- protected:
-  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    Size size{.width = 40, .height = 20};
-    for (const std::unique_ptr<Widget>& child : children()) {
-      size = child->Measure(constraints, context);
-    }
-    return size;
-  }
-
-  void OnArrange(LayoutContext& context) override {
-    for (const std::unique_ptr<Widget>& child : children()) {
-      child->Arrange(bounds(), context);
-    }
-  }
-
- private:
-  void Log(const char* what) { log_->push_back(name_ + " " + what); }
-
-  std::vector<std::string>* log_;
-  std::string name_;
-};
-
-using Log = std::vector<std::string>;
-
 // Two controls below each other: "a" from y 0 to 20, "b" from 20 to 40.
 struct Pair {
   Pair() {
@@ -94,22 +42,9 @@ struct Pair {
   std::optional<TestWindow> window;
 };
 
-void Send(TestWindow& window, PointerAction action, float x, float y,
-          PointerButton button = PointerButton::kNone) {
-  window.root.OnPointer({.action = action, .position = {.x = x, .y = y}, .button = button});
-}
 void Move(TestWindow& window, float x, float y) { Send(window, PointerAction::kMove, x, y); }
-void Press(TestWindow& window, float x, float y) {
-  Send(window, PointerAction::kPress, x, y, PointerButton::kPrimary);
-}
-void Release(TestWindow& window, float x, float y) {
-  Send(window, PointerAction::kRelease, x, y, PointerButton::kPrimary);
-}
 void Leave(TestWindow& window) { window.root.OnPointer({.action = PointerAction::kLeave}); }
 
-void Down(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
-  window.root.OnKey({.key = key, .modifiers = modifiers});
-}
 void Up(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
   window.root.OnKey({.key = key, .modifiers = modifiers, .pressed = false});
 }

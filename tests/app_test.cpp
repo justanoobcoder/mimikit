@@ -15,33 +15,13 @@
 #include "fakes.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "test_fonts.hpp"
+#include "ui_test.hpp"
 
 namespace mimikit {
 namespace {
 
 constexpr WindowMetrics kMetrics = {.size = {.width = 100, .height = 80},
                                     .pixel_size = {.width = 100, .height = 80}};
-
-// The shared test fonts, which the app under test may own, or none at all.
-class SharedFonts final : public FontProvider {
- public:
-  explicit SharedFonts(bool fail) : fail_(fail) {}
-
-  std::expected<std::shared_ptr<const FontFace>, Error> Match(const FontQuery& query) override {
-    if (fail_) {
-      return std::unexpected(Error{"no font"});
-    }
-    return TestFonts().Match(query);
-  }
-  std::shared_ptr<const FontFace> Fallback(const FontQuery& query, std::u32string_view code_points,
-                                           bool emoji) override {
-    return TestFonts().Fallback(query, code_points, emoji);
-  }
-
- private:
-  bool fail_;
-};
 
 enum class Broken : uint8_t { kNothing, kRenderer, kFonts };
 
@@ -57,9 +37,10 @@ struct Fixture {
       });
     platform = fake_platform.get();
     render_thread = thread.get();
+    auto fonts = std::make_unique<CountingProvider>();
+    fonts->broken = broken == Broken::kFonts;
     app = std::make_unique<AppCore>(
-      std::move(fake_platform), std::move(thread),
-      std::make_unique<SharedFonts>(broken == Broken::kFonts),
+      std::move(fake_platform), std::move(thread), std::move(fonts),
       AppOptions{.id = "dev.mimikit.test",
                  .on_error = [this](const Error& error) { errors.push_back(error.message); }});
   }
@@ -278,7 +259,7 @@ TEST_CASE("text without a font is reported, and the window stays") {
   Fixture f(Broken::kFonts);
   f.Open();
   f.platform->delegate().OnConfigure(kMetrics);
-  CHECK(f.errors == std::vector<std::string>{"no font"});
+  CHECK(f.errors == std::vector<std::string>{"no fonts"});
   CHECK(f.app->Run() == EXIT_FAILURE);
   CHECK(f.platform->quits == 0);
 }

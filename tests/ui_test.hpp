@@ -1,8 +1,10 @@
 #ifndef MIMIKIT_TESTS_UI_TEST_HPP_
 #define MIMIKIT_TESTS_UI_TEST_HPP_
 
-// What the tests of the widgets share: a widget that counts, and a window to show a tree in.
+// What the tests of the widgets share: widgets that count and record, a window to show a tree in,
+// and input for it.
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,6 +14,7 @@
 
 #include <doctest/doctest.h>
 
+#include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "test_fonts.hpp"
@@ -67,6 +70,62 @@ struct Box {
   Element element;
 };
 
+using Log = std::vector<std::string>;
+
+// A focusable widget of 40 by 20, or around others, that records what it is told.
+class Control : public Widget {
+ public:
+  Control(Log* log, std::string name, std::function<void()> on_key = {})
+      : Widget(Role::kGroup), log_(log), name_(std::move(name)), on_key_(std::move(on_key)) {}
+
+  bool focusable() const override { return can_focus; }
+  void OnPointer(const PointerEvent& event) override {
+    constexpr const char* kActions[] = {"move", "press", "release", "leave"};
+    Note(kActions[static_cast<int>(event.action)]);
+  }
+  bool OnKey(const KeyEvent& /*event*/) override {
+    Note("key");
+    if (on_key_) {
+      on_key_();
+    }
+    return handles_keys;
+  }
+  void OnHover(bool hovered) override { Note(hovered ? "over" : "out"); }
+  void OnFocusChange(bool focused, bool ring) override {
+    const char* shown = ring ? "ring" : "focus";
+    Note(focused ? shown : "blur");
+  }
+
+  using Widget::Append;
+  using Widget::DropInput;
+  using Widget::Remove;
+
+  bool can_focus = true;
+  bool handles_keys = true;
+
+ protected:
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    Size size{.width = 40, .height = 20};
+    for (const std::unique_ptr<Widget>& child : children()) {
+      size = child->Measure(constraints, context);
+    }
+    return size;
+  }
+
+  void OnArrange(LayoutContext& context) override {
+    for (const std::unique_ptr<Widget>& child : children()) {
+      child->Arrange(bounds(), context);
+    }
+  }
+
+ private:
+  void Note(const char* what) { log_->push_back(name_ + " " + what); }
+
+  Log* log_;
+  std::string name_;
+  std::function<void()> on_key_;
+};
+
 // Counts how often text is shaped: each preparation matches its font once.
 class CountingProvider : public FontProvider {
  public:
@@ -108,6 +167,22 @@ struct TestWindow {
   std::vector<std::string> errors;
   Root root;
 };
+
+inline void Send(TestWindow& window, PointerAction action, float x, float y,
+                 PointerButton button = PointerButton::kNone) {
+  window.root.OnPointer({.action = action, .position = {.x = x, .y = y}, .button = button});
+}
+// Of the primary button.
+inline void Press(TestWindow& window, float x, float y) {
+  Send(window, PointerAction::kPress, x, y, PointerButton::kPrimary);
+}
+inline void Release(TestWindow& window, float x, float y) {
+  Send(window, PointerAction::kRelease, x, y, PointerButton::kPrimary);
+}
+// Presses a key, without releasing it.
+inline void Down(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
+  window.root.OnKey({.key = key, .modifiers = modifiers});
+}
 
 inline std::vector<GlyphRun> Runs(const Frame& frame) {
   std::vector<GlyphRun> runs;

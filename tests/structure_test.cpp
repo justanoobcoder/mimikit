@@ -21,42 +21,6 @@ namespace mimikit {
 namespace {
 
 using Ints = std::vector<int>;
-using Log = std::vector<std::string>;
-
-// A focusable row of 40 by 20 that records what it is told. Enter removes nothing by itself.
-class Spy : public Widget {
- public:
-  Spy(Log* log, std::string name, std::function<void()> on_key = {})
-      : Widget(Role::kButton), log_(log), name_(std::move(name)), on_key_(std::move(on_key)) {}
-
-  bool focusable() const override { return true; }
-  void OnPointer(const PointerEvent& event) override {
-    constexpr const char* kActions[] = {"move", "press", "release", "leave"};
-    Note(kActions[static_cast<int>(event.action)]);
-  }
-  bool OnKey(const KeyEvent& /*event*/) override {
-    Note("key");
-    if (on_key_) {
-      on_key_();
-    }
-    return true;
-  }
-  void OnHover(bool hovered) override { Note(hovered ? "over" : "out"); }
-  void OnFocusChange(bool focused, bool /*ring*/) override { Note(focused ? "focus" : "blur"); }
-
- protected:
-  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
-    return {.width = 40, .height = 20};
-  }
-
- private:
-  void Note(const char* what) { log_->push_back(name_ + " " + what); }
-
-  Log* log_;
-  std::string name_;
-  std::function<void()> on_key_;
-};
-
 // Rows of 10 logical pixels, each as wide as its number, and what was built of them.
 struct Numbers {
   Element Build(const Signal<int>& item) {
@@ -82,13 +46,6 @@ struct Numbers {
   Ints built;
   std::map<int, Probe*> probes;
 };
-
-void Send(TestWindow& window, PointerAction action, float y,
-          PointerButton button = PointerButton::kNone) {
-  window.root.OnPointer({.action = action, .position = {.x = 5, .y = y}, .button = button});
-}
-
-void Down(TestWindow& window, Key key) { window.root.OnKey({.key = key}); }
 
 TEST_CASE("an If builds its content when shown and destroys it when hidden") {
   const Signal<bool> shown(false);
@@ -351,12 +308,12 @@ TEST_CASE("outside a Column or a Row, If and For are a Column without a gap") {
 TEST_CASE("the gaps between the rows are not part of a For") {
   Log log;
   const Signal<Ints> items({1, 2});
-  auto column = Column({.gap = 10},
-                       For(
-                         items, [](int item) { return item; },
-                         [&log](const Signal<int>& item) {
-                           return Element(std::make_unique<Spy>(&log, std::to_string(item.Peek())));
-                         }))
+  auto column = Column({.gap = 10}, For(
+                                      items, [](int item) { return item; },
+                                      [&log](const Signal<int>& item) {
+                                        return Element(std::make_unique<Control>(
+                                          &log, std::to_string(item.Peek())));
+                                      }))
                   .Take();
   Widget* outer = column.get();
   Widget* list = column->children()[0].get();
@@ -367,7 +324,7 @@ TEST_CASE("the gaps between the rows are not part of a For") {
   CHECK(outer->HitTest({.x = 5, .y = 25}) == outer);
 }
 
-// Rows of Spy widgets, 20 high.
+// Rows of Control widgets, 20 high.
 struct Spies {
   Spies()
       : window(Column({}, For(
@@ -375,7 +332,7 @@ struct Spies {
                             [this](const Signal<int>& item) {
                               const int id = item.Peek();
                               return Element(
-                                std::make_unique<Spy>(&log, std::to_string(id), [this, id] {
+                                std::make_unique<Control>(&log, std::to_string(id), [this, id] {
                                   if (remove_on_key) {
                                     Ints next = items.Peek();
                                     std::erase(next, id);
@@ -398,7 +355,7 @@ struct Spies {
 TEST_CASE("a row that moves keeps the focus, the hover and the press") {
   Spies spies;
   TestWindow& window = spies.window;
-  Send(window, PointerAction::kPress, 5, PointerButton::kPrimary);
+  Send(window, PointerAction::kPress, 5, 5, PointerButton::kPrimary);
   CHECK(spies.Take() == Log{"1 over", "1 focus", "1 press"});
   spies.items.set({2, 3, 1});
   CHECK(spies.Take().empty());
@@ -407,20 +364,20 @@ TEST_CASE("a row that moves keeps the focus, the hover and the press") {
   // The press is still on the row, which is found under the pointer where it now is.
   window.Paint();
   CHECK(spies.Take() == Log{"1 out"});
-  Send(window, PointerAction::kRelease, 45, PointerButton::kPrimary);
+  Send(window, PointerAction::kRelease, 5, 45, PointerButton::kPrimary);
   CHECK(spies.Take() == Log{"1 over", "1 release"});
   spies.items.set({2, 1});
   window.Paint();
   CHECK(spies.Take() == Log{"1 out"});
   // Tab goes through the rows in their new order.
   Down(window, Key::kTab);
-  CHECK(spies.Take() == Log{"1 blur", "2 focus"});
+  CHECK(spies.Take() == Log{"1 blur", "2 ring"});
 }
 
 TEST_CASE("a removed row loses the focus, the hover and the press") {
   Spies spies;
   TestWindow& window = spies.window;
-  Send(window, PointerAction::kPress, 5, PointerButton::kPrimary);
+  Send(window, PointerAction::kPress, 5, 5, PointerButton::kPrimary);
   spies.Take();
   spies.items.set({2, 3});
   CHECK(spies.Take() == Log{"1 leave", "1 blur", "1 out"});
@@ -435,7 +392,7 @@ TEST_CASE("a row can remove itself while it handles input") {
   spies.remove_on_key = true;
   Down(spies.window, Key::kTab);
   Down(spies.window, Key::kEnter);
-  CHECK(spies.Take() == Log{"1 focus", "1 key", "1 blur"});
+  CHECK(spies.Take() == Log{"1 ring", "1 key", "1 blur"});
   CHECK(spies.items.Peek() == Ints{2, 3});
 }
 
@@ -453,8 +410,8 @@ TEST_CASE("a button can remove its own row") {
                                  })));
   window.root.OnFocusChange(true);
   window.Paint();
-  Send(window, PointerAction::kPress, 5, PointerButton::kPrimary);
-  Send(window, PointerAction::kRelease, 5, PointerButton::kPrimary);
+  Send(window, PointerAction::kPress, 5, 5, PointerButton::kPrimary);
+  Send(window, PointerAction::kRelease, 5, 5, PointerButton::kPrimary);
   CHECK(items.Peek() == Ints{2});
   window.Paint();
   Down(window, Key::kTab);

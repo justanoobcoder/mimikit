@@ -86,20 +86,6 @@ Element Boxes(int count, float height = 30, std::vector<Probe*>* probes = nullpt
 void Wheel(TestWindow& window, float delta, float y = 10, float x = 10) {
   window.root.OnScroll({.position = {.x = x, .y = y}, .delta = {.y = delta}});
 }
-void Send(TestWindow& window, PointerAction action, float y,
-          PointerButton button = PointerButton::kNone) {
-  window.root.OnPointer({.action = action, .position = {.x = 10, .y = y}, .button = button});
-}
-void Press(TestWindow& window, float y) {
-  Send(window, PointerAction::kPress, y, PointerButton::kPrimary);
-}
-void Release(TestWindow& window, float y) {
-  Send(window, PointerAction::kRelease, y, PointerButton::kPrimary);
-}
-void Down(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
-  window.root.OnKey({.key = key, .modifiers = modifiers});
-}
-
 std::vector<RoundedRect> Rects(const Frame& frame) {
   std::vector<RoundedRect> rects;
   for (const FrameItem& item : frame.items) {
@@ -338,13 +324,13 @@ TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
   View view(Buttons(10, clicked));
   TestWindow window(Column({}, WithHeight(60, std::move(view.element)), Box(10, 40).element));
   window.Paint();
-  Press(window, 70);
-  Release(window, 70);
+  Press(window, 10, 70);
+  Release(window, 10, 70);
   CHECK(clicked.empty());
   Wheel(window, 2 * ButtonHeight());
   window.Paint();
-  Press(window, 5);
-  Release(window, 5);
+  Press(window, 10, 5);
+  Release(window, 10, 5);
   CHECK(clicked == "2");
 }
 
@@ -366,7 +352,7 @@ TEST_CASE("the widget that a scroll brings under a still pointer is hovered") {
   View view(Buttons(10, clicked));
   TestWindow window(std::move(view.element));
   window.Paint();
-  Send(window, PointerAction::kMove, 5);
+  Send(window, PointerAction::kMove, 10, 5);
   CHECK(Rects(window.Paint()).at(0).fill == style::kButtonHoveredColor);
   // The second button comes to where the first was.
   Wheel(window, ButtonHeight(), 5);
@@ -375,8 +361,8 @@ TEST_CASE("the widget that a scroll brings under a still pointer is hovered") {
   const auto hovered = std::ranges::find(rects, style::kButtonHoveredColor, &RoundedRect::fill);
   REQUIRE(hovered != rects.end());
   CHECK(Contains(hovered->rect, {.x = 10, .y = 5}));
-  Press(window, 5);
-  Release(window, 5);
+  Press(window, 10, 5);
+  Release(window, 10, 5);
   CHECK(clicked == "1");
 }
 
@@ -385,7 +371,7 @@ TEST_CASE("a press stays on its button while the Scroll scrolls") {
   View view(Buttons(10, clicked));
   TestWindow window(std::move(view.element));
   window.Paint();
-  Press(window, 5);
+  Press(window, 10, 5);
   Wheel(window, ButtonHeight(), 5);
   const std::vector<RoundedRect> rects = Rects(window.Paint());
   // Nothing is hovered, as the pointer is on another button now.
@@ -393,13 +379,13 @@ TEST_CASE("a press stays on its button while the Scroll scrolls") {
         static_cast<int64_t>(rects.size()) - 1);
   CHECK(view.offset() == ButtonHeight());
   SUBCASE("a release there does not click") {
-    Release(window, 5);
+    Release(window, 10, 5);
     CHECK(clicked.empty());
   }
   SUBCASE("scrolled back, the release clicks") {
     Wheel(window, -ButtonHeight(), 5);
     window.Paint();
-    Release(window, 5);
+    Release(window, 10, 5);
     CHECK(clicked == "0");
   }
 }
@@ -520,8 +506,8 @@ TEST_CASE("a press does not scroll what it focuses into view") {
   TestWindow window(std::move(view.element));
   window.root.OnFocusChange(true);
   window.Paint();
-  Press(window, 99);
-  Release(window, 99);
+  Press(window, 10, 99);
+  Release(window, 10, 99);
   window.Paint();
   CHECK(view.offset() == 0);
 }
@@ -542,8 +528,8 @@ TEST_CASE("Tab scrolls through nested Scrolls") {
   // The sixth button is at the bottom of the inner one, which ends at the bottom of the window.
   CHECK(inner_widget->scroll_offset().y == doctest::Approx((6 * ButtonHeight()) - 60));
   CHECK(outer.offset() == doctest::Approx(260));
-  Press(window, 99);
-  Release(window, 99);
+  Press(window, 10, 99);
+  Release(window, 10, 99);
   CHECK(clicked == "5");
 }
 

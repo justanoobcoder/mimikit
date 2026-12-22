@@ -1,0 +1,191 @@
+#ifndef MIMIKIT_TESTS_FAKES_HPP_
+#define MIMIKIT_TESTS_FAKES_HPP_
+
+// A window system and a renderer that only record what they are asked to do.
+
+#include <condition_variable>
+#include <cstddef>
+#include <deque>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "app/render_thread.hpp"
+#include "mimikit/error.hpp"
+#include "platform/platform.hpp"
+#include "renderer/renderer.hpp"
+#include "scene/frame.hpp"
+
+namespace mimikit {
+
+// What happened to the fakes, in order. Both threads add to it.
+class EventLog {
+ public:
+  void Add(std::string event) {
+    const std::scoped_lock lock(mutex_);
+    events_.push_back(std::move(event));
+  }
+  std::vector<std::string> Take() {
+    const std::scoped_lock lock(mutex_);
+    return std::exchange(events_, {});
+  }
+
+ private:
+  std::mutex mutex_;
+  std::vector<std::string> events_;  // Guarded by `mutex_`.
+};
+
+class FakePlatformWindow final : public PlatformWindow {
+ public:
+  FakePlatformWindow(int* commits, EventLog* events) : commits_(commits), events_(events) {}
+  FakePlatformWindow(const FakePlatformWindow&) = delete;
+  FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
+  ~FakePlatformWindow() override { events_->Add("window"); }
+
+  NativeSurface native_surface() const override { return {}; }
+  void DetachDelegate() override { events_->Add("delegate"); }
+  std::move_only_function<void()> PrepareCommit() override {
+    return [commits = commits_] { ++*commits; };
+  }
+
+ private:
+  int* commits_;
+  EventLog* events_;
+};
+
+// A window system driven by the test, which calls the delegate itself.
+class FakePlatform final : public Platform {
+ public:
+  explicit FakePlatform(EventLog* events) : events_(events) {}
+
+  std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
+    const PlatformWindowOptions& options, WindowDelegate* delegate) override {
+    if (fail_create) {
+      return std::unexpected(Error{"no window"});
+    }
+    windows_.push_back(options);
+    delegates_.push_back(delegate);
+    return std::make_unique<FakePlatformWindow>(&commits_, events_);
+  }
+  // Runs the tasks, including those they post, until none waits or one calls Quit.
+  std::expected<void, Error> Run() override {
+    ++runs;
+    while (!quit_) {
+      std::deque<std::move_only_function<void()>> tasks;
+      {
+        const std::scoped_lock lock(mutex_);
+        tasks.swap(tasks_);
+      }
+      if (tasks.empty()) {
+        break;
+      }
+      for (auto& task : tasks) {
+        task();
+      }
+    }
+    quit_ = false;
+    if (lose_connection) {
+      return std::unexpected(Error{"connection lost"});
+    }
+    return {};
+  }
+  void Quit() override {
+    quit_ = true;
+    ++quits;
+  }
+  void Post(std::move_only_function<void()> task) override {
+    const std::scoped_lock lock(mutex_);
+    tasks_.push_back(std::move(task));
+  }
+
+  // Of the windows in the order they were created, also the closed ones.
+  WindowDelegate& delegate(size_t window) { return *delegates_.at(window); }
+  WindowDelegate& delegate() { return *delegates_.back(); }
+  const std::vector<PlatformWindowOptions>& windows() const { return windows_; }
+  int commits() const { return commits_; }  // Read after `Finish`.
+
+  bool fail_create = false;
+  bool lose_connection = false;
+  int runs = 0;
+  int quits = 0;
+
+ private:
+  EventLog* events_;
+  std::vector<PlatformWindowOptions> windows_;
+  std::vector<WindowDelegate*> delegates_;
+  bool quit_ = false;
+  int commits_ = 0;
+  std::mutex mutex_;
+  std::deque<std::move_only_function<void()>> tasks_;
+};
+
+// Written by the render thread, read by the test after `Finish`.
+struct DrawLog {
+  std::vector<PixelSize> sizes;
+  std::vector<std::thread::id> threads;
+  bool fail = false;
+  EventLog events;
+};
+
+class FakeTarget final : public RenderTarget {
+ public:
+  explicit FakeTarget(DrawLog* log) : log_(log) {}
+  FakeTarget(const FakeTarget&) = delete;
+  FakeTarget& operator=(const FakeTarget&) = delete;
+  ~FakeTarget() override { log_->events.Add("target"); }
+
+  std::expected<void, Error> Draw(const Frame& frame,
+                                  std::move_only_function<void()> before_present) override {
+    log_->threads.push_back(std::this_thread::get_id());
+    if (log_->fail) {
+      return std::unexpected(Error{"draw failed"});
+    }
+    log_->sizes.push_back(frame.pixel_size);
+    before_present();
+    return {};
+  }
+
+ private:
+  DrawLog* log_;
+};
+
+class FakeRenderer final : public Renderer {
+ public:
+  FakeRenderer(DrawLog* log, bool creates_targets) : log_(log), creates_targets_(creates_targets) {}
+
+  std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
+    const NativeSurface& /*surface*/) override {
+    if (!creates_targets_) {
+      return std::unexpected(Error{"no surface"});
+    }
+    return std::make_unique<FakeTarget>(log_);
+  }
+  std::expected<Image, Error> DrawToImage(const Frame& /*frame*/) override { return Image{}; }
+
+ private:
+  DrawLog* log_;
+  bool creates_targets_;
+};
+
+// Waits for the render thread to run everything submitted so far.
+inline void Finish(RenderThread& render_thread) {
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool finished = false;
+  render_thread.RemoveTarget(render_thread.AddTarget({}, [](const Error&) {}), [&] {
+    const std::scoped_lock lock(mutex);
+    finished = true;
+    changed.notify_one();
+  });
+  std::unique_lock lock(mutex);
+  changed.wait(lock, [&finished] { return finished; });
+}
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_TESTS_FAKES_HPP_

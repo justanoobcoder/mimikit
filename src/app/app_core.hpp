@@ -1,0 +1,65 @@
+#ifndef MIMIKIT_APP_APP_CORE_HPP_
+#define MIMIKIT_APP_APP_CORE_HPP_
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <unordered_map>
+
+#include "app/render_thread.hpp"
+#include "app/window.hpp"
+#include "mimikit/app.hpp"
+#include "mimikit/element.hpp"
+#include "mimikit/error.hpp"
+#include "platform/platform.hpp"
+#include "text/font_provider.hpp"
+#include "text/shaper.hpp"
+#include "ui/root.hpp"
+
+namespace mimikit {
+
+// What an App does, over a platform, a render thread and fonts that it is given, so that tests can
+// give it fakes. UI thread only, except Post. The public functions are those of App.
+class AppCore {
+ public:
+  AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
+          std::unique_ptr<FontProvider> fonts, AppOptions options);
+  AppCore(const AppCore&) = delete;
+  AppCore& operator=(const AppCore&) = delete;
+  ~AppCore() = default;
+
+  void OpenWindow(WindowOptions options, const std::function<Element()>& build);
+  int Run();
+  void Quit();
+  void Post(std::move_only_function<void()> task);
+
+ private:
+  struct AppWindow {
+    std::unique_ptr<Root> root;
+    std::unique_ptr<Window> window;  // Destroyed first: its callbacks use the root.
+    bool closing = false;            // A task that closes it is waiting.
+  };
+
+  // What the window with this id asks of the app: where its events are wired to its Root.
+  WindowCallbacks CallbacksFor(uint64_t id);
+  // Closes the window in a task of its own, because a window must not be destroyed from inside its
+  // callbacks.
+  void CloseSoon(uint64_t id);
+  void Close(uint64_t id);
+  void Report(const Error& error);
+
+  AppOptions options_;
+  bool failed_ = false;
+  uint64_t last_window_id_ = 0;
+  // Destroyed bottom up: the platform outlives the render thread, which outlives every Window, and
+  // the fonts outlive the shaper, which outlives every Root.
+  std::unique_ptr<Platform> platform_;
+  std::unique_ptr<FontProvider> fonts_;
+  Shaper shaper_;
+  std::unique_ptr<RenderThread> render_thread_;
+  std::unordered_map<uint64_t, AppWindow> windows_;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_APP_APP_CORE_HPP_

@@ -6,7 +6,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 
 | Directory | What it holds | May use |
 |---|---|---|
-| `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element` and the widgets | The standard library |
+| `include/mimikit` | Public headers: geometry, colors, errors, signals, `Prop`, `Element`, the widgets and `App` | The standard library |
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
@@ -17,7 +17,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
-| `src/app` | `RenderThread` and `Window`, which connect the interfaces | |
+| `src/app` | `RenderThread` and `Window`, which connect the interfaces; `App` and `AppCore` | |
 
 `tests/check_includes.py` enforces the last column. The renderer receives a native window as two `void*`, so it needs no
 Wayland header and the Wayland backend no Vulkan header.
@@ -34,6 +34,34 @@ Wayland header and the Wayland backend no Vulkan header.
   synchronization and gain nothing.
 - The render thread creates the renderer itself, so loading the GPU driver overlaps with setting up the window.
 - `Platform::Post` is the only way back to the UI thread, and callable from anywhere.
+
+## App
+
+`App` is a thin shell around `AppCore`, which does the work over a `Platform`, a `RenderThread` and a `FontProvider`
+that it is given, so that tests give it fakes. `App::Create` makes the Wayland platform, the Vulkan renderer and the
+fontconfig provider; the renderer starts on the render thread while the fonts load. All windows share one provider and
+one `Shaper`. `AppCore` keeps its members in the order that [closing a window](#closing-a-window) needs.
+
+Each window is a `Window` and the `Root` that paints it, found by an id. Callbacks and posted tasks hold the id, never
+the window:
+
+- The close button, and a window that cannot be drawn, post a task that destroys that window and its `Root`. Without
+  windows left, the platform is told to quit.
+- A `Root` that changed posts a task that invalidates its `Window`. It may change in the middle of an update, where
+  nothing must be painted.
+
+### Where code of the app runs
+
+All of it on the UI thread, inside a `Batch`, so effects run before the dispatch ends:
+
+| Code | Called from |
+|---|---|
+| The builder of a window | `OpenWindow`, untracked, before it creates the window |
+| A task given to `Post` | `Platform::Run` |
+| `on_error` | Wherever the error is found: `OpenWindow`, a callback of a window, `Run` |
+| Effects and the functions of props | The end of the batch that changed what they read, or the call that made them |
+
+Window callbacks that reach code of the app open their own `Batch`; `AppCore::CallbacksFor` has all of them.
 
 ## Signals
 

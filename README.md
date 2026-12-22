@@ -3,7 +3,7 @@
 A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan on its own thread, and aims for correct
 text input (surrounding text for input methods such as fcitx5) and light builds.
 
-**Status: early.** The first widgets exist, but an app cannot open a window with them yet;
+**Status: early.** An app can open windows with text and layout, but its widgets do not react to input yet;
 [the milestones](docs/design.md#milestones) say what comes when.
 
 ```sh
@@ -14,6 +14,7 @@ nix develop -c ./build/demo/boxes --animate
 
 ## Documentation
 
+- [Usage](docs/usage.md): writing an app
 - [Architecture](docs/architecture.md): how the code works
 - [Design](docs/design.md): goals, decisions and plans
 - [Development](docs/development.md): building, testing, measuring

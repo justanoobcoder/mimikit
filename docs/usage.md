@@ -1,0 +1,102 @@
+# Writing an app
+
+Include `<mimikit/mimikit.hpp>` and link with the `mimikit` pkg-config module. C++23 is needed. The headers document
+every type and function; this page shows how they fit together.
+
+```cpp
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+#include <mimikit/mimikit.hpp>
+
+namespace ui = mimikit;
+
+int main() {
+  auto app = ui::App::Create({.id = "dev.example.hello"});
+  if (!app) {
+    std::cerr << app.error().message << '\n';
+    return EXIT_FAILURE;
+  }
+  const ui::Signal<std::string> name("world");
+
+  app->OpenWindow({.title = "Hello", .size = {.width = 480, .height = 320}}, [name] {
+    return ui::Column({.gap = 12, .padding = 16},
+                      ui::Text("Greeting", {.size = 24, .weight = 700}),
+                      ui::Text([name] { return "Hello, " + name.get(); }));
+  });
+  return app->Run();
+}
+```
+
+## Signals
+
+A `Signal<T>` holds state. It is a cheap handle whose copies share the value, so lambdas capture it by value.
+`get` reads and subscribes, `Peek` only reads, `set` replaces and `Update` changes in place.
+
+```cpp
+const ui::Signal<int> count(0);
+const ui::Computed<std::string> label([count] { return std::to_string(count.get()) + " files"; });
+const ui::Effect log([label] { std::cout << label.get() << '\n'; });
+count.set(2);  // Prints "2 files".
+```
+
+- A `Computed<T>` derives a value. It is computed when read, and again only after what it read has changed.
+- An `Effect` runs at once, and again whenever something it read has changed, until it is destroyed.
+- A `Batch` holds effects back until it ends, so that several changes become one update. Handlers, tasks and builders
+  already run in one.
+- `Untracked` reads without subscribing.
+- A signal whose value holds its own handle is a reference cycle and leaks.
+
+## Props
+
+The properties of widgets that may change are `Prop<T>`: a constant, a signal, a computed or a function. The widget
+follows the last three; nothing else of the tree is built or measured again.
+
+```cpp
+ui::Text("fixed");
+ui::Text(name);                                       // A Signal<std::string>.
+ui::Text([count] { return std::to_string(count.get()); });
+ui::Text("warning", {.color = ui::Color{.red = 1}});
+```
+
+## Layout
+
+`Column` places its children below each other, `Row` beside each other. Both take `gap`, `padding`, `align` (across:
+start, center, end, stretch) and `justify` (along: start, center, end). `Grow(element, factor)` lets a child take the
+space that its siblings leave. All lengths are logical pixels.
+
+```cpp
+ui::Row({.gap = 8},
+        ui::Text("Name"),
+        ui::Grow(ui::Text("takes the rest")));
+```
+
+An `Element` owns its widget: it can be moved, not copied, and is in one place only.
+
+## Windows
+
+`App::OpenWindow` calls the builder at once, and may be called before `Run` and from handlers, tasks and effects. The
+close button closes that window, and `Run` returns when the last one has closed, or after `Quit`. Open a window before
+`Run`: without one it returns at once. A signal captured by the builders of two windows keeps both up to date.
+
+## Threads
+
+Everything belongs to the UI thread, which is the main thread. Work on other threads hands its results back with
+`App::Post`, the only function that any thread may call:
+
+```cpp
+std::jthread worker([&app = *app, name] {
+  std::string result = Load();
+  app.Post([name, result] { name.set(result); });
+});
+```
+
+The `App` must outlive such threads, so declare them after it. The thread must not be left with the last copy of a
+signal.
+
+## Errors
+
+`App::Create` returns `std::expected<App, Error>`. What goes wrong later, such as a GPU driver that cannot start or a
+lost connection, is told to `AppOptions::on_error`, which prints to stderr by default, and makes `Run` return
+`EXIT_FAILURE`. A window that cannot be drawn is closed. mimikit uses no exceptions.

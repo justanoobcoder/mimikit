@@ -9,7 +9,7 @@ again.
 
 | Test | Covers |
 |---|---|
-| `unit` | Geometry, scaling, the task queue, font lookup, shaping, text layout, glyph rasterizing and packing, and `Window` with `RenderThread` on a fake platform and renderer |
+| `unit` | Geometry, scaling, the task queue, font lookup, shaping, text layout, glyph rasterizing and packing, and `Window`, `RenderThread` and `AppCore` on a fake platform and renderer |
 | `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor |
 | `vulkan_renderer` | Pixels drawn without a window, and golden images of text, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |
@@ -41,6 +41,16 @@ Then `meson test -C <directory>`. Run both after touching threads, lifetimes or 
 ThreadSanitizer does not see synchronization inside libraries built without it. That is why `tests/tsan.supp` names
 lavapipe, and why the code waits on condition variables instead of `std::latch`, whose last read can happen inside
 libstdc++.
+
+## Validating an app
+
+`App` turns nothing on itself. The Vulkan loader can add the validation layer to any app, which then prints its
+messages to stdout, where the layer is installed, as in the dev shell:
+
+```sh
+VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
+  VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC=1 ./app
+```
 
 ## The demos
 

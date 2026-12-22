@@ -2,6 +2,13 @@
 
 What is missing or imperfect on purpose, with the reason. Remove an entry when it is fixed.
 
+## App
+
+- **Widgets do not react to input yet.** `AppCore::CallbacksFor` does not pass pointer, key and focus events on.
+- **A window closed last stays on screen until the `App` is destroyed or `Run` runs again**, because the task that
+  destroys it may still be waiting when `Run` returns. A program that goes on working after `Run` would have to destroy
+  its `App` first.
+
 ## Wayland
 
 - **No title bar without server-side decorations** (GNOME). mimikit only asks for server-side decorations; Umbriel

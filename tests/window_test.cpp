@@ -1,20 +1,17 @@
 #include "app/window.hpp"
 
-#include <condition_variable>
 #include <cstdint>
-#include <deque>
 #include <expected>
-#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
-#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
 
 #include "app/render_thread.hpp"
+#include "fakes.hpp"
 
 namespace mimikit {
 namespace {
@@ -23,127 +20,6 @@ constexpr WindowMetrics kSmall = {
   .size = {.width = 100, .height = 80}, .pixel_size = {.width = 125, .height = 100}, .scale = 1.25};
 constexpr WindowMetrics kLarge = {
   .size = {.width = 200, .height = 80}, .pixel_size = {.width = 250, .height = 100}, .scale = 1.25};
-
-// What happened to the fakes, in order. Both threads add to it.
-class EventLog {
- public:
-  void Add(std::string event) {
-    const std::scoped_lock lock(mutex_);
-    events_.push_back(std::move(event));
-  }
-  std::vector<std::string> Take() {
-    const std::scoped_lock lock(mutex_);
-    return std::exchange(events_, {});
-  }
-
- private:
-  std::mutex mutex_;
-  std::vector<std::string> events_;  // Guarded by `mutex_`.
-};
-
-class FakePlatformWindow final : public PlatformWindow {
- public:
-  FakePlatformWindow(int* commits, EventLog* events) : commits_(commits), events_(events) {}
-  FakePlatformWindow(const FakePlatformWindow&) = delete;
-  FakePlatformWindow& operator=(const FakePlatformWindow&) = delete;
-  ~FakePlatformWindow() override { events_->Add("window"); }
-
-  NativeSurface native_surface() const override { return {}; }
-  void DetachDelegate() override { events_->Add("delegate"); }
-  std::move_only_function<void()> PrepareCommit() override {
-    return [commits = commits_] { ++*commits; };
-  }
-
- private:
-  int* commits_;
-  EventLog* events_;
-};
-
-// A window system driven by the test, which calls the delegate itself.
-class FakePlatform final : public Platform {
- public:
-  explicit FakePlatform(EventLog* events) : events_(events) {}
-
-  std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
-    const PlatformWindowOptions& /*options*/, WindowDelegate* delegate) override {
-    delegate_ = delegate;
-    return std::make_unique<FakePlatformWindow>(&commits_, events_);
-  }
-  std::expected<void, Error> Run() override {
-    std::deque<std::move_only_function<void()>> tasks;
-    {
-      const std::scoped_lock lock(mutex_);
-      tasks.swap(tasks_);
-    }
-    for (auto& task : tasks) {
-      task();
-    }
-    return {};
-  }
-  void Quit() override {}
-  void Post(std::move_only_function<void()> task) override {
-    const std::scoped_lock lock(mutex_);
-    tasks_.push_back(std::move(task));
-  }
-
-  WindowDelegate& delegate() { return *delegate_; }
-  int commits() const { return commits_; }  // Read after `Fixture::Finish`.
-
- private:
-  EventLog* events_;
-  WindowDelegate* delegate_ = nullptr;
-  int commits_ = 0;
-  std::mutex mutex_;
-  std::deque<std::move_only_function<void()>> tasks_;
-};
-
-// Written by the render thread, read by the test after `Fixture::Finish`.
-struct DrawLog {
-  std::vector<PixelSize> sizes;
-  std::vector<std::thread::id> threads;
-  bool fail = false;
-  EventLog events;
-};
-
-class FakeTarget final : public RenderTarget {
- public:
-  explicit FakeTarget(DrawLog* log) : log_(log) {}
-  FakeTarget(const FakeTarget&) = delete;
-  FakeTarget& operator=(const FakeTarget&) = delete;
-  ~FakeTarget() override { log_->events.Add("target"); }
-
-  std::expected<void, Error> Draw(const Frame& frame,
-                                  std::move_only_function<void()> before_present) override {
-    log_->threads.push_back(std::this_thread::get_id());
-    if (log_->fail) {
-      return std::unexpected(Error{"draw failed"});
-    }
-    log_->sizes.push_back(frame.pixel_size);
-    before_present();
-    return {};
-  }
-
- private:
-  DrawLog* log_;
-};
-
-class FakeRenderer final : public Renderer {
- public:
-  FakeRenderer(DrawLog* log, bool creates_targets) : log_(log), creates_targets_(creates_targets) {}
-
-  std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(
-    const NativeSurface& /*surface*/) override {
-    if (!creates_targets_) {
-      return std::unexpected(Error{"no surface"});
-    }
-    return std::make_unique<FakeTarget>(log_);
-  }
-  std::expected<Image, Error> DrawToImage(const Frame& /*frame*/) override { return Image{}; }
-
- private:
-  DrawLog* log_;
-  bool creates_targets_;
-};
 
 enum class Failure : std::uint8_t { kNone, kRenderer, kTarget };
 
@@ -169,19 +45,7 @@ struct Fixture {
     window = std::move(*created);
   }
 
-  // Waits for the render thread to run everything submitted so far.
-  void Finish() {
-    std::mutex mutex;
-    std::condition_variable changed;
-    bool finished = false;
-    render_thread.RemoveTarget(render_thread.AddTarget({}, [](const Error&) {}), [&] {
-      const std::scoped_lock lock(mutex);
-      finished = true;
-      changed.notify_one();
-    });
-    std::unique_lock lock(mutex);
-    changed.wait(lock, [&finished] { return finished; });
-  }
+  void Finish() { mimikit::Finish(render_thread); }
 
   DrawLog log;
   FakePlatform platform{&log.events};

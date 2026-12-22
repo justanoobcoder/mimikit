@@ -9,9 +9,10 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `include/mimikit` | Public headers: geometry, errors | The standard library |
 | `src/core` | Implementation of the public headers | |
 | `src/scene` | `Frame`: everything needed to draw a window once | |
-| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock | FreeType, HarfBuzz, FriBidi, libunibreak |
+| `src/text` | `FontFace`: a font file in memory, shared by both threads without a lock. `FontProvider`: the font database as an interface | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland headers |
+| `src/platform/linux` | `FontconfigProvider` | fontconfig headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces | |
@@ -80,6 +81,17 @@ the render thread is gone.
 `Frame` lists rounded rectangles, back to front, in logical pixels. The renderer scales them to physical pixels and
 draws all of them with one instanced call. The fragment shader computes the distance to the rounded outline, which gives
 antialiased edges at any scale. Colors are blended in sRGB space, as browsers do, with premultiplied alpha.
+
+## Fonts
+
+`FontProvider` turns a family, weight and slant into a `FontFace`, and finds another face for characters the first one
+lacks. The fontconfig implementation maps each font file once, and hands out one `FontFace` per file, face index and
+variations, so that the id of a face can be a cache key. It caches every answer, including "no font has this", because
+sorting all installed fonts takes too long to repeat.
+
+A variable font is used through its named instances where one has the weight asked for, and with its axes set otherwise.
+For emoji the provider looks for color fonts first; for text, for fonts without color, so that a character with both
+presentations gets the one asked for.
 
 ## Errors
 

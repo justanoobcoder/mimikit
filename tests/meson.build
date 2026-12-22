@@ -7,12 +7,14 @@ doctest_dep = declare_dependency(
 unit_tests = executable(
   'unit_tests',
   'font_face_test.cpp',
+  'font_provider_test.cpp',
   'geometry_test.cpp',
   'scale_test.cpp',
   'task_queue_test.cpp',
+  'test_fonts.cpp',
   'test_main.cpp',
   'window_test.cpp',
-  dependencies: [mimikit_dep, doctest_dep],
+  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig')],
 )
 test('unit', unit_tests)
 

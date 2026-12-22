@@ -23,6 +23,14 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Format and present mode are queried again on every resize.** Caching them saved 0.4 ms per resize on lavapipe and
   nothing on NVIDIA, which is not worth the state.
 
+## Fonts
+
+- **A font file truncated or rewritten in place while mapped crashes the process** with `SIGBUS`, or shows garbage.
+  Package managers replace files instead, which is safe. Copying every font into memory would cost tens of megabytes for
+  CJK and emoji fonts.
+- **Fonts installed or removed while the app runs are not noticed.** Lookups are cached for the life of the provider.
+- **No synthetic bold or italic.** A family without the style asked for is shown in the style it has.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the

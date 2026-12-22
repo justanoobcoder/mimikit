@@ -17,6 +17,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/scale.hpp"
+#include "platform/wayland/wayland_clipboard.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "renderer/renderer.hpp"
 #include "viewporter-client-protocol.h"
@@ -28,14 +29,17 @@ namespace mimikit {
 std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::Create(
   const WindowGlobals& globals, const PlatformWindowOptions& options, WindowDelegate* delegate) {
   std::unique_ptr<WaylandWindow> window(
-    new WaylandWindow(globals.display, globals.seat, ToLogicalSize(options.size), delegate));
+    new WaylandWindow(globals, ToLogicalSize(options.size), delegate));
   if (!window->Init(globals, options)) {
     return std::unexpected(Error{"cannot create a Wayland window"});
   }
   return window;
 }
 
-WaylandWindow::~WaylandWindow() { seat_->RemoveWindow(this); }
+WaylandWindow::~WaylandWindow() {
+  clipboard_->CancelPaste(this);
+  seat_->RemoveWindow(this);
+}
 
 // Object creation only fails when memory runs out or a message cannot be built.
 bool WaylandWindow::Init(const WindowGlobals& globals, const PlatformWindowOptions& options) {
@@ -113,12 +117,13 @@ void WaylandWindow::TextInputChanged(TextChangeCause cause) {
   seat_->text_input().Changed(this, cause);
 }
 
-void WaylandWindow::SetClipboard(std::string /*text*/) {}
+void WaylandWindow::SetClipboard(std::string text) { clipboard_->Copy(std::move(text)); }
 
-void WaylandWindow::RequestPaste() {}
+void WaylandWindow::RequestPaste() { clipboard_->Paste(this); }
 
 void WaylandWindow::DetachDelegate() {
   delegate_ = nullptr;
+  clipboard_->CancelPaste(this);
   SetTextInput(nullptr);
 }
 

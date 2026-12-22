@@ -30,6 +30,7 @@ mimikit_sources += files(
   'scale.cpp',
   'task_queue.cpp',
   'text_input_state.cpp',
+  'wayland_clipboard.cpp',
   'wayland_platform.cpp',
   'wayland_seat.cpp',
   'wayland_text_input.cpp',

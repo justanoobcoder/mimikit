@@ -23,6 +23,12 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   it by hand would need a cursor theme and libwayland-cursor.
 - **No kinetic scrolling.** A touchpad scroll stops when the fingers lift.
 - **Only the first seat is used**, and no other takes its place if the compositor removes it.
+- **The clipboard is lost when the app exits**, unless a clipboard manager keeps it: on Wayland the owner serves every
+  paste itself.
+- **The clipboard holds text only**, and a paste longer than 1 MiB is cut there.
+- **No primary selection** (select, then paste with the middle button) and no drag and drop.
+- **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
+  its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
 - **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches.
 
 ## Text

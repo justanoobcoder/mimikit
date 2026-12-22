@@ -45,6 +45,13 @@ class WaylandSeat {
   // The text input of the windows, which tells input methods about the focused text field.
   WaylandTextInput& text_input() { return text_input_; }
 
+  // The bound wl_seat, or null.
+  wl_seat* proxy() const { return seat_.get(); }
+
+  // The serial of the latest key press, button press or keyboard enter, which requests made in
+  // response to input carry. 0 before the first.
+  uint32_t input_serial() const { return input_serial_; }
+
   // Events of `surface` go to `window` until it is removed, which it must be before it dies.
   void AddWindow(const wl_surface* surface, WaylandWindow* window);
   void RemoveWindow(const WaylandWindow* window);
@@ -146,6 +153,7 @@ class WaylandSeat {
   void Unfocus();
 
   Proxy<wl_seat> seat_;
+  uint32_t input_serial_ = 0;
   wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
   zwp_text_input_manager_v3* text_input_manager_ = nullptr;
   std::vector<std::pair<const wl_surface*, WaylandWindow*>> windows_;

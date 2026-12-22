@@ -108,8 +108,8 @@ void WaylandTextInput::SetChangeCause(TextChangeCause cause) {
 void WaylandTextInput::SetContentType(bool password) {
   uint32_t hint = ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE;
   if (password) {
-    hint |= ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT |
-            ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA;
+    hint |=
+      ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT | ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA;
   }
   if (zwp_text_input_v3_get_version(text_input_.get()) >=
       ZWP_TEXT_INPUT_V3_CONTENT_HINT_PREEDIT_SHOWN_SINCE_VERSION) {

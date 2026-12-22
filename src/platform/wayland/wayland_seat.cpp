@@ -298,10 +298,13 @@ void WaylandSeat::HandleMotion(void* data, wl_pointer* /*pointer*/, uint32_t /*t
   self->FinishUnframed();
 }
 
-void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t /*serial*/,
-                               uint32_t time, uint32_t button, uint32_t state) {
+void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t serial, uint32_t time,
+                               uint32_t button, uint32_t state) {
   auto* self = static_cast<WaylandSeat*>(data);
   const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+  if (pressed) {
+    self->input_serial_ = serial;
+  }
   self->Queue({.action = pressed ? PointerAction::kPress : PointerAction::kRelease,
                .button = ToButton(button),
                .clicks = pressed ? self->CountClick(button, time) : 0});
@@ -339,9 +342,10 @@ void WaylandSeat::HandleKeymap(void* data, wl_keyboard* /*keyboard*/, uint32_t f
 }
 
 // The keys already held are not presses, so `keys` is not read.
-void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uint32_t serial,
                                       wl_surface* surface, wl_array* /*keys*/) {
   auto* self = static_cast<WaylandSeat*>(data);
+  self->input_serial_ = serial;
   self->keyboard_focus_ = self->Find(surface);
   self->pressed_.clear();
   self->repeating_.reset();
@@ -368,13 +372,16 @@ void WaylandSeat::Unfocus() {
   text_input_.Flush();
 }
 
-void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t /*serial*/,
+void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t serial,
                             uint32_t /*time*/, uint32_t key, uint32_t state) {
   auto* self = static_cast<WaylandSeat*>(data);
   if (self->keyboard_focus_ == nullptr) {
     return;
   }
   const bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+  if (pressed) {
+    self->input_serial_ = serial;
+  }
   std::optional<KeyEvent> event = self->xkb_.Translate(key, pressed);
   const auto held = std::ranges::find(self->pressed_, key, &std::pair<uint32_t, Key>::first);
   if (pressed) {

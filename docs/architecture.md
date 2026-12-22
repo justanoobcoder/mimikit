@@ -265,6 +265,22 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Clicks.** The seat numbers the presses of one button that follow each other within 400 ms and 4 logical pixels.
   Pointer events carry the modifiers only while a window of the app has the keyboard, the only time they are known.
 
+### Clipboard
+
+`WaylandClipboard` copies and pastes text through the seat's `wl_data_device`, made once the seat and the
+`wl_data_device_manager` (up to version 3) are both bound. Without them, `SetClipboard` and `RequestPaste` do nothing.
+
+- **Copy.** A `wl_data_source` offers the text as `text/plain;charset=utf-8` and the older names for text, set with the
+  serial of the latest key press, button press or keyboard enter. The text is kept until the source is cancelled.
+- **Paste.** The best of those types that the selection offers is received through a pipe. More than 1 MiB is cut
+  between two code points. While this client owns the selection, it takes its own text, in a later task.
+- **Nothing blocks.** The end of a pipe held here is non-blocking; what cannot be written or read at once waits for the
+  event loop, which polls those descriptors along with the display. So an idle app, or an owner that never answers,
+  causes no wakeups. At most 16 copies wait for their readers; then the oldest is given up.
+- **SIGPIPE** from a reader that has gone is blocked around the write and consumed, because a library must not change
+  the process's signal handling.
+- Offers of a drag over a window are kept only until they can be destroyed, and never accepted.
+
 ## Input methods
 
 `TextInputState` decides what a `zwp_text_input_v3` is told and when, and collects its events. It knows no Wayland, so

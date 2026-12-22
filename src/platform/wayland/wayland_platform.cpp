@@ -3,7 +3,6 @@
 #include <poll.h>
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
@@ -12,10 +11,12 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 #include <wayland-client.h>
 
@@ -25,6 +26,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
+#include "platform/wayland/wayland_clipboard.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "platform/wayland/wayland_window.hpp"
 #include "text-input-unstable-v3-client-protocol.h"
@@ -71,7 +73,7 @@ Error DisplayError(wl_display* display, int system_error) {
 class WaylandPlatform final : public Platform {
  public:
   WaylandPlatform(Proxy<wl_display> display, std::unique_ptr<TaskQueue> tasks)
-      : display_(std::move(display)), tasks_(std::move(tasks)) {}
+      : display_(std::move(display)), clipboard_(seat_, *tasks), tasks_(std::move(tasks)) {}
 
   // Binds the globals. Must succeed before any other call.
   std::expected<void, Error> Connect();
@@ -90,7 +92,8 @@ class WaylandPlatform final : public Platform {
     xdg_wm_base_pong(wm_base, serial);
   }
 
-  // Runs the waiting tasks, then sleeps until there are events or more tasks, or a key repeats.
+  // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
+  // can go on, or a key repeats.
   std::expected<void, Error> Iterate();
 
   // Destroyed bottom up: waiting tasks may own a PlatformWindow, which need the globals and the
@@ -105,7 +108,9 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
   WaylandSeat seat_;
+  WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
   std::unique_ptr<TaskQueue> tasks_;
+  std::vector<pollfd> fds_;  // Of the latest poll; kept to reuse its memory.
   bool quit_ = false;
 };
 
@@ -149,6 +154,9 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
     }
   } else if (offered == wl_seat_interface.name) {
     platform->seat_.Bind(registry, name, version);
+    platform->clipboard_.AddDevice();
+  } else if (offered == wl_data_device_manager_interface.name) {
+    platform->clipboard_.Bind(registry, name, version);
   }
 }
 
@@ -180,7 +188,8 @@ std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWin
                                 .viewporter = viewporter_.get(),
                                 .fractional_scale_manager = fractional_scale_manager_.get(),
                                 .decoration_manager = decoration_manager_.get(),
-                                .seat = &seat_},
+                                .seat = &seat_,
+                                .clipboard = &clipboard_},
                                options, delegate);
 }
 
@@ -230,11 +239,11 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     }
   }
 
-  std::array<pollfd, 2> fds = {{
-    {.fd = wl_display_get_fd(display), .events = display_events, .revents = 0},
-    {.fd = tasks_->fd(), .events = POLLIN, .revents = 0},
-  }};
-  if (poll(fds.data(), fds.size(), PollTimeout(seat_.next_repeat())) < 0) {
+  fds_.clear();
+  fds_.push_back({.fd = wl_display_get_fd(display), .events = display_events, .revents = 0});
+  fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
+  clipboard_.AddPollFds(fds_);
+  if (poll(fds_.data(), fds_.size(), PollTimeout(seat_.next_repeat())) < 0) {
     const int error = errno;
     wl_display_cancel_read(display);
     if (error == EINTR) {
@@ -243,7 +252,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     return std::unexpected(Error{"cannot poll: " + std::system_category().message(error)});
   }
 
-  if ((fds[0].revents & (POLLIN | POLLERR | POLLHUP)) == 0) {
+  if ((fds_[0].revents & (POLLIN | POLLERR | POLLHUP)) == 0) {
     wl_display_cancel_read(display);
   } else if (wl_display_read_events(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
@@ -251,6 +260,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
+  clipboard_.HandlePoll(std::span(fds_).subspan(2));
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
   return {};

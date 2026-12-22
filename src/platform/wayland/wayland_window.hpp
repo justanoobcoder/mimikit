@@ -22,6 +22,7 @@
 
 namespace mimikit {
 
+class WaylandClipboard;
 class WaylandSeat;
 
 // What a window is made from. Not owned; the optional globals may be null.
@@ -32,7 +33,8 @@ struct WindowGlobals {
   wp_viewporter* viewporter = nullptr;
   wp_fractional_scale_manager_v1* fractional_scale_manager = nullptr;
   zxdg_decoration_manager_v1* decoration_manager = nullptr;
-  WaylandSeat* seat = nullptr;  // Never null.
+  WaylandSeat* seat = nullptr;            // Never null.
+  WaylandClipboard* clipboard = nullptr;  // Never null.
 };
 
 // An xdg_toplevel window. Belongs to the UI thread; only the closures from `PrepareCommit` run on
@@ -67,8 +69,12 @@ class WaylandWindow final : public PlatformWindow {
   std::move_only_function<void()> PrepareCommit() override;
 
  private:
-  WaylandWindow(wl_display* display, WaylandSeat* seat, LogicalSize size, WindowDelegate* delegate)
-      : display_(display), seat_(seat), delegate_(delegate), size_(size) {}
+  WaylandWindow(const WindowGlobals& globals, LogicalSize size, WindowDelegate* delegate)
+      : display_(globals.display),
+        seat_(globals.seat),
+        clipboard_(globals.clipboard),
+        delegate_(delegate),
+        size_(size) {}
 
   static void HandleSurfaceConfigure(void* data, xdg_surface* surface, uint32_t serial);
   static void HandleToplevelConfigure(void* data, xdg_toplevel* toplevel, int32_t width,
@@ -83,7 +89,8 @@ class WaylandWindow final : public PlatformWindow {
   void ApplySurfaceState(uint32_t serial, LogicalSize size);
 
   wl_display* const display_;
-  WaylandSeat* const seat_;  // UI thread only.
+  WaylandSeat* const seat_;            // UI thread only.
+  WaylandClipboard* const clipboard_;  // UI thread only.
   // Set by `Init` and constant afterwards, so both threads may use them. Declared in creation
   // order: the protocols require the reverse order for destruction.
   Proxy<wl_surface> surface_;

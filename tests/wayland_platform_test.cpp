@@ -1,9 +1,16 @@
 #include "platform/wayland/wayland_platform.hpp"
 
+#include <fcntl.h>
 #include <linux/input-event-codes.h>
+#include <poll.h>
+#include <pthread.h>
+#include <unistd.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <expected>
@@ -1247,6 +1254,319 @@ TEST_CASE("posted tasks run in order, from any thread, without starving events")
   std::thread poster([&platform] { platform.Post([&platform] { platform.Quit(); }); });
   CHECK(Run(platform));
   poster.join();
+}
+
+// The limit of a paste.
+constexpr size_t kMegabyte = size_t{1} << 20;
+
+// Reads `fd` to its end and closes it.
+std::string Drain(int fd) {
+  std::string text;
+  std::array<char, 4096> buffer{};
+  ssize_t count = 0;
+  while ((count = read(fd, buffer.data(), buffer.size())) > 0) {
+    text.append(buffer.data(), static_cast<size_t>(count));
+  }
+  CHECK(count == 0);
+  close(fd);
+  return text;
+}
+
+// Writes `text` to `fd` and closes it. The reader may stop early, so it blocks SIGPIPE for this
+// thread, which must be a thread of its own.
+void Feed(int fd, const std::string& text) {
+  sigset_t pipe_signal;
+  sigemptyset(&pipe_signal);
+  sigaddset(&pipe_signal, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &pipe_signal, nullptr);
+  size_t written = 0;
+  while (written < text.size()) {
+    const ssize_t count = write(fd, text.data() + written, text.size() - written);
+    if (count <= 0) {
+      break;
+    }
+    written += static_cast<size_t>(count);
+  }
+  close(fd);
+}
+
+// Returns whether the pipe that `write_end` feeds has no reader left.
+bool ReaderGone(int write_end) {
+  pollfd polled = {.fd = write_end, .events = POLLOUT, .revents = 0};
+  return poll(&polled, 1, 0) == 1 && (polled.revents & POLLERR) != 0;
+}
+
+struct ClipboardSession : InputSession {
+  explicit ClipboardSession(const testing::FakeOptions& options = {.keymap = kKeymap})
+      : InputSession(options) {}
+
+  void Copy(std::string text) {
+    window->SetClipboard(std::move(text));
+    Sync();
+  }
+
+  void Offer(const std::vector<std::string>& types = {"text/plain;charset=utf-8"}) {
+    compositor.OfferSelection(types);
+    Sync();
+  }
+
+  // Asks for the clipboard and returns the descriptor the owner was given.
+  int RequestPaste() {
+    window->RequestPaste();
+    Flush();
+    const int fd = compositor.TakeReceiveFd();
+    REQUIRE(fd >= 0);
+    return fd;
+  }
+
+  // Runs the loop while another thread reads a copy to its end.
+  std::string ReadCopy(int fd) {
+    std::string text;
+    std::thread reader([this, fd, &text] {
+      text = Drain(fd);
+      platform->Post([this] { platform->Quit(); });
+    });
+    CHECK(Run(*platform));
+    reader.join();
+    return text;
+  }
+
+  // Runs the loop while another thread writes `text` for a paste, until it is delivered.
+  void Answer(int fd, const std::string& text) {
+    const size_t before = pasted().size();
+    std::thread writer([fd, &text] { Feed(fd, text); });
+    while (pasted().size() == before) {
+      REQUIRE(Run(*platform));
+    }
+    writer.join();
+  }
+
+  const std::vector<std::string>& pasted() const { return recorder->pasted; }
+};
+
+// More than a pipe holds.
+std::string LongText() {
+  std::string text;
+  while (text.size() < 300'000) {
+    text += "Tiếng Việt " + std::to_string(text.size()) + "\n";
+  }
+  return text;
+}
+
+TEST_CASE("copied text is offered as text, with the serial of the latest input, and sent") {
+  ClipboardSession session;
+  uint32_t serial = session.compositor.KeyboardEnter();
+  SUBCASE("keyboard enter") {}
+  SUBCASE("key press") {
+    serial = session.compositor.Key(KEY_A, true);
+    session.compositor.Key(KEY_A, false);
+  }
+  SUBCASE("button press") {
+    session.compositor.PointerEnter(1, 1);
+    serial = session.compositor.PointerButton(BTN_LEFT, true);
+    session.compositor.PointerButton(BTN_LEFT, false);
+    session.compositor.PointerFrame();
+  }
+  session.Sync();
+  session.Copy("Xin chào");
+  const FakeState state = session.compositor.state();
+  CHECK(state.selection_serials == std::vector{serial});
+  CHECK(state.source_types == std::vector<std::string>{"text/plain;charset=utf-8", "UTF8_STRING",
+                                                       "text/plain", "STRING", "TEXT"});
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "Xin chào");
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "Xin chào");
+}
+
+TEST_CASE("an empty copy sends nothing") {
+  ClipboardSession session;
+  session.Copy("");
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()).empty());
+}
+
+TEST_CASE("long copies wait for their readers, several at once") {
+  ClipboardSession session;
+  const std::string text = LongText();
+  session.Copy(text);
+  const int first = session.compositor.ReadSelection();
+  const int second = session.compositor.ReadSelection();
+  // Both pipes fill up while nothing reads them.
+  session.Sync();
+  // What is under way outlives the selection.
+  session.compositor.CancelSelection();
+  session.Sync();
+  CHECK(session.ReadCopy(second) == text);
+  CHECK(session.ReadCopy(first) == text);
+}
+
+TEST_CASE("the oldest copy is given up when too many wait") {
+  ClipboardSession session;
+  const std::string text = LongText();
+  session.Copy(text);
+  std::vector<int> readers(17);
+  for (int& reader : readers) {
+    reader = session.compositor.ReadSelection();
+  }
+  session.Sync();
+  CHECK(Drain(readers.front()).size() < text.size());
+  CHECK(session.ReadCopy(readers[1]) == text);
+  for (size_t i = 2; i < readers.size(); ++i) {
+    close(readers[i]);
+  }
+  session.Sync();
+}
+
+TEST_CASE("a reader that closes early does no harm") {
+  struct sigaction before{};
+  REQUIRE(sigaction(SIGPIPE, nullptr, &before) == 0);
+  REQUIRE(before.sa_handler == SIG_DFL);  // So a SIGPIPE would end the tests.
+  ClipboardSession session;
+  session.Copy(LongText());
+  SUBCASE("before the first write") { close(session.compositor.ReadSelection()); }
+  SUBCASE("while the rest waits") {
+    const int reader = session.compositor.ReadSelection();
+    session.Sync();
+    close(reader);
+  }
+  session.Sync();
+  struct sigaction after{};
+  REQUIRE(sigaction(SIGPIPE, nullptr, &after) == 0);
+  CHECK(after.sa_handler == SIG_DFL);
+  sigset_t mask;
+  REQUIRE(pthread_sigmask(SIG_SETMASK, nullptr, &mask) == 0);
+  CHECK(sigismember(&mask, SIGPIPE) == 0);
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()) == LongText());
+}
+
+TEST_CASE("text is pasted from another client, in the best type it offers") {
+  ClipboardSession session;
+  session.Offer({"image/png", "STRING", "UTF8_STRING", "text/html"});
+  const int fd = session.RequestPaste();
+  CHECK(session.compositor.state().received_types == std::vector<std::string>{"UTF8_STRING"});
+  CHECK((fcntl(fd, F_GETFL) & O_NONBLOCK) == 0);
+  const std::string text = LongText();
+  session.Answer(fd, text);
+  CHECK(session.pasted() == std::vector{text});
+}
+
+TEST_CASE("a paste longer than a megabyte is cut between code points") {
+  ClipboardSession session;
+  session.Offer();
+  std::string text(kMegabyte - 1, 'a');
+  SUBCASE("inside a code point") {
+    session.Answer(session.RequestPaste(), text + "é and more");
+    CHECK(session.pasted() == std::vector{text});
+  }
+  SUBCASE("exactly a megabyte") {
+    text += 'b';
+    session.Answer(session.RequestPaste(), text);
+    CHECK(session.pasted() == std::vector{text});
+  }
+}
+
+TEST_CASE("this client's own text is pasted in a later turn, without a pipe") {
+  ClipboardSession session;
+  session.Copy("mine");
+  // The compositor offers the client its own selection too.
+  session.Offer();
+  session.window->RequestPaste();
+  CHECK(session.pasted().empty());
+  CHECK(Run(*session.platform));
+  CHECK(session.pasted() == std::vector<std::string>{"mine"});
+  CHECK(session.compositor.state().received_types.empty());
+
+  // Once another client takes the selection, its owner is asked.
+  session.compositor.CancelSelection();
+  session.Sync();
+  session.Answer(session.RequestPaste(), "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"mine", "theirs"});
+}
+
+TEST_CASE("an owner that never writes holds up nothing, and the next paste replaces it") {
+  ClipboardSession session;
+  session.Offer();
+  const int first = session.RequestPaste();
+  session.compositor.KeyboardEnter();
+  session.compositor.Key(KEY_A, true);
+  session.Sync();
+  CHECK(session.keys().size() == 1);
+  CHECK(session.pasted().empty());
+  CHECK_FALSE(ReaderGone(first));
+
+  const int second = session.RequestPaste();
+  CHECK(ReaderGone(first));
+  close(first);
+  session.Answer(second, "second");
+  CHECK(session.pasted() == std::vector<std::string>{"second"});
+}
+
+TEST_CASE("a window that is destroyed or detached gives up its paste") {
+  ClipboardSession session;
+  session.Offer();
+  const int fd = session.RequestPaste();
+  SUBCASE("destroyed") { session.window.reset(); }
+  SUBCASE("detached") { session.window->DetachDelegate(); }
+  CHECK(ReaderGone(fd));
+  close(fd);
+  session.Sync();
+  CHECK(session.pasted().empty());
+}
+
+TEST_CASE("a destroyed window's paste of its own text is dropped") {
+  ClipboardSession session;
+  session.Copy("mine");
+  session.window->RequestPaste();
+  session.window.reset();
+  session.Sync();
+  CHECK(session.pasted().empty());
+}
+
+TEST_CASE("without text on the clipboard there is no answer") {
+  ClipboardSession session;
+  SUBCASE("no selection") {}
+  SUBCASE("no text type") { session.Offer({"image/png", "text/html"}); }
+  session.window->RequestPaste();
+  session.Sync();
+  CHECK(session.compositor.state().received_types.empty());
+  CHECK(session.pasted().empty());
+}
+
+TEST_CASE("a drag is never accepted, and its offer is destroyed when it leaves") {
+  ClipboardSession session;
+  session.Offer();
+  session.compositor.DragEnter({"text/plain"});
+  session.Sync();
+  CHECK(std::ranges::count(session.compositor.state().destroyed, "wl_data_offer") == 0);
+  session.compositor.DragLeave();
+  session.Sync();
+  CHECK(std::ranges::count(session.compositor.state().destroyed, "wl_data_offer") == 1);
+  CHECK(session.compositor.state().accepts == 0);
+  // The clipboard is as it was, and a new selection destroys the old offer.
+  session.Answer(session.RequestPaste(), "still here");
+  session.Offer();
+  CHECK(std::ranges::count(session.compositor.state().destroyed, "wl_data_offer") == 2);
+}
+
+TEST_CASE("the clipboard works whichever of the seat and its manager comes first") {
+  testing::FakeOptions options = {.keymap = kKeymap};
+  SUBCASE("seat first") {}
+  SUBCASE("manager first") { options.data_device_first = true; }
+  SUBCASE("version 1") { options.data_device_version = 1; }
+  ClipboardSession session(options);
+  CHECK(session.compositor.state().data_devices == 1);
+  session.Copy("text");
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "text");
+}
+
+TEST_CASE("without a data device manager or a seat the clipboard does nothing") {
+  testing::FakeOptions options = {.keymap = kKeymap};
+  SUBCASE("no manager") { options.data_device_version = 0; }
+  SUBCASE("no seat") { options.seat_version = 0; }
+  ClipboardSession session(options);
+  session.Copy("text");
+  session.window->RequestPaste();
+  session.Sync();
+  CHECK(session.compositor.state().selection_serials.empty());
+  CHECK(session.pasted().empty());
 }
 
 }  // namespace

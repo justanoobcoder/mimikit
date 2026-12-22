@@ -22,8 +22,10 @@ struct FakeOptions {
   bool fractional_scale = true;
   bool decoration = true;
   bool cursor_shape = true;
-  uint32_t text_input_version = 1;  // 0 leaves the manager out.
-  uint32_t seat_version = 8;        // 0 leaves the wl_seat out.
+  uint32_t text_input_version = 1;   // 0 leaves the manager out.
+  uint32_t seat_version = 8;         // 0 leaves the wl_seat out.
+  uint32_t data_device_version = 3;  // Of wl_data_device_manager; 0 leaves it out.
+  bool data_device_first = false;    // Announces it before the wl_seat.
   // Sent to every new wl_keyboard; empty sends the no_keymap format.
   std::string keymap;
   // wl_keyboard.repeat_info, from version 4. Off by default, so that a slow test sees no repeats.
@@ -50,6 +52,11 @@ struct FakeState {
   std::vector<std::string> text_input;
   uint32_t text_input_commits = 0;
   std::vector<std::pair<uint32_t, uint32_t>> cursor_shapes;  // Serial and shape of each.
+  int data_devices = 0;
+  std::vector<std::string> source_types;    // Offered by the newest wl_data_source.
+  std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.
+  std::vector<std::string> received_types;  // Of each wl_data_offer.receive.
+  int accepts = 0;                          // wl_data_offer.accept requests.
 };
 
 // A Wayland server with just enough of a compositor for one window, running on its own thread.
@@ -87,17 +94,19 @@ class FakeCompositor {
   uint32_t PointerEnter(double x, double y);
   void PointerLeave();
   void PointerMotion(double x, double y);
-  void PointerButton(uint32_t button, bool pressed, uint32_t time = 0);
+  uint32_t PointerButton(uint32_t button, bool pressed, uint32_t time = 0);
   void PointerAxis(uint32_t axis, double value);
   void PointerAxisDiscrete(uint32_t axis, int32_t steps);
   void PointerAxisValue120(uint32_t axis, int32_t value);
   // Ends a group of pointer events. Sends nothing to a wl_pointer too old for frames.
   void PointerFrame();
 
-  // `held` are evdev key codes, as for `Key`.
-  void KeyboardEnter(const std::vector<uint32_t>& held = {});
+  // `held` are evdev key codes, as for `Key`. This and `Key` return the event's serial.
+  uint32_t KeyboardEnter(const std::vector<uint32_t>& held = {});
   void KeyboardLeave();
-  void Key(uint32_t key, bool pressed);
+  uint32_t Key(uint32_t key, bool pressed);
+  void Modifiers(uint32_t depressed, uint32_t group = 0);
+
   // The text input, for the window. Events other than these only take effect with a done.
   void TextInputEnter();
   void TextInputLeave();
@@ -106,7 +115,21 @@ class FakeCompositor {
   void DeleteSurrounding(uint32_t before, uint32_t after);
   // With the number of commits seen as the serial, less `behind`.
   void TextInputDone(uint32_t behind = 0);
-  void Modifiers(uint32_t depressed, uint32_t group = 0);
+
+  // The clipboard. The first four do nothing while the client has no wl_data_device.
+
+  // Makes a selection of another client with these types.
+  void OfferSelection(const std::vector<std::string>& types);
+  // A drag with these types comes over the window, and leaves it.
+  void DragEnter(const std::vector<std::string>& types);
+  void DragLeave();
+  // Takes the selection from the client's source.
+  void CancelSelection();
+  // Asks the client's selection for its text. Returns the end to read, which the caller owns.
+  int ReadSelection();
+  // Waits for the next wl_data_offer.receive and returns its descriptor, which the caller owns,
+  // or -1 if none comes.
+  int TakeReceiveFd();
 
  private:
   // The request handlers, defined with the server's protocol headers.
@@ -122,6 +145,8 @@ class FakeCompositor {
   wl_event_source* wake_source_ = nullptr;
   std::thread thread_;
 
+  // Introduces a wl_data_offer with `types` to the client. Server thread only.
+  wl_resource* MakeOffer(const std::vector<std::string>& types);
   // Sends to `resource` with `send`, on the server thread, if the client has that resource.
   void Send(wl_resource* const& resource, const std::function<void()>& send);
 
@@ -139,12 +164,15 @@ class FakeCompositor {
   wl_resource* toplevel_ = nullptr;
   wl_resource* fractional_scale_ = nullptr;
   std::vector<wl_resource*> frames_;
+  wl_resource* data_device_ = nullptr;
+  wl_resource* source_ = nullptr;  // The selection.
   bool in_task_ = false;
   bool stop_ = false;
 
   std::mutex mutex_;
   std::condition_variable changed_;
   FakeState state_;                              // Guarded by `mutex_`.
+  std::vector<int> receive_fds_;                 // Guarded by `mutex_`.
   const std::function<void()>* task_ = nullptr;  // Guarded by `mutex_`.
 };
 

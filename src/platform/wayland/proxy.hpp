@@ -44,6 +44,16 @@ struct ProxyDeleter {
       wl_keyboard_destroy(object);
     }
   }
+  void operator()(wl_data_device_manager* object) const { wl_data_device_manager_destroy(object); }
+  void operator()(wl_data_device* object) const {
+    if (wl_data_device_get_version(object) >= WL_DATA_DEVICE_RELEASE_SINCE_VERSION) {
+      wl_data_device_release(object);
+    } else {
+      wl_data_device_destroy(object);
+    }
+  }
+  void operator()(wl_data_source* object) const { wl_data_source_destroy(object); }
+  void operator()(wl_data_offer* object) const { wl_data_offer_destroy(object); }
   void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
   void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
   void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }

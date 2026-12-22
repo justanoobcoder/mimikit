@@ -1,5 +1,6 @@
 #include "fake_compositor.hpp"
 
+#include <fcntl.h>
 #include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -42,7 +43,8 @@ struct FakeCompositor::Handlers {
     FakeCompositor* self = Self(resource);
     for (wl_resource** held :
          {&self->wm_base_, &self->xdg_surface_, &self->toplevel_, &self->fractional_scale_,
-          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_, &self->text_input_}) {
+          &self->seat_, &self->surface_, &self->pointer_, &self->keyboard_, &self->text_input_,
+          &self->data_device_, &self->source_}) {
       if (*held == resource) {
         *held = nullptr;
       }
@@ -294,7 +296,64 @@ struct FakeCompositor::Handlers {
          &kTextInputManager, static_cast<FakeCompositor*>(data));
   }
 
+  // wl_data_device_manager
+
+  static void OfferType(wl_client* /*client*/, wl_resource* resource, const char* type) {
+    Self(resource)->Update([type](FakeState& state) { state.source_types.emplace_back(type); });
+  }
+
+  static constexpr struct wl_data_source_interface kSource = {.offer = &OfferType,
+                                                              .destroy = &Destroy};
+
+  static void SetSelection(wl_client* /*client*/, wl_resource* resource, wl_resource* source,
+                           uint32_t serial) {
+    FakeCompositor* self = Self(resource);
+    self->source_ = source;
+    self->Update([serial](FakeState& state) { state.selection_serials.push_back(serial); });
+  }
+
+  static constexpr struct wl_data_device_interface kDataDevice = {.set_selection = &SetSelection,
+                                                                  .release = &Destroy};
+
+  static void Accept(wl_client* /*client*/, wl_resource* resource, uint32_t /*serial*/,
+                     const char* /*type*/) {
+    Self(resource)->Update([](FakeState& state) { ++state.accepts; });
+  }
+
+  static void Receive(wl_client* /*client*/, wl_resource* resource, const char* type, int32_t fd) {
+    FakeCompositor* self = Self(resource);
+    self->Update([self, type, fd](FakeState& state) {
+      state.received_types.emplace_back(type);
+      self->receive_fds_.push_back(fd);
+    });
+  }
+
+  static constexpr struct wl_data_offer_interface kOffer = {
+    .accept = &Accept, .receive = &Receive, .destroy = &Destroy};
+
+  static void CreateDataSource(wl_client* client, wl_resource* resource, uint32_t id) {
+    FakeCompositor* self = Self(resource);
+    self->Update([](FakeState& state) { state.source_types.clear(); });
+    Make(client, &wl_data_source_interface, wl_resource_get_version(resource), id, &kSource, self);
+  }
+
+  static void GetDataDevice(wl_client* client, wl_resource* resource, uint32_t id,
+                            wl_resource* /*seat*/) {
+    FakeCompositor* self = Self(resource);
+    self->data_device_ = Make(client, &wl_data_device_interface, wl_resource_get_version(resource),
+                              id, &kDataDevice, self);
+    self->Update([](FakeState& state) { ++state.data_devices; });
+  }
+
+  static constexpr struct wl_data_device_manager_interface kDataDeviceManager = {
+    .create_data_source = &CreateDataSource, .get_data_device = &GetDataDevice};
+
   // Globals
+
+  static void BindDataDeviceManager(wl_client* client, void* data, uint32_t version, uint32_t id) {
+    Make(client, &wl_data_device_manager_interface, static_cast<int>(version), id,
+         &kDataDeviceManager, static_cast<FakeCompositor*>(data));
+  }
 
   static void BindSeat(wl_client* client, void* data, uint32_t version, uint32_t id) {
     auto* self = static_cast<FakeCompositor*>(data);
@@ -380,8 +439,19 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
   add(options.cursor_shape, &wp_cursor_shape_manager_v1_interface, 1, &Handlers::BindShapeManager);
   add(options.text_input_version > 0, &zwp_text_input_manager_v3_interface,
       static_cast<int>(options.text_input_version), &Handlers::BindTextInputManager);
+
+  const auto add_data_device = [&] {
+    add(options.data_device_version > 0, &wl_data_device_manager_interface,
+        static_cast<int>(options.data_device_version), &Handlers::BindDataDeviceManager);
+  };
+  if (options.data_device_first) {
+    add_data_device();
+  }
   add(options.seat_version > 0, &wl_seat_interface, static_cast<int>(options.seat_version),
       &Handlers::BindSeat);
+  if (!options.data_device_first) {
+    add_data_device();
+  }
   client_ = wl_client_create(display_, sockets[0]);
   wake_source_ = wl_event_loop_add_fd(wl_display_get_event_loop(display_), wake_fd_,
                                       WL_EVENT_READABLE, &Handlers::Wake, this);
@@ -399,6 +469,9 @@ FakeCompositor::~FakeCompositor() {
   wl_event_source_remove(wake_source_);
   wl_display_destroy(display_);
   close(wake_fd_);
+  for (const int fd : receive_fds_) {
+    close(fd);
+  }
 }
 
 void FakeCompositor::Serve() {
@@ -516,12 +589,15 @@ void FakeCompositor::PointerMotion(double x, double y) {
   });
 }
 
-void FakeCompositor::PointerButton(uint32_t button, bool pressed, uint32_t time) {
+uint32_t FakeCompositor::PointerButton(uint32_t button, bool pressed, uint32_t time) {
+  uint32_t serial = 0;
   Send(pointer_, [&] {
+    serial = wl_display_next_serial(display_);
     wl_pointer_send_button(
-      pointer_, wl_display_next_serial(display_), time, button,
+      pointer_, serial, time, button,
       pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
   });
+  return serial;
 }
 
 void FakeCompositor::PointerAxis(uint32_t axis, double value) {
@@ -544,7 +620,8 @@ void FakeCompositor::PointerFrame() {
   });
 }
 
-void FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
+uint32_t FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
+  uint32_t serial = 0;
   Send(keyboard_, [&] {
     wl_array keys;
     wl_array_init(&keys);
@@ -555,9 +632,11 @@ void FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
       }
       *added = key;
     }
-    wl_keyboard_send_enter(keyboard_, wl_display_next_serial(display_), surface_, &keys);
+    serial = wl_display_next_serial(display_);
+    wl_keyboard_send_enter(keyboard_, serial, surface_, &keys);
     wl_array_release(&keys);
   });
+  return serial;
 }
 
 void FakeCompositor::KeyboardLeave() {
@@ -565,11 +644,14 @@ void FakeCompositor::KeyboardLeave() {
        [&] { wl_keyboard_send_leave(keyboard_, wl_display_next_serial(display_), surface_); });
 }
 
-void FakeCompositor::Key(uint32_t key, bool pressed) {
+uint32_t FakeCompositor::Key(uint32_t key, bool pressed) {
+  uint32_t serial = 0;
   Send(keyboard_, [&] {
-    wl_keyboard_send_key(keyboard_, wl_display_next_serial(display_), 0, key,
+    serial = wl_display_next_serial(display_);
+    wl_keyboard_send_key(keyboard_, serial, 0, key,
                          pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
   });
+  return serial;
 }
 
 void FakeCompositor::TextInputEnter() {
@@ -603,6 +685,57 @@ void FakeCompositor::Modifiers(uint32_t depressed, uint32_t group) {
   Send(keyboard_, [&] {
     wl_keyboard_send_modifiers(keyboard_, wl_display_next_serial(display_), depressed, 0, 0, group);
   });
+}
+
+wl_resource* FakeCompositor::MakeOffer(const std::vector<std::string>& types) {
+  wl_resource* offer =
+    Handlers::Make(client_, &wl_data_offer_interface, wl_resource_get_version(data_device_), 0,
+                   &Handlers::kOffer, this);
+  wl_data_device_send_data_offer(data_device_, offer);
+  for (const std::string& type : types) {
+    wl_data_offer_send_offer(offer, type.c_str());
+  }
+  return offer;
+}
+
+void FakeCompositor::OfferSelection(const std::vector<std::string>& types) {
+  Send(data_device_, [&] { wl_data_device_send_selection(data_device_, MakeOffer(types)); });
+}
+
+void FakeCompositor::DragEnter(const std::vector<std::string>& types) {
+  Send(data_device_, [&] {
+    wl_resource* offer = MakeOffer(types);
+    wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), surface_, 0, 0,
+                              offer);
+  });
+}
+
+void FakeCompositor::DragLeave() {
+  Send(data_device_, [&] { wl_data_device_send_leave(data_device_); });
+}
+
+void FakeCompositor::CancelSelection() {
+  Send(source_, [&] { wl_data_source_send_cancelled(source_); });
+}
+
+int FakeCompositor::ReadSelection() {
+  std::array<int, 2> ends = {-1, -1};
+  if (pipe2(ends.data(), O_CLOEXEC) != 0) {
+    std::abort();
+  }
+  Send(source_, [&] { wl_data_source_send_send(source_, "text/plain;charset=utf-8", ends[1]); });
+  close(ends[1]);  // libwayland sends a duplicate.
+  return ends[0];
+}
+
+int FakeCompositor::TakeReceiveFd() {
+  std::unique_lock lock(mutex_);
+  if (!changed_.wait_for(lock, std::chrono::seconds(5), [this] { return !receive_fds_.empty(); })) {
+    return -1;
+  }
+  const int fd = receive_fds_.front();
+  receive_fds_.erase(receive_fds_.begin());
+  return fd;
 }
 
 }  // namespace mimikit::testing

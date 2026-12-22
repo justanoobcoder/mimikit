@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 6 are done: how they work is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 6 are done, 7 is being built: how it works is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -35,6 +35,9 @@ Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, them
 | Code style | Google C++ Style with the local deviations below | Same as the user's other C++ projects |
 | Errors | `std::expected`, built with `-fno-exceptions -fno-rtti` | Required by the style; start-up failures stay visible in the type |
 | Themes | A built-in light and dark one, whose colors widgets pick while painting | A change of theme only repaints |
+| Images | libpng, libturbojpeg and lunasvg, inside `src/image` | Small, and their simple interfaces need no `setjmp`. librsvg brings GLib, Cairo and Pango; nanosvg knows less of SVG |
+| Tooltips | A layer in the window, not a popup | There is one popup at a time, so a tooltip in one would keep a menu from opening. It cannot reach past the window |
+| Rows without enough room | Children give up width down to their smallest one | Long text before a button leaves it its place, without the app having to say so |
 | Dialogs | A layer in the window, not a window of its own | Needs no second surface, and is the same on every platform |
 | License | MIT | Same as the other apps of the author |
 
@@ -213,6 +216,7 @@ interfaces honest until then.
 | 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
 | 5 | `ListView`, `Checkbox`, `Switch`, `Select` with popup, dialog, light and dark theme | A sample settings app uses all of them |
 | 6 | `App::Spawn`, context menus, also in `TextField`, type-ahead in `Select` and `ListView`, popups that follow their anchor | A sample file browser uses all of them; the input method types correctly also when a menu opens in the middle of a word |
+| 7 | Rows that shrink, text cut with an ellipsis, `Slider`, `ProgressBar`, `MenuButton`, `Tooltip`, scrollbars to drag, `Image`, `Icon`, icons in buttons and menus | A sample image browser uses all of them; an idle window still uses no CPU |
 
 ### Budgets
 

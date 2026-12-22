@@ -465,10 +465,11 @@ other. A widget opens one with `Widget::OpenPopup`, through its `Root` and the `
 the list of windows as the popup of its window. There is one popup at most. A new one is refused until the closed one
 is destroyed, which the render thread has to agree to first, because it could not have the grab before.
 
-While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the
-keyboard where it is, and a press in the window closes the popup and does nothing else. The wheel scrolls the window
-as usual. A press in another window of the app closes the popup too, and is used there. The `Root` of the window closes
-it when its widget goes and when a layer opens.
+While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the keyboard
+where it is. They leave the input method there too, so the `Root` of the window offers it no text field until the popup
+is closed, or it would write what is typed to go to an item into the field. A press in the window closes the popup and
+does nothing else. The wheel scrolls the window as usual. A press in another window of the app closes the popup too, and
+is used there. The `Root` of the window closes it when its widget goes and when a layer opens.
 
 The popup is anchored to what is seen of its widget, or of a part of it that the widget names: that, cut by the window
 and by every ancestor that clips its children. The whole bounds of a widget that is partly scrolled away would put the

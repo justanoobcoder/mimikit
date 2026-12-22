@@ -125,6 +125,10 @@ class Root {
   static bool RequestContextMenu(Widget& target, const ContextRequest& request);
   void SetHover(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
+  // Tells the host which text field input methods write to: the focused one, but none while there
+  // is a popup. The popup gets the keys, but some compositors leave the window its input method,
+  // which would then take them for the field.
+  void UpdateTextInput();
   // Takes the focus from the focused widget, which must be one, because it cannot keep it, and
   // remembers where it was.
   void LoseFocus();
@@ -145,7 +149,7 @@ class Root {
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
-  TextInputClient* text_input_ = nullptr;  // Of `focused_`, as the host was last told.
+  TextInputClient* text_input_ = nullptr;  // As the host was last told, see UpdateTextInput.
   uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.
   Widget* popup_owner_ = nullptr;   // While its popup is open.
   std::optional<Rect> popup_area_;  // Of the owner, see Widget::OpenPopup.

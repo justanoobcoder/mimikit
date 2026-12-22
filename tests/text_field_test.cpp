@@ -762,16 +762,18 @@ TEST_CASE("A secondary press moves the caret unless it is on the selection, whic
   field.Key(Key::kRight, {.shift = true});
   field.Key(Key::kRight, {.shift = true});
   field.RightClick(kLeft + Width("a"));
-  CHECK(field.selection() == TextSelection{.cursor = 2, .anchor = 0});
   field.Shown();
   CHECK(Filled(field.window.Paint(), kLightTheme.selection).size() == 1);
   CHECK(Carets(field.window.Paint()).empty());
   Down(*field.popup, Key::kEscape);
   field.window.root.OnFocusChange(true);
+  CHECK(field.selection() == TextSelection{.cursor = 2, .anchor = 0});
   field.window.root.OnFocusChange(false);
   CHECK(Filled(field.window.Paint(), kLightTheme.selection).empty());
   field.window.root.OnFocusChange(true);
   field.RightClick(kLeft + Width("abcd"));
+  field.Shown();
+  Down(*field.popup, Key::kEscape);
   CHECK(field.selection() == TextSelection{.cursor = 4, .anchor = 4});
 }
 
@@ -786,7 +788,6 @@ TEST_CASE("Opening the menu ends a composition, and the next one starts afresh")
   // Told at once, with the cause that resets the input method.
   CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
   CHECK(value.Peek() == "cha");
-  CHECK(field.client().text() == "cha");
   field.Shown();
   Down(*field.popup, Key::kEscape);
   field.window.root.OnFocusChange(true);
@@ -794,6 +795,29 @@ TEST_CASE("Opening the menu ends a composition, and the next one starts afresh")
   field.Compose("ban", TextRange{.begin = 3, .end = 3});
   field.window.root.OnTextInput({.commit = "bạn"});
   CHECK(value.Peek() == "cha bạn");
+}
+
+TEST_CASE("Input methods have no field while its menu is open") {
+  const Signal<std::string> value{std::string("ab")};
+  MenuField field({.value = value});
+  field.Focus();
+  REQUIRE(field.window.host.text_input != nullptr);
+  field.Key(Key::kMenu);
+  // Some compositors leave the keyboard and the input method with the window.
+  CHECK(field.window.host.text_input == nullptr);
+  field.window.host.changes.clear();
+  value.set("abc");
+  CHECK(field.window.host.changes.empty());
+  field.Shown();
+  SUBCASE("until a choice") {
+    for (const Key key : {Key::kDown, Key::kEnter}) {
+      Down(*field.popup, key);
+    }
+  }
+  SUBCASE("until it is closed by a key") { Down(*field.popup, Key::kEscape); }
+  SUBCASE("until the window system closes it") { field.window.root.OnPopupClosed(); }
+  REQUIRE(field.window.host.text_input != nullptr);
+  CHECK(field.window.host.text_input->text() == "abc");
 }
 
 TEST_CASE("Paste from the menu asks for the clipboard, and the answer goes into the field") {

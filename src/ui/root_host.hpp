@@ -27,8 +27,9 @@ class RootHost {
   // is kDefault until then. Without a pointer in the window it is kDefault.
   virtual void SetCursor(CursorShape shape) = 0;
 
-  // The text field with the focus is now `client`, or there is none if it is null. The one before
-  // must not be used any more. Called only when it changes; it is null until then.
+  // The text field with the focus is now `client`, or there is none if it is null, which it also is
+  // while a popup is open. The one before must not be used any more. Called only when it changes;
+  // it is null until then.
   virtual void SetTextInput(TextInputClient* client) = 0;
   // The text, selection or cursor of that field may have changed. It can change again before the
   // event or task ends.

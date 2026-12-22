@@ -183,6 +183,7 @@ void Root::OnPaste(std::string_view text) {
 void Root::OnPopupClosed() {
   const Batch batch;
   if (Widget* owner = std::exchange(popup_owner_, nullptr)) {
+    UpdateTextInput();
     owner->OnPopupClosed();
   }
 }
@@ -254,7 +255,7 @@ void Root::Invalidate() {
 }
 
 void Root::TextInputChanged(const Widget& widget, TextChangeCause cause) {
-  if (&widget == focused_) {
+  if (&widget == focused_ && text_input_ != nullptr) {
     host_.TextInputChanged(cause);
   }
 }
@@ -292,6 +293,7 @@ void Root::OpenPopup(Widget& owner, Size size, Element content, const std::optio
     return;
   }
   popup_owner_ = &owner;
+  UpdateTextInput();
   popup_area_ = anchor;
   popup_anchor_ = SeenPart(owner, anchor, content_->bounds());
   // A widget out of sight can still get a key. Its whole place then has the window system put the
@@ -303,6 +305,7 @@ void Root::OpenPopup(Widget& owner, Size size, Element content, const std::optio
 void Root::ClosePopup(const Widget& owner) {
   if (popup_owner_ == &owner) {
     popup_owner_ = nullptr;
+    UpdateTextInput();
     host_.ClosePopup();
   }
 }
@@ -474,13 +477,18 @@ void Root::SetFocus(Widget* widget, bool ring) {
     old->OnFocusChange(false, false);
   }
   // After the old field has ended its composition.
-  TextInputClient* client = focused_ != nullptr ? focused_->text_input() : nullptr;
+  UpdateTextInput();
+  if (focused_ != nullptr) {
+    focused_->OnFocusChange(window_focused_, window_focused_ && ring_);
+  }
+}
+
+void Root::UpdateTextInput() {
+  const bool takes_text = focused_ != nullptr && popup_owner_ == nullptr;
+  TextInputClient* client = takes_text ? focused_->text_input() : nullptr;
   if (client != text_input_) {
     text_input_ = client;
     host_.SetTextInput(client);
-  }
-  if (focused_ != nullptr) {
-    focused_->OnFocusChange(window_focused_, window_focused_ && ring_);
   }
 }
 

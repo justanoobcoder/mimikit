@@ -113,7 +113,9 @@ std::vector<size_t> PreparedText::LineEnds(const Paragraph& paragraph, size_t be
   std::vector<size_t> ends;
   for (size_t end = begin + 1; end <= text.size(); ++end) {
     const bool opportunity = IsBreakOpportunity(paragraph.text, paragraph.breaks, end);
-    if (opportunity && !fits(end)) {
+    // Past a character that is too far right, nothing fits: stop there, as the next break may be
+    // far away.
+    if ((opportunity || paragraph.trimmed[end] == end) && !fits(end)) {
       break;
     }
     if (opportunity) {

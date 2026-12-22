@@ -152,6 +152,21 @@ TEST_CASE("prepared text wraps to any width without being prepared again") {
   CHECK(wrapped.size().width == doctest::Approx(prepared->natural_width()));
 }
 
+TEST_CASE("long text without break opportunities, or full of them, wraps in linear time") {
+  // Each of these took quadratic time once, which at this size runs into the test's timeout.
+  CHECK(Layout(std::string(200000, 'm'), 300.0F).lines().size() > 1000);
+  std::string spaces;
+  std::string scripts;
+  for (int i = 0; i < 100000; ++i) {
+    spaces += " \t";
+    if (i % 4 == 0) {
+      scripts += "a\u0431 ";
+    }
+  }
+  CHECK(Layout(spaces, 300.0F).lines().size() == 1);
+  CHECK(Layout(scripts, 300.0F).lines().size() > 1000);
+}
+
 TEST_CASE("glyph runs carry the style and start at the origin") {
   const TextStyle style{.size = 20, .color = {.red = 1}};
   const TextLayout layout = Layout("ab\ncd", std::nullopt, style);

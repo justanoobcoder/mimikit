@@ -27,6 +27,10 @@ std::u32string Compose(std::u32string_view code_points) {
   return composed;
 }
 
+// How many brackets the bidi algorithm keeps open (BD16); deeper ones are not paired here either,
+// which also keeps the search for a match short.
+constexpr size_t kMaxOpenBrackets = 63;
+
 // Returns the script of each code point. Punctuation, spaces and marks take the script of the text
 // before them, or after them at the start; a closing bracket takes that of its opening one.
 std::vector<uint32_t> ResolveScripts(std::u32string_view text,
@@ -66,7 +70,7 @@ std::vector<uint32_t> ResolveScripts(std::u32string_view text,
     if (current == HB_SCRIPT_COMMON) {
       ++unresolved;
     }
-    if (bracket && FRIBIDI_IS_BRACKET_OPEN(brackets[i])) {
+    if (bracket && FRIBIDI_IS_BRACKET_OPEN(brackets[i]) && open.size() < kMaxOpenBrackets) {
       open.push_back({.bracket = brackets[i], .script = current});
     }
     scripts[i] = current;
@@ -120,12 +124,14 @@ std::vector<Piece> VisualPieces(const ItemizedText& text, size_t begin, size_t e
   }
   const auto level = [&](size_t i) { return i < trailing ? text.levels[i] : text.base_level; };
 
+  // Only the items on the line: a paragraph can have many items and many lines.
   std::vector<Piece> pieces;
-  for (const TextItem& item : text.items) {
-    const size_t last = std::min(item.end, end);
-    for (size_t i = std::max(item.begin, begin); i < last; ++i) {
-      if (pieces.empty() || pieces.back().item != &item || pieces.back().level != level(i)) {
-        pieces.push_back({.item = &item, .begin = i, .end = i, .level = level(i)});
+  auto item = std::ranges::upper_bound(text.items, begin, {}, &TextItem::end);
+  for (; item != text.items.end() && item->begin < end; ++item) {
+    const size_t last = std::min(item->end, end);
+    for (size_t i = std::max(item->begin, begin); i < last; ++i) {
+      if (pieces.empty() || pieces.back().item != &*item || pieces.back().level != level(i)) {
+        pieces.push_back({.item = &*item, .begin = i, .end = i, .level = level(i)});
       }
       pieces.back().end = i + 1;
     }

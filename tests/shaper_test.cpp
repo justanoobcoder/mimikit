@@ -180,6 +180,11 @@ TEST_CASE("runs name the bytes they show") {
   CHECK(runs[2].end == 8);
 }
 
+TEST_CASE("unmatched brackets past the bidi algorithm's limit do no harm") {
+  const std::string text = std::string(100000, '(') + std::string(100000, ']');
+  CHECK(Shape(text).size() == 1);
+}
+
 TEST_CASE("a control character takes no room and draws no box") {
   for (const char* text : {"a\x01"
                            "b",

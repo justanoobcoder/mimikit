@@ -66,6 +66,7 @@ class RenderThread {
 
   std::mutex mutex_;
   std::condition_variable wake_;
+  std::condition_variable target_removed_;
   std::deque<Job> jobs_;   // Guarded by `mutex_`.
   bool stopping_ = false;  // Guarded by `mutex_`.
 

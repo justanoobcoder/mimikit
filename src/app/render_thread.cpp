@@ -1,6 +1,5 @@
 #include "app/render_thread.hpp"
 
-#include <latch>
 #include <utility>
 
 namespace mimikit {
@@ -40,12 +39,19 @@ RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
 }
 
 void RenderThread::RemoveTarget(TargetId id) {
-  std::latch removed(1);
+  // Not std::latch: libstdc++ may finish its wait inside the shared library, where ThreadSanitizer
+  // misses the synchronization and reports races that do not exist.
+  bool removed = false;
   Enqueue([this, id, &removed] {
     targets_.erase(id);
-    removed.count_down();
+    {
+      const std::scoped_lock lock(mutex_);
+      removed = true;
+    }
+    target_removed_.notify_one();
   });
-  removed.wait();
+  std::unique_lock lock(mutex_);
+  target_removed_.wait(lock, [&removed] { return removed; });
 }
 
 void RenderThread::Submit(TargetId id, Frame frame,

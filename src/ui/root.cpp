@@ -171,6 +171,13 @@ void Root::TextInputChanged(const Widget& widget, TextChangeCause cause) {
   }
 }
 
+void Root::RevealFocus(const Widget& widget) {
+  if (&widget == focused_) {
+    reveal_focus_ = true;
+    Invalidate();
+  }
+}
+
 void Root::SetClipboard(std::string text) { host_.SetClipboard(std::move(text)); }
 
 void Root::RequestPaste(const Widget& widget) {

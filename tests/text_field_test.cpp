@@ -571,6 +571,31 @@ TEST_CASE("The caret is where the text is right after an edit, also in a scrolle
   CHECK(caret.height == doctest::Approx(LineHeight()));
 }
 
+TEST_CASE("Typing scrolls a field that is out of view back") {
+  const Signal<std::string> value{std::string()};
+  TestWindow window(Scroll(Column({}, TextField({.value = value}), Box(10, 400).element)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 50, FieldHeight() / 2);
+  const auto scroll_away = [&window] {
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 200}});
+    window.Paint();
+    CHECK(window.host.text_input->GetCaretRect().y < 0);
+  };
+  scroll_away();
+  // What the app sets does not scroll.
+  value.set("a");
+  window.Paint();
+  CHECK(window.host.text_input->GetCaretRect().y < 0);
+  window.root.OnTextInput({.commit = "b"});
+  window.Paint();
+  CHECK(window.host.text_input->GetCaretRect().y == doctest::Approx(style::kFieldPaddingY));
+  // The field was painted, so this is no answer to the edit, and can be undone on its own.
+  value.set("");
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.Peek() == "ab");
+}
+
 TEST_CASE("The line stays where it is, whatever the field holds") {
   const Signal<std::string> value{std::string()};
   FieldWindow field({.value = value, .placeholder = "Tên"});

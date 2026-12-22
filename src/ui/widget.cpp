@@ -192,6 +192,12 @@ void Widget::TextInputChanged(TextChangeCause cause) {
   }
 }
 
+void Widget::RevealFocus() {
+  if (Root* root = FindRoot()) {
+    root->RevealFocus(*this);
+  }
+}
+
 void Widget::SetClipboard(std::string text) {
   if (Root* root = FindRoot()) {
     root->SetClipboard(std::move(text));

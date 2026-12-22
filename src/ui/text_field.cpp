@@ -362,6 +362,9 @@ class TextFieldWidget : public Widget, public TextInputClient {
       return;
     }
     Changed(cause);
+    if (focused_) {
+      RevealFocus();
+    }
     answering_ = typed;
     if (typed) {
       // Last, as effects of the app may follow.

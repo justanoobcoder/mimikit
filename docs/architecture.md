@@ -144,6 +144,8 @@ app may follow. An effect of the field gives the editor what `value` holds; for 
 it already has, so nothing comes back. A text that the app sets while the input method composes ends the composition,
 with the cause `other`.
 
+An edit or a caret move by the user or the input method also scrolls the field into view, as Tab does.
+
 What the app sets between an edit and the next frame is its answer to that edit, as from an effect that limits or
 rewrites the text. `TextEditor::AmendText` makes it part of the undo steps on both sides, or undo would never get past
 it. Later changes by the app are steps of their own. In a password field they clear the history, so that undo cannot

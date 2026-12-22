@@ -52,6 +52,8 @@ class Root {
   Shaper& shaper() { return shaper_; }
   // For the widgets: see Widget. `widget` is the one that calls.
   void TextInputChanged(const Widget& widget, TextChangeCause cause);
+  // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
+  void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
   void RequestPaste(const Widget& widget);
   // For the widgets: ends a press on `top` or below, and clears the focus if it is there.

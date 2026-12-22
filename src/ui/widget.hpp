@@ -165,6 +165,8 @@ class Widget {
   // For a widget with a text_input(): its text, selection or cursor may have changed. Every change
   // must be told, whatever caused it, but only counts while the widget has the focus.
   void TextInputChanged(TextChangeCause cause);
+  // Has the next Paint scroll to this widget, if it has the focus.
+  void RevealFocus();
   void SetClipboard(std::string text);
   // Asks for the text of the clipboard, for OnPaste.
   void RequestPaste();

@@ -608,18 +608,31 @@ TEST_CASE("a press in another window of the app closes a popup, and is used ther
 
 TEST_CASE("an app that ends with an open popup destroys it before its window") {
   PopupFixture f;
-  // More windows, for the ids not to be in the order of the list by chance.
-  for (int i = 0; i < 12; ++i) {
-    f.Open();
+  const auto open = [&f] {
+    f.Open([&f] {
+      return Select({.items = std::vector<std::string>{"a", "b"}, .selected = f.selected});
+    });
+  };
+  open();
+  // One window after the other until the popup is number 14. A std::unordered_map of libstdc++ with
+  // so few entries lists it after its window, number 2.
+  for (size_t i = 2; i < 13; ++i) {
+    open();
+    f.platform->delegate(i).OnCloseRequested();
+    f.Settle();
   }
-  f.Type(Key::kEnter);
+  f.Show(1);
+  f.platform->delegate(1).OnFocusChange(true);
+  f.platform->delegate(1).OnKey({.key = Key::kTab});
+  f.platform->delegate(1).OnKey({.key = Key::kEnter});
+  f.Settle();
   REQUIRE(f.platform->popups.size() == 1);
   f.log.events.Take();
   f.app.reset();
   std::vector<std::string> gone = f.log.events.Take();
   std::erase_if(gone,
                 [](const std::string& event) { return event != "window" && event != "popup"; });
-  REQUIRE(gone.size() == 14);
+  REQUIRE(gone.size() == 3);
   CHECK(gone.front() == "popup");
 }
 

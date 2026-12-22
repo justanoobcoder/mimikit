@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_SCENE_FRAME_HPP_
 #define MIMIKIT_SCENE_FRAME_HPP_
 
+#include <memory>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "core/pixel_size.hpp"
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "scene/bitmap.hpp"
 #include "scene/glyph_run.hpp"
 
 namespace mimikit {
@@ -30,6 +32,14 @@ struct Stroke {
   Color color{};
 };
 
+// A bitmap stretched over `rect`, smoothly. A mask is filled with `color`; a color image is drawn
+// as it is and only uses the alpha of it.
+struct Picture {
+  std::shared_ptr<const Bitmap> bitmap{};
+  Rect rect{};
+  Color color{};
+};
+
 // Limits the items after it to `rect`, whose edges are rounded to physical pixels, until the next
 // SetClip. It replaces the clip before it rather than narrowing it; without a `rect`, it ends it.
 struct SetClip {
@@ -37,7 +47,7 @@ struct SetClip {
 };
 
 // One thing to draw, or the clip for what follows.
-using FrameItem = std::variant<RoundedRect, Stroke, GlyphRun, SetClip>;
+using FrameItem = std::variant<RoundedRect, Stroke, GlyphRun, Picture, SetClip>;
 
 // Everything needed to draw one window once. The UI thread builds it and never touches it again,
 // so the render thread reads it without a lock.

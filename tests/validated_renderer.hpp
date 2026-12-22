@@ -60,8 +60,8 @@ class ValidatedRenderer {
   Renderer* get() const { return renderer_.get(); }
 
   // Returns an image of the right size, black if drawing failed.
-  Image Draw(const Frame& frame) const {
-    Image blank{.size = frame.pixel_size};
+  Snapshot Draw(const Frame& frame) const {
+    Snapshot blank{.size = frame.pixel_size};
     blank.rgba.resize(std::size_t{frame.pixel_size.width} * frame.pixel_size.height * 4);
     if (!renderer_) {
       return blank;

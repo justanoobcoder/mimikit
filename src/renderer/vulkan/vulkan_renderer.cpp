@@ -32,7 +32,7 @@ class VulkanRenderer final : public Renderer {
     return SwapchainTarget::Create(*device_, *atlas_, pipelines_, surface);
   }
 
-  std::expected<Image, Error> DrawToImage(const Frame& frame) override {
+  std::expected<Snapshot, Error> DrawToImage(const Frame& frame) override {
     if (auto collected = device_->CollectGarbage(); !collected) {
       return std::unexpected(collected.error());
     }

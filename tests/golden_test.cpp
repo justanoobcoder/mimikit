@@ -35,7 +35,7 @@ constexpr Size kToggles{.width = 344, .height = 168};
 constexpr Size kRanges{.width = 200, .height = 136};
 
 // Draws `text` in black on white, wrapped to the frame.
-Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
+Snapshot DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
   Frame frame{.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
                              static_cast<uint32_t>(std::lround(kSize.height * scale))},
               .scale = scale,
@@ -52,7 +52,7 @@ Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float s
 }
 
 // Encodes an opaque image as a binary PPM, which needs no library.
-std::string ToPpm(const Image& image) {
+std::string ToPpm(const Snapshot& image) {
   std::string ppm =
     "P6\n" + std::to_string(image.size.width) + " " + std::to_string(image.size.height) + "\n255\n";
   for (std::size_t i = 0; i < image.rgba.size(); i += 4) {
@@ -76,7 +76,7 @@ std::size_t CountDifferences(std::string_view actual, std::string_view expected)
   return differences;
 }
 
-void CheckGolden(const Image& image, const std::string& name) {
+void CheckGolden(const Snapshot& image, const std::string& name) {
   const char* directory = std::getenv("MIMIKIT_GOLDEN_DIR");
   REQUIRE(directory != nullptr);
   const std::filesystem::path golden = std::filesystem::path(directory) / (name + ".ppm");
@@ -192,8 +192,8 @@ TEST_CASE("decomposed Vietnamese looks the same as composed") {
   if (renderer.get() == nullptr) {
     return;
   }
-  const Image composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
-  const Image decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
+  const Snapshot composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
+  const Snapshot decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
   CHECK(composed.rgba == decomposed.rgba);
 }
 

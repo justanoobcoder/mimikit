@@ -221,7 +221,7 @@ class FakeRenderer final : public Renderer {
     }
     return std::make_unique<FakeTarget>(log_);
   }
-  std::expected<Image, Error> DrawToImage(const Frame& /*frame*/) override { return Image{}; }
+  std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
 
  private:
   DrawLog* log_;

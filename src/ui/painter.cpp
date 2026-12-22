@@ -38,6 +38,11 @@ void Painter::DrawStroke(Stroke stroke) {
   frame_.items.emplace_back(stroke);
 }
 
+void Painter::DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color) {
+  frame_.items.emplace_back(
+    Picture{.bitmap = std::move(bitmap), .rect = Shown(rect), .color = color});
+}
+
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
   const Point shown = Scrolled(origin);
   const Rect& clip = states_.back().clip;

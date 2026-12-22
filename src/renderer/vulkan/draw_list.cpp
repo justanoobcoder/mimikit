@@ -208,6 +208,9 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas, 
         AddStroke(frame, *stroke, scissor, list);
         continue;
       }
+      if (std::holds_alternative<Picture>(item)) {
+        continue;  // Not drawn yet.
+      }
       auto added = AddRun(frame, std::get<GlyphRun>(item), scissor, atlas, list);
       if (!added) {
         return std::unexpected(added.error());

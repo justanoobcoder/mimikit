@@ -19,7 +19,7 @@ struct NativeSurface {
 };
 
 // Pixels read back from the GPU: 8-bit RGBA with premultiplied alpha, rows without padding.
-struct Image {
+struct Snapshot {
   PixelSize size{};
   std::vector<uint8_t> rgba{};
 };
@@ -53,7 +53,7 @@ class Renderer {
     const NativeSurface& surface) = 0;
 
   // Draws `frame` without a window and waits for the result. For tests; slow.
-  virtual std::expected<Image, Error> DrawToImage(const Frame& frame) = 0;
+  virtual std::expected<Snapshot, Error> DrawToImage(const Frame& frame) = 0;
 };
 
 }  // namespace mimikit

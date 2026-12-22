@@ -39,14 +39,14 @@ constexpr Pixel kRedPixel{255, 0, 0, 255};
 constexpr Pixel kGreenPixel{0, 255, 0, 255};
 constexpr Pixel kWhitePixel{255, 255, 255, 255};
 
-Pixel At(const Image& image, uint32_t x, uint32_t y) {
+Pixel At(const Snapshot& image, uint32_t x, uint32_t y) {
   const std::size_t offset = (std::size_t{y} * image.size.width + x) * 4;
   return {image.rgba.at(offset), image.rgba.at(offset + 1), image.rgba.at(offset + 2),
           image.rgba.at(offset + 3)};
 }
 
 // Allows for the GPU's rounding to 8 bits.
-void CheckPixel(const Image& image, uint32_t x, uint32_t y, const Pixel& expected) {
+void CheckPixel(const Snapshot& image, uint32_t x, uint32_t y, const Pixel& expected) {
   const Pixel actual = At(image, x, y);
   CAPTURE(x);
   CAPTURE(y);
@@ -72,16 +72,16 @@ std::pair<uint32_t, uint32_t> Cell(uint32_t i) {
 
 TEST_CASE("an empty frame is the premultiplied background") {
   const ValidatedRenderer renderer;
-  const Image opaque = renderer.Draw(MakeFrame(8, 4, {0.2F, 0.4F, 0.6F, 1}, {}));
+  const Snapshot opaque = renderer.Draw(MakeFrame(8, 4, {0.2F, 0.4F, 0.6F, 1}, {}));
   CheckPixel(opaque, 0, 0, {51, 102, 153, 255});
   CheckPixel(opaque, 7, 3, {51, 102, 153, 255});
-  const Image translucent = renderer.Draw(MakeFrame(8, 4, {1, 0.4F, 0, 0.5F}, {}));
+  const Snapshot translucent = renderer.Draw(MakeFrame(8, 4, {1, 0.4F, 0, 0.5F}, {}));
   CheckPixel(translucent, 3, 2, {128, 51, 0, 128});
 }
 
 TEST_CASE("a rectangle has a fill, round corners and antialiased edges") {
   const ValidatedRenderer renderer;
-  const Image image = renderer.Draw(
+  const Snapshot image = renderer.Draw(
     MakeFrame(64, 48, kWhite, {{.rect = {10, 10, 40, 30}, .radius = 10, .fill = kRed}}));
   CheckPixel(image, 30, 25, kRedPixel);
   CheckPixel(image, 30, 10, kRedPixel);
@@ -96,7 +96,7 @@ TEST_CASE("a rectangle has a fill, round corners and antialiased edges") {
   CHECK(edge.at(1) < 235);
 
   // A straight edge through the middle of a pixel covers half of it.
-  const Image half =
+  const Snapshot half =
     renderer.Draw(MakeFrame(32, 32, kClear, {{.rect = {10.5F, 4, 10, 10}, .fill = kRed}}));
   CheckPixel(half, 10, 8, {128, 0, 0, 128});
   CheckPixel(half, 11, 8, kRedPixel);
@@ -105,7 +105,7 @@ TEST_CASE("a rectangle has a fill, round corners and antialiased edges") {
 
 TEST_CASE("the radius is at most half of the shorter side") {
   const ValidatedRenderer renderer;
-  const Image image = renderer.Draw(
+  const Snapshot image = renderer.Draw(
     MakeFrame(48, 32, kWhite, {{.rect = {4, 4, 40, 20}, .radius = 1000, .fill = kRed}}));
   CheckPixel(image, 24, 4, kRedPixel);
   CheckPixel(image, 5, 14, kRedPixel);
@@ -114,7 +114,7 @@ TEST_CASE("the radius is at most half of the shorter side") {
 
 TEST_CASE("the border is inside the rectangle, over the fill") {
   const ValidatedRenderer renderer;
-  const Image image = renderer.Draw(MakeFrame(
+  const Snapshot image = renderer.Draw(MakeFrame(
     64, 48, kWhite,
     {{.rect = {10, 10, 40, 30}, .fill = kRed, .border_width = 4, .border_color = kGreen}}));
   CheckPixel(image, 9, 25, kWhitePixel);
@@ -124,7 +124,7 @@ TEST_CASE("the border is inside the rectangle, over the fill") {
   CheckPixel(image, 30, 25, kRedPixel);
   CheckPixel(image, 30, 39, kGreenPixel);
 
-  const Image translucent = renderer.Draw(MakeFrame(
+  const Snapshot translucent = renderer.Draw(MakeFrame(
     32, 32, kClear,
     {{.rect = {0, 0, 32, 32}, .fill = kRed, .border_width = 4, .border_color = {0, 0, 1, 0.5F}}}));
   CheckPixel(translucent, 1, 16, {127, 0, 128, 255});
@@ -132,7 +132,7 @@ TEST_CASE("the border is inside the rectangle, over the fill") {
 
 TEST_CASE("rectangles are painted in order and blended with their alpha") {
   const ValidatedRenderer renderer;
-  const Image image =
+  const Snapshot image =
     renderer.Draw(MakeFrame(48, 32, kClear,
                             {{.rect = {0, 0, 24, 24}, .fill = kRed},
                              {.rect = {8, 8, 24, 24}, .fill = kGreen},
@@ -149,7 +149,7 @@ TEST_CASE("rectangles keep their order around a glyph run") {
   Frame frame = MakeFrame(16, 16, kClear, {});
   frame.items = {RoundedRect{.rect = {0, 0, 16, 16}, .fill = kRed}, GlyphRun{},
                  RoundedRect{.rect = {4, 4, 8, 8}, .fill = kGreen}};
-  const Image image = renderer.Draw(frame);
+  const Snapshot image = renderer.Draw(frame);
   CheckPixel(image, 1, 1, kRedPixel);
   CheckPixel(image, 8, 8, kGreenPixel);
 }
@@ -158,7 +158,7 @@ TEST_CASE("the scale maps logical to physical pixels") {
   const ValidatedRenderer renderer;
   Frame frame = MakeFrame(40, 40, kWhite, {{.rect = {8, 8, 16, 16}, .fill = kRed}});
   frame.scale = 1.25F;
-  const Image image = renderer.Draw(frame);
+  const Snapshot image = renderer.Draw(frame);
   CheckPixel(image, 9, 20, kWhitePixel);
   CheckPixel(image, 10, 20, kRedPixel);
   CheckPixel(image, 29, 20, kRedPixel);
@@ -176,7 +176,7 @@ TEST_CASE("any number of rectangles is drawn") {
       const auto [x, y] = Cell(i);
       rects.push_back({.rect = {static_cast<float>(x), static_cast<float>(y), 3, 3}, .fill = kRed});
     }
-    const Image image = renderer.Draw(MakeFrame(200, 80, kWhite, std::move(rects)));
+    const Snapshot image = renderer.Draw(MakeFrame(200, 80, kWhite, std::move(rects)));
     for (uint32_t i = 0; i < count; ++i) {
       const auto [x, y] = Cell(i);
       CheckPixel(image, x + 1, y + 1, kRedPixel);
@@ -190,7 +190,7 @@ TEST_CASE("one renderer draws frames of different sizes") {
   for (const PixelSize size : {PixelSize{16, 16}, {640, 480}, {1, 1}, {33, 7}}) {
     CAPTURE(size.width);
     // The second rectangle is outside of every frame.
-    const Image image = renderer.Draw(MakeFrame(
+    const Snapshot image = renderer.Draw(MakeFrame(
       size.width, size.height, kWhite,
       {{.rect = {0, 0, 1000, 1000}, .fill = kRed}, {.rect = {-20, -20, 10, 10}, .fill = kBlue}}));
     CheckPixel(image, 0, 0, kRedPixel);
@@ -226,7 +226,7 @@ TEST_CASE("validation messages reach the callback") {
 TEST_CASE("a line thinner than a pixel is faint, not half a pixel wide") {
   const ValidatedRenderer renderer;
   // 0.2 pixels wide, centred on the column of pixels at x = 4.
-  const Image image = renderer.Draw(
+  const Snapshot image = renderer.Draw(
     MakeFrame(9, 9, Color{.alpha = 1},
               {{.rect = {.x = 4.4F, .y = 0, .width = 0.2F, .height = 9}, .fill = {1, 1, 1, 1}}}));
   CheckPixel(image, 4, 4, {51, 51, 51, 255});
@@ -258,7 +258,7 @@ struct Ink {
   int strongest_alpha = 0;
 };
 
-Ink FindInk(const Image& image) {
+Ink FindInk(const Snapshot& image) {
   const Pixel background = At(image, 0, 0);
   Ink ink;
   for (uint32_t y = 0; y < image.size.height; ++y) {
@@ -280,7 +280,7 @@ Ink FindInk(const Image& image) {
 TEST_CASE("a letter is covered in the run's color") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");
-  const Image image = renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, kRed)}));
+  const Snapshot image = renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, kRed)}));
   const Ink ink = FindInk(image);
   // An M of 40 pixels sits on the baseline and is about 29 pixels high and 28 wide.
   CHECK(ink.left >= 9);
@@ -303,7 +303,8 @@ TEST_CASE("a letter is covered in the run's color") {
 TEST_CASE("text is blended with its alpha") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");
-  const Image image = renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, {1, 0, 0, 0.5F})}));
+  const Snapshot image =
+    renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {8, 48}, {1, 0, 0, 0.5F})}));
   const Ink ink = FindInk(image);
   CHECK(ink.strongest_alpha >= 127);
   CHECK(ink.strongest_alpha <= 129);
@@ -313,7 +314,7 @@ TEST_CASE("text is blended with its alpha") {
 TEST_CASE("boxes cover text and text covers boxes") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");
-  const Image image = renderer.Draw(TextFrame({
+  const Snapshot image = renderer.Draw(TextFrame({
     RoundedRect{.rect = {0, 0, 64, 64}, .fill = kRed},
     Run(font, kDejaVuM, 40, {8, 48}),
     RoundedRect{.rect = {0, 36, 64, 28}, .fill = kGreen},
@@ -326,14 +327,14 @@ TEST_CASE("boxes cover text and text covers boxes") {
 TEST_CASE("an emoji keeps its colors and takes the run's alpha") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("NotoColorEmoji.ttf");
-  const Image image = renderer.Draw(TextFrame({Run(font, kEmojiGrinning, 40, {8, 44}, kBlue)}));
+  const Snapshot image = renderer.Draw(TextFrame({Run(font, kEmojiGrinning, 40, {8, 44}, kBlue)}));
   const Pixel face = At(image, 33, 20);
   CHECK(face.at(0) > 200);
   CHECK(face.at(1) > 120);
   CHECK(face.at(2) < 120);
   CHECK(face.at(3) == 255);
   CheckPixel(image, 0, 0, {0, 0, 0, 0});
-  const Image faded =
+  const Snapshot faded =
     renderer.Draw(TextFrame({Run(font, kEmojiGrinning, 40, {8, 44}, {0, 0, 1, 0.5F})}));
   const Pixel half = At(faded, 33, 20);
   for (std::size_t channel = 0; channel < 4; ++channel) {
@@ -348,7 +349,7 @@ TEST_CASE("glyphs are drawn at the physical size") {
   const auto font = LoadTestFont("DejaVuSans.ttf");
   Frame scaled = TextFrame({Run(font, kDejaVuM, 32, {8, 40})});
   scaled.scale = 1.25F;
-  const Image image = renderer.Draw(scaled);
+  const Snapshot image = renderer.Draw(scaled);
   CHECK((image.rgba == renderer.Draw(TextFrame({Run(font, kDejaVuM, 40, {10, 50})})).rgba));
 }
 
@@ -375,14 +376,14 @@ TEST_CASE("only new glyphs are uploaded, and only visible ones are rasterized") 
 
   const Frame frame =
     TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuM, 20, {40, 30})});
-  const Image first = renderer.Draw(frame);
+  const Snapshot first = renderer.Draw(frame);
   CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
   CHECK(GetAtlasStats(*renderer.get()).coverage_side == 512);
   CHECK(GetAtlasStats(*renderer.get()).color_side == 0);
   CHECK((renderer.Draw(frame).rgba == first.rgba));
   CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
   // A second glyph goes next to the first, which stays.
-  const Image both =
+  const Snapshot both =
     renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuA, 20, {40, 30})}));
   CHECK(GetAtlasStats(*renderer.get()).uploads == 2);
   CHECK(At(both, 10, 25) == At(first, 10, 25));
@@ -392,7 +393,7 @@ TEST_CASE("a full atlas grows, and at its largest is emptied") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");
   const Frame small = TextFrame({Run(font, kDejaVuM, 20, {8, 30})});
-  const Image before = renderer.Draw(small);
+  const Snapshot before = renderer.Draw(small);
   // Each frame needs ten large glyphs of its own, about an eighth of the largest atlas.
   for (int frame = 0; frame < 12; ++frame) {
     CAPTURE(frame);
@@ -440,8 +441,8 @@ TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
 }
 
 // Whether the pixels of `clipped` are those of `whole` inside the given edges, and clear outside.
-bool IsCut(const Image& clipped, const Image& whole, uint32_t left, uint32_t top, uint32_t right,
-           uint32_t bottom) {
+bool IsCut(const Snapshot& clipped, const Snapshot& whole, uint32_t left, uint32_t top,
+           uint32_t right, uint32_t bottom) {
   for (uint32_t y = 0; y < whole.size.height; ++y) {
     for (uint32_t x = 0; x < whole.size.width; ++x) {
       const bool inside = x >= left && x < right && y >= top && y < bottom;
@@ -464,10 +465,10 @@ TEST_CASE("a clip cuts rectangles and glyphs at whole physical pixels") {
     CAPTURE(scale);
     Frame frame = TextFrame(content);
     frame.scale = scale;
-    const Image whole = renderer.Draw(frame);
+    const Snapshot whole = renderer.Draw(frame);
     frame.items.insert(frame.items.begin(), SetClip{Rect{10, 18, 16, 14}});
     // At 1.25 the edges 12.5, 22.5, 32.5 and 40 round to the nearest pixel, halves up.
-    const Image clipped = renderer.Draw(frame);
+    const Snapshot clipped = renderer.Draw(frame);
     if (scale == 1) {
       CHECK(IsCut(clipped, whole, 10, 18, 26, 32));
     } else {
@@ -484,7 +485,7 @@ TEST_CASE("clips that share an edge neither overlap nor leave a gap") {
   const RoundedRect cover{.rect = {0, 0, 32, 8}, .fill = {1, 0, 0, 0.5F}};
   // The shared edge is at 12.875 physical pixels.
   frame.items = {SetClip{Rect{0, 0, 10.3F, 8}}, cover, SetClip{Rect{10.3F, 0, 10, 8}}, cover};
-  const Image image = renderer.Draw(frame);
+  const Snapshot image = renderer.Draw(frame);
   for (uint32_t x = 0; x < 25; ++x) {
     CheckPixel(image, x, 4, {128, 0, 0, 128});
   }
@@ -498,7 +499,7 @@ TEST_CASE("a clip replaces the one before it, and can end or be empty") {
   const RoundedRect dot{.rect = {28, 28, 4, 4}, .fill = kGreen};
   frame.items = {
     SetClip{Rect{0, 0, 8, 8}}, cover, SetClip{Rect{16, 0, 8, 8}}, cover, SetClip{}, dot};
-  const Image image = renderer.Draw(frame);
+  const Snapshot image = renderer.Draw(frame);
   CheckPixel(image, 4, 4, kRedPixel);
   CheckPixel(image, 20, 4, kRedPixel);
   CheckPixel(image, 12, 4, {0, 0, 0, 0});
@@ -518,7 +519,7 @@ TEST_CASE("a clip replaces the one before it, and can end or be empty") {
   // Beyond the frame on every side, however far.
   for (const Rect all : {Rect{-8, -8, 64, 64}, Rect{-1e30F, -1e30F, kInfinity, kInfinity}}) {
     frame.items = {SetClip{all}, cover};
-    const Image beyond = renderer.Draw(frame);
+    const Snapshot beyond = renderer.Draw(frame);
     CheckPixel(beyond, 0, 0, kRedPixel);
     CheckPixel(beyond, 31, 31, kRedPixel);
   }
@@ -528,7 +529,7 @@ TEST_CASE("the clip starts over with a frame that is built again") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");
   // The glyph does not fit the new atlas, which grows and makes the list start over.
-  const Image image =
+  const Snapshot image =
     renderer.Draw(TextFrame({RoundedRect{.rect = {0, 0, 8, 8}, .fill = kRed},
                              SetClip{Rect{32, 0, 96, 64}}, Run(font, kDejaVuM, 900, {0, 400})},
                             kClear, 128));
@@ -571,7 +572,7 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
 }
 
 // A white stroke on black, so that a pixel's red is its coverage.
-Image DrawStroke(const ValidatedRenderer& renderer, const Stroke& stroke, float scale = 1) {
+Snapshot DrawStroke(const ValidatedRenderer& renderer, const Stroke& stroke, float scale = 1) {
   Frame frame = TextFrame({stroke}, Color{.alpha = 1}, 32, 32);
   frame.scale = scale;
   return renderer.Draw(frame);
@@ -582,7 +583,7 @@ Pixel Gray(int value) { return {value, value, value, 255}; }
 TEST_CASE("a stroke is a line with round ends, antialiased over a pixel") {
   const ValidatedRenderer renderer;
   // 4 pixels wide around y = 16, from x = 8 to 24.
-  const Image flat = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite});
+  const Snapshot flat = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite});
   CheckPixel(flat, 16, 14, kWhitePixel);
   CheckPixel(flat, 16, 17, kWhitePixel);
   CheckPixel(flat, 16, 13, Gray(0));
@@ -594,7 +595,7 @@ TEST_CASE("a stroke is a line with round ends, antialiased over a pixel") {
   CheckPixel(flat, 25, 16, Gray(234));
   CheckPixel(flat, 26, 16, Gray(0));
 
-  const Image upright = DrawStroke(renderer, {{16, 8}, {16, 24}, 4, kWhite});
+  const Snapshot upright = DrawStroke(renderer, {{16, 8}, {16, 24}, 4, kWhite});
   CheckPixel(upright, 14, 16, kWhitePixel);
   CheckPixel(upright, 17, 16, kWhitePixel);
   CheckPixel(upright, 13, 16, Gray(0));
@@ -602,7 +603,7 @@ TEST_CASE("a stroke is a line with round ends, antialiased over a pixel") {
   CheckPixel(upright, 15, 6, Gray(234));
 
   // An edge through the middle of a pixel covers half of it.
-  const Image half = DrawStroke(renderer, {{8, 16.5F}, {24, 16.5F}, 4, kWhite});
+  const Snapshot half = DrawStroke(renderer, {{8, 16.5F}, {24, 16.5F}, 4, kWhite});
   CheckPixel(half, 16, 14, Gray(128));
   CheckPixel(half, 16, 15, kWhitePixel);
   CheckPixel(half, 16, 18, Gray(128));
@@ -610,7 +611,7 @@ TEST_CASE("a stroke is a line with round ends, antialiased over a pixel") {
 
 TEST_CASE("a diagonal stroke follows its line, in either direction") {
   const ValidatedRenderer renderer;
-  const Image image = DrawStroke(renderer, {{4, 4}, {28, 28}, 4, kWhite});
+  const Snapshot image = DrawStroke(renderer, {{4, 4}, {28, 28}, 4, kWhite});
   for (const uint32_t i : {5U, 16U, 26U}) {
     CheckPixel(image, i, i, kWhitePixel);
     CheckPixel(image, i + 4, i - 4, Gray(0));
@@ -621,13 +622,13 @@ TEST_CASE("a diagonal stroke follows its line, in either direction") {
   CheckPixel(image, 17, 15, kWhitePixel);
   // 2.12 from the line: just outside, where only the antialiasing reaches.
   CheckPixel(image, 18, 15, Gray(97));
-  const Image back = DrawStroke(renderer, {{28, 28}, {4, 4}, 4, kWhite});
+  const Snapshot back = DrawStroke(renderer, {{28, 28}, {4, 4}, 4, kWhite});
   CHECK((back.rgba == image.rgba));
 }
 
 TEST_CASE("a stroke without a length is a dot, and one without a width is nothing") {
   const ValidatedRenderer renderer;
-  const Image dot = DrawStroke(renderer, {{16, 16}, {16, 16}, 8, kWhite});
+  const Snapshot dot = DrawStroke(renderer, {{16, 16}, {16, 16}, 8, kWhite});
   const Ink ink = FindInk(dot);
   CHECK(ink.left == 12);
   CHECK(ink.right == 19);
@@ -644,7 +645,7 @@ TEST_CASE("a stroke without a length is a dot, and one without a width is nothin
 
 TEST_CASE("a stroke thinner than a pixel is faint") {
   const ValidatedRenderer renderer;
-  const Image image = DrawStroke(renderer, {{4, 16.5F}, {28, 16.5F}, 0.2F, kWhite});
+  const Snapshot image = DrawStroke(renderer, {{4, 16.5F}, {28, 16.5F}, 0.2F, kWhite});
   CheckPixel(image, 16, 16, Gray(51));
   CheckPixel(image, 16, 15, Gray(0));
   CheckPixel(image, 16, 17, Gray(0));
@@ -653,7 +654,7 @@ TEST_CASE("a stroke thinner than a pixel is faint") {
 TEST_CASE("a stroke is scaled, and antialiased over one physical pixel") {
   const ValidatedRenderer renderer;
   // At 1.25 it is 5 pixels wide around y = 20, from x = 10 to 30.
-  const Image image = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite}, 1.25F);
+  const Snapshot image = DrawStroke(renderer, {{8, 16}, {24, 16}, 4, kWhite}, 1.25F);
   CheckPixel(image, 20, 16, Gray(0));
   CheckPixel(image, 20, 17, Gray(128));
   CheckPixel(image, 20, 18, kWhitePixel);
@@ -665,7 +666,7 @@ TEST_CASE("a stroke is scaled, and antialiased over one physical pixel") {
 
 TEST_CASE("strokes keep their order between rectangles") {
   const ValidatedRenderer renderer;
-  const Image image = renderer.Draw(TextFrame({
+  const Snapshot image = renderer.Draw(TextFrame({
     RoundedRect{.rect = {0, 0, 32, 32}, .fill = kRed},
     Stroke{{0, 16}, {32, 16}, 8, kWhite},
     RoundedRect{.rect = {12, 0, 8, 32}, .fill = kGreen},
@@ -680,8 +681,8 @@ TEST_CASE("strokes keep their order between rectangles") {
 TEST_CASE("a clip cuts strokes, and what is outside it is not drawn") {
   const ValidatedRenderer renderer;
   const Stroke stroke{{4, 4}, {28, 28}, 6, kRed};
-  const Image whole = renderer.Draw(TextFrame({stroke}));
-  const Image clipped = renderer.Draw(TextFrame({SetClip{Rect{10, 8, 12, 16}}, stroke}));
+  const Snapshot whole = renderer.Draw(TextFrame({stroke}));
+  const Snapshot clipped = renderer.Draw(TextFrame({SetClip{Rect{10, 8, 12, 16}}, stroke}));
   CHECK(IsCut(clipped, whole, 10, 8, 22, 24));
   CHECK(FindInk(clipped).count > 20);
 

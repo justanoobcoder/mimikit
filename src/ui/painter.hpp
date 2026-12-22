@@ -2,10 +2,12 @@
 #define MIMIKIT_UI_PAINTER_HPP_
 
 #include <chrono>
+#include <memory>
 #include <vector>
 
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "scene/bitmap.hpp"
 #include "scene/frame.hpp"
 #include "text/text_layout.hpp"
 #include "ui/theme.hpp"
@@ -50,6 +52,9 @@ class Painter {
   void DrawRect(RoundedRect rect);
   // Draws `stroke`. Its ends are not moved to pixels, so that its direction stays what it says.
   void DrawStroke(Stroke stroke);
+  // Draws `bitmap` over `rect`, with its edges moved as by DrawRect: one of the size of
+  // Snapped(rect) in physical pixels is drawn pixel by pixel. See Picture for `color`.
+  void DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color = {});
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
   // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);

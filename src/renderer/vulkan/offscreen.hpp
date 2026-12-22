@@ -13,8 +13,8 @@
 namespace mimikit {
 
 // Draws `frame` into a new image, waits for the GPU and reads the pixels back.
-std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
-                                          const Frame& frame);
+std::expected<Snapshot, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
+                                             const Frame& frame);
 
 }  // namespace mimikit
 

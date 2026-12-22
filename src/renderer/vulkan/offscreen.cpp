@@ -72,8 +72,8 @@ void RecordReadback(VkCommandBuffer commands, const Surfaces& surfaces, VkExtent
 
 }  // namespace
 
-std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
-                                          const Frame& frame) {
+std::expected<Snapshot, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
+                                             const Frame& frame) {
   if (auto checked = device.CheckImageSize(frame.pixel_size); !checked) {
     return std::unexpected(checked.error());
   }
@@ -110,7 +110,7 @@ std::expected<Image, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipel
     device.deletion_queue().Push(*value, std::move(*surfaces));
     return std::unexpected(waited.error());
   }
-  Image image{.size = frame.pixel_size};
+  Snapshot image{.size = frame.pixel_size};
   image.rgba.resize(surfaces->readback.size());
   if (auto read = surfaces->readback.Read(std::as_writable_bytes(std::span(image.rgba))); !read) {
     return std::unexpected(read.error());

@@ -33,22 +33,25 @@ libstdc++.
 ## The demo
 
 `demo/boxes` shows what no test covers yet: presenting to a real window. On exit it prints the number of frames, the
-peak
-memory and the CPU time.
+peak memory and the CPU time.
 
-- `--animate` draws continuously. Without it the window must go idle after two frames.
+- `--animate` draws continuously. Without it the window must go idle after a few frames.
 - `--validate` turns on the Vulkan validation layer with synchronization checks. It must print nothing.
 - `--seconds=N` quits by itself.
 
 Resize the window, hide it on another workspace, and change the output's scale. `WAYLAND_DEBUG=client` shows every
 request with its time, which is how frame pacing was measured.
 
-To leave the desktop alone, run Umbriel headless with a runtime directory of its own:
+To leave the desktop alone, run the demo in a headless Umbriel of its own:
 
 ```sh
-export XDG_RUNTIME_DIR=$(mktemp -d)
-unset WAYLAND_DISPLAY DISPLAY UMBRIEL_SOCKET
-WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 umbriel &
-WAYLAND_DISPLAY=wayland-0 ./build/demo/boxes --animate --validate --seconds=5
-WAYLAND_DISPLAY=wayland-0 umbriel msg session-quit skip-confirmation
+dir=$(mktemp -d) && touch "$dir/umbriel.toml"
+nix develop -c env -u WAYLAND_DISPLAY -u DISPLAY -u UMBRIEL_SOCKET -u DBUS_SESSION_BUS_ADDRESS \
+  XDG_RUNTIME_DIR="$dir" XDG_STATE_HOME="$dir/state" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+  umbriel -c "$dir/umbriel.toml" \
+  -s './build/demo/boxes --animate --validate --seconds=5; umbriel msg session-quit skip-confirmation'
 ```
+
+Every part of the isolation matters. With the session's D-Bus address or runtime directory, Umbriel publishes its own
+`DISPLAY` and `UMBRIEL_SOCKET` to the real session, and programs started there afterwards look for a compositor that is
+gone. Without the empty configuration it also runs your autostart programs again.

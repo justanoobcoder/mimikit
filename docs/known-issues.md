@@ -7,8 +7,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No title bar without server-side decorations** (GNOME). mimikit only asks for server-side decorations; Umbriel
   draws them.
 - **Scale is 1 without fractional-scale-v1 and viewporter.** Integer `wl_output` scales are not read. The compositor
-  then
-  scales the window up, which is blurry.
+  then scales the window up, which is blurry.
 - **Unmaximizing keeps the maximized size** if the compositor leaves the size to the window. Most compositors, Umbriel
   included, send the size to restore.
 
@@ -31,5 +30,4 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - Nothing tests a full Wayland socket (`EAGAIN` when flushing), because the test would have to stop the compositor from
   reading for long enough.
 - LeakSanitizer and ThreadSanitizer do not see inside lavapipe; `tests/meson.build` and `tests/tsan.supp` explain what
-  is
-  left out.
+  is left out.

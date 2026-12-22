@@ -56,9 +56,11 @@ The present mode is `MAILBOX`. Together with the pacing by frame callbacks, a hi
 thread. Where only `FIFO` exists, the same pacing keeps it from blocking, because a frame is only drawn after the
 previous one was shown.
 
-A swapchain is replaced when the size changes or the driver calls it out of date. The old one is destroyed when its
-presents are done (present fences if the driver has them, otherwise an idle queue). Other Vulkan objects wait in a
-deletion queue for the timeline semaphore to pass the last frame that used them.
+A swapchain is replaced when the size changes or the driver calls it out of date. The render thread first waits for the
+presents of the old one, through present fences, or for an idle queue if the driver has none or a fence times out. The
+swapchain then goes into the deletion queue, which destroys it once the timeline semaphore has passed the last frame that
+used it. So do the images of an offscreen draw that timed out. Other Vulkan objects are destroyed directly, after a wait
+has shown that the GPU is done with them.
 
 ## Closing a window
 
@@ -69,20 +71,17 @@ deletion queue for the timeline semaphore to pass the last frame that used them.
 3. It posts the `PlatformWindow` to the UI thread, which destroys it. Only now does the window disappear.
 
 This needs a fixed order of lifetimes: **the platform outlives the render thread, which outlives every `Window`**. A
-task
-given to `Post` must not own a `Window`, because tasks that are still waiting are dropped with the platform, after the
-render thread is gone.
+task given to `Post` must not own a `Window`, because tasks that are still waiting are dropped with the platform, after
+the render thread is gone.
 
 ## Drawing
 
 `Frame` lists rounded rectangles, back to front, in logical pixels. The renderer scales them to physical pixels and
-draws
-all of them with one instanced call. The fragment shader computes the distance to the rounded outline, which gives
+draws all of them with one instanced call. The fragment shader computes the distance to the rounded outline, which gives
 antialiased edges at any scale. Colors are blended in sRGB space, as browsers do, with premultiplied alpha.
 
 ## Errors
 
 Everything that can fail returns `std::expected<T, Error>`. Failures on the render thread, such as a renderer that
-cannot
-start, reach the window's `on_error` on the UI thread. `Platform::Run` returns an error when the connection to the
-compositor is lost.
+cannot start, reach the window's `on_error` on the UI thread. `Platform::Run` returns an error when the connection to
+the compositor is lost.

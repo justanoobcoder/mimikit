@@ -73,8 +73,24 @@ ui::Button({.label = "Clear",
             .disabled = [name] { return name.get().empty(); }});
 ```
 
-Tab and Shift+Tab move the focus through buttons and text fields in the order they were given, skipping disabled ones.
+Tab and Shift+Tab move the focus through buttons, checkboxes, switches and text fields in the order they were given, skipping disabled ones.
 When the focused widget is disabled or removed, the next Tab goes on from where it was.
+
+## Checkboxes and switches
+
+`Checkbox` and `Switch` show a `Signal<bool>` and change it: a click on them or their label, or Space, flips it, and
+setting it changes what is shown. Enter is left to the widgets around them. Use a switch for a setting that applies at
+once, and a checkbox for a choice that something else, such as a button, takes up later.
+
+```cpp
+const ui::Signal<bool> agreed(false);
+ui::Column({.gap = 8},
+           ui::Switch({.on = wifi, .label = "Wi-Fi"}),
+           ui::Checkbox({.checked = agreed, .label = "I agree to the terms"}),
+           ui::Button({.label = "Continue", .disabled = [agreed] { return !agreed.get(); }}));
+```
+
+The box and the pill are a few pixels in from the edge of their widget, which leaves room for the focus ring.
 
 ## Light and dark
 

@@ -24,7 +24,9 @@ struct Theme {
   Color ring{};       // Around the widget that has the keyboard focus.
   Color scrollbar{};  // Translucent.
 
-  Color accent{};     // Fill of a checked checkbox or a switch that is on.
+  Color accent{};  // Fill of a checked checkbox or a switch that is on.
+  Color accent_hovered{};
+  Color accent_pressed{};
   Color on_accent{};  // The tick and the knob on it.
   Color selected_row{};
   Color hovered_row{};
@@ -50,6 +52,8 @@ inline constexpr Theme kLightTheme{
   .ring = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
   .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.35F},
   .accent = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
+  .accent_hovered = {.red = 0.25F, .green = 0.51F, .blue = 0.94F},
+  .accent_pressed = {.red = 0.15F, .green = 0.37F, .blue = 0.78F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.8F, .green = 0.87F, .blue = 0.98F},
   .hovered_row = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
@@ -73,6 +77,8 @@ inline constexpr Theme kDarkTheme{
   .ring = {.red = 0.4F, .green = 0.62F, .blue = 1},
   .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.35F},
   .accent = {.red = 0.26F, .green = 0.5F, .blue = 0.92F},
+  .accent_hovered = {.red = 0.31F, .green = 0.56F, .blue = 0.95F},
+  .accent_pressed = {.red = 0.2F, .green = 0.42F, .blue = 0.8F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.2F, .green = 0.31F, .blue = 0.5F},
   .hovered_row = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},

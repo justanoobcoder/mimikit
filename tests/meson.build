@@ -29,6 +29,7 @@ unit_tests = executable(
   'text_input_state_test.cpp',
   'text_layout_test.cpp',
   'theme_test.cpp',
+  'toggle_test.cpp',
   'unicode_test.cpp',
   'window_test.cpp',
   dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('threads')],

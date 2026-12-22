@@ -1,0 +1,230 @@
+// Checkbox and Switch: a box or pill that shows a bool, with a label beside it.
+
+#include <algorithm>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
+#include "ui/pressable.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+namespace {
+
+// Around the box or pill, for the focus ring.
+constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
+
+class ToggleWidget : public Pressable {
+ public:
+  ToggleWidget(Role role, Size indicator, const Signal<bool>& value, Prop<std::string> label,
+               Prop<bool> disabled)
+      : Pressable(role, std::move(disabled)), indicator_(indicator), value_(value) {
+    Append(Text(std::move(label)).Take());
+    Follow(value_effect_, Prop<bool>(value_), [this](bool on) {
+      if (on != on_) {
+        on_ = on;
+        RequestPaint();
+      }
+    });
+  }
+
+  void Paint(Painter& painter) override {
+    const Theme& theme = painter.theme();
+    // Snapped before anything is placed in it, as strokes are not moved to pixels.
+    const Rect indicator = painter.Snapped({.x = bounds().x + kRingSpace,
+                                            .y = bounds().y + indicator_y_,
+                                            .width = indicator_.width,
+                                            .height = indicator_.height});
+    PaintIndicator(painter, indicator);
+    if (look().ring) {
+      painter.DrawRect({.rect = {.x = indicator.x - kRingSpace,
+                                 .y = indicator.y - kRingSpace,
+                                 .width = indicator.width + (2 * kRingSpace),
+                                 .height = indicator.height + (2 * kRingSpace)},
+                        .radius = Radius() + kRingSpace,
+                        .fill = {.alpha = 0},
+                        .border_width = style::kRingWidth,
+                        .border_color = theme.ring});
+    }
+    const Color outer = painter.text_color();
+    if (look().state == State::kDisabled) {
+      painter.set_text_color(theme.disabled_text);
+    }
+    Widget::Paint(painter);
+    painter.set_text_color(outer);
+  }
+
+ protected:
+  void OnClick() override { value_.set(!value_.Peek()); }
+
+  bool on() const { return on_; }
+  // Of the corners of the box or pill.
+  virtual float Radius() const = 0;
+  virtual void PaintIndicator(Painter& painter, const Rect& rect) const = 0;
+
+  // The fill of the box or pill while the value is true.
+  Color OnFill(const Theme& theme) const {
+    switch (look().state) {
+      case State::kNormal:
+        break;
+      case State::kHovered:
+        return theme.accent_hovered;
+      case State::kPressed:
+        return theme.accent_pressed;
+      case State::kDisabled:
+        return theme.disabled_text;
+    }
+    return theme.accent;
+  }
+
+  // The box or pill while the value is false.
+  RoundedRect OffRect(const Theme& theme, const Rect& rect) const {
+    Color fill = theme.field;
+    if (look().state == State::kHovered) {
+      fill = theme.button_hovered;
+    } else if (look().state == State::kPressed) {
+      fill = theme.button_pressed;
+    } else if (look().state == State::kDisabled) {
+      fill = theme.button_disabled;
+    }
+    return {.rect = rect,
+            .radius = Radius(),
+            .fill = fill,
+            .border_width = style::kFieldBorderWidth,
+            .border_color = theme.field_border};
+  }
+
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    return LayOut(constraints.max, context).size;
+  }
+
+  // Puts the box and the label in the middle of the height.
+  void OnArrange(LayoutContext& context) override {
+    const Placement placement =
+      LayOut({.width = bounds().width, .height = bounds().height}, context);
+    const float top = bounds().y + std::max((bounds().height - placement.size.height) / 2, 0.0F);
+    indicator_y_ = top - bounds().y + placement.indicator_y;
+    children()[0]->Arrange({.x = bounds().x + LabelX(),
+                            .y = top + placement.label_y,
+                            .width = placement.label.width,
+                            .height = placement.label.height},
+                           context);
+  }
+
+ private:
+  // Where the parts go, relative to the top left corner of the content.
+  struct Placement {
+    Size size{};
+    Size label{};
+    float indicator_y = 0;
+    float label_y = 0;
+  };
+
+  float LabelX() const { return indicator_.width + (2 * kRingSpace) + style::kToggleLabelGap; }
+
+  Placement LayOut(Size max, LayoutContext& context) const {
+    const Widget& text = *children()[0];
+    const Size label = children()[0]->Measure(
+      {.max = {.width = std::max(max.width - LabelX(), 0.0F), .height = max.height}}, context);
+    const Size slot{.width = indicator_.width + (2 * kRingSpace),
+                    .height = indicator_.height + (2 * kRingSpace)};
+    // An empty label has no width.
+    if (label.width <= 0) {
+      return {.size = slot, .indicator_y = kRingSpace};
+    }
+    // The box or pill is centred on the first line.
+    const float line = text.line_height();
+    const float label_y = std::max((slot.height - line) / 2, 0.0F);
+    const float slot_y = std::max((line - slot.height) / 2, 0.0F);
+    return {.size = {.width = LabelX() + label.width,
+                     .height = std::max(label.height + (2 * label_y), slot_y + slot.height)},
+            .label = label,
+            .indicator_y = slot_y + kRingSpace,
+            .label_y = label_y};
+  }
+
+  const Size indicator_;
+  const Signal<bool> value_;
+  bool on_ = false;
+  float indicator_y_ = 0;  // Below the top of bounds().
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> value_effect_;
+};
+
+class CheckboxWidget final : public ToggleWidget {
+ public:
+  explicit CheckboxWidget(CheckboxOptions options)
+      : ToggleWidget(Role::kCheckbox,
+                     {.width = style::kCheckboxSize, .height = style::kCheckboxSize},
+                     options.checked, std::move(options.label), std::move(options.disabled)) {}
+
+ protected:
+  float Radius() const override { return style::kCheckboxRadius; }
+
+  void PaintIndicator(Painter& painter, const Rect& rect) const override {
+    const Theme& theme = painter.theme();
+    if (!on()) {
+      painter.DrawRect(OffRect(theme, rect));
+      return;
+    }
+    painter.DrawRect({.rect = rect, .radius = Radius(), .fill = OnFill(theme)});
+    const Color mark = look().state == State::kDisabled ? theme.button_disabled : theme.on_accent;
+    // The tick, in parts of the box.
+    const auto at = [&rect](float x, float y) {
+      return Point{.x = rect.x + (rect.width * x), .y = rect.y + (rect.height * y)};
+    };
+    const Point corner = at(0.42F, 0.70F);
+    painter.DrawStroke(
+      {.from = at(0.22F, 0.50F), .to = corner, .width = style::kTickWidth, .color = mark});
+    painter.DrawStroke(
+      {.from = corner, .to = at(0.78F, 0.32F), .width = style::kTickWidth, .color = mark});
+  }
+};
+
+class SwitchWidget final : public ToggleWidget {
+ public:
+  explicit SwitchWidget(SwitchOptions options)
+      : ToggleWidget(Role::kSwitch, {.width = style::kSwitchWidth, .height = style::kSwitchHeight},
+                     options.on, std::move(options.label), std::move(options.disabled)) {}
+
+ protected:
+  float Radius() const override { return style::kSwitchHeight / 2; }
+
+  void PaintIndicator(Painter& painter, const Rect& rect) const override {
+    const Theme& theme = painter.theme();
+    const bool disabled = look().state == State::kDisabled;
+    Color knob{};
+    if (on()) {
+      painter.DrawRect({.rect = rect, .radius = Radius(), .fill = OnFill(theme)});
+      knob = disabled ? theme.button_disabled : theme.on_accent;
+    } else {
+      painter.DrawRect(OffRect(theme, rect));
+      knob = disabled ? theme.disabled_text : theme.placeholder;
+    }
+    // The same number of pixels on every side of the knob, so that it stays in the middle.
+    const Rect inset =
+      painter.Snapped({.width = style::kSwitchKnobInset, .height = style::kSwitchKnobInset});
+    const float side = rect.height - (2 * inset.height);
+    const float x = on() ? rect.x + rect.width - inset.height - side : rect.x + inset.height;
+    painter.DrawRect({.rect = {.x = x, .y = rect.y + inset.height, .width = side, .height = side},
+                      .radius = side / 2,
+                      .fill = knob});
+  }
+};
+
+}  // namespace
+
+Element Checkbox(CheckboxOptions options) {
+  return Element(std::make_unique<CheckboxWidget>(std::move(options)));
+}
+
+Element Switch(SwitchOptions options) {
+  return Element(std::make_unique<SwitchWidget>(std::move(options)));
+}
+
+}  // namespace mimikit

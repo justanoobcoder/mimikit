@@ -39,7 +39,9 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CHECK(Contrast(theme.text, under) >= 4.5F);
     }
     // Marks need less than text.
-    CHECK(Contrast(theme.on_accent, theme.accent) >= 3);
+    for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
+      CHECK(Contrast(theme.on_accent, fill) >= 3);
+    }
     CHECK(Contrast(theme.accent, theme.background) >= 3);
     CHECK(Contrast(theme.ring, theme.background) >= 3);
     // Fainter on purpose.

@@ -1,4 +1,5 @@
-// A form: text fields, a password, a value that follows another, and a submit with Enter.
+// A form: text fields, a password, a checkbox, a switch, a value that follows another, and a submit
+// with Enter.
 
 #include <cstdlib>
 #include <iostream>
@@ -28,15 +29,18 @@ int main() {
   const ui::Signal<std::string> password("");
   const ui::Signal<std::string> note("");
   const ui::Signal<std::string> greeting("");
-  const ui::Computed<bool> incomplete(
-    [name, password] { return name.get().empty() || password.get().empty(); });
+  const ui::Signal<bool> agreed(false);
+  const ui::Signal<bool> newsletter(true);
+  const ui::Computed<bool> incomplete([name, password, agreed] {
+    return name.get().empty() || password.get().empty() || !agreed.get();
+  });
   const auto submit = [name, incomplete, greeting] {
     if (!incomplete.Peek()) {
       greeting.set("Xin chào, " + name.Peek() + "!");
     }
   };
 
-  app->OpenWindow({.title = "Biểu mẫu", .size = {.width = 420, .height = 400}}, [=] {
+  app->OpenWindow({.title = "Biểu mẫu", .size = {.width = 420, .height = 480}}, [=] {
     return ui::Column(
       {.gap = 12, .padding = 16}, ui::Text("Đăng ký", {.size = 24, .weight = 700}),
       Labeled("Tên",
@@ -46,6 +50,8 @@ int main() {
       Labeled("Ghi chú", ui::TextField({.value = note,
                                         .placeholder = "Nhập tên trước",
                                         .disabled = [name] { return name.get().empty(); }})),
+      ui::Switch({.on = newsletter, .label = "Nhận bản tin qua thư"}),
+      ui::Checkbox({.checked = agreed, .label = "Tôi đồng ý với điều khoản sử dụng"}),
       ui::Text(greeting),
       ui::Row({.gap = 8, .justify = ui::Justify::kEnd},
               ui::Button({.label = "Xoá",
@@ -54,6 +60,7 @@ int main() {
                               for (const auto& field : {name, password, note, greeting}) {
                                 field.set("");
                               }
+                              agreed.set(false);
                             }}),
               ui::Button({.label = "Gửi", .on_click = submit, .disabled = incomplete})));
   });

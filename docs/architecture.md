@@ -239,6 +239,11 @@ when disabled. Hover, press and focus change only what is drawn, so it asks for 
 differs from the last one. A `Button` is a `Pressable` around a `Text`, which it centers and paints in the disabled color
 when disabled.
 
+`Checkbox` and `Switch` share a `Pressable` (`src/ui/toggle.cpp`): a box or pill, room around it for the focus ring, and
+a `Text`. The box is centred on the first line of the label, whose height the `Text` tells by `Widget::line_height`.
+Strokes are not moved to pixels, so what goes inside a box is placed in the box as `Painter::Snapped` returns it, which
+keeps the tick and the knob in the same place in it at any scale.
+
 ### Layers
 
 A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it

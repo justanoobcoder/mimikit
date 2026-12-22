@@ -21,6 +21,7 @@
 #include "test_fonts.hpp"
 #include "text/shaper.hpp"
 #include "text/text_layout.hpp"
+#include "ui_test.hpp"
 #include "validated_renderer.hpp"
 
 namespace mimikit {
@@ -30,6 +31,7 @@ namespace {
 constexpr int kTolerance = 2;
 
 constexpr Size kSize{.width = 240, .height = 88};
+constexpr Size kToggles{.width = 344, .height = 168};
 
 // Draws `text` in black on white, wrapped to the frame.
 Image DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
@@ -129,6 +131,37 @@ TEST_CASE("strokes match the golden images") {
                    Stroke{{30, 10}, {35, 15}, 1.5F, {.alpha = 1}},
                    Stroke{{35, 15}, {40, 10}, 1.5F, {.alpha = 1}}};
     CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
+// Off and on, enabled and disabled, one with the focus ring and one with a label of two lines.
+TEST_CASE("checkboxes and switches match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const auto row = [](bool disabled) {
+    return Row({.gap = 8}, Checkbox({.label = "Tắt", .disabled = disabled}),
+               Checkbox({.checked = Signal(true), .label = "Bật", .disabled = disabled}),
+               Switch({.label = "Tắt", .disabled = disabled}),
+               Switch({.on = Signal(true), .label = "Bật", .disabled = disabled}));
+  };
+  TestWindow window(Column(
+    {.gap = 4, .padding = 8}, row(false), row(true),
+    Checkbox({.checked = Signal(true), .label = "Một nhãn đủ dài để phải xuống dòng thứ hai"}),
+    Switch({.label = "Một nhãn đủ dài để phải xuống dòng thứ hai"})));
+  window.Paint(kToggles.width, kToggles.height);
+  window.root.OnFocusChange(true);
+  window.root.OnKey({.key = Key::kTab});
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kToggles.width, kToggles.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kToggles.width * scale)),
+                          static_cast<uint32_t>(std::lround(kToggles.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("toggles-") + theme + suffix);
+    }
   }
 }
 

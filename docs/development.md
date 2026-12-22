@@ -29,7 +29,7 @@ point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it no
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, and a few strokes, and compares them with the PPM files in
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes, and checkboxes and switches, and compares them with the PPM files in
 `tests/golden`, at scale 1 and 1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking
 at the new pictures, update them:
 

@@ -51,8 +51,7 @@ Point Painter::Scrolled(Point point) const {
   return {.x = point.x - (offset.x / frame_.scale), .y = point.y - (offset.y / frame_.scale)};
 }
 
-Rect Painter::Shown(const Rect& rect) const {
-  const Point offset = states_.back().offset;
+Rect Painter::Snapped(const Rect& rect, Point offset) const {
   const float left = Pixel(rect.x) - offset.x;
   const float top = Pixel(rect.y) - offset.y;
   return {.x = left / frame_.scale,

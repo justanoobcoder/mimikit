@@ -23,6 +23,17 @@ inline constexpr float kUnderlineWidth = 1;  // Of a preedit.
 // Of the focus ring, which is inside the bounds of its widget.
 inline constexpr float kRingWidth = 2;
 
+// The box of a Checkbox and the pill of a Switch. They and the space around them are multiples of
+// 4, so that they are whole pixels at a scale of 1.25.
+inline constexpr float kCheckboxSize = 16;
+inline constexpr float kCheckboxRadius = 4;
+inline constexpr float kTickWidth = 2;
+inline constexpr float kSwitchWidth = 32;
+inline constexpr float kSwitchHeight = 16;
+inline constexpr float kSwitchKnobInset = 2;
+inline constexpr float kToggleRingGap = 2;   // Between them and their focus ring.
+inline constexpr float kToggleLabelGap = 4;  // After the focus ring.
+
 // How far Up and Down scroll.
 inline constexpr float kScrollLine = 40;
 // The indicator of the position of a Scroll, at its right edge.

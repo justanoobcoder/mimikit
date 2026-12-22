@@ -27,6 +27,14 @@ class TextWidget : public Widget {
     }
   }
 
+  float line_height() const override {
+    if (!layout_) {
+      return 0;
+    }
+    const TextLine& line = layout_->lines().front();
+    return line.ascent + line.descent;
+  }
+
   void Paint(Painter& painter) override {
     if (layout_) {
       painter.DrawText(*layout_, {.x = bounds().x, .y = bounds().y},

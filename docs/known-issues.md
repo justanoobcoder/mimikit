@@ -97,6 +97,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   microseconds with 100 bytes and 2 milliseconds with 10000 (release build). A paste may bring up to 1 MiB, after which
   every keystroke takes about 0.2 s. Nobody edits that much in one line, and a lower limit would cut texts silently.
 
+## Checkboxes and switches
+
+- **No mixed state** for a checkbox that stands for several, and **no animation**: the knob of a switch jumps.
+
 ## Vulkan
 
 - **The GPU is chosen before the window exists**, so `CreateTarget` can fail on a machine where the first choice cannot

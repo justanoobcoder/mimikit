@@ -37,6 +37,9 @@ class Painter {
   // Whether anything drawn within `rect` could be seen.
   bool Visible(const Rect& rect) const;
 
+  // Returns `rect` with its edges on the nearest physical pixels, as DrawRect moves them, for what
+  // is placed inside one.
+  Rect Snapped(const Rect& rect) const { return Snapped(rect, {}); }
   // Draws a rectangle with its edges moved to the nearest physical pixels, so that they are sharp
   // at any scale. Rectangles that share an edge still do.
   void DrawRect(RoundedRect rect);
@@ -52,9 +55,11 @@ class Painter {
     Point offset{};  // Of all clips together, in whole physical pixels.
   };
 
-  // Returns `rect` where it is shown in the window, on whole physical pixels. Its edges are rounded
-  // before the offset is taken off, so that it keeps its size while it scrolls.
-  Rect Shown(const Rect& rect) const;
+  // Returns `rect` on whole physical pixels, `offset` of them further up and left. Its edges are
+  // rounded before the offset is taken off, so that it keeps its size while it scrolls.
+  Rect Snapped(const Rect& rect, Point offset) const;
+  // Returns `rect` where it is shown in the window.
+  Rect Shown(const Rect& rect) const { return Snapped(rect, states_.back().offset); }
   // Returns where `point` is shown in the window, without moving it to a pixel.
   Point Scrolled(Point point) const;
   // Returns the physical pixel edge nearest to the logical `length`.

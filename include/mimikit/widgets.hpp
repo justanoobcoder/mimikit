@@ -77,6 +77,38 @@ struct TextFieldOptions {
 //   ui::TextField({.value = name, .placeholder = "Your name"})
 Element TextField(TextFieldOptions options);
 
+struct CheckboxOptions {
+  // Whether there is a tick: every click of the user sets it, and setting it moves the tick.
+  Signal<bool> checked{false};
+  // Beside the box; without one only the box is shown.
+  Prop<std::string> label{};
+  // A disabled checkbox is greyed out, ignores input and cannot have the focus. It still follows
+  // `checked`.
+  Prop<bool> disabled{false};
+};
+
+// A box with a tick or without, and a label that wraps. A click on the box or the label, or Space,
+// changes `checked`, as for a Button; Enter does not, and goes to the widgets around it.
+//
+//   const ui::Signal<bool> agreed(false);
+//   ui::Checkbox({.checked = agreed, .label = "I agree"})
+Element Checkbox(CheckboxOptions options);
+
+struct SwitchOptions {
+  // Whether the knob is at the right: every click of the user sets it, and setting it moves the
+  // knob.
+  Signal<bool> on{false};
+  // Beside the switch; without one only the switch is shown.
+  Prop<std::string> label{};
+  // As for a Checkbox.
+  Prop<bool> disabled{false};
+};
+
+// A switch for a setting that applies at once. It is used like a Checkbox.
+//
+//   ui::Switch({.on = wifi, .label = "Wi-Fi"})
+Element Switch(SwitchOptions options);
+
 // Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
 // Row.
 enum class Align : uint8_t {

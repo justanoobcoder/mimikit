@@ -39,7 +39,16 @@ struct LayoutContext {
 };
 
 // What a widget is to assistive technology.
-enum class Role : uint8_t { kGroup, kText, kButton, kTextField, kList, kDialog };
+enum class Role : uint8_t {
+  kGroup,
+  kText,
+  kButton,
+  kTextField,
+  kList,
+  kDialog,
+  kCheckbox,
+  kSwitch,
+};
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
@@ -71,6 +80,8 @@ class Widget {
   // Gives the widget its place, and arranges its children in it. Does nothing if neither the place
   // nor anything in the widget changed. A widget must arrange all of its children.
   void Arrange(const Rect& rect, LayoutContext& context);
+  // The height of the first line of a widget that shows lines of text, after Measure; 0 otherwise.
+  virtual float line_height() const { return 0; }
   // Draws the widget and its children, after Arrange. A child is left out if neither it nor
   // anything below it is where the painter draws.
   virtual void Paint(Painter& painter);

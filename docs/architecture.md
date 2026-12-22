@@ -583,8 +583,21 @@ A `MenuButton` is a `MenuOwner` around one button that looks and is clicked like
 opens the menu below itself, and draws the button pressed while the menu is open. A press on it then only closes the
 popup, as any press in the window does. The `MenuOwner` calls `DropInput` when disabled, which closes the menu.
 
-`ContextMenu`, `MenuButton` and the greyed label of a menu wrap one child that layout cannot tell from them
+`ContextMenu`, `MenuButton`, `Tooltip` and the greyed label of a menu wrap one child that layout cannot tell from them
 (`OneChild`, `src/ui/one_child.hpp`).
+
+### Tooltips
+
+A tooltip is not a popup, of which there is only one at a time, but drawn by the `Root` above everything else. It takes
+no part in layout, hit testing or focus. The widget of a `Tooltip` only has the text, in `Widget::tooltip`; the `Root`
+looks for the nearest one at or above the widget under the pointer. A widget that takes the pointer from what is in it,
+as a `ListView` does from rows with nothing to focus, says what is there in `Widget::Beneath`.
+
+The delay starts when the pointer comes onto such a widget, and again with every move on it. A timer cannot be taken
+back, so there is one at a time: `Paint` decides whether it is time, and if the pointer moved meanwhile, asks for
+another one. So a resting pointer wakes the window at most twice, and a shown tooltip not at all. A press, key or wheel
+dismisses it until the pointer is over the tooltip of another widget or of none, which `UpdateHover` notices, also when
+a popup or a dialog opens or a widget moves away.
 
 ## Closing a window
 

@@ -66,6 +66,12 @@ inline constexpr float kArrowSize = 4;
 inline constexpr float kArrowWidth = 1.5F;
 inline constexpr float kArrowGap = 6;  // After the label of a MenuButton.
 
+// Of a Tooltip: the width it wraps at, the space around its text and between it and its widget.
+inline constexpr float kTooltipMaxWidth = 280;
+inline constexpr float kTooltipPaddingX = 8;
+inline constexpr float kTooltipPaddingY = 4;
+inline constexpr float kTooltipGap = 4;
+
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;
 inline constexpr float kListHeight = 240;

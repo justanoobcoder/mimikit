@@ -78,6 +78,8 @@ class Root {
   void RequestPaste(const Widget& widget);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
+  // For the widgets: the text of the tooltip of `widget` changed.
+  void TooltipChanged(const Widget& widget);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
@@ -91,6 +93,14 @@ class Root {
   void OpenLayer(Widget& top, const Widget& owner);
 
  private:
+  // The tooltip of the widget under the pointer. It waits while `since` is set, else it is shown or
+  // was dismissed, and stays so until the pointer is over the tooltip of another widget or of none.
+  struct TooltipState {
+    Widget* owner = nullptr;
+    std::optional<std::chrono::steady_clock::time_point> since{};  // When the pointer last moved.
+    bool shown = false;
+  };
+
   // Where in the tree order a widget was that lost the focus. Ids, as it and the widgets around it
   // may be destroyed.
   struct Place {
@@ -143,6 +153,16 @@ class Root {
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);
   void CancelPress();
+  // Returns the widget whose tooltip is under the pointer: the nearest one at or above what is
+  // there that has one, or null.
+  Widget* TooltipOwner() const;
+  void SetTooltip(const TooltipState& state);
+  // The pointer moved: the delay of a tooltip that is not shown yet starts again.
+  void RestTooltip();
+  // Has a frame painted at `when`, unless one is already to come, which then asks again.
+  void WakeForTooltip(std::chrono::steady_clock::time_point when);
+  // Shows the tooltip if it is time, and draws it over everything else.
+  void PaintTooltipLayer(Painter& painter, Size window);
 
   Shaper& shaper_;
   RootHost& host_;
@@ -168,6 +188,8 @@ class Root {
   bool reveal_focus_ = false;       // The next Paint scrolls to the focused widget.
   bool window_focused_ = false;
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
+  TooltipState tooltip_;
+  std::chrono::steady_clock::time_point tooltip_wake_{};  // Of the latest InvalidateAt for it.
   // Destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;
 };

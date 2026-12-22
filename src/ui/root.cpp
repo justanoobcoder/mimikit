@@ -7,6 +7,7 @@
 
 #include "mimikit/signal.hpp"
 #include "ui/painter.hpp"
+#include "ui/tooltip.hpp"
 
 namespace mimikit {
 namespace {
@@ -95,6 +96,9 @@ void Root::OnPointer(const PointerEvent& event) {
   UpdateHover();
   if (event.action == PointerAction::kPress) {
     keyboard_ = false;
+    SetTooltip({.owner = TooltipOwner()});
+  } else if (event.action == PointerAction::kMove && pressed_ == nullptr) {
+    RestTooltip();
   }
   // A press beside a dialog does nothing, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
@@ -134,6 +138,7 @@ void Root::OnPointer(const PointerEvent& event) {
 
 void Root::OnScroll(const ScrollEvent& event) {
   const Batch batch;
+  SetTooltip({.owner = TooltipOwner()});
   // Not the hovered widget, which is none while a press is elsewhere.
   for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
        widget = widget->parent()) {
@@ -147,6 +152,7 @@ void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
   if (event.pressed) {
     keyboard_ = true;
+    SetTooltip({.owner = TooltipOwner()});
     // The key may come before the first frame of a layer or popup.
     FocusFirst(false);
   }
@@ -255,6 +261,7 @@ void Root::Paint(Size size, Frame& frame) {
   for (const Layer& layer : layers_) {
     layer.top->Paint(painter);
   }
+  PaintTooltipLayer(painter, size);
 }
 
 void Root::Arrange(Size size, LayoutContext& context) {
@@ -369,6 +376,10 @@ void Root::DropInput(const Widget& top) {
 }
 
 void Root::Detach(const Widget& top) {
+  // Before the layers go, which IsWithin follows.
+  if (IsWithin(tooltip_.owner, top)) {
+    SetTooltip({});
+  }
   if (!layers_.empty()) {
     CloseLayers(top);
   }
@@ -481,12 +492,80 @@ void Root::UpdateHover() {
     hit = nullptr;
   }
   SetHover(hit);
+  if (tooltip_.owner != nullptr && TooltipOwner() != tooltip_.owner) {
+    SetTooltip({});
+  }
   // A press keeps the shape of its widget, also while the pointer is outside of it.
   const Widget* shaping = pressed_ != nullptr ? pressed_ : hovered_;
   const CursorShape cursor = shaping != nullptr ? shaping->cursor() : CursorShape::kDefault;
   if (cursor != cursor_) {
     cursor_ = cursor;
     host_.SetCursor(cursor);
+  }
+}
+
+Widget* Root::TooltipOwner() const {
+  Widget* widget = hovered_;
+  if (widget == nullptr || !pointer_) {
+    return nullptr;
+  }
+  for (Widget* next = widget->Beneath(widget->FromWindow(*pointer_)); next != widget;
+       next = widget->Beneath(widget->FromWindow(*pointer_))) {
+    widget = next;
+  }
+  while (widget != nullptr && widget->tooltip() == nullptr) {
+    widget = widget->parent();
+  }
+  return widget;
+}
+
+void Root::SetTooltip(const TooltipState& state) {
+  if (tooltip_.shown) {
+    Invalidate();
+  }
+  tooltip_ = state;
+}
+
+void Root::RestTooltip() {
+  Widget* owner = TooltipOwner();
+  if (owner == tooltip_.owner && !tooltip_.since) {
+    return;  // Shown or dismissed, or there is none.
+  }
+  SetTooltip({.owner = owner});
+  if (owner != nullptr) {
+    tooltip_.since = host_.Now();
+    WakeForTooltip(*tooltip_.since + kTooltipDelay);
+  }
+}
+
+void Root::WakeForTooltip(std::chrono::steady_clock::time_point when) {
+  // A timer cannot be taken back, so there is one at a time.
+  if (host_.Now() >= tooltip_wake_) {
+    tooltip_wake_ = when;
+    host_.InvalidateAt(when);
+  }
+}
+
+void Root::PaintTooltipLayer(Painter& painter, Size window) {
+  if (tooltip_.since) {
+    const auto due = *tooltip_.since + kTooltipDelay;
+    if (painter.now() >= due) {
+      tooltip_.since.reset();
+      tooltip_.shown = true;
+    } else {
+      WakeForTooltip(due);
+    }
+  }
+  if (tooltip_.shown) {
+    const Rect child =
+      SeenPart(*tooltip_.owner, std::nullopt, {.width = window.width, .height = window.height});
+    PaintTooltip(painter, shaper_, *tooltip_.owner->tooltip(), child, window);
+  }
+}
+
+void Root::TooltipChanged(const Widget& widget) {
+  if (&widget == tooltip_.owner && tooltip_.shown) {
+    Invalidate();
   }
 }
 

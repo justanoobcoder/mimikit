@@ -135,6 +135,14 @@ class Widget {
   // the point are not asked.
   virtual Widget* HitTest(Point point);
 
+  // Tooltips, which the Root shows.
+
+  // The text of the tooltip of this widget and all in it, which may be empty; null without one.
+  virtual const std::string* tooltip() const { return nullptr; }
+  // For a widget that HitTest returns in place of what is in it: returns the deepest widget at
+  // `point` all the same, for its tooltip, or this one.
+  virtual Widget* Beneath(Point /*point*/) { return this; }
+
   // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy
   // its own widget or one above it: effects, which may, run after it.
 
@@ -236,6 +244,8 @@ class Widget {
   // while there is another one, and then OnPopupClosed is not called.
   bool OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
+  // The text of tooltip() changed.
+  void TooltipChanged();
   // The time, for a handler; Painter::now is that of a frame. The epoch while no Root shows the
   // widget.
   std::chrono::steady_clock::time_point Now() const;

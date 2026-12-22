@@ -650,6 +650,21 @@ struct MenuButtonOptions {
 //   }})
 Element MenuButton(MenuButtonOptions options);
 
+// Shows `child` as it is, with a tooltip on it: once the pointer has rested on the child, or on
+// anything in it, for half a second, `text` shows below the child, or above it without room there.
+// It wraps at a maximum width and stays inside the window, past whose edges it cannot reach.
+//
+// It hides when the pointer leaves the child, on a press, a key or the wheel, when a popup or a
+// dialog opens, and when the child goes away, and it comes back once the pointer has left the child
+// and rests on it again. It takes no input: what is below it keeps the pointer. The keyboard focus
+// shows none.
+//
+// `text` is a string, or a signal, computed or function that the widget follows. An empty one shows
+// nothing. Of nested tooltips the innermost one is shown, even if it is empty.
+//
+//   ui::Tooltip(ui::Button({.label = "Save"}), "Write the file to disk")
+Element Tooltip(Element child, Prop<std::string> text);
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_WIDGETS_HPP_

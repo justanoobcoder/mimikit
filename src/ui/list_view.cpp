@@ -82,6 +82,13 @@ class ListWidget : public Widget {
     return this;
   }
 
+  Widget* Beneath(Point point) override {
+    const std::optional<size_t> child = bar_.Contains(point) ? std::nullopt : ChildAt(point.y);
+    Widget* hit =
+      child ? children()[*child]->HitTest({.x = point.x, .y = point.y + offset_}) : nullptr;
+    return hit != nullptr ? hit : this;
+  }
+
   bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
 
   void OnPointer(const PointerEvent& event) override {

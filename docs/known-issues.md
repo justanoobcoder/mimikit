@@ -144,6 +144,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The keys open the menu of a row of a `ListView` only if the row as a whole has it**, not one of several widgets in
   the row.
 
+## Tooltips
+
+- **The keyboard focus shows no tooltip**, only the pointer does.
+- **A tooltip does not reach past its window**, so in a small one it may cover its widget. Popups have their own.
+
 ## Vulkan
 
 - **The GPU is chosen before the window exists**, so `CreateTarget` can fail on a machine where the first choice cannot

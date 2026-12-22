@@ -1,6 +1,7 @@
 // Compares whole pictures of text with the ones in tests/golden, on lavapipe and with fixed fonts.
 // See "Golden images" in docs/development.md for how to update them.
 
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,7 @@ constexpr int kTolerance = 2;
 constexpr Size kSize{.width = 240, .height = 88};
 constexpr Size kToggles{.width = 344, .height = 168};
 constexpr Size kRanges{.width = 200, .height = 136};
+constexpr Size kTips{.width = 336, .height = 104};
 
 // Draws `text` in black on white, wrapped to the frame.
 Snapshot DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
@@ -183,6 +185,29 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
     Frame frame = window.Paint(kRanges.width, kRanges.height, scale);
     frame.pixel_size = {static_cast<uint32_t>(std::lround(kRanges.width * scale)),
                         static_cast<uint32_t>(std::lround(kRanges.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
+// A menu button, and the tooltip of a button, which is drawn over what is below it.
+TEST_CASE("menu buttons and tooltips match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  TestWindow window(Column(
+    {.gap = 8, .padding = 8, .align = Align::kStart},
+    Row({.gap = 8}, MenuButton({.label = "Tệp"}), MenuButton({.label = "Sửa", .disabled = true}),
+        Tooltip(Button({.label = "Lưu"}),
+                "Ghi tệp xuống đĩa. Chữ dài thì tự xuống dòng như thế này.")),
+    Text("Chữ ở bên dưới bị che đi")));
+  window.Paint(kTips.width, kTips.height);
+  Send(window, PointerAction::kMove, 186, 22);
+  window.host.now += std::chrono::seconds(1);
+  for (const auto& [name, scale] : {std::pair{"tooltip-1.00", 1.0F}, {"tooltip-1.25", 1.25F}}) {
+    Frame frame = window.Paint(kTips.width, kTips.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kTips.width * scale)),
+                        static_cast<uint32_t>(std::lround(kTips.height * scale))};
     CheckGolden(renderer.Draw(frame), name);
   }
 }

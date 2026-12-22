@@ -273,6 +273,17 @@ ui::MenuButton({.label = "Edit", .items = [name] {
 }})
 ```
 
+## Tooltips
+
+`Tooltip` shows a text once the pointer has rested on a widget for half a second, also on a disabled one:
+
+```cpp
+ui::Tooltip(ui::Button({.label = "Save", .disabled = unchanged}), "Write the file to disk")
+```
+
+The text can be a signal or a function; while it is empty nothing shows. The tooltip is drawn in the window, below the
+widget or above it, and takes no input.
+
 ## Changing structure
 
 Props change what a widget shows. To add and remove widgets, use `If` and `For`:

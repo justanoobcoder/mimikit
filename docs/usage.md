@@ -114,6 +114,21 @@ ui::Column({},
 
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.
 
+`ListView` shows a list that may be very long, because only the rows in view exist. Its items, key and builder are those
+of a `For`, see below. It scrolls by itself, and the user can select a row if it is given a signal for the key of that
+row:
+
+```cpp
+const ui::Signal<std::optional<int>> selected{std::nullopt};
+ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
+                      [](ui::Signal<File> file) {
+                        return ui::Text([file] { return file.get().name; });
+                      },
+                      {.selected = selected, .on_activate = [](int id) { OpenFile(id); }}));
+```
+
+A row is destroyed when it leaves the view, so what it must remember belongs in a signal of the app.
+
 ## Changing structure
 
 Props change what a widget shows. To add and remove widgets, use `If` and `For`:

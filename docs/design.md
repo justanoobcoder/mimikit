@@ -97,6 +97,8 @@ int main() {
 - Changing structure is explicit: `If(condition, builder)`, `For(items, key, builder)`, and `ListView` for long lists,
   which only creates visible rows. The builder of a `For` gets a `Signal<T>` of its item, so an item that changes but
   keeps its key updates its row in place instead of building it again.
+- The rows of a `ListView` may have different heights. It keeps its position as a row and a distance from it, which needs
+  neither estimated heights nor a table of measured ones; the price is that the position indicator is approximate.
 - `If` and `For` are transparent: a `Column` or `Row` places their content as its own children, so a hidden `If` leaves
   no gap. There is no else branch; a second `If` does that.
 - Container functions are thin templates that collect children and call a non-template function.

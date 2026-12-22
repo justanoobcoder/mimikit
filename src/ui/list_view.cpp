@@ -1,0 +1,552 @@
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "core/input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/scrolling.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+namespace {
+
+// The rows are arranged in coordinates of the content that start anywhere, relative to the top of
+// the list. Once the view is this far from 0, they are moved back, before a float gets too coarse
+// for them; by a multiple of kRebaseStep, which is whole physical pixels at every scale (they are
+// multiples of 1/120), so that nothing is rounded differently.
+constexpr float kRebaseDistance = 20000;
+constexpr float kRebaseStep = 120;
+
+// Its children are the rows in view and one more on each side, for Tab to go to, in the order of
+// the items. A row out of view that has the focus stays too, as the first or last child.
+//
+// Heights are only known of rows that exist, so a position is a row and a distance from it: the
+// anchor, the first row in view. All else is placed from there.
+class ListWidget : public Widget {
+ public:
+  explicit ListWidget(std::unique_ptr<detail::ListRows> rows)
+      : Widget(Role::kList), rows_(std::move(rows)) {
+    if (rows_->is_constant()) {
+      rows_->Update();
+    } else {
+      items_effect_.emplace([this] { Sync(); });
+    }
+    if (rows_->selectable()) {
+      selected_effect_.emplace([this] { FollowSelected(); });
+    }
+  }
+
+  Point scroll_offset() const override { return {.y = offset_}; }
+  bool clips_children() const override { return true; }
+
+  // Like a Scroll if no row can be selected.
+  bool focusable() const override {
+    if (rows_->selectable()) {
+      return rows_->count() > 0;
+    }
+    return (CanScroll(-1) || CanScroll(1)) &&
+           !std::ranges::any_of(children(), [](const auto& row) { return HasFocusable(*row); });
+  }
+
+  // What cannot take the focus leaves the pointer to the list.
+  Widget* HitTest(Point point) override {
+    if (!Contains(bounds(), point)) {
+      return nullptr;
+    }
+    const std::optional<size_t> child = ChildAt(point.y);
+    if (child) {
+      Widget* hit = children()[*child]->HitTest({.x = point.x, .y = point.y + offset_});
+      for (const Widget* widget = hit; widget != nullptr && widget != this;
+           widget = widget->parent()) {
+        if (widget->focusable()) {
+          return hit;
+        }
+      }
+    }
+    return this;
+  }
+
+  void OnPointer(const PointerEvent& event) override {
+    if (event.action != PointerAction::kPress || event.button != PointerButton::kPrimary) {
+      return;
+    }
+    const std::optional<size_t> child = ChildAt(event.position.y);
+    if (!child) {
+      return;
+    }
+    const size_t index = indices_[*child];
+    if (rows_->selectable() && index != selected_) {
+      // A row that is partly in view stays there, for the second click to hit it too.
+      clicked_ = true;
+      rows_->Select(index);
+    }
+    if (event.clicks == 2) {
+      rows_->Activate(index);
+    }
+  }
+
+  bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
+
+  bool OnKey(const KeyEvent& event) override {
+    if (!event.pressed || HasCommandModifier(event.modifiers) || rows_->count() == 0) {
+      return false;
+    }
+    return rows_->selectable() ? OnSelectKey(event) : OnScrollKey(event.key);
+  }
+
+  void OnFocusChange(bool /*focused*/, bool ring) override {
+    if (ring != ring_) {
+      ring_ = ring;
+      RequestPaint();
+    }
+  }
+
+  Rect Reveal(const Rect& area) override {
+    for (size_t i = 0; i < children().size(); ++i) {
+      const Rect& row = children()[i]->bounds();
+      if ((i < front_ || i > back_) && area.y >= row.y && area.y < row.y + row.height) {
+        // A row that is only kept for its focus: go to where it belongs.
+        GoTo(indices_[i]);
+        return PartInView(area, bounds(), row.y - bounds().y);
+      }
+    }
+    ScrollBy(RevealDistance(area, bounds().y + offset_, bounds().height));
+    return PartInView(area, bounds(), offset_);
+  }
+
+  void Paint(Painter& painter) override {
+    painter.PushClip(bounds(), scroll_offset());
+    if (const auto row = std::ranges::find(indices_, selected_); row != indices_.end()) {
+      const auto child = static_cast<size_t>(row - indices_.begin());
+      painter.DrawRect({.rect = children()[child]->bounds(), .fill = style::kSelectionColor});
+    }
+    Widget::Paint(painter);
+    painter.PopClip();
+    PaintIndicator(painter);
+    if (ring_) {
+      painter.DrawRect(
+        {.rect = bounds(), .border_width = style::kRingWidth, .border_color = style::kRingColor});
+    }
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& constraints, LayoutContext& /*context*/) override {
+    const Size max = constraints.max;
+    return {.width = std::isfinite(max.width) ? max.width : style::kListWidth,
+            .height = std::isfinite(max.height) ? max.height : style::kListHeight};
+  }
+
+  void OnArrange(LayoutContext& context) override {
+    placed_ = true;
+    Layout layout(*this, context);
+    const size_t count = rows_->count();
+    if (count == 0) {
+      anchor_ = 0;
+      anchor_top_ = 0;
+      offset_ = 0;
+      front_ = 0;
+      back_ = 0;
+      layout.Finish(1, 0);
+      return;
+    }
+    anchor_ = std::min(anchor_, count - 1);
+    if (const std::optional<size_t> index = std::exchange(reveal_, std::nullopt)) {
+      MoveAnchorToShow(std::min(*index, count - 1), layout);
+    }
+
+    const float view = bounds().height;
+    FindAnchor(layout);
+    size_t last = anchor_;
+    float end = anchor_top_ + layout.Height(last);
+    while (last + 1 < count && end < offset_ + view) {
+      end += layout.Height(++last);
+    }
+    if (end < offset_ + view) {
+      // The view is past the end.
+      offset_ = end - view;
+      FindAnchor(layout);
+    }
+
+    size_t first = anchor_;
+    float top = anchor_top_;
+    if (first > 0) {
+      top -= layout.Height(--first);
+    }
+    if (last + 1 < count) {
+      ++last;
+    }
+    if (std::abs(offset_) > kRebaseDistance) {
+      const float distance = std::round(offset_ / kRebaseStep) * kRebaseStep;
+      offset_ -= distance;
+      anchor_top_ -= distance;
+      top -= distance;
+    }
+    layout.Finish(first, last);
+    PlaceRows(first, last, top, layout);
+  }
+
+ private:
+  // The rows while they are arranged. Makes those that are asked for.
+  class Layout {
+   public:
+    Layout(ListWidget& list, LayoutContext& context) : list_(list), context_(context) {
+      for (size_t i = 0; i < list.indices_.size(); ++i) {
+        rows_.emplace(list.indices_[i], Row{.widget = list.children()[i].get(), .place = i});
+      }
+    }
+
+    // Returns the height of the row at `index`.
+    float Height(size_t index) {
+      const auto [row, added] = rows_.try_emplace(index);
+      if (added) {
+        row->second.made = Untracked([&] { return list_.rows_->Build(index); }).Take();
+        row->second.widget = row->second.made.get();
+      }
+      const float width = list_.bounds().width;
+      return row->second.widget
+        ->Measure({.min = {.width = width}, .max = {.width = width, .height = kUnbounded}},
+                  context_)
+        .height;
+    }
+
+    // Makes the rows from `first` to `last` the children of the list, and those with the focus.
+    void Finish(size_t first, size_t last) {
+      for (size_t index = first; index <= last; ++index) {
+        Height(index);
+      }
+      const size_t old_count = list_.children().size();
+      std::vector<std::unique_ptr<Widget>> added;
+      std::vector<size_t> order;
+      std::vector<size_t> gone;
+      list_.indices_.clear();
+      for (auto& [index, row] : rows_) {
+        if ((index < first || index > last) &&
+            (row.made != nullptr || !row.widget->HasFocusWithin())) {
+          gone.push_back(index);
+          continue;
+        }
+        list_.indices_.push_back(index);
+        if (row.made != nullptr) {
+          order.push_back(old_count + added.size());
+          added.push_back(std::move(row.made));
+        } else {
+          order.push_back(row.place);
+        }
+      }
+      list_.SetChildrenInArrange(std::move(added), order);
+      for (const size_t index : gone) {
+        list_.rows_->Forget(index);
+      }
+    }
+
+    LayoutContext& context() { return context_; }
+
+   private:
+    struct Row {
+      Widget* widget = nullptr;
+      size_t place = 0;                // In the children of the list, unless it is new.
+      std::unique_ptr<Widget> made{};  // A new row, until it is among the children.
+    };
+
+    ListWidget& list_;
+    LayoutContext& context_;
+    std::map<size_t, Row> rows_;
+  };
+
+  // Makes the first row in view the anchor again, after the view or a height has changed. A view
+  // above the first row is moved to it.
+  void FindAnchor(Layout& layout) {
+    while (anchor_ > 0 && anchor_top_ > offset_) {
+      anchor_top_ -= layout.Height(--anchor_);
+    }
+    offset_ = std::max(offset_, anchor_ == 0 ? anchor_top_ : offset_);
+    while (anchor_ + 1 < rows_->count() && anchor_top_ + layout.Height(anchor_) <= offset_) {
+      anchor_top_ += layout.Height(anchor_++);
+    }
+  }
+
+  // Moves the view as little as needed to show the row at `index`.
+  void MoveAnchorToShow(size_t index, Layout& layout) {
+    FindAnchor(layout);
+    const float view_end = offset_ + bounds().height;
+    float top = anchor_top_;
+    size_t row = anchor_;
+    while (row < index && top < view_end) {
+      top += layout.Height(row++);
+    }
+    const float height = layout.Height(index);
+    if (row == index && top >= offset_ && top + height <= view_end) {
+      return;
+    }
+    // At the top if it is above the view or higher than that, or else at the bottom.
+    const bool above = index <= anchor_ || height > bounds().height;
+    anchor_ = index;
+    anchor_top_ = above ? offset_ : view_end - height;
+  }
+
+  // Arranges the children, of which those from `first` to `last` follow each other from `top` on.
+  void PlaceRows(size_t first, size_t last, float top, Layout& layout) {
+    const auto place = [&](size_t child, float y) {
+      const float height = layout.Height(indices_[child]);
+      children()[child]->Arrange(
+        {.x = bounds().x, .y = bounds().y + y, .width = bounds().width, .height = height},
+        layout.context());
+      return height;
+    };
+    front_ = static_cast<size_t>(std::ranges::lower_bound(indices_, first) - indices_.begin());
+    back_ = front_ + (last - first);
+    // Kept rows are next to the others, where the view does not get without a new layout.
+    float above = top;
+    for (size_t child = front_; child > 0; --child) {
+      above -= layout.Height(indices_[child - 1]);
+      place(child - 1, above);
+    }
+    for (size_t child = front_; child < children().size(); ++child) {
+      top += place(child, top);
+    }
+  }
+
+  // Follows the items: rows whose items are gone are destroyed, and the anchor stays where it is.
+  void Sync() {
+    const size_t old_count = rows_->count();
+    const std::vector<size_t> from = rows_->Update();
+    const detail::UntrackedScope untracked;
+    std::vector<size_t> to(old_count, detail::kNewRow);
+    for (size_t i = 0; i < from.size(); ++i) {
+      if (from[i] != detail::kNewRow) {
+        to[from[i]] = i;
+      }
+    }
+    // At the very top, new rows above are to be seen.
+    if (anchor_ != 0 || offset_ > anchor_top_) {
+      while (anchor_ < old_count && to[anchor_] == detail::kNewRow) {
+        ++anchor_;  // The next one takes the place of a row that is gone.
+      }
+      anchor_ = anchor_ < old_count ? to[anchor_] : from.size();
+    }
+    if (reveal_) {
+      reveal_ = *reveal_ < old_count && to[*reveal_] != detail::kNewRow
+                  ? std::optional(to[*reveal_])
+                  : std::nullopt;
+    }
+    std::map<size_t, size_t> places;  // Of the children that stay, by their new index.
+    for (size_t child = 0; child < indices_.size(); ++child) {
+      if (const size_t index = to[indices_[child]]; index != detail::kNewRow) {
+        places.emplace(index, child);
+      }
+    }
+    indices_.clear();
+    std::vector<size_t> order;
+    for (const auto& [index, child] : places) {
+      indices_.push_back(index);
+      order.push_back(child);
+    }
+    SetChildren({}, order);
+    placed_ = false;
+    RequestLayout();
+    // An item that was selected before it came is shown.
+    const bool missing = !selected_;
+    selected_ = rows_->Selected();
+    if (missing && selected_) {
+      GoTo(*selected_);
+    }
+  }
+
+  void FollowSelected() {
+    const std::optional<size_t> selected = rows_->Selected();
+    const bool clicked = std::exchange(clicked_, false);
+    if (selected == selected_ && !initial_) {
+      return;
+    }
+    initial_ = false;
+    selected_ = selected;
+    if (selected_ && !clicked) {
+      GoTo(*selected_);
+    }
+    RequestPaint();
+  }
+
+  // Has the next layout show the row at `index`.
+  void GoTo(size_t index) {
+    reveal_ = index;
+    placed_ = false;
+    RequestLayout();
+  }
+
+  // Returns the child whose row is shown at `y`.
+  std::optional<size_t> ChildAt(float y) const {
+    const float content = y + offset_;
+    const auto row = std::ranges::find_if(children(), [content](const auto& child) {
+      return content >= child->bounds().y && content < child->bounds().y + child->bounds().height;
+    });
+    return row != children().end() ? std::optional<size_t>(row - children().begin()) : std::nullopt;
+  }
+
+  // The edges of a row, in the coordinates of offset_.
+  float Top(size_t child) const { return children()[child]->bounds().y - bounds().y; }
+  float End(size_t child) const { return Top(child) + children()[child]->bounds().height; }
+
+  // Returns `offset` within what can be scrolled to, as far as the rows that exist tell.
+  float Limit(float offset) const {
+    if (indices_[back_] + 1 == rows_->count()) {
+      offset = std::min(offset, End(back_) - bounds().height);
+    }
+    return indices_[front_] == 0 ? std::max(offset, Top(front_)) : offset;
+  }
+
+  bool CanScroll(float delta) const {
+    // Less than this is rounding.
+    constexpr float kLeast = 0.01F;
+    return placed_ && !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeast;
+  }
+
+  // Returns whether there was anywhere to go.
+  bool ScrollBy(float delta) {
+    if (rows_->count() == 0 || delta == 0) {
+      return false;
+    }
+    if (!placed_) {
+      offset_ += delta;  // Limited by the layout that is due.
+      return true;
+    }
+    if (!CanScroll(delta)) {
+      return false;
+    }
+    offset_ = Limit(offset_ + delta);
+    size_t child = front_;
+    while (child < back_ && End(child) <= offset_) {
+      ++child;
+    }
+    anchor_ = indices_[child];
+    anchor_top_ = Top(child);
+    const bool above = indices_[front_] == 0 || offset_ >= End(front_);
+    const bool below =
+      indices_[back_] + 1 == rows_->count() || offset_ + bounds().height <= Top(back_);
+    if (above && below) {
+      RequestPaint();
+    } else {
+      placed_ = false;
+      RequestLayout();
+    }
+    return true;
+  }
+
+  bool OnScrollKey(Key key) {
+    const float page = std::max(bounds().height - style::kScrollLine, style::kScrollLine);
+    switch (key) {
+      case Key::kUp:
+        return ScrollBy(-style::kScrollLine);
+      case Key::kDown:
+        return ScrollBy(style::kScrollLine);
+      case Key::kPageUp:
+        return ScrollBy(-page);
+      case Key::kPageDown:
+        return ScrollBy(page);
+      case Key::kHome:
+      case Key::kEnd:
+        if (!CanScroll(key == Key::kHome ? -1 : 1)) {
+          return false;
+        }
+        GoTo(key == Key::kHome ? 0 : rows_->count() - 1);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  bool OnSelectKey(const KeyEvent& event) {
+    const size_t last = rows_->count() - 1;
+    const auto page =
+      static_cast<size_t>(std::max(std::floor(bounds().height / AverageHeight()) - 1, 1.0F));
+    size_t next = 0;
+    switch (event.key) {
+      case Key::kUp:
+        next = selected_ ? *selected_ - std::min<size_t>(*selected_, 1) : last;
+        break;
+      case Key::kDown:
+        next = selected_ ? std::min(*selected_ + 1, last) : 0;
+        break;
+      case Key::kPageUp:
+        next = selected_ ? *selected_ - std::min(*selected_, page) : 0;
+        break;
+      case Key::kPageDown:
+        next = selected_ ? std::min(*selected_ + page, last) : last;
+        break;
+      case Key::kHome:
+        next = 0;
+        break;
+      case Key::kEnd:
+        next = last;
+        break;
+      case Key::kEnter:
+        if (selected_ && !event.repeated) {
+          rows_->Activate(*selected_);
+        }
+        return selected_.has_value();
+      default:
+        return false;
+    }
+    rows_->Select(next);
+    // Also if it was selected, but out of view.
+    GoTo(next);
+    return true;
+  }
+
+  // Of the rows that exist.
+  float AverageHeight() const {
+    float sum = 0;
+    for (const std::unique_ptr<Widget>& row : children()) {
+      sum += row->bounds().height;
+    }
+    return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
+  }
+
+  // The rows that do not exist count as average ones. Exact at both ends.
+  void PaintIndicator(Painter& painter) const {
+    if (indices_.empty()) {
+      return;
+    }
+    const float average = AverageHeight();
+    const float before = (static_cast<float>(indices_[front_]) * average) + offset_ - Top(front_);
+    const float after = (static_cast<float>(rows_->count() - 1 - indices_[back_]) * average) +
+                        std::max(End(back_) - offset_ - bounds().height, 0.0F);
+    PaintScrollIndicator(painter, bounds(), before + bounds().height + after, before);
+  }
+
+  const std::unique_ptr<detail::ListRows> rows_;
+  std::vector<size_t> indices_;  // Of the items that the children show, ascending.
+  // The first and last child of those that follow each other; the others are kept for their focus.
+  size_t front_ = 0;
+  size_t back_ = 0;
+  size_t anchor_ = 0;
+  float anchor_top_ = 0;  // Of the anchor, in the same coordinates as offset_.
+  float offset_ = 0;
+  bool placed_ = false;             // front_, back_ and the places of the children are up to date.
+  std::optional<size_t> reveal_;    // The next layout shows this row.
+  std::optional<size_t> selected_;  // If it is in the list.
+  bool initial_ = true;             // The selection was not read yet.
+  bool clicked_ = false;            // The selection is about to change because of a click.
+  bool ring_ = false;
+  // Last, so that they stop before what they use is destroyed.
+  std::optional<Effect> items_effect_;
+  std::optional<Effect> selected_effect_;
+};
+
+}  // namespace
+
+namespace detail {
+
+Element MakeListView(std::unique_ptr<ListRows> rows) {
+  return Element(std::make_unique<ListWidget>(std::move(rows)));
+}
+
+}  // namespace detail
+}  // namespace mimikit

@@ -45,6 +45,10 @@ inline constexpr float kScrollbarWidth = 4;
 inline constexpr float kScrollbarMargin = 2;  // Around it.
 inline constexpr float kScrollbarMinLength = 24;
 
+// The size of a ListView where the layout sets no limit.
+inline constexpr float kListWidth = 200;
+inline constexpr float kListHeight = 240;
+
 }  // namespace mimikit::style
 
 #endif  // MIMIKIT_UI_STYLE_HPP_

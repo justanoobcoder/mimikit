@@ -114,11 +114,71 @@ std::vector<Element> Collect(Children&&... children) {
   return list;
 }
 
+// Stands for the place of an item that was not in the list before.
+inline constexpr std::size_t kNewRow = static_cast<std::size_t>(-1);
+
+template <typename T, typename KeyFunction>
+using KeyOf = std::remove_cvref_t<std::invoke_result_t<KeyFunction&, const T&>>;
+
+// The items of a For or a ListView, and which place each key has.
+template <typename T, typename KeyFunction>
+class KeyedItems {
+ public:
+  using Key = KeyOf<T, KeyFunction>;
+
+  struct Change {
+    std::vector<T> items{};           // Without those whose key an earlier one has.
+    std::vector<std::size_t> from{};  // Where each of them was after the last Read, or kNewRow.
+  };
+
+  KeyedItems(Prop<std::vector<T>> items, KeyFunction key)
+      : items_(std::move(items)), key_(std::move(key)) {}
+
+  bool is_constant() const { return items_.is_constant(); }
+
+  // Reads the items, which subscribes the running effect to them.
+  Change Read() {
+    Change change{.items = items_.get()};
+    std::vector<T>& items = change.items;
+    const UntrackedScope untracked;
+    std::unordered_map<Key, std::size_t> places;
+    places.reserve(items.size());
+    change.from.reserve(items.size());
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      Key key = KeyFor(items[i]);
+      const auto old = places_.find(key);
+      if (!places.try_emplace(std::move(key), count).second) {
+        continue;
+      }
+      change.from.push_back(old != places_.end() ? old->second : kNewRow);
+      if (count != i) {
+        items[count] = std::move(items[i]);
+      }
+      ++count;
+    }
+    items.erase(items.begin() + static_cast<std::ptrdiff_t>(count), items.end());
+    places_ = std::move(places);
+    return change;
+  }
+
+  Key KeyFor(const T& item) { return std::invoke(key_, item); }
+
+  // Returns where the item with `key` is, if there is one.
+  std::optional<std::size_t> Find(const Key& key) const {
+    const auto place = places_.find(key);
+    return place != places_.end() ? std::optional(place->second) : std::nullopt;
+  }
+
+ private:
+  Prop<std::vector<T>> items_;
+  KeyFunction key_;
+  std::unordered_map<Key, std::size_t> places_;
+};
+
 // The items of a For and their rows, whatever the types.
 class KeyedRows {
  public:
-  static constexpr std::size_t kNewRow = static_cast<std::size_t>(-1);
-
   KeyedRows() = default;
   KeyedRows(const KeyedRows&) = delete;
   KeyedRows& operator=(const KeyedRows&) = delete;
@@ -139,58 +199,64 @@ template <typename T, typename KeyFunction, typename Builder>
 class Rows final : public KeyedRows {
  public:
   Rows(Prop<std::vector<T>> items, KeyFunction key, Builder builder)
-      : items_(std::move(items)), key_(std::move(key)), builder_(std::move(builder)) {}
+      : items_(std::move(items), std::move(key)), builder_(std::move(builder)) {}
 
   bool is_constant() const override { return items_.is_constant(); }
 
   std::vector<std::size_t> Update() override {
-    std::vector<T> items = items_.get();
-    const UntrackedScope untracked;
-    // Where the row of a key is; kNewRow once an item has taken the key.
-    std::unordered_map<Key, std::size_t> places;
-    places.reserve(rows_.size() + items.size());
-    for (std::size_t i = 0; i < rows_.size(); ++i) {
-      places.emplace(rows_[i].key, i);
-    }
-    std::vector<Row> next;
-    std::vector<std::size_t> from;
-    next.reserve(items.size());
-    from.reserve(items.size());
-    for (auto&& item : items) {
-      Key key = std::invoke(key_, std::as_const(item));
-      const auto [place, added] = places.try_emplace(key, kNewRow);
-      if (added) {
-        next.push_back({.key = std::move(key), .item = Signal<T>(std::move(item))});
-      } else if (place->second != kNewRow) {
-        next.push_back(rows_[place->second]);
-        next.back().item.set(std::move(item));
+    auto change = items_.Read();
+    std::vector<Signal<T>> next;
+    next.reserve(change.items.size());
+    for (std::size_t i = 0; i < change.items.size(); ++i) {
+      if (change.from[i] == kNewRow) {
+        next.emplace_back(std::move(change.items[i]));
       } else {
-        continue;  // A second item with this key.
+        next.push_back(rows_[change.from[i]]);
+        next.back().set(std::move(change.items[i]));
       }
-      from.push_back(std::exchange(place->second, kNewRow));
     }
     rows_ = std::move(next);
-    return from;
+    return std::move(change.from);
   }
 
-  Element Build(std::size_t index) override { return std::invoke(builder_, rows_[index].item); }
+  Element Build(std::size_t index) override { return std::invoke(builder_, rows_[index]); }
 
  private:
-  using Key = std::remove_cvref_t<std::invoke_result_t<KeyFunction&, const T&>>;
-
-  struct Row {
-    Key key;
-    Signal<T> item;
-  };
-
-  Prop<std::vector<T>> items_;
-  KeyFunction key_;
+  KeyedItems<T, KeyFunction> items_;
   Builder builder_;
-  std::vector<Row> rows_;
+  std::vector<Signal<T>> rows_;
 };
 
-// The std::vector that `items` of a For gives: that of a signal, a computed, a Prop or a function,
-// or the vector itself.
+// The items of a ListView, whatever the types. Only some of them have a row.
+class ListRows {
+ public:
+  ListRows() = default;
+  ListRows(const ListRows&) = delete;
+  ListRows& operator=(const ListRows&) = delete;
+  virtual ~ListRows() = default;
+
+  virtual bool is_constant() const = 0;
+  // As for KeyedRows. Forgets the rows whose items are gone.
+  virtual std::vector<std::size_t> Update() = 0;
+  virtual std::size_t count() const = 0;
+  // Returns the element of a row for the item at `index`, which must have none.
+  virtual Element Build(std::size_t index) = 0;
+  // The row of the item at `index` is gone.
+  virtual void Forget(std::size_t index) = 0;
+
+  // Whether rows can be selected.
+  virtual bool selectable() const = 0;
+  // Returns the place of the selected item, if it is in the list, and subscribes the running effect
+  // to the selection.
+  virtual std::optional<std::size_t> Selected() const = 0;
+  virtual void Select(std::size_t index) = 0;
+  virtual void Activate(std::size_t index) = 0;
+};
+
+Element MakeListView(std::unique_ptr<ListRows> rows);
+
+// The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
+// or a function, or the vector itself.
 template <typename Items>
 auto ListOf(const Items& items) {
   if constexpr (requires { items.get(); }) {
@@ -269,6 +335,101 @@ Element Grow(Element element, float factor = 1);
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.
 Element Scroll(Element child);
+
+template <typename Key>
+struct ListOptions {
+  // The key of the selected row, if there is one. The user selects with a click, the arrow keys,
+  // Page Up, Page Down, Home and End; the app by setting the signal, which also scrolls to the row.
+  // The key may be of an item that is not in the list. Without the signal, no row can be selected
+  // and the keys only scroll.
+  std::optional<Signal<std::optional<Key>>> selected{};
+  // Called with the key of a row after a double click on it, or Enter while it is selected.
+  std::function<void(const Key&)> on_activate{};
+};
+
+namespace detail {
+
+template <typename T, typename KeyFunction, typename Builder>
+class LazyRows final : public ListRows {
+ public:
+  using Key = KeyOf<T, KeyFunction>;
+
+  LazyRows(Prop<std::vector<T>> items, KeyFunction key, Builder builder, ListOptions<Key> options)
+      : items_(std::move(items), std::move(key)),
+        builder_(std::move(builder)),
+        options_(std::move(options)) {}
+
+  bool is_constant() const override { return items_.is_constant(); }
+  std::size_t count() const override { return list_.size(); }
+
+  std::vector<std::size_t> Update() override {
+    auto change = items_.Read();
+    list_ = std::move(change.items);
+    std::erase_if(rows_, [this](const auto& row) { return !items_.Find(row.first); });
+    for (const auto& [key, item] : rows_) {
+      item.set(list_[*items_.Find(key)]);
+    }
+    return std::move(change.from);
+  }
+
+  Element Build(std::size_t index) override {
+    const auto row = rows_.try_emplace(items_.KeyFor(list_[index]), T(list_[index])).first;
+    return std::invoke(builder_, row->second);
+  }
+  void Forget(std::size_t index) override { rows_.erase(items_.KeyFor(list_[index])); }
+
+  bool selectable() const override { return options_.selected.has_value(); }
+  std::optional<std::size_t> Selected() const override {
+    const std::optional<Key> key = options_.selected ? options_.selected->get() : std::nullopt;
+    return key ? items_.Find(*key) : std::nullopt;
+  }
+  void Select(std::size_t index) override {
+    if (options_.selected) {
+      options_.selected->set(items_.KeyFor(list_[index]));
+    }
+  }
+  void Activate(std::size_t index) override {
+    if (options_.on_activate) {
+      options_.on_activate(items_.KeyFor(list_[index]));
+    }
+  }
+
+ private:
+  KeyedItems<T, KeyFunction> items_;
+  Builder builder_;
+  const ListOptions<Key> options_;
+  std::vector<T> list_;
+  std::unordered_map<Key, Signal<T>> rows_;  // Of the items that have a row.
+};
+
+}  // namespace detail
+
+// Shows a list that scrolls and may be very long: only the rows in view exist. Rows may have
+// different heights; each gets the width of the list. `items`, `key` and `builder` are as for For,
+// but `builder` is called when a row comes into view, and the row is destroyed when it leaves it,
+// with its state, unless it has the focus. So keep in signals of the app what must last.
+//
+// When the items change, the first row in view stays where it is. A click on something in a row
+// that takes the focus, such as a Button, goes there and does not select the row.
+//
+// A ListView takes all the space it is offered. In a Column, wrap it in Grow.
+//
+//   ui::ListView(files, [](const File& file) { return file.path; },
+//                [](ui::Signal<File> file) {
+//                  return ui::Text([file] { return file.get().name; });
+//                },
+//                {.selected = selected_path})
+template <typename Items, typename KeyFunction, typename Builder,
+          typename T = typename decltype(detail::ListOf(
+            std::declval<const std::remove_cvref_t<Items>&>()))::type::value_type>
+  requires std::constructible_from<Prop<std::vector<T>>, Items> &&
+           std::invocable<KeyFunction&, const T&> &&
+           std::is_invocable_r_v<Element, Builder&, Signal<T>>
+Element ListView(Items&& items, KeyFunction key, Builder builder,
+                 ListOptions<detail::KeyOf<T, KeyFunction>> options = {}) {
+  return detail::MakeListView(std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
+    std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)));
+}
 
 }  // namespace mimikit
 

@@ -215,7 +215,7 @@ class ForWidget : public Transparent {
     order.reserve(from.size());
     const detail::UntrackedScope untracked;
     for (size_t i = 0; i < from.size(); ++i) {
-      if (from[i] == detail::KeyedRows::kNewRow) {
+      if (from[i] == detail::kNewRow) {
         order.push_back(old_count + added.size());
         added.push_back(rows_->Build(i).Take());
       } else {

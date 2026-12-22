@@ -56,6 +56,8 @@ class Root {
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
   void RequestPaste(const Widget& widget);
+  // For the widgets: whether the focused widget is `top` or below it.
+  bool HasFocusWithin(const Widget& top) const;
   // For the widgets: ends a press on `top` or below, and clears the focus if it is there.
   void DropInput(const Widget& top);
   // For the widgets: `top` and all below it are about to leave the tree.

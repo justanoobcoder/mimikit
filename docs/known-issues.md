@@ -110,14 +110,19 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   text grow, which gives it what the others leave. Shrinking would need each widget to tell its smallest width.
 - **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content and reaches past the column,
   because nothing shrinks in a column either.
-- **Every child is still looked at when painting**, to see whether it is in view. This is one comparison each; a list of
-  very many rows needs the virtualized `ListView` of milestone 5.
+- **Every child is still looked at when painting**, to see whether it is in view. This is one comparison each; use a
+  `ListView` for very many rows.
 
 ## Scrolling
 
 - **Only vertical.** Horizontal wheel and touchpad movements are ignored.
 - **The position indicator cannot be dragged**, and a press on it goes to what is under it.
 - **The keys only scroll while the focus is in the `Scroll`**: without a focus, no key goes anywhere.
+- **The indicator of a `ListView` is approximate** if its rows have different heights, and may change its length while
+  scrolling, because the heights of rows that were never shown are unknown.
+- **A `ListView` selects one row at most**, and typing letters does not go to the row that starts with them.
+- **After the selected item is removed from the list, no row is selected**, and Down starts at the first one, unless the
+  app selects another.
 
 ## Signals
 

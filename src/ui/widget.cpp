@@ -150,10 +150,17 @@ std::unique_ptr<Widget> Widget::Remove(const Widget& child) {
 
 std::vector<std::unique_ptr<Widget>> Widget::SetChildren(std::vector<std::unique_ptr<Widget>> added,
                                                          std::span<const size_t> order) {
-  const size_t old_count = children_.size();
-  if (added.empty() && std::ranges::equal(order, std::views::iota(size_t{0}, old_count))) {
+  if (added.empty() && std::ranges::equal(order, std::views::iota(size_t{0}, children_.size()))) {
     return {};
   }
+  std::vector<std::unique_ptr<Widget>> removed = SetChildrenInArrange(std::move(added), order);
+  RequestLayout();
+  return removed;
+}
+
+std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
+  std::vector<std::unique_ptr<Widget>> added, std::span<const size_t> order) {
+  const size_t old_count = children_.size();
   std::vector<bool> stays(old_count + added.size());
   for (const size_t from : order) {
     stays[from] = true;
@@ -182,7 +189,6 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildren(std::vector<std::unique
     }
   }
   children_ = std::move(next);
-  RequestLayout();
   return removed;
 }
 
@@ -213,6 +219,11 @@ void Widget::RequestPaste() {
 Shaper* Widget::shaper() const {
   Root* root = FindRoot();
   return root != nullptr ? &root->shaper() : nullptr;
+}
+
+bool Widget::HasFocusWithin() const {
+  const Root* root = FindRoot();
+  return root != nullptr && root->HasFocusWithin(*this);
 }
 
 void Widget::DropInput() {

@@ -4,18 +4,12 @@
 
 #include "core/input.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/scrolling.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
 namespace {
-
-bool HasFocusable(const Widget& widget) {
-  return widget.focusable() ||
-         std::ranges::any_of(widget.children(), [](const std::unique_ptr<Widget>& child) {
-           return HasFocusable(*child);
-         });
-}
 
 // Its child is arranged as if not scrolled; the offset is applied when painting and hit testing.
 class ScrollWidget : public Widget {
@@ -69,28 +63,16 @@ class ScrollWidget : public Widget {
   }
 
   Rect Reveal(const Rect& area) override {
-    // How far the edges of the area are below those of the view. Both of one sign means that there
-    // is something to gain, by the smaller of the two.
-    const float top = area.y - (bounds().y + offset_);
-    const float bottom = top + area.height - bounds().height;
-    if (top < 0 && bottom < 0) {
-      ScrollTo(offset_ + std::max(top, bottom));
-    } else if (top > 0 && bottom > 0) {
-      ScrollTo(offset_ + std::min(top, bottom));
-    }
+    ScrollTo(offset_ + RevealDistance(area, bounds().y + offset_, bounds().height));
     // Only the part in view is left for a Scroll around this one to show.
-    const float shown = std::max(area.y - offset_, bounds().y);
-    const float end = std::min(area.y - offset_ + area.height, bounds().y + bounds().height);
-    return {.x = area.x, .y = shown, .width = area.width, .height = std::max(end - shown, 0.0F)};
+    return PartInView(area, bounds(), offset_);
   }
 
   void Paint(Painter& painter) override {
     painter.PushClip(bounds(), scroll_offset());
     Widget::Paint(painter);
     painter.PopClip();
-    if (MaxOffset() > 0) {
-      PaintIndicator(painter);
-    }
+    PaintScrollIndicator(painter, bounds(), content_height_, offset_);
     if (ring_) {
       painter.DrawRect(
         {.rect = bounds(), .border_width = style::kRingWidth, .border_color = style::kRingColor});
@@ -126,20 +108,6 @@ class ScrollWidget : public Widget {
     offset_ = offset;
     RequestPaint();
     return true;
-  }
-
-  void PaintIndicator(Painter& painter) const {
-    const float track = std::max(bounds().height - (2 * style::kScrollbarMargin), 0.0F);
-    const float length = std::min(
-      std::max(track * bounds().height / content_height_, style::kScrollbarMinLength), track);
-    painter.DrawRect(
-      {.rect = {.x = bounds().x + bounds().width - style::kScrollbarMargin - style::kScrollbarWidth,
-                .y =
-                  bounds().y + style::kScrollbarMargin + ((track - length) * offset_ / MaxOffset()),
-                .width = style::kScrollbarWidth,
-                .height = length},
-       .radius = style::kScrollbarWidth / 2,
-       .fill = style::kScrollbarColor});
   }
 
   float offset_ = 0;

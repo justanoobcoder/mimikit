@@ -184,6 +184,24 @@ the content moves under it, so its button looks released until the content is sc
 
 A `Scroll` is focusable when its content does not fit and has nothing focusable, as in browsers.
 
+### Long lists
+
+The children of a `ListView` are the rows in view and one more on each side, which is where Tab goes next. It makes and
+destroys rows while it is arranged, through `SetChildrenInArrange`, because only then are their heights known. A row
+that has the focus is kept out of view too, so that typing into it still works and brings it back.
+
+Rows may have any height, and that of a row that does not exist is unknown. A position is therefore not a distance from
+the start of the list but an anchor, the first row in view, and a distance from it. The layout walks from there, row by
+row, in both directions. So nothing moves when rows above the view are measured, added or removed, the cost does not
+depend on the length of the list, and no coordinate gets so large that a `float` is too coarse for it. Only the position
+indicator estimates: it counts the rows that do not exist as average ones, and is exact at both ends.
+
+As in a `Scroll`, the offset is applied when painting. Scrolling asks for a layout only when it comes to a row that is
+the last one made. A `Reveal` can do so too, so `Root::Paint` arranges once more after it.
+
+`For` and `ListView` share `detail::KeyedItems`, which finds out which item is which after a change. This reads the
+whole list, so a change costs time in proportion to its length; scrolling does not.
+
 ### Events and focus
 
 A `Root` takes the pointer, key and focus events of its window and hands them to widgets through virtual handlers. Each

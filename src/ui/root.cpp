@@ -149,6 +149,8 @@ void Root::Paint(Size size, Frame& frame) {
   }
   if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
     ScrollIntoView(*focused_);
+    // A ListView may now show rows that it has not arranged.
+    content_->Arrange({.width = size.width, .height = size.height}, context);
   }
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
@@ -184,6 +186,8 @@ void Root::RequestPaste(const Widget& widget) {
   paste_target_ = widget.id();
   host_.RequestPaste();
 }
+
+bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
 void Root::DropInput(const Widget& top) {
   if (IsWithin(pressed_, top)) {

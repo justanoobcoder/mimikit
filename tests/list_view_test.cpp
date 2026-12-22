@@ -1,0 +1,506 @@
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <random>
+#include <span>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+using Ints = std::vector<int>;
+using Selection = Signal<std::optional<int>>;
+
+Ints Range(int count) {
+  Ints list(static_cast<size_t>(count));
+  std::iota(list.begin(), list.end(), 0);
+  return list;
+}
+
+// A row that knows its item and says when it is destroyed.
+class RowProbe : public Probe {
+ public:
+  RowProbe(std::map<int, RowProbe*>* rows, int item, float height)
+      : Probe(Size{.width = 10, .height = height}), rows_(rows), item_(item) {
+    rows_->emplace(item_, this);
+  }
+  RowProbe(std::map<int, RowProbe*>* rows, int item, Element child)
+      : Probe(std::move(child)), rows_(rows), item_(item) {
+    rows_->emplace(item_, this);
+  }
+  ~RowProbe() override { rows_->erase(item_); }
+
+ private:
+  std::map<int, RowProbe*>* rows_;
+  int item_;
+};
+
+// A window of 200 by 100 with a list of numbers, whose rows are 30 high unless `height` says.
+struct Numbers {
+  explicit Numbers(Ints items, bool selectable = true) : items(std::move(items)) {
+    ListOptions<int> options{.on_activate = [this](int item) { activated.push_back(item); }};
+    if (selectable) {
+      options.selected = selected;
+    }
+    std::unique_ptr<Widget> made =
+      ListView(
+        this->items, [](int item) { return item; },
+        [this](const Signal<int>& item) { return Build(item.Peek()); }, std::move(options))
+        .Take();
+    list = made.get();
+    window.emplace(Element(std::move(made)));
+    window->root.OnFocusChange(true);
+  }
+
+  Element Build(int item) {
+    ++builds;
+    if (content) {
+      return Element(std::make_unique<RowProbe>(&rows, item, content(item)));
+    }
+    return Element(std::make_unique<RowProbe>(&rows, item, height(item)));
+  }
+
+  // Where the row of `item` is shown in the window; it must exist.
+  float Y(int item) const {
+    REQUIRE(rows.contains(item));
+    return rows.at(item)->bounds().y - list->scroll_offset().y;
+  }
+  // The items whose rows are at least partly in view.
+  Ints Shown() const {
+    Ints shown;
+    for (const auto& [item, row] : rows) {
+      if (Y(item) < list->bounds().height && Y(item) + row->bounds().height > 0) {
+        shown.push_back(item);
+      }
+    }
+    std::ranges::sort(shown, {}, [this](int item) { return Y(item); });
+    return shown;
+  }
+
+  Frame Paint() { return window->Paint(); }
+  void Scroll(float delta) {
+    window->root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.y = delta}});
+  }
+
+  Signal<Ints> items;
+  Selection selected{std::nullopt};
+  std::function<float(int)> height = [](int) { return 30.0F; };
+  std::function<Element(int)> content;
+  Ints activated;
+  std::map<int, RowProbe*> rows;
+  int builds = 0;
+  Widget* list = nullptr;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("a ListView only makes the rows in view") {
+  Numbers numbers(Range(100000));
+  numbers.Paint();
+  CHECK(numbers.Shown() == Ints{0, 1, 2, 3});
+  CHECK(numbers.rows.size() == 5);
+  CHECK(numbers.rows.at(0)->bounds().width == 200);
+  numbers.Scroll(45);
+  numbers.Paint();
+  CHECK(numbers.Shown() == Ints{1, 2, 3, 4});
+  CHECK(numbers.Y(1) == -15);
+  for (int i = 0; i < 100; ++i) {
+    numbers.Scroll(45);
+    numbers.Paint();
+  }
+  CHECK(numbers.rows.size() <= 7);
+  CHECK(numbers.builds < 160);
+  numbers.selected.set(99999);
+  numbers.Paint();
+  CHECK(numbers.Shown() == Ints{99996, 99997, 99998, 99999});
+  CHECK(numbers.Y(99999) == 70);
+  CHECK(numbers.rows.size() == 5);
+}
+
+TEST_CASE("scrolling a ListView within its rows does no layout, and stops at both ends") {
+  Numbers numbers(Range(10));
+  numbers.Paint();
+  numbers.Scroll(-10);
+  CHECK(numbers.window->host.invalidations == 0);
+  numbers.Scroll(10);
+  numbers.Paint();
+  const int arranges = numbers.rows.at(1)->arranges();
+  numbers.Scroll(5);
+  CHECK(numbers.window->host.invalidations == 2);
+  numbers.Paint();
+  CHECK(numbers.rows.at(1)->arranges() == arranges);
+  CHECK(numbers.Y(1) == 15);
+  numbers.Scroll(10000);
+  numbers.Paint();
+  CHECK(numbers.Y(9) == 70);
+  numbers.Scroll(10);
+  CHECK(numbers.Paint().items.size() == Numbers(Range(10)).Paint().items.size());
+  numbers.Scroll(-10000);
+  numbers.Paint();
+  CHECK(numbers.Y(0) == 0);
+}
+
+TEST_CASE("a short ListView does not scroll, and an empty one is fine") {
+  Numbers numbers(Range(2));
+  numbers.Paint();
+  numbers.Scroll(10);
+  numbers.Paint();
+  CHECK(numbers.Y(0) == 0);
+  numbers.items.set({});
+  numbers.Paint();
+  CHECK(numbers.rows.empty());
+  numbers.Scroll(10);
+  Down(*numbers.window, Key::kTab);
+  Down(*numbers.window, Key::kDown);
+  CHECK(numbers.selected.Peek() == std::nullopt);
+  numbers.items.set({7});
+  numbers.Paint();
+  CHECK(numbers.Y(7) == 0);
+}
+
+TEST_CASE("the rows in view stay in place when items change around them") {
+  Numbers numbers(Range(100));
+  numbers.height = [](int item) { return 20.0F + static_cast<float>(item % 7); };
+  numbers.selected.set(50);
+  numbers.Paint();
+  numbers.Scroll(3);
+  numbers.Paint();
+  const Ints shown = numbers.Shown();
+  const float y = numbers.Y(shown[1]);
+  RowProbe* row = numbers.rows.at(shown[1]);
+  const auto check = [&] {
+    numbers.Paint();
+    CHECK(numbers.Y(shown[1]) == doctest::Approx(y));
+    CHECK(numbers.rows.at(shown[1]) == row);
+  };
+  Ints next = Range(100);
+  next.insert(next.begin(), {200, 201, 202});
+  numbers.items.set(next);
+  check();
+  next.erase(next.begin() + 10, next.begin() + 20);
+  numbers.items.set(next);
+  check();
+  next.push_back(300);
+  numbers.items.set(next);
+  check();
+  // The first row in view goes: the next one takes its place.
+  const float first = numbers.Y(shown[0]);
+  std::erase(next, shown[0]);
+  numbers.items.set(next);
+  numbers.Paint();
+  CHECK(numbers.Y(shown[1]) == doctest::Approx(first));
+}
+
+TEST_CASE("a ListView at the top shows items that come first") {
+  Numbers numbers(Range(100));
+  numbers.Paint();
+  numbers.items.set({500, 0, 1, 2, 3, 4, 5});
+  numbers.Paint();
+  CHECK(numbers.Shown() == Ints{500, 0, 1, 2});
+}
+
+TEST_CASE("a row whose item changes gets it, and what builders read is not followed") {
+  struct File {
+    int id = 0;
+    std::string name{};
+    bool operator==(const File&) const = default;
+  };
+  const Signal<std::vector<File>> files({{.id = 1, .name = "a"}, {.id = 2, .name = "b"}});
+  const Signal<int> other(0);
+  int builds = 0;
+  Log seen;
+  TestWindow window(ListView(
+    files,
+    [&](const File& file) {
+      other.get();
+      return file.id;
+    },
+    [&](const Signal<File>& file) {
+      ++builds;
+      other.get();
+      return Text([&seen, file] {
+        seen.push_back(file.get().name);
+        return file.get().name;
+      });
+    }));
+  window.Paint();
+  seen.clear();
+  files.set({{.id = 1, .name = "a"}, {.id = 2, .name = "c"}, {.id = 2, .name = "twice"}});
+  window.Paint();
+  CHECK(seen == Log{"c"});
+  other.set(1);
+  CHECK(builds == 2);
+  CHECK(window.host.invalidations == 1);
+}
+
+TEST_CASE("the keys select rows of a ListView and scroll to them") {
+  Numbers numbers(Range(50));
+  numbers.Paint();
+  Down(*numbers.window, Key::kTab);
+  const auto press = [&](Key key, int selected) {
+    Down(*numbers.window, key);
+    numbers.Paint();
+    CHECK(numbers.selected.Peek() == selected);
+    CHECK(numbers.Y(selected) >= 0);
+    CHECK(numbers.Y(selected) <= 70);
+  };
+  press(Key::kDown, 0);
+  press(Key::kDown, 1);
+  press(Key::kPageDown, 3);
+  press(Key::kDown, 4);
+  press(Key::kUp, 3);
+  press(Key::kEnd, 49);
+  press(Key::kDown, 49);
+  press(Key::kPageUp, 47);
+  press(Key::kHome, 0);
+  press(Key::kUp, 0);
+  // Also back to a row that was scrolled away.
+  numbers.Scroll(600);
+  numbers.Paint();
+  press(Key::kUp, 0);
+  Down(*numbers.window, Key::kEnter);
+  numbers.window->root.OnKey({.key = Key::kEnter, .repeated = true});
+  CHECK(numbers.activated == Ints{0});
+}
+
+TEST_CASE("clicks select and activate rows of a ListView") {
+  Numbers numbers(Range(50));
+  numbers.Paint();
+  Press(*numbers.window, 5, 95);
+  Release(*numbers.window, 5, 95);
+  CHECK(numbers.selected.Peek() == 3);
+  numbers.Paint();
+  CHECK(numbers.Y(3) == 90);  // Not moved, for a second click to hit it too.
+  CHECK(numbers.activated.empty());
+  numbers.window->root.OnPointer({.action = PointerAction::kPress,
+                                  .position = {.x = 5, .y = 95},
+                                  .button = PointerButton::kPrimary,
+                                  .clicks = 2});
+  CHECK(numbers.activated == Ints{3});
+}
+
+TEST_CASE("the app selects") {
+  Numbers numbers(Range(50));
+  numbers.selected.set(20);
+  numbers.Paint();
+  CHECK(numbers.Y(20) == 70);
+  // Of an item that comes later.
+  numbers.selected.set(1000);
+  numbers.Paint();
+  CHECK(numbers.Y(20) == 70);
+  Ints next = Range(50);
+  next.push_back(1000);
+  numbers.items.set(next);
+  numbers.Paint();
+  CHECK(numbers.Y(1000) == 70);
+}
+
+TEST_CASE("without a selection the keys scroll a ListView") {
+  Numbers numbers(Range(50), false);
+  numbers.Paint();
+  Down(*numbers.window, Key::kTab);
+  Down(*numbers.window, Key::kDown);
+  numbers.Paint();
+  CHECK(numbers.Y(1) == 30 - style::kScrollLine);
+  Down(*numbers.window, Key::kEnd);
+  numbers.Paint();
+  CHECK(numbers.Y(49) == 70);
+  Down(*numbers.window, Key::kHome);
+  numbers.Paint();
+  CHECK(numbers.Y(0) == 0);
+}
+
+TEST_CASE("a row with the focus stays while it is out of view") {
+  Numbers numbers(Range(100));
+  Log log;
+  std::map<int, Control*> controls;
+  numbers.content = [&](int item) {
+    auto control = std::make_unique<Control>(&log, std::to_string(item));
+    control->handles_keys = false;
+    controls[item] = control.get();
+    return Element(std::move(control));
+  };
+  numbers.Paint();
+  // The control takes the click, so that no row is selected.
+  Press(*numbers.window, 5, 25);
+  Release(*numbers.window, 5, 25);
+  CHECK(numbers.selected.Peek() == std::nullopt);
+  numbers.Scroll(1000);
+  numbers.Paint();
+  CHECK(numbers.rows.contains(1));
+  CHECK_FALSE(numbers.rows.contains(0));
+  const Ints shown = numbers.Shown();
+  CHECK(shown.front() == 50);
+  CHECK(numbers.rows.size() == shown.size() + 3);
+  // Tab goes on from there and scrolls to what it finds.
+  Down(*numbers.window, Key::kTab);
+  numbers.Paint();
+  CHECK(numbers.rows.size() == numbers.Shown().size() + 2);
+  // Once the focus is somewhere else, the row goes.
+  CHECK_FALSE(numbers.rows.contains(1));
+}
+
+TEST_CASE("what is typed into a row out of view brings it back") {
+  Numbers numbers(Range(100));
+  const Signal<std::string> text("");
+  numbers.content = [&](int) { return TextField({.value = text}); };
+  numbers.Paint();
+  Press(*numbers.window, 5, 5);
+  Release(*numbers.window, 5, 5);
+  numbers.Scroll(1500);
+  numbers.Paint();
+  CHECK(numbers.Shown().front() > 20);
+  numbers.window->root.OnKey({.text = "a"});
+  CHECK(text.Peek() == "a");
+  numbers.Paint();
+  CHECK(numbers.Shown().front() == 0);
+  CHECK(numbers.Y(0) == 0);
+}
+
+TEST_CASE("Tab walks through the controls of all rows") {
+  Numbers numbers(Range(30));
+  Log log;
+  numbers.content = [&](int item) {
+    return Element(std::make_unique<Control>(&log, std::to_string(item)));
+  };
+  numbers.Paint();
+  Down(*numbers.window, Key::kTab);  // The list itself.
+  for (int i = 0; i < 30; ++i) {
+    Down(*numbers.window, Key::kTab);
+    numbers.Paint();
+    CHECK(log.back() == std::to_string(i) + " ring");
+    CHECK(numbers.rows.contains(i));
+    CHECK(numbers.Y(i) >= 0);
+    CHECK(numbers.Y(i) <= 80);
+  }
+}
+
+TEST_CASE("the indicator of a ListView is exact at both ends") {
+  Numbers numbers(Range(1000));
+  numbers.height = [](int item) { return 20.0F + static_cast<float>(item % 13); };
+  const auto indicator = [&] {
+    const Frame frame = numbers.Paint();
+    for (const FrameItem& item : frame.items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->rect.width == style::kScrollbarWidth) {
+        return rect->rect;
+      }
+    }
+    return Rect{};
+  };
+  CHECK(indicator().y == style::kScrollbarMargin);
+  numbers.selected.set(999);
+  const Rect end = indicator();
+  CHECK(end.y + end.height == 100 - style::kScrollbarMargin);
+  numbers.selected.set(500);
+  CHECK(indicator().y > 30);
+  CHECK(indicator().y < 45);
+}
+
+TEST_CASE("whatever happens to a ListView, its rows fill the view in order") {
+  std::mt19937 random(7);
+  const auto pick = [&](int count) {
+    return static_cast<int>(random() % static_cast<unsigned>(count));
+  };
+  for (int run = 0; run < 40; ++run) {
+    std::map<int, float> heights;
+    int next_item = 0;
+    const auto make = [&] {
+      heights[next_item] = static_cast<float>(5 + pick(run % 4 == 0 ? 200 : 40)) + 0.3F;
+      return next_item++;
+    };
+    Ints items;
+    for (int i = pick(60); i > 0; --i) {
+      items.push_back(make());
+    }
+    Numbers numbers(items);
+    numbers.height = [&](int item) { return heights.at(item); };
+    for (int step = 0; step < 60; ++step) {
+      for (int change = pick(3); change >= 0; --change) {
+        const int at = items.empty() ? 0 : pick(static_cast<int>(items.size()));
+        switch (pick(7)) {
+          case 0:
+            items.insert(items.begin() + at, make());
+            numbers.items.set(items);
+            break;
+          case 1:
+            items.erase(items.begin() + at,
+                        items.begin() + std::min<std::ptrdiff_t>(at + pick(8), std::ssize(items)));
+            numbers.items.set(items);
+            break;
+          case 2:
+            std::ranges::shuffle(items, random);
+            numbers.items.set(items);
+            break;
+          case 3:
+            if (!items.empty()) {
+              numbers.selected.set(items[static_cast<size_t>(at)]);
+            }
+            break;
+          case 4:
+            Press(*numbers.window, 5, static_cast<float>(pick(100)));
+            Release(*numbers.window, 5, 5);
+            break;
+          default:
+            numbers.Scroll(static_cast<float>(pick(600) - 300) / 1.7F);
+        }
+      }
+      numbers.Paint();
+      CAPTURE(run);
+      CAPTURE(step);
+      const float total = std::accumulate(items.begin(), items.end(), 0.0F,
+                                          [&](float sum, int i) { return sum + heights.at(i); });
+      const Ints shown = numbers.Shown();
+      REQUIRE(numbers.rows.size() <= 25);  // At least 5.3 high, in a view of 100.
+      if (items.empty()) {
+        REQUIRE(shown.empty());
+        continue;
+      }
+      // Neighbours in the list, one right below the other.
+      const auto first = std::ranges::find(items, shown.front());
+      REQUIRE(std::ranges::equal(shown, std::span(first, first + std::ssize(shown))));
+      for (size_t i = 1; i < shown.size(); ++i) {
+        const float above = numbers.Y(shown[i - 1]) + heights.at(shown[i - 1]);
+        REQUIRE(std::abs(numbers.Y(shown[i]) - above) < 0.01F);
+      }
+      const float end = numbers.Y(shown.back()) + heights.at(shown.back());
+      REQUIRE(numbers.Y(shown.front()) <= 0.01F);
+      REQUIRE(end >= std::min(total, 100.0F) - 0.01F);
+      // No empty space next to the ends, and the ends are where they are.
+      if (first == items.begin() && total <= 100) {
+        REQUIRE(std::abs(numbers.Y(shown.front())) < 0.01F);
+      }
+    }
+  }
+}
+
+TEST_CASE("a ListView far down keeps its precision") {
+  Numbers numbers(Range(5000));
+  numbers.height = [](int) { return 30.4F; };
+  numbers.Paint();
+  for (int i = 0; i < 1000; ++i) {
+    numbers.Scroll(90.1F);
+    numbers.Paint();
+  }
+  CHECK(std::abs(numbers.list->scroll_offset().y) < 21000);
+  CHECK(numbers.Shown().front() == static_cast<int>(90100 / 30.4));
+}
+
+}  // namespace
+}  // namespace mimikit

@@ -39,7 +39,7 @@ struct LayoutContext {
 };
 
 // What a widget is to assistive technology.
-enum class Role : uint8_t { kGroup, kText, kButton, kTextField };
+enum class Role : uint8_t { kGroup, kText, kButton, kTextField, kList };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
@@ -140,6 +140,9 @@ class Widget {
   // The answer to RequestPaste, unless the focus moved meanwhile.
   virtual void OnPaste(std::string_view /*text*/) {}
 
+  // Whether this widget or one below it is the focused one of its window.
+  bool HasFocusWithin() const;
+
   // Forgets the measurements of this widget and of those above it, and asks for a new frame.
   void RequestLayout();
   // Asks for a new frame.
@@ -158,6 +161,9 @@ class Widget {
   // Returns the old children that are left out, detached. Does nothing if the order is the same.
   std::vector<std::unique_ptr<Widget>> SetChildren(std::vector<std::unique_ptr<Widget>> added,
                                                    std::span<const std::size_t> order);
+  // The same for a widget that chooses its children while it is arranged, which asks for no layout.
+  std::vector<std::unique_ptr<Widget>> SetChildrenInArrange(
+    std::vector<std::unique_ptr<Widget>> added, std::span<const std::size_t> order);
   // Ends a press on this widget or one below it, and takes the focus from it. For a widget that
   // stops taking input.
   void DropInput();

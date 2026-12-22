@@ -129,6 +129,10 @@ widget or one above it.
 - **Detaching.** `Widget::Remove` is the only way out of a tree that stays. It calls `Root::Detach`, which forgets the
   hovered, pressed and focused widgets that are in what was removed.
 
+A `Button` is a widget around a `Text`, which it centers and whose color it dims when disabled. It overrides `HitTest`,
+so the pointer is never on the label. Hover, press and focus change only what it draws, so it asks for a repaint, and only
+when its look differs from the last one. When disabled it calls `DropInput`.
+
 ### Painting
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a

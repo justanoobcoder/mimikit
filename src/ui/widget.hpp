@@ -35,7 +35,7 @@ struct LayoutContext {
 };
 
 // What a widget is to assistive technology.
-enum class Role : uint8_t { kGroup, kText };
+enum class Role : uint8_t { kGroup, kText, kButton };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //

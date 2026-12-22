@@ -1,7 +1,11 @@
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -9,6 +13,8 @@
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "scene/frame.hpp"
+#include "ui/style.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
 
@@ -322,6 +328,319 @@ TEST_CASE("a removed widget is forgotten") {
   log.clear();
   Release(window, 5, 5);
   CHECK(log == Log{"holder release"});
+}
+
+// A column of buttons "a", "b" and "c", each counting its clicks.
+struct Buttons {
+  Buttons() : window(Column({}, Make("a", 0), Make("b", 1), Make("c", 2))) {
+    window.root.OnFocusChange(true);
+    Paint();
+    height = TextSize("a").height + (2 * style::kButtonPaddingY);
+  }
+
+  Element Make(const std::string& label, size_t index) {
+    return Button({.label = label,
+                   .on_click = [this, index] { ++clicks[index]; },
+                   .disabled = disabled[index]});
+  }
+
+  void Paint() { frame = window.Paint(200, 200); }
+  // The rectangle of a button, as last painted.
+  RoundedRect Rect(size_t index) {
+    Paint();
+    size_t seen = 0;
+    for (const FrameItem& item : frame.items) {
+      if (const auto* rect = std::get_if<RoundedRect>(&item); rect != nullptr && seen++ == index) {
+        return *rect;
+      }
+    }
+    FAIL("no such button");
+    return {};
+  }
+  Color Fill(size_t index) { return Rect(index).fill; }
+  bool Ring(size_t index) { return Rect(index).border_width > 0; }
+  float Middle(size_t index) const { return (static_cast<float>(index) + 0.5F) * height; }
+
+  std::array<Signal<bool>, 3> disabled{Signal(false), Signal(false), Signal(false)};
+  std::array<int, 3> clicks{};
+  TestWindow window;
+  Frame frame;
+  float height = 0;
+};
+
+using Clicks = std::array<int, 3>;
+
+TEST_CASE("a button is as large as its label and padding, and centers it when stretched") {
+  const Size label = TextSize("Ok");
+  const auto place = [](Align align) {
+    TestWindow window(Column({.align = align}, Button({.label = "Ok"})));
+    const Frame frame = window.Paint();
+    return std::pair(std::get<RoundedRect>(frame.items.at(0)).rect, Runs(frame).at(0).origin.x);
+  };
+  const auto [small, small_x] = place(Align::kStart);
+  CHECK(small.width == std::round(label.width + (2 * style::kButtonPaddingX)));
+  CHECK(small.height == std::round(label.height + (2 * style::kButtonPaddingY)));
+  CHECK(small_x == doctest::Approx(style::kButtonPaddingX));
+  const auto [wide, wide_x] = place(Align::kStretch);
+  CHECK(wide.width == 200);
+  CHECK(wide_x == doctest::Approx((200 - label.width) / 2));
+}
+
+TEST_CASE("a button has its role and follows its label") {
+  const Signal<std::string> label("a");
+  const std::unique_ptr<Widget> widget = Button({.label = label}).Take();
+  CHECK(widget->role() == Role::kButton);
+  TestWindow window(Column({.align = Align::kStart}, Button({.label = label})));
+  const Frame before = window.Paint();
+  label.set("aaaa");
+  CHECK(window.invalidations == 1);
+  const Frame after = window.Paint();
+  CHECK(std::get<RoundedRect>(after.items.at(0)).rect.width >
+        std::get<RoundedRect>(before.items.at(0)).rect.width);
+}
+
+TEST_CASE("a press and release on a button clicks it") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Move(window, 5, buttons.Middle(0));
+  CHECK(buttons.Fill(0) == style::kButtonHoveredColor);
+  Press(window, 5, buttons.Middle(0));
+  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  CHECK(buttons.clicks == Clicks{});
+  Release(window, 5, buttons.Middle(0));
+  CHECK(buttons.clicks == Clicks{1, 0, 0});
+  CHECK(buttons.Fill(0) == style::kButtonHoveredColor);
+  CHECK(!buttons.Ring(0));
+  Leave(window);
+  CHECK(buttons.Fill(0) == style::kButtonColor);
+}
+
+TEST_CASE("a release outside does not click") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Press(window, 5, buttons.Middle(0));
+  Move(window, 5, buttons.Middle(1));
+  CHECK(buttons.Fill(0) == style::kButtonColor);
+  CHECK(buttons.Fill(1) == style::kButtonColor);
+  Release(window, 5, buttons.Middle(1));
+  CHECK(buttons.clicks == Clicks{});
+  CHECK(buttons.Fill(1) == style::kButtonHoveredColor);
+}
+
+TEST_CASE("a press that leaves the button and returns clicks") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Press(window, 5, buttons.Middle(0));
+  Move(window, 5, 190);
+  Move(window, 5, buttons.Middle(0));
+  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  Release(window, 5, buttons.Middle(0));
+  CHECK(buttons.clicks == Clicks{1, 0, 0});
+}
+
+TEST_CASE("other pointer buttons do not click") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Send(window, PointerAction::kPress, 5, buttons.Middle(0), PointerButton::kSecondary);
+  Send(window, PointerAction::kRelease, 5, buttons.Middle(0), PointerButton::kSecondary);
+  CHECK(buttons.clicks == Clicks{});
+}
+
+TEST_CASE("a press given up does not click") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Press(window, 5, buttons.Middle(0));
+  SUBCASE("by leaving the window") { Leave(window); }
+  SUBCASE("by the window losing the focus") {
+    window.root.OnFocusChange(false);
+    window.root.OnFocusChange(true);
+  }
+  SUBCASE("by disabling the button") {
+    buttons.disabled[0].set(true);
+    CHECK(buttons.Fill(0) == style::kButtonDisabledColor);
+    buttons.disabled[0].set(false);
+  }
+  Release(window, 5, buttons.Middle(0));
+  CHECK(buttons.clicks == Clicks{});
+}
+
+TEST_CASE("Enter clicks on the press and Space on the release") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Tab(window);
+  Down(window, Key::kEnter);
+  CHECK(buttons.clicks == Clicks{1, 0, 0});
+  Up(window, Key::kEnter);
+  Down(window, Key::kSpace);
+  CHECK(buttons.clicks == Clicks{1, 0, 0});
+  CHECK(buttons.Fill(0) == style::kButtonPressedColor);
+  // A modifier that joined does not keep the button down.
+  Up(window, Key::kSpace, {.control = true});
+  CHECK(buttons.clicks == Clicks{2, 0, 0});
+  CHECK(buttons.Fill(0) == style::kButtonColor);
+  Down(window, Key::kEnter, {.control = true});
+  Down(window, Key::kSpace, {.alt = true});
+  Up(window, Key::kSpace);
+  CHECK(buttons.clicks == Clicks{2, 0, 0});
+}
+
+TEST_CASE("Space that lost the focus does not click") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Tab(window);
+  Down(window, Key::kSpace);
+  SUBCASE("to another widget") {
+    Tab(window);
+    ShiftTab(window);
+  }
+  SUBCASE("with the window") {
+    window.root.OnFocusChange(false);
+    window.root.OnFocusChange(true);
+  }
+  Up(window, Key::kSpace);
+  CHECK(buttons.clicks == Clicks{});
+  CHECK(buttons.Fill(0) == style::kButtonColor);
+}
+
+TEST_CASE("the ring of a button follows the keyboard") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Tab(window);
+  CHECK(buttons.Ring(0));
+  CHECK(buttons.Rect(0).border_color == style::kRingColor);
+  window.root.OnFocusChange(false);
+  CHECK(!buttons.Ring(0));
+  window.root.OnFocusChange(true);
+  CHECK(buttons.Ring(0));
+  Press(window, 5, buttons.Middle(0));
+  CHECK(!buttons.Ring(0));
+}
+
+TEST_CASE("disabled buttons are skipped, lose the focus and ignore input") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  buttons.disabled[1].set(true);
+  Tab(window);
+  Tab(window);
+  CHECK(buttons.Ring(2));
+  buttons.disabled[2].set(true);
+  CHECK(!buttons.Ring(2));
+  Down(window, Key::kEnter);
+  Move(window, 5, buttons.Middle(2));
+  Press(window, 5, buttons.Middle(2));
+  Release(window, 5, buttons.Middle(2));
+  CHECK(buttons.Fill(2) == style::kButtonDisabledColor);
+  CHECK(buttons.clicks == Clicks{});
+  buttons.disabled[0].set(true);
+  Tab(window);
+  Down(window, Key::kEnter);
+  CHECK(buttons.clicks == Clicks{});
+  buttons.Paint();
+  CHECK(Runs(buttons.frame).at(0).color == style::kDisabledTextColor);
+}
+
+TEST_CASE("a button that was always disabled is skipped") {
+  TestWindow window(Column({}, Button({.label = "a", .disabled = true})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Tab(window);
+  Move(window, 5, 5);
+  const Frame frame = window.Paint();
+  CHECK(std::get<RoundedRect>(frame.items.at(0)).fill == style::kButtonDisabledColor);
+  CHECK(std::get<RoundedRect>(frame.items.at(0)).border_width == 0);
+}
+
+TEST_CASE("Tab goes through nested containers in tree order") {
+  std::string clicked;
+  const auto button = [&clicked](const std::string& name) {
+    return Button({.label = name, .on_click = [&clicked, name] { clicked += name; }});
+  };
+  TestWindow window(
+    Column({}, Row({}, button("a"), Column({}, button("b"), Text("-"))), Row({}, button("c"))));
+  window.Paint();
+  for (int i = 0; i < 4; ++i) {
+    Tab(window);
+    Down(window, Key::kEnter);
+  }
+  ShiftTab(window);
+  Down(window, Key::kEnter);
+  CHECK(clicked == "abcac");
+}
+
+TEST_CASE("no frame is asked for when nothing changes") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Move(window, 5, buttons.Middle(0));
+  buttons.Paint();
+  const int invalidations = window.invalidations;
+  Move(window, 6, buttons.Middle(0));
+  buttons.disabled[1].set(false);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kEscape);
+  Move(window, 7, buttons.Middle(0));
+  buttons.Paint();
+  buttons.Paint();
+  CHECK(window.invalidations == invalidations);
+}
+
+// Holds buttons and takes one out when told, as If and For will.
+class Holder : public Widget {
+ public:
+  Holder(const Signal<bool>& gone, Element child) : Widget(Role::kGroup) {
+    Append(std::move(child).Take());
+    effect_.emplace([this, gone] {
+      if (gone.get() && !children().empty()) {
+        Remove(*children()[0]);
+      }
+    });
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    return children().empty() ? Size{} : children()[0]->Measure(constraints, context);
+  }
+  void OnArrange(LayoutContext& context) override {
+    if (!children().empty()) {
+      children()[0]->Arrange(bounds(), context);
+    }
+  }
+
+ private:
+  std::optional<Effect> effect_;
+};
+
+TEST_CASE("a button that its own click removes is forgotten") {
+  const Signal<bool> gone(false);
+  int clicks = 0;
+  auto holder = std::make_unique<Holder>(gone, Button({.label = "a", .on_click = [gone, &clicks] {
+                                                         ++clicks;
+                                                         gone.set(true);
+                                                       }}));
+  TestWindow window(Column({}, Element(std::move(holder))));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  SUBCASE("clicked with the pointer") {
+    Press(window, 5, 5);
+    Release(window, 5, 5);
+  }
+  SUBCASE("with Enter") {
+    Tab(window);
+    Down(window, Key::kEnter);
+  }
+  SUBCASE("with Space, while the pointer is on it") {
+    Move(window, 5, 5);
+    Tab(window);
+    Down(window, Key::kSpace);
+    Up(window, Key::kSpace);
+  }
+  CHECK(clicks == 1);
+  CHECK(window.Paint().items.empty());
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  Down(window, Key::kEnter);
+  Tab(window);
+  Leave(window);
+  CHECK(clicks == 1);
 }
 
 }  // namespace

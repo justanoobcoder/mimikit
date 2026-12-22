@@ -6,6 +6,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -29,6 +30,22 @@ struct TextOptions {
 // Shows text, broken into lines at the width it gets. Every newline starts a new line. `text` is a
 // string, or a signal, computed or function that the widget follows.
 Element Text(Prop<std::string> text, TextOptions options = {});
+
+struct ButtonOptions {
+  // The text on the button: a string, or a signal, computed or function that gives one.
+  Prop<std::string> label{};
+  // Called for each click, on the UI thread.
+  std::function<void()> on_click{};
+  // A disabled button is greyed out, ignores input and cannot have the focus.
+  Prop<bool> disabled{};
+};
+
+// A button with its label in the middle. It is clicked by a press and release of the primary
+// pointer button on it, by Enter when the key goes down, or by Space when the key comes up, as
+// in web browsers and most desktops. A press is given up, without a click, if the button is
+// disabled or removed, or the window or (for Space) the button loses the focus, or the pointer
+// leaves the window.
+Element Button(ButtonOptions options);
 
 // Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
 // Row.

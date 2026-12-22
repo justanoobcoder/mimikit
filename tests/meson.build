@@ -7,6 +7,8 @@ doctest_dep = declare_dependency(
 unit_tests = executable(
   'unit_tests',
   'geometry_test.cpp',
+  'scale_test.cpp',
+  'task_queue_test.cpp',
   'test_main.cpp',
   'window_test.cpp',
   dependencies: [mimikit_dep, doctest_dep],

@@ -6,7 +6,6 @@
 #include "core/input.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/scrolling.hpp"
-#include "ui/style.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {

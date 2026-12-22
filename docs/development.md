@@ -64,8 +64,8 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello`, `demo/form` and `demo/settings` are apps written with the public headers only, and are linked like one. They have no options;
-see [validating an app](#validating-an-app). The other two use the internals.
+`demo/hello`, `demo/form` and `demo/settings` are apps written with the public headers only, and are linked like one.
+They have no options; see [validating an app](#validating-an-app). The other two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
 frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the

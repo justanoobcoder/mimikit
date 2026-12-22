@@ -542,5 +542,16 @@ TEST_CASE("a ListView can take the focus while it waits for its layout") {
   CHECK(numbers.list->HasFocusWithin());
 }
 
+TEST_CASE("End works right after a scroll that waits for its layout") {
+  Numbers numbers(Range(100), false);
+  numbers.Paint();
+  Press(*numbers.window, 10, 10);
+  Release(*numbers.window, 10, 10);
+  numbers.Scroll(45);
+  Down(*numbers.window, Key::kEnd);
+  numbers.Paint();
+  CHECK(numbers.rows.contains(99));
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -445,7 +445,8 @@ class ListWidget : public Widget {
 
   bool OnScrollKey(Key key) {
     if (key == Key::kHome || key == Key::kEnd) {
-      if (!CanScroll(key == Key::kHome ? -1 : 1)) {
+      // Before the layout that is due, only that there is somewhere to go is known.
+      if (placed_ ? !CanScroll(key == Key::kHome ? -1 : 1) : !can_scroll_) {
         return false;
       }
       GoTo(key == Key::kHome ? 0 : rows_->count() - 1);

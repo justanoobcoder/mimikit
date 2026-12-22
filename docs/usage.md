@@ -76,8 +76,8 @@ ui::Button({.label = "Clear",
 ```
 
 Tab and Shift+Tab move the focus through the widgets that take input, in the order they were given, skipping disabled
-ones. A list is one stop, in which the arrow keys move. When the focused widget is disabled or removed, the next Tab goes
-on from where it was.
+ones. A list whose rows can be selected is a stop, in which the arrow keys move, and so are the controls in its rows.
+When the focused widget is disabled or removed, the next Tab goes on from where it was.
 
 ## Checkboxes and switches
 

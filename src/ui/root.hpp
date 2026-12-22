@@ -44,7 +44,7 @@ class Root {
   void OnTextInputLost();
   // Only if it still is the one that asked.
   void OnPaste(std::string_view text);
-  // The popup was closed, other than by RootHost::ClosePopup.
+  // The popup was closed, or could not be opened.
   void OnPopupClosed();
 
   // Lays the content out in a window of `size`, if something changed, and adds it to `frame`, which

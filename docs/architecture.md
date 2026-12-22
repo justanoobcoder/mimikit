@@ -258,10 +258,11 @@ that closes detaches its layer's tree, and detaching a widget closes the layers 
 those in closed layers too. A layer's owner is always in a tree below it. `Root::HasFocusWithin` follows these links, so
 a `ListView` keeps a row while the focus is in its dialog.
 
-Opening a layer cancels a press, takes the focus at once and remembers where it was. The next `Paint` focuses the first
-focusable widget, after the layout, which decides whether a `Scroll` is one. It shows the ring if a key went down last,
-not a pointer button. Closing the top layer gives the focus back, or leaves it lost at that place if the widget is gone
-or cannot take it. A layer closed below another hands that memory to the one above.
+Opening a layer cancels a press, takes the focus at once and remembers where it was. The next `Paint` focuses the
+first focusable widget, after the layout, which decides whether a `Scroll` is one. A key that comes before it does so
+earlier, and is not lost. It shows the ring if a key went down last, not a pointer button. Closing the top layer gives
+the focus back, or leaves it lost at that place if the widget is gone or cannot take it. A layer closed below another
+hands that memory to the one above.
 
 ### Painting
 
@@ -302,9 +303,9 @@ everything else light.
 
 While the first answer is missing, windows keep their first `OnConfigure` to themselves (`ConfigureGate`). The handler
 is told first, then each waiting window hands its newest metrics to its delegate, so the first frame already has the
-right colors. After 100 ms without an answer the handler is told light, and a later answer is a change like any other.
-An unmapped window gets no input, so nothing else waits. Without a bus, or a portal on it, nothing waits either. Once
-the bus is lost, the last value stays.
+right colors. After 100 ms without an answer, from the first turn of the event loop on, the handler is told light, and
+a later answer is a change like any other. An unmapped window gets no input, so nothing else waits. Without a bus, or
+a portal on it, nothing waits either. Once the bus is lost, the last value stays.
 
 ## The life of a frame
 
@@ -432,14 +433,15 @@ frames and the input shared, and either an `xdg_toplevel` or an `xdg_popup` as i
 - **Scale.** A popup starts with its parent's scale until the compositor sends its own, so that its first frame is
   likely to have the right one.
 
-Above the platform, a popup is a `Window` with a `Root` of its own, so it is laid out, painted and drawn like any other.
-A widget opens one with `Widget::OpenPopup`, through its `Root` and the `RootHost`, and `AppCore` keeps it in the list of
-windows as the popup of its window. There is one popup at most. A new one is refused until the closed one is destroyed,
-which the render thread has to agree to first, because it could not have the grab before.
+Above the platform, a popup is a `Window` with a `Root` of its own, so it is laid out, painted and drawn like any
+other. A widget opens one with `Widget::OpenPopup`, through its `Root` and the `RootHost`, and `AppCore` keeps it in
+the list of windows as the popup of its window. There is one popup at most. A new one is refused until the closed one
+is destroyed, which the render thread has to agree to first, because it could not have the grab before.
 
-While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the keyboard
-where it is, and a press in the window closes the popup and does nothing else. The `Root` of the window closes it when
-its widget has moved, since the popup cannot follow, when that widget goes, and when a layer opens.
+While a window has a popup, `AppCore` sends the keys of the window to the popup, as some compositors leave the
+keyboard where it is, and a press in the window closes the popup and does nothing else. A press in another window of
+the app closes it too, and is used there. The `Root` of the window closes it when its widget has moved, since the
+popup cannot follow, when that widget goes, and when a layer opens.
 
 The content of a popup may live a moment longer than its widget, and so must not refer to it. That of a `Select` shares
 only signals with it: the items, the choice, and whether the popup is open. It is a `ListView` in which the row under

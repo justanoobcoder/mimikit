@@ -56,12 +56,17 @@ Listing List(const fs::path& directory) {
   return listing;
 }
 
+struct Total {
+  uintmax_t bytes = 0;
+  bool complete = true;  // Everything could be read.
+};
+
 // Runs on a worker, until it is done or `stop` is set.
-uintmax_t Measure(const fs::path& path, const std::atomic<bool>& stop) {
+Total Measure(const fs::path& path, const std::atomic<bool>& stop) {
   std::error_code error;
   if (!fs::is_directory(path, error)) {
     const uintmax_t size = fs::file_size(path, error);
-    return error ? 0 : size;
+    return {.bytes = error ? 0 : size, .complete = !error};
   }
   uintmax_t total = 0;
   constexpr auto kOptions = fs::directory_options::skip_permission_denied;
@@ -73,7 +78,7 @@ uintmax_t Measure(const fs::path& path, const std::atomic<bool>& stop) {
       total += ignored ? 0 : size;
     }
   }
-  return total;
+  return {.bytes = total, .complete = !error};
 }
 
 std::string SizeText(uintmax_t bytes) {
@@ -97,6 +102,7 @@ class Browser {
     selected_.set(std::nullopt);
     filter_.set("");
     status_.set("Reading...");
+    entries_.set({});  // The old ones are not in this directory.
     const int request = ++last_request_;
     app.Spawn([directory] { return List(directory); },
               [this, request](Listing listing) {
@@ -181,10 +187,8 @@ class Browser {
     return ui::Dialog({.open = details_, .title = measured_name_}, [this] {
       return ui::Column(
         {.gap = 16}, ui::Text(measured_),
-        ui::Row({.justify = ui::Justify::kEnd}, ui::Button({.label = "Close", .on_click = [this] {
-                                                              StopMeasuring();
-                                                              details_.set(false);
-                                                            }})));
+        ui::Row({.justify = ui::Justify::kEnd},
+                ui::Button({.label = "Close", .on_click = [this] { details_.set(false); }})));
     });
   }
 
@@ -195,9 +199,9 @@ class Browser {
     measured_.set("Measuring...");
     details_.set(true);
     app.Spawn([path = directory_.get() / name, stop = stop_] { return Measure(path, *stop); },
-              [this, stop = stop_](uintmax_t size) {
+              [this, stop = stop_](Total total) {
                 if (!*stop) {
-                  measured_.set(SizeText(size));
+                  measured_.set((total.complete ? "" : "At least ") + SizeText(total.bytes));
                 }
               });
   }
@@ -230,6 +234,12 @@ class Browser {
   const ui::Signal<std::string> measured_{std::string()};
   int last_request_ = 0;                     // Of the directories asked for.
   std::shared_ptr<std::atomic<bool>> stop_;  // Of the job that measures.
+  // However the dialog is closed. Last, as it uses the others.
+  const ui::Effect stop_effect_{[this] {
+    if (!details_.get()) {
+      StopMeasuring();
+    }
+  }};
 };
 
 }  // namespace

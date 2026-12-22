@@ -1,6 +1,30 @@
 mimikit_deps += dependency('wayland-client')
 
+wayland_protocols_dir = dependency('wayland-protocols').get_variable('pkgdatadir')
+wayland_scanner = find_program(
+  dependency('wayland-scanner', native: true).get_variable('wayland_scanner'),
+  native: true,
+)
+# The tests generate the server side of the same protocols.
+wayland_protocol_xml = [
+  wayland_protocols_dir / 'stable/xdg-shell/xdg-shell.xml',
+  wayland_protocols_dir / 'stable/viewporter/viewporter.xml',
+  wayland_protocols_dir / 'staging/fractional-scale/fractional-scale-v1.xml',
+  wayland_protocols_dir / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml',
+]
+foreach xml : wayland_protocol_xml
+  foreach output : [['client-header', '-client-protocol.h'], ['private-code', '-protocol.c']]
+    mimikit_sources += custom_target(
+      input: xml,
+      output: '@BASENAME@' + output[1],
+      command: [wayland_scanner, output[0], '@INPUT@', '@OUTPUT@'],
+    )
+  endforeach
+endforeach
+
 mimikit_sources += files(
   'scale.cpp',
   'task_queue.cpp',
+  'wayland_platform.cpp',
+  'wayland_window.cpp',
 )

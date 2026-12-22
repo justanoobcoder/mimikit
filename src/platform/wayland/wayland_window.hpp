@@ -1,0 +1,94 @@
+#ifndef MIMIKIT_PLATFORM_WAYLAND_WAYLAND_WINDOW_HPP_
+#define MIMIKIT_PLATFORM_WAYLAND_WAYLAND_WINDOW_HPP_
+
+#include <atomic>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <vector>
+
+#include <wayland-client.h>
+
+#include "mimikit/error.hpp"
+#include "platform/platform.hpp"
+#include "platform/wayland/proxy.hpp"
+#include "platform/wayland/scale.hpp"
+#include "renderer/renderer.hpp"
+
+namespace mimikit {
+
+// The globals a window is made from. Not owned; the optional ones may be null.
+struct WindowGlobals {
+  wl_display* display = nullptr;
+  wl_compositor* compositor = nullptr;
+  xdg_wm_base* wm_base = nullptr;
+  wp_viewporter* viewporter = nullptr;
+  wp_fractional_scale_manager_v1* fractional_scale_manager = nullptr;
+  zxdg_decoration_manager_v1* decoration_manager = nullptr;
+};
+
+// An xdg_toplevel window. Belongs to the UI thread; only the closures from `PrepareCommit` run on
+// the render thread. Must be destroyed before its platform.
+//
+// A delegate may destroy the window from a task given to `Platform::Post`, but not from inside a
+// call to the delegate: the window is still handling the event that caused it.
+class WaylandWindow final : public PlatformWindow {
+ public:
+  // Creates the surface and makes the initial commit, without a buffer. `delegate` must outlive the
+  // window.
+  static std::expected<std::unique_ptr<WaylandWindow>, Error> Create(const WindowGlobals& globals,
+                                                                     const WindowOptions& options,
+                                                                     WindowDelegate* delegate);
+
+  NativeSurface native_surface() const override;
+  std::move_only_function<void()> PrepareCommit() override;
+
+ private:
+  WaylandWindow(wl_display* display, LogicalSize size, WindowDelegate* delegate)
+      : display_(display), delegate_(delegate), size_(size) {}
+
+  static void HandleSurfaceConfigure(void* data, xdg_surface* surface, uint32_t serial);
+  static void HandleToplevelConfigure(void* data, xdg_toplevel* toplevel, int32_t width,
+                                      int32_t height, wl_array* states);
+  static void HandleClose(void* data, xdg_toplevel* toplevel);
+  static void HandlePreferredScale(void* data, wp_fractional_scale_v1* object, uint32_t scale);
+  static void HandleFrameDone(void* data, wl_callback* callback, uint32_t time);
+
+  bool Init(const WindowGlobals& globals, const WindowOptions& options);
+  WindowMetrics metrics() const;
+  // Runs on the render thread.
+  void ApplySurfaceState(std::optional<uint32_t> serial, LogicalSize size);
+
+  wl_display* const display_;
+  WindowDelegate* const delegate_;
+
+  // Set by `Init` and constant afterwards, so both threads may use them. Declared in creation
+  // order: the protocols require the reverse order for destruction.
+  Proxy<wl_surface> surface_;
+  Proxy<xdg_surface> xdg_surface_;
+  Proxy<xdg_toplevel> toplevel_;
+  Proxy<zxdg_toplevel_decoration_v1> decoration_;
+  Proxy<wp_viewport> viewport_;
+  Proxy<wp_fractional_scale_v1> fractional_scale_;
+
+  // UI thread only.
+  LogicalSize size_;
+  uint32_t scale_ = kScaleDenominator;
+  int32_t pending_width_ = 0;  // From xdg_toplevel.configure; 0 leaves the choice to the window.
+  int32_t pending_height_ = 0;
+  std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure.
+
+  // Frames may be dropped before they are presented, so every closure carries the newest serial and
+  // the one that runs first acks it. -1 until the first ack.
+  std::atomic<int64_t> acked_serial_ = -1;
+
+  std::mutex frame_mutex_;
+  std::vector<Proxy<wl_callback>> frame_callbacks_;  // Guarded by `frame_mutex_`.
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_PLATFORM_WAYLAND_WAYLAND_WINDOW_HPP_

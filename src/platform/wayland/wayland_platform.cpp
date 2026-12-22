@@ -1,0 +1,238 @@
+#include "platform/wayland/wayland_platform.hpp"
+
+#include <poll.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+
+#include <wayland-client.h>
+
+#include "fractional-scale-v1-client-protocol.h"
+#include "mimikit/error.hpp"
+#include "platform/platform.hpp"
+#include "platform/wayland/proxy.hpp"
+#include "platform/wayland/task_queue.hpp"
+#include "platform/wayland/wayland_window.hpp"
+#include "viewporter-client-protocol.h"
+#include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-shell-client-protocol.h"
+
+namespace mimikit {
+namespace {
+
+// The newest wl_compositor whose behaviour mimikit and the Vulkan driver rely on.
+constexpr uint32_t kCompositorVersion = 4;
+
+// Describes why `display` stopped working. `system_error` is the errno of the failed call, for
+// failures that libwayland does not record.
+Error DisplayError(wl_display* display, int system_error) {
+  const int error = wl_display_get_error(display);
+  if (error == EPROTO) {
+    const wl_interface* interface = nullptr;
+    uint32_t id = 0;
+    const uint32_t code = wl_display_get_protocol_error(display, &interface, &id);
+    return {std::string("Wayland protocol error on ") +
+            (interface != nullptr ? interface->name : "an unknown interface") + ", code " +
+            std::to_string(code)};
+  }
+  return {"lost the connection to the Wayland compositor: " +
+          std::system_category().message(error != 0 ? error : system_error)};
+}
+
+class WaylandPlatform final : public Platform {
+ public:
+  WaylandPlatform(Proxy<wl_display> display, std::unique_ptr<TaskQueue> tasks)
+      : display_(std::move(display)), tasks_(std::move(tasks)) {}
+
+  // Binds the globals. Must succeed before any other call.
+  std::expected<void, Error> Connect();
+
+  std::expected<std::unique_ptr<PlatformWindow>, Error> CreateWindow(
+    const WindowOptions& options, WindowDelegate* delegate) override;
+  std::expected<void, Error> Run() override;
+  void Quit() override { quit_ = true; }
+  void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
+
+ private:
+  static void HandleGlobal(void* data, wl_registry* registry, uint32_t name, const char* interface,
+                           uint32_t version);
+  static void HandleGlobalRemove(void* /*data*/, wl_registry* /*registry*/, uint32_t /*name*/) {}
+  static void HandlePing(void* /*data*/, xdg_wm_base* wm_base, uint32_t serial) {
+    xdg_wm_base_pong(wm_base, serial);
+  }
+
+  // Runs the waiting tasks, then sleeps until there are events or more tasks.
+  std::expected<void, Error> Iterate();
+
+  // Destroyed bottom up: waiting tasks may own windows, which need the globals and the connection.
+  Proxy<wl_display> display_;
+  Proxy<wl_registry> registry_;
+  Proxy<wl_compositor> compositor_;
+  Proxy<xdg_wm_base> wm_base_;
+  Proxy<wp_viewporter> viewporter_;
+  Proxy<wp_fractional_scale_manager_v1> fractional_scale_manager_;
+  Proxy<zxdg_decoration_manager_v1> decoration_manager_;
+  std::unique_ptr<TaskQueue> tasks_;
+  bool quit_ = false;
+};
+
+template <class T>
+void Bind(Proxy<T>& global, wl_registry* registry, uint32_t name, const wl_interface& interface,
+          uint32_t version) {
+  if (!global) {
+    global.reset(static_cast<T*>(wl_registry_bind(registry, name, &interface, version)));
+  }
+}
+
+void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t name,
+                                   const char* interface, uint32_t version) {
+  auto* platform = static_cast<WaylandPlatform*>(data);
+  const std::string_view offered = interface;
+  if (offered == wl_compositor_interface.name) {
+    Bind(platform->compositor_, registry, name, wl_compositor_interface,
+         std::min(version, kCompositorVersion));
+  } else if (offered == xdg_wm_base_interface.name) {
+    static constexpr xdg_wm_base_listener kListener = {.ping = &HandlePing};
+    const bool first = !platform->wm_base_;
+    Bind(platform->wm_base_, registry, name, xdg_wm_base_interface, 1);
+    if (first && platform->wm_base_) {
+      xdg_wm_base_add_listener(platform->wm_base_.get(), &kListener, platform);
+    }
+  } else if (offered == wp_viewporter_interface.name) {
+    Bind(platform->viewporter_, registry, name, wp_viewporter_interface, 1);
+  } else if (offered == wp_fractional_scale_manager_v1_interface.name) {
+    Bind(platform->fractional_scale_manager_, registry, name,
+         wp_fractional_scale_manager_v1_interface, 1);
+  } else if (offered == zxdg_decoration_manager_v1_interface.name) {
+    Bind(platform->decoration_manager_, registry, name, zxdg_decoration_manager_v1_interface, 1);
+  }
+}
+
+std::expected<void, Error> WaylandPlatform::Connect() {
+  static constexpr wl_registry_listener kListener = {.global = &HandleGlobal,
+                                                     .global_remove = &HandleGlobalRemove};
+  registry_.reset(wl_display_get_registry(display_.get()));
+  if (!registry_) {
+    return std::unexpected(DisplayError(display_.get(), errno));
+  }
+  wl_registry_add_listener(registry_.get(), &kListener, this);
+  if (wl_display_roundtrip(display_.get()) < 0) {
+    return std::unexpected(DisplayError(display_.get(), errno));
+  }
+  if (!compositor_) {
+    return std::unexpected(Error{"the Wayland compositor has no wl_compositor"});
+  }
+  if (!wm_base_) {
+    return std::unexpected(Error{"the Wayland compositor has no xdg_wm_base"});
+  }
+  return {};
+}
+
+std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWindow(
+  const WindowOptions& options, WindowDelegate* delegate) {
+  return WaylandWindow::Create({.display = display_.get(),
+                                .compositor = compositor_.get(),
+                                .wm_base = wm_base_.get(),
+                                .viewporter = viewporter_.get(),
+                                .fractional_scale_manager = fractional_scale_manager_.get(),
+                                .decoration_manager = decoration_manager_.get()},
+                               options, delegate);
+}
+
+std::expected<void, Error> WaylandPlatform::Run() {
+  while (!quit_) {
+    if (auto result = Iterate(); !result) {
+      return result;
+    }
+  }
+  quit_ = false;
+  // Sends what the last dispatch requested. A failure shows up in the next `Run`.
+  wl_display_flush(display_.get());
+  return {};
+}
+
+std::expected<void, Error> WaylandPlatform::Iterate() {
+  wl_display* display = display_.get();
+  for (auto& task : tasks_->TakeAll()) {
+    task();
+  }
+  if (quit_) {
+    return {};
+  }
+
+  // The Vulkan driver reads the same connection on the render thread, so reading takes the
+  // prepare/read protocol, which only starts once this thread's queue is empty.
+  while (wl_display_prepare_read(display) != 0) {
+    if (wl_display_dispatch_pending(display) < 0) {
+      return std::unexpected(DisplayError(display, errno));
+    }
+  }
+  if (quit_) {
+    wl_display_cancel_read(display);
+    return {};
+  }
+
+  int16_t display_events = POLLIN;
+  if (wl_display_flush(display) < 0) {
+    if (errno == EAGAIN) {
+      display_events |= POLLOUT;
+    } else if (errno != EPIPE) {  // After EPIPE, reading still yields the compositor's error.
+      const int error = errno;
+      wl_display_cancel_read(display);
+      return std::unexpected(DisplayError(display, error));
+    }
+  }
+
+  std::array<pollfd, 2> fds = {{
+    {.fd = wl_display_get_fd(display), .events = display_events, .revents = 0},
+    {.fd = tasks_->fd(), .events = POLLIN, .revents = 0},
+  }};
+  if (poll(fds.data(), fds.size(), -1) < 0) {
+    const int error = errno;
+    wl_display_cancel_read(display);
+    if (error == EINTR) {
+      return {};
+    }
+    return std::unexpected(Error{"cannot poll: " + std::system_category().message(error)});
+  }
+
+  if ((fds[0].revents & (POLLIN | POLLERR | POLLHUP)) == 0) {
+    wl_display_cancel_read(display);
+  } else if (wl_display_read_events(display) < 0) {
+    return std::unexpected(DisplayError(display, errno));
+  }
+  if (wl_display_dispatch_pending(display) < 0) {
+    return std::unexpected(DisplayError(display, errno));
+  }
+  return {};
+}
+
+}  // namespace
+
+std::expected<std::unique_ptr<Platform>, Error> CreateWaylandPlatform() {
+  Proxy<wl_display> display(wl_display_connect(nullptr));
+  if (!display) {
+    return std::unexpected(
+      Error{"cannot connect to the Wayland display: " + std::system_category().message(errno)});
+  }
+  auto tasks = TaskQueue::Create();
+  if (!tasks) {
+    return std::unexpected(std::move(tasks).error());
+  }
+  auto platform = std::make_unique<WaylandPlatform>(std::move(display), std::move(*tasks));
+  if (auto connected = platform->Connect(); !connected) {
+    return std::unexpected(std::move(connected).error());
+  }
+  return platform;
+}
+
+}  // namespace mimikit

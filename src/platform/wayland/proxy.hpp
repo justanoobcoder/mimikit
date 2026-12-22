@@ -1,0 +1,46 @@
+#ifndef MIMIKIT_PLATFORM_WAYLAND_PROXY_HPP_
+#define MIMIKIT_PLATFORM_WAYLAND_PROXY_HPP_
+
+#include <memory>
+
+#include <wayland-client.h>
+
+#include "fractional-scale-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"
+#include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-shell-client-protocol.h"
+
+namespace mimikit {
+
+// Destroys each kind of Wayland object with its own function, which sends the destructor request
+// where the protocol has one.
+struct ProxyDeleter {
+  void operator()(wl_display* object) const { wl_display_disconnect(object); }
+  void operator()(wl_registry* object) const { wl_registry_destroy(object); }
+  void operator()(wl_compositor* object) const { wl_compositor_destroy(object); }
+  void operator()(wl_surface* object) const { wl_surface_destroy(object); }
+  void operator()(wl_callback* object) const { wl_callback_destroy(object); }
+  void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
+  void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
+  void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }
+  void operator()(wp_viewporter* object) const { wp_viewporter_destroy(object); }
+  void operator()(wp_viewport* object) const { wp_viewport_destroy(object); }
+  void operator()(wp_fractional_scale_manager_v1* object) const {
+    wp_fractional_scale_manager_v1_destroy(object);
+  }
+  void operator()(wp_fractional_scale_v1* object) const { wp_fractional_scale_v1_destroy(object); }
+  void operator()(zxdg_decoration_manager_v1* object) const {
+    zxdg_decoration_manager_v1_destroy(object);
+  }
+  void operator()(zxdg_toplevel_decoration_v1* object) const {
+    zxdg_toplevel_decoration_v1_destroy(object);
+  }
+};
+
+// Sole owner of a Wayland object.
+template <class T>
+using Proxy = std::unique_ptr<T, ProxyDeleter>;
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_PLATFORM_WAYLAND_PROXY_HPP_

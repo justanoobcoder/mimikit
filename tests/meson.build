@@ -15,6 +15,35 @@ unit_tests = executable(
 )
 test('unit', unit_tests)
 
+# The fake compositor's side of the protocols.
+wayland_server_sources = []
+foreach xml : wayland_protocol_xml
+  foreach output : [['server-header', '-server-protocol.h'], ['private-code', '-protocol.c']]
+    wayland_server_sources += custom_target(
+      input: xml,
+      output: '@BASENAME@' + output[1],
+      command: [wayland_scanner, output[0], '@INPUT@', '@OUTPUT@'],
+    )
+  endforeach
+endforeach
+
+wayland_tests = executable(
+  'wayland_tests',
+  'fake_compositor.cpp',
+  'test_main.cpp',
+  'wayland_platform_test.cpp',
+  wayland_server_sources,
+  dependencies: [
+    mimikit_dep,
+    doctest_dep,
+    dependency('wayland-client'),
+    dependency('wayland-server'),
+  ],
+  # The fake compositor leaves out the handlers of requests the client never sends.
+  cpp_args: '-Wno-missing-field-initializers',
+)
+test('wayland', wayland_tests, timeout: 60)
+
 test(
   'includes',
   find_program('python3'),

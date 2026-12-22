@@ -161,9 +161,11 @@ std::expected<GlyphBitmap, Error> RasterizeOutline(FT_Face face, const FontFace&
   // A quarter of a pixel in FreeType's 26.6 units.
   FT_Vector shift{quarter * 16, 0};
   FT_Set_Transform(face, nullptr, &shift);
-  if (const FT_Error code =
-        FT_Load_Glyph(face, glyph, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_COLOR);
-      code != 0) {
+  // Without the SVG flag, a glyph that also has an SVG document would load only that, and nothing
+  // here can draw it.
+  constexpr FT_Int32 kFlags =
+    FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_NO_SVG | FT_LOAD_COLOR;
+  if (const FT_Error code = FT_Load_Glyph(face, glyph, kFlags); code != 0) {
     return Failure(font, "cannot load a glyph", code);
   }
   FT_GlyphSlot slot = face->glyph;

@@ -58,7 +58,8 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Find(
     return std::unexpected(created.error());
   }
   auto bitmap = rasterizer_->Rasterize(face, glyph, static_cast<float>(size_64) / 64, quarter);
-  if (!bitmap) {
+  // A broken font can put a glyph too far from its origin for the entry's fields.
+  if (!bitmap || !std::in_range<int16_t>(bitmap->left) || !std::in_range<int16_t>(bitmap->top)) {
     ++stats_.failures;
     glyphs_.emplace(key, std::nullopt);
     return Found{};
@@ -110,7 +111,7 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(const Key& key,
   });
   const auto bytes = std::as_bytes(std::span(bitmap.pixels));
   pending_.insert(pending_.end(), bytes.begin(), bytes.end());
-  // Sides are at most 4096 and offsets at most a few glyph sides, so all fit.
+  // Sides are at most 4096, and `Find` checked the offsets.
   const AtlasGlyph entry{
     .x = static_cast<uint16_t>(position->x),
     .y = static_cast<uint16_t>(position->y),

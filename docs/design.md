@@ -1,6 +1,6 @@
 # mimikit design
 
-Status: proposal, nothing is implemented yet.
+Status: milestones 0 and 1 are done; see "Milestones". What is known to be missing is in `known-issues.md`.
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
 possible without building for them now. The first target is a utility app: forms, lists, settings, dialogs.
@@ -44,7 +44,7 @@ text       shaping, line layout, editing model
 scene      immutable display list
    |                              |
 platform (interface)          renderer (interface)
- wayland | headless             vulkan
+ wayland                        vulkan
 ```
 
 Rules, checked by a test that scans includes:
@@ -122,14 +122,18 @@ Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kC
 ### A frame
 
 1. An event or signal marks widgets dirty. Nothing is drawn while nothing changes.
-2. The UI thread runs effects, lays out, and builds an immutable `Frame`: display list, damage, and surface state.
-3. The frame goes into a one-slot mailbox per window. A newer frame replaces one not yet drawn, merging its damage.
-4. The render thread draws and presents. The compositor's frame callback allows the next frame.
+2. The UI thread runs effects, lays out, and builds an immutable `Frame`: the display list and the buffer size. The
+   surface state goes along as a closure that the render thread runs right before it presents.
+3. The render thread draws and presents.
+4. The compositor's frame callback allows the next frame. Until then changes only mark the window dirty, so at most one
+   frame per window is in flight, and any number of changes become one frame.
+
+Every frame redraws the whole window. Damage tracking is left out until a measurement shows that it pays off.
 
 The surface state travels with the frame because Wayland applies it on `wl_surface.commit`, which happens inside
 `vkQueuePresentKHR`:
 
-- `xdg_surface.ack_configure`, window geometry and the viewport size are sent by the render thread right before the
+- `xdg_surface.ack_configure`, the viewport size and the request for the next frame callback are sent by the render thread right before the
   present of the frame laid out for them.
 - Version 2 of text-input-v3 applies the cursor rectangle on the next surface commit, so moving the caret must always
   produce a frame. Umbriel offers version 1 today; both must work.
@@ -221,15 +225,15 @@ These cost little now and are expensive to add later:
 - Lengths are logical pixels in `float`; only the renderer sees physical pixels.
 - Every widget has a stable id and an accessibility role. AT-SPI comes later without changing widgets.
 
-No Windows or mobile code is written until someone needs it. The headless backend, used by tests, keeps the platform
-interface honest until then.
+No Windows or mobile code is written until someone needs it. The fake platform and renderer in the tests keep the
+interfaces honest until then.
 
 ## Milestones
 
 | # | Content | Done when |
 |---|---|---|
 | 0 | Flake, Meson, formatter, linter, doctest, include-rule test | `nix build` and `nix flake check` pass |
-| 1 | Wayland window, render thread, Vulkan, rounded rectangles, headless backend | Resizing is smooth at scale 1.25; hiding the window does not stall; validation layers are silent |
+| 1 | Wayland window, render thread, Vulkan, rounded rectangles | Resizing is smooth at scale 1.25; hiding the window does not stall; validation layers are silent |
 | 2 | Font lookup, shaping, atlas, text drawing | Golden images on lavapipe match, including Vietnamese and an emoji fallback |
 | 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll` | The example above runs, apart from `TextField`; ASan and UBSan are clean |
 | 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
@@ -243,10 +247,14 @@ Targets, not measurements. Checked from milestone 1 on the development machine:
 - Rebuild after changing one app file: under 2 s. Compiling the stub example above takes about 0.8 s without linking.
 - An idle window uses no CPU and submits no frames.
 
+Measured at milestone 1 (RTX 4050, driver 620.85, debug build): clean build 5.4 s, rebuild 1.7 s with linking, idle
+window 0 CPU ticks in 1.5 s. While resizing at scale 1.25 and 144 Hz, frames were 6.9 ms apart (median, 10.6 ms at
+worst), and every configure was answered about one frame later.
+
 ## Risks
 
-- **Vulkan start-up time and memory** may be high for a small utility. Measure in milestone 1, before more is built on
-  it. If it is unacceptable, an OpenGL ES backend fits behind the same renderer interface.
+- **Vulkan start-up time and memory** may be high for a small utility. Milestone 1 measured 130 to 160 ms
+  from start to the first frame shown (240 to 580 ms with cold caches) and 111 MiB of peak memory, the driver included. If it is unacceptable, an OpenGL ES backend fits behind the same renderer interface.
 - **Compositors without server-side decorations** (GNOME) need a title bar drawn by mimikit. Umbriel does not, so v1
   only requests server-side decorations and records the gap.
 - **Swapchain resizing** can show a stale frame or stutter while dragging. Milestone 1 tests this first.

@@ -90,6 +90,14 @@ Point Widget::FromWindow(Point point) const {
   return point;
 }
 
+Point Widget::ToWindow(Point point) const {
+  for (const Widget* above = parent_; above != nullptr; above = above->parent_) {
+    const Point offset = above->scroll_offset();
+    point = {.x = point.x - offset.x, .y = point.y - offset.y};
+  }
+  return point;
+}
+
 Widget* Widget::HitTest(Point point) {
   for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
     // Nothing of a child is outside of its extent.

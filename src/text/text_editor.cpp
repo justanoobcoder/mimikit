@@ -59,6 +59,9 @@ TextRange Between(size_t a, size_t b) { return {.begin = std::min(a, b), .end = 
 
 }  // namespace
 
+TextEditor::TextEditor(std::string_view text)
+    : text_(Clean(text)), selection_{.cursor = text_.size(), .anchor = text_.size()} {}
+
 TextRange TextEditor::selected_range() const {
   return Between(selection_.cursor, selection_.anchor);
 }

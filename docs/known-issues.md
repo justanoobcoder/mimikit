@@ -73,6 +73,16 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes
   about 2 microseconds, and 700 bytes about 80 (release build). Long documents would need incremental layout.
 
+## Text fields
+
+- **No context menu.** Copy, cut and paste are keys only; a menu needs popups.
+- **No drag and drop** of text.
+- **No primary selection:** selected text cannot be pasted with the middle button. Left for later.
+- **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
+- **A drag after a double or triple click does nothing**, instead of extending by words or lines.
+- **The whole text is laid out again on each edit**, on the UI thread: about
+  30 microseconds for a keystroke and a frame with 100 letters, and 3 milliseconds with 10000 (release build).
+
 ## Vulkan
 
 - **The GPU is chosen before the window exists**, so `CreateTarget` can fail on a machine where the first choice cannot

@@ -39,7 +39,7 @@ struct LayoutContext {
 };
 
 // What a widget is to assistive technology.
-enum class Role : uint8_t { kGroup, kText, kButton };
+enum class Role : uint8_t { kGroup, kText, kButton, kTextField };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
@@ -88,6 +88,8 @@ class Widget {
   virtual Point scroll_offset() const { return {}; }
   // Turns a point of the window into the coordinates of bounds() of this widget.
   Point FromWindow(Point point) const;
+  // Turns a point in the coordinates of bounds() of this widget into one of the window.
+  Point ToWindow(Point point) const;
   // Whether no child is shown outside bounds().
   virtual bool clips_children() const { return false; }
   // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
@@ -123,6 +125,9 @@ class Widget {
   // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
+  // Tab or Shift+Tab moved the focus here, after OnFocusChange. Not called when the focus of the
+  // window comes back.
+  virtual void OnTabFocus() {}
 
   // Text input, for a focused widget that takes text.
 

@@ -134,6 +134,30 @@ update does not run its effects in it. Builders and keys run untracked.
 A text widget keeps a `PreparedText`, which it makes again only when the text changes, and its `TextLayout`, which it
 wraps again only for another width.
 
+### Text fields
+
+A `TextField` is a widget that is its own `TextInputClient`, around a [`TextEditor`](#editing-text), which does all the
+editing. Every handler that may change the editor compares it before and after. Only a change marks the layout stale,
+is told to the input method and asks for a repaint, and only a change of the text sets `value`, last, as effects of the
+app may follow. An effect of the field gives the editor what `value` holds; for the field's own change that is the text
+it already has, so nothing comes back. A text that the app sets while the input method composes ends the composition,
+with the cause `other`.
+
+`DisplayText` is what is shown: the document with the preedit at the cursor, or for a password a dot per grapheme
+cluster of both. It turns offsets of the document and the preedit into ones of the shown text and back, so that the
+rest of the field need not know which it is. A click ends the composition before it looks for the offset under the
+pointer, which changes nothing that is seen.
+
+It draws the focus ring whenever it has the focus, however it got it.
+
+The line is as high as the font of the style, and its baseline stays there, also when a fallback font is taller. The
+input method asks for the caret right after an event, before any `Paint`, so shaping and scrolling to the caret happen
+when the caret is asked for or painted, whichever comes first, and only after a change of the text, the caret or the
+width. `Widget::ToWindow` then turns it into window coordinates, below a `Scroll` too.
+
+`Root` calls `Widget::OnTabFocus` when Tab moves the focus, on which the field selects all. `OnFocusChange` cannot
+tell this from the window getting its focus back, which must leave the selection alone.
+
 ### Scrolling
 
 A `Scroll` arranges its child once, as if not scrolled, in the child's own height. The offset is state of the widget,

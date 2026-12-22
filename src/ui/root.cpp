@@ -290,6 +290,7 @@ void Root::MoveFocus(bool backwards) {
   }
   lost_.reset();
   SetFocus(list[next], true);
+  focused_->OnTabFocus();
   reveal_focus_ = true;
   // Also when the focus stayed where it was, out of sight.
   Invalidate();

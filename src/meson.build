@@ -14,12 +14,14 @@ mimikit_sources = files(
   'text/text_layout.cpp',
   'text/unicode.cpp',
   'ui/button.cpp',
+  'ui/display_text.cpp',
   'ui/element.cpp',
   'ui/flex.cpp',
   'ui/painter.cpp',
   'ui/root.cpp',
   'ui/scroll.cpp',
   'ui/text.cpp',
+  'ui/text_field.cpp',
   'ui/widget.cpp',
 )
 mimikit_deps = [

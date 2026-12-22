@@ -33,6 +33,10 @@ enum class CaretMotion : uint8_t {
 // the document, where the user sees it.
 class TextEditor {
  public:
+  TextEditor() = default;
+  // Starts with `text`, cleaned, the caret at its end and nothing to undo.
+  explicit TextEditor(std::string_view text);
+
   const std::string& text() const { return text_; }
   TextSelection selection() const { return selection_; }
   // The selected bytes, with begin <= end.

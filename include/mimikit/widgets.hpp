@@ -52,6 +52,31 @@ struct ButtonOptions {
 // leaves the window.
 Element Button(ButtonOptions options);
 
+struct TextFieldOptions {
+  // The text, shown and written: every edit of the user sets it, and setting it changes the text.
+  // Line breaks, tabs and control characters are not shown, and the signal keeps them until the
+  // user edits.
+  Signal<std::string> value{std::string()};
+  // Shown while the field is empty.
+  Prop<std::string> placeholder{};
+  // Shows a dot for each letter. The text cannot be copied, and input methods are not told it.
+  bool password = false;
+  // A disabled field is greyed out, ignores input and cannot have the focus. It still follows
+  // `value`.
+  Prop<bool> disabled{};
+  // Called for Enter, once for each press, on the UI thread.
+  std::function<void()> on_submit{};
+};
+
+// A field for one line of text, that input methods can compose in. It is edited with the usual keys
+// (Left, Right, Home, End, with Shift to select and Ctrl to go by word; Backspace, Delete; Ctrl+A,
+// C, X, V, Z, and Ctrl+Y or Ctrl+Shift+Z to redo) and with the pointer (a click, a drag, a double
+// click for a word, a triple one for everything). Tab moves the focus to it and selects all.
+//
+//   const ui::Signal<std::string> name{std::string()};
+//   ui::TextField({.value = name, .placeholder = "Your name"})
+Element TextField(TextFieldOptions options);
+
 // Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
 // Row.
 enum class Align : uint8_t {

@@ -1,0 +1,601 @@
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/input.hpp"
+#include "core/text_input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "text/text_layout.hpp"
+#include "ui/display_text.hpp"
+#include "ui/style.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// The text starts here in a field that is the first child of a Column at the top left.
+constexpr float kLeft = style::kFieldPaddingX;
+
+float Width(const std::string& text) { return TextSize(text).width; }
+
+float LineHeight() { return TextSize("").height; }
+
+float FieldHeight() { return LineHeight() + (2 * style::kFieldPaddingY); }
+
+// A field at the top of a window 200 wide, above a widget that takes the focus.
+struct FieldWindow {
+  explicit FieldWindow(TextFieldOptions options, bool broken = false)
+      : window(Column({}, TextField(std::move(options)),
+                      Element(std::make_unique<Control>(&log, "other"))),
+               broken) {
+    window.root.OnFocusChange(true);
+    window.Paint();
+  }
+
+  // The field, once it has the focus.
+  const TextInputClient& client() const {
+    REQUIRE(window.host.text_input != nullptr);
+    return *window.host.text_input;
+  }
+  TextSelection selection() const { return client().selection(); }
+
+  void Click(float x, int clicks = 1, KeyModifiers modifiers = {}) {
+    window.root.OnPointer({.action = PointerAction::kPress,
+                           .position = {.x = x, .y = FieldHeight() / 2},
+                           .button = PointerButton::kPrimary,
+                           .modifiers = modifiers,
+                           .clicks = clicks});
+    Release(window, x, FieldHeight() / 2);
+  }
+  // Focuses by a click far right of the text.
+  void Focus() { Click(190); }
+  void Key(mimikit::Key key, KeyModifiers modifiers = {}) { Down(window, key, modifiers); }
+  void Ctrl(mimikit::Key key) { Down(window, key, {.control = true}); }
+  void Type(const std::string& text) {
+    window.root.OnKey({.key = mimikit::Key::kUnknown, .text = text});
+  }
+  void Compose(const std::string& preedit, std::optional<TextRange> cursor) {
+    window.root.OnTextInput({.preedit = preedit, .preedit_cursor = cursor});
+  }
+
+  Log log;
+  TestWindow window;
+};
+
+std::vector<Rect> Filled(const Frame& frame, Color color) {
+  std::vector<Rect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item);
+        rect != nullptr && rect->fill == color) {
+      rects.push_back(rect->rect);
+    }
+  }
+  return rects;
+}
+
+std::vector<Rect> Carets(const Frame& frame) {
+  std::vector<Rect> carets = Filled(frame, style::kTextColor);
+  std::erase_if(carets, [](const Rect& rect) { return rect.height < 4; });  // Underlines.
+  return carets;
+}
+
+std::vector<Rect> Underlines(const Frame& frame) {
+  std::vector<Rect> lines = Filled(frame, style::kTextColor);
+  std::erase_if(lines, [](const Rect& rect) { return rect.height >= 4; });
+  return lines;
+}
+
+size_t Glyphs(const Frame& frame) {
+  size_t count = 0;
+  for (const GlyphRun& run : Runs(frame)) {
+    count += run.glyphs.size();
+  }
+  return count;
+}
+
+TEST_CASE("The shown text has the preedit at the cursor") {
+  const DisplayText shown("abcd", 2, "xy", false);
+  CHECK(shown.text() == "abxycd");
+  CHECK(shown.FromDocument(2) == 2);
+  CHECK(shown.FromDocument(3) == 5);
+  CHECK(shown.FromPreedit(1) == 3);
+  CHECK(shown.ToDocument(1) == 1);
+  CHECK(shown.ToDocument(3) == 2);
+  CHECK(shown.ToDocument(5) == 3);
+}
+
+TEST_CASE("A password is shown as a dot for each letter") {
+  // Each of the two letters that are not ASCII is more than one byte, one of them two code points.
+  const DisplayText shown("ae\u0302b", 4, "ư", true);
+  CHECK(shown.text() == "\u2022\u2022\u2022\u2022");
+  CHECK(shown.FromDocument(1) == 3);
+  CHECK(shown.FromDocument(4) == 6);
+  CHECK(shown.FromDocument(5) == 12);
+  CHECK(shown.FromPreedit(2) == 9);
+  CHECK(shown.ToDocument(3) == 1);
+  CHECK(shown.ToDocument(6) == 4);
+  CHECK(shown.ToDocument(9) == 4);
+  CHECK(shown.ToDocument(12) == 5);
+}
+
+TEST_CASE("A point of a widget in a scrolled Scroll turns into one of the window and back") {
+  Box inner(10, 10);
+  Probe* probe = inner.probe;
+  TestWindow window(Scroll(Column({}, Box(10, 200).element, std::move(inner.element))));
+  window.Paint();
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 50}});
+  CHECK(probe->ToWindow({.x = 3, .y = 200}) == Point{.x = 3, .y = 150});
+  CHECK(probe->FromWindow(probe->ToWindow({.x = 3, .y = 200})) == Point{.x = 3, .y = 200});
+}
+
+TEST_CASE("Edits set the value, and a set value changes the text") {
+  const Signal<std::string> value{std::string("ab")};
+  FieldWindow field({.value = value});
+  field.Focus();
+  CHECK(field.client().text() == "ab");
+  CHECK(field.selection() == TextSelection{.cursor = 2, .anchor = 2});
+  field.window.host.changes.clear();
+  field.Type("c");
+  CHECK(value.Peek() == "abc");
+  CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
+  field.window.host.changes.clear();
+  value.set("xin chào");
+  CHECK(field.client().text() == "xin chào");
+  CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
+  field.window.root.OnTextInput({.commit = "!"});
+  CHECK(value.Peek() == "xin chào!");
+  CHECK(field.window.host.changes.back() == TextChangeCause::kInputMethod);
+}
+
+TEST_CASE("A value that only differs by what is cleaned stays until the user edits") {
+  const Signal<std::string> value{std::string("a\nb")};
+  FieldWindow field({.value = value});
+  field.Focus();
+  CHECK(field.client().text() == "a b");
+  field.Key(Key::kLeft);
+  CHECK(value.Peek() == "a\nb");
+  value.set("c\td");
+  CHECK(value.Peek() == "c\td");
+  CHECK(field.client().text() == "c d");
+  field.Key(Key::kBackspace);
+  CHECK(value.Peek() == "cd");
+}
+
+TEST_CASE("The app may rewrite the value while an input method edits") {
+  const Signal<std::string> value{std::string()};
+  const Effect upper([value] {
+    std::string text = value.get();
+    for (char& c : text) {
+      if (c >= 'a' && c <= 'z') {
+        c = static_cast<char>(c - 'a' + 'A');
+      }
+    }
+    value.set(text);
+  });
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.window.host.changes.clear();
+  field.window.root.OnTextInput({.commit = "ab"});
+  CHECK(value.Peek() == "AB");
+  CHECK(field.client().text() == "AB");
+  CHECK(field.window.host.changes ==
+        std::vector{TextChangeCause::kInputMethod, TextChangeCause::kOther});
+}
+
+TEST_CASE("An effect may remove the field during an edit") {
+  const Signal<std::string> value{std::string()};
+  TestWindow window(Column({}, If([value] { return value.get().empty(); },
+                                  [value] { return TextField({.value = value}); })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  REQUIRE(window.host.text_input != nullptr);
+  window.root.OnTextInput({.commit = "x", .preedit = "y"});
+  // Leaving the tree takes the focus, which ends the composition.
+  CHECK(value.Peek() == "xy");
+  CHECK(window.host.text_input == nullptr);
+  window.Paint();
+}
+
+TEST_CASE("Keys type, move and delete") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.Type("ab");
+  field.window.root.OnKey({.key = Key::kSpace, .text = " "});
+  field.window.root.OnKey({.key = Key::kUnknown, .text = "c", .repeated = true});
+  field.window.root.OnKey({.key = Key::kUnknown, .pressed = false});
+  CHECK(value.Peek() == "ab c");
+  field.Key(Key::kHome);
+  CHECK(field.selection().cursor == 0);
+  field.Key(Key::kRight);
+  field.Key(Key::kRight, {.shift = true});
+  CHECK(field.selection() == TextSelection{.cursor = 2, .anchor = 1});
+  field.Key(Key::kEnd);
+  field.Key(Key::kLeft, {.control = true});
+  CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 3});
+  field.Key(Key::kLeft, {.shift = true, .control = true});
+  CHECK(field.selection() == TextSelection{.cursor = 0, .anchor = 3});
+  field.Key(Key::kRight, {.control = true});
+  CHECK(field.selection().cursor == 2);
+  field.Key(Key::kDelete);
+  CHECK(value.Peek() == "abc");
+  field.Key(Key::kBackspace, {.control = true});
+  CHECK(value.Peek() == "c");
+  field.Key(Key::kDelete, {.control = true});
+  CHECK(value.Peek().empty());
+  // The three deletions are one step.
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "ab c");
+  field.Key(Key::kZ, {.shift = true, .control = true});
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kZ);
+  field.Ctrl(Key::kY);
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kZ);
+  field.Ctrl(Key::kA);
+  CHECK(field.selection() == TextSelection{.cursor = 4, .anchor = 0});
+}
+
+TEST_CASE("Keys that the field does not use go to what is around it") {
+  Log log;
+  auto around = std::make_unique<Control>(&log, "around");
+  around->Append(TextField({}).Take());
+  TestWindow window(Element(std::move(around)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 20, 10);
+  Release(window, 20, 10);
+  REQUIRE(window.host.text_input != nullptr);
+  const std::vector<KeyEvent> unused{
+    {.key = Key::kUp},
+    {.key = Key::kDown},
+    {.key = Key::kEscape},
+    {.key = Key::kPageUp},
+    {.key = Key::kEnter},  // Without on_submit.
+    {.key = Key::kUnknown},
+    {.key = Key::kHome, .modifiers = {.control = true}},
+    {.key = Key::kA, .modifiers = {.shift = true, .control = true}},
+    {.key = Key::kLeft, .modifiers = {.alt = true}},
+    {.key = Key::kA, .modifiers = {.super = true}},
+    {.key = Key::kLeft, .pressed = false},
+  };
+  for (const KeyEvent& event : unused) {
+    log.clear();
+    window.root.OnKey(event);
+    CHECK(log == Log{"around key"});
+  }
+  log.clear();
+  Down(window, Key::kLeft);
+  Down(window, Key::kBackspace);
+  Down(window, Key::kC, {.control = true});
+  CHECK(log.empty());
+}
+
+TEST_CASE("Enter submits once for each press") {
+  int submits = 0;
+  FieldWindow field({.on_submit = [&submits] { ++submits; }});
+  field.Focus();
+  field.Key(Key::kEnter, {.shift = true});
+  field.window.root.OnKey({.key = Key::kEnter, .repeated = true});
+  field.window.root.OnKey({.key = Key::kEnter, .pressed = false});
+  field.Key(Key::kEnter, {.control = true});
+  CHECK(submits == 1);
+}
+
+TEST_CASE("Copy, cut and paste") {
+  const Signal<std::string> value{std::string("abc")};
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.window.host.clipboard = "old";
+  field.Ctrl(Key::kC);
+  field.Ctrl(Key::kX);
+  CHECK(field.window.host.clipboard == "old");
+  CHECK(value.Peek() == "abc");
+  field.Key(Key::kLeft, {.shift = true});
+  field.Ctrl(Key::kC);
+  CHECK(field.window.host.clipboard == "c");
+  field.Key(Key::kHome, {.shift = true});
+  field.Ctrl(Key::kX);
+  CHECK(field.window.host.clipboard == "abc");
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kV);
+  CHECK(field.window.host.paste_requests == 1);
+  field.window.root.OnPaste("một\nhai");
+  CHECK(value.Peek() == "một hai");
+}
+
+TEST_CASE("A password can be neither copied nor walked by words") {
+  const Signal<std::string> value{std::string("ab cd")};
+  FieldWindow field({.value = value, .password = true});
+  field.Focus();
+  CHECK(field.client().password());
+  CHECK(field.client().text() == "ab cd");
+  CHECK(Glyphs(field.window.Paint()) == 5);
+  field.Key(Key::kLeft, {.control = true});
+  CHECK(field.selection().cursor == 0);
+  field.Key(Key::kRight, {.control = true});
+  CHECK(field.selection().cursor == 5);
+  field.Click(kLeft + 1, 2);
+  CHECK(field.selection() == TextSelection{.cursor = 5, .anchor = 0});
+  field.window.host.clipboard = "old";
+  field.Ctrl(Key::kC);
+  field.Ctrl(Key::kX);
+  CHECK(field.window.host.clipboard == "old");
+  CHECK(value.Peek() == "ab cd");
+  field.Key(Key::kEnd);
+  field.Key(Key::kBackspace, {.control = true});
+  CHECK(value.Peek().empty());
+  field.Compose("xy", TextRange{.begin = 2, .end = 2});
+  CHECK(Glyphs(field.window.Paint()) == 2);
+}
+
+TEST_CASE("The pointer places the caret and selects") {
+  FieldWindow field({.value = Signal<std::string>("one two")});
+  field.Click(kLeft + Width("one t") + 1);
+  CHECK(field.selection() == TextSelection{.cursor = 5, .anchor = 5});
+  CHECK(field.window.host.cursors.back() == CursorShape::kText);
+  field.Click(kLeft + Width("o") + 1, 1, {.shift = true});
+  CHECK(field.selection() == TextSelection{.cursor = 1, .anchor = 5});
+  field.Click(kLeft + Width("one t"), 2);
+  CHECK(field.selection() == TextSelection{.cursor = 7, .anchor = 4});
+  field.Click(kLeft + Width("one t"), 3);
+  CHECK(field.selection() == TextSelection{.cursor = 7, .anchor = 0});
+
+  Press(field.window, kLeft + Width("on"), 10);
+  Send(field.window, PointerAction::kMove, kLeft + Width("one tw"), 90);
+  CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
+  Release(field.window, kLeft + Width("one tw"), 90);
+  Send(field.window, PointerAction::kMove, kLeft, 10);
+  CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
+
+  Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kSecondary);
+  Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kMiddle);
+  CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
+}
+
+TEST_CASE("The text scrolls as little as needed to show the caret") {
+  const std::string text(60, 'm');
+  const float room = 200 - (2 * style::kFieldPaddingX);
+  FieldWindow field({.value = Signal<std::string>(text)});
+  field.window.root.OnKey({.key = Key::kTab});
+  field.Key(Key::kEnd);
+  const float end = kLeft + room - style::kCaretWidth;
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(end));
+  // Moving within what is shown does not scroll.
+  field.Key(Key::kLeft);
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(end - Width("m")));
+  field.Key(Key::kHome);
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft));
+  field.Key(Key::kEnd);
+  // No room is left at the right.
+  for (int i = 0; i < 40; ++i) {
+    field.Key(Key::kBackspace);
+  }
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(end));
+  CHECK(Runs(field.window.Paint())[0].origin.x < 0);
+}
+
+TEST_CASE("A drag past an edge selects further and scrolls") {
+  const std::string text(60, 'm');
+  FieldWindow field({.value = Signal<std::string>(text)});
+  field.window.root.OnKey({.key = Key::kTab});
+  field.Key(Key::kHome);
+  Press(field.window, kLeft, 10);
+  Send(field.window, PointerAction::kMove, 250, 10);
+  const size_t first = field.selection().cursor;
+  Send(field.window, PointerAction::kMove, 250, 10);
+  CHECK(field.selection().cursor > first);
+  CHECK(field.selection().anchor == 0);
+  CHECK(Runs(field.window.Paint())[0].origin.x < 0);
+}
+
+TEST_CASE("Tab selects all, a click does not, and the window coming back changes nothing") {
+  FieldWindow field({.value = Signal<std::string>("abc")});
+  field.Click(kLeft);
+  CHECK(field.selection() == TextSelection{.cursor = 0, .anchor = 0});
+  field.Key(Key::kTab);
+  field.Key(Key::kTab, {.shift = true});
+  CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 0});
+  field.Key(Key::kLeft);
+  field.window.root.OnFocusChange(false);
+  CHECK(Carets(field.window.Paint()).empty());
+  field.window.root.OnFocusChange(true);
+  CHECK(field.selection() == TextSelection{.cursor = 0, .anchor = 0});
+  CHECK(Carets(field.window.Paint()).size() == 1);
+
+  field.Key(Key::kRight, {.shift = true});
+  CHECK(Filled(field.window.Paint(), style::kSelectionColor).size() == 1);
+  field.Key(Key::kTab);
+  const Frame frame = field.window.Paint();
+  CHECK(Filled(frame, style::kSelectionColor).empty());
+  CHECK(Carets(frame).empty());
+}
+
+TEST_CASE("A disabled field follows its value and takes no input") {
+  const Signal<std::string> value{std::string("ab")};
+  const Signal<bool> disabled(false);
+  FieldWindow field({.value = value, .disabled = disabled});
+  field.Focus();
+  field.Compose("c", TextRange{.begin = 1, .end = 1});
+  disabled.set(true);
+  // What was composed stays.
+  CHECK(value.Peek() == "abc");
+  CHECK(field.window.host.text_input == nullptr);
+  field.window.Paint();
+  CHECK(field.window.host.cursors.back() == CursorShape::kDefault);
+  field.Focus();
+  CHECK(field.window.host.text_input == nullptr);
+  value.set("xy");
+  const Frame frame = field.window.Paint();
+  CHECK(Glyphs(frame) == 2);
+  CHECK(Runs(frame)[0].color == style::kDisabledTextColor);
+  CHECK(Filled(frame, style::kButtonDisabledColor).size() == 1);
+}
+
+TEST_CASE("The preedit is underlined at the cursor, with the caret it asks for") {
+  const Signal<std::string> value{std::string("ab")};
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.Key(Key::kLeft);
+  field.Compose("xyz", TextRange{.begin = 1, .end = 1});
+  CHECK(value.Peek() == "ab");
+  CHECK(field.client().text() == "ab");
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft + Width("ax")));
+  Frame frame = field.window.Paint();
+  CHECK(Glyphs(frame) == 5);
+  REQUIRE(Underlines(frame).size() == 1);
+  CHECK(Underlines(frame)[0].x == doctest::Approx(kLeft + Width("a")).epsilon(0.05));
+  CHECK(Carets(frame).size() == 1);
+
+  field.Compose("xyz", TextRange{.begin = 0, .end = 2});
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft + Width("a")));
+  frame = field.window.Paint();
+  CHECK(Filled(frame, style::kSelectionColor).size() == 1);
+  CHECK(Carets(frame).empty());
+
+  field.Compose("xyz", std::nullopt);
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft + Width("axyz")));
+  CHECK(Carets(field.window.Paint()).empty());
+}
+
+TEST_CASE("A composition ends as text") {
+  const Signal<std::string> value{std::string("ab")};
+  FieldWindow field({.value = value});
+  field.Focus();
+  SUBCASE("when the input method goes away") { field.window.root.OnTextInputLost(); }
+  SUBCASE("when the window loses the focus") { field.window.root.OnFocusChange(false); }
+  SUBCASE("when the focus moves") {
+    field.Compose("cd", std::nullopt);
+    field.Key(Key::kTab);
+    CHECK(value.Peek() == "abcd");
+    return;
+  }
+  SUBCASE("at a click") {
+    field.Compose("cd", std::nullopt);
+    field.window.host.changes.clear();
+    field.Click(kLeft + Width("abc"));
+    CHECK(value.Peek() == "abcd");
+    CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 3});
+    CHECK(field.window.host.changes == std::vector{TextChangeCause::kOther});
+    return;
+  }
+  // Nothing was composed in the first two.
+  field.window.root.OnFocusChange(true);
+  field.Compose("cd", std::nullopt);
+  field.window.root.OnTextInputLost();
+  CHECK(value.Peek() == "abcd");
+  field.Compose("e", std::nullopt);
+  field.window.root.OnFocusChange(false);
+  CHECK(value.Peek() == "abcde");
+}
+
+TEST_CASE("Undo by key takes back a word that an input method corrected") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.window.root.OnTextInput({.commit = "c"});
+  field.window.root.OnTextInput({.commit = "h"});
+  field.window.root.OnTextInput({.commit = "a"});
+  field.window.root.OnTextInput({.delete_before = 1, .commit = "à"});
+  CHECK(value.Peek() == "chà");
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek().empty());
+  field.Ctrl(Key::kY);
+  CHECK(value.Peek() == "chà");
+}
+
+TEST_CASE("The caret is where the text is right after an edit, also in a scrolled Scroll") {
+  TestWindow window(Scroll(Column({}, Box(10, 100).element, TextField({}), Box(10, 300).element)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 60}});
+  Press(window, 50, 40 + (FieldHeight() / 2));
+  REQUIRE(window.host.text_input != nullptr);
+  window.root.OnTextInput({.commit = "abc"});
+  const Rect caret = window.host.text_input->GetCaretRect();
+  CHECK(caret.x == doctest::Approx(kLeft + Width("abc")));
+  CHECK(caret.y == doctest::Approx(40 + style::kFieldPaddingY));
+  CHECK(caret.width == style::kCaretWidth);
+  CHECK(caret.height == doctest::Approx(LineHeight()));
+}
+
+TEST_CASE("The line stays where it is, whatever the field holds") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow field({.value = value, .placeholder = "Tên"});
+  Frame frame = field.window.Paint();
+  CHECK(Runs(frame).at(0).color == style::kPlaceholderColor);
+  const float baseline = Runs(frame)[0].origin.y;
+  const float border = Filled(frame, style::kFieldColor).at(0).height;
+  // Rounded to whole pixels.
+  CHECK(border == doctest::Approx(FieldHeight()).epsilon(0.02));
+  value.set("Tên");
+  frame = field.window.Paint();
+  CHECK(Runs(frame).at(0).color == style::kTextColor);
+  CHECK(Runs(frame)[0].origin.y == baseline);
+  value.set("a 😀 漢");
+  frame = field.window.Paint();
+  for (const GlyphRun& run : Runs(frame)) {
+    CHECK(run.origin.y == doctest::Approx(baseline));
+  }
+  CHECK(Filled(frame, style::kFieldColor).at(0).height == border);
+}
+
+TEST_CASE("The caret never disappears") {
+  FieldWindow field({.value = Signal<std::string>("abc")});
+  field.Focus();
+  for (const float scale : {0.75F, 1.0F, 1.25F, 1.5F}) {
+    for (int i = 0; i < 4; ++i) {
+      const std::vector<Rect> carets = Carets(field.window.Paint(200, 100, scale));
+      REQUIRE(carets.size() == 1);
+      CHECK(carets[0].width * scale >= doctest::Approx(1));
+      field.Key(Key::kLeft);
+    }
+    field.Key(Key::kEnd);
+  }
+}
+
+TEST_CASE("Events that change nothing ask for no frame") {
+  FieldWindow field({.value = Signal<std::string>("ab")});
+  field.Focus();
+  field.window.Paint();
+  field.window.host.invalidations = 0;
+  field.window.host.changes.clear();
+  field.Key(Key::kRight);
+  field.Key(Key::kEnd);
+  field.Key(Key::kDelete);
+  field.Ctrl(Key::kZ);
+  field.Ctrl(Key::kC);
+  field.window.root.OnTextInput({});
+  field.window.root.OnTextInputLost();
+  field.window.root.OnPaste("");
+  field.window.root.OnFocusChange(true);
+  Send(field.window, PointerAction::kMove, 30, 10);
+  field.Click(190);
+  CHECK(field.window.host.invalidations == 0);
+  CHECK(field.window.host.changes.empty());
+}
+
+TEST_CASE("A field without a window or a font does not crash") {
+  Element element = TextField({.value = Signal<std::string>("ab")});
+  const std::unique_ptr<Widget> widget = std::move(element).Take();
+  CHECK(widget->text_input()->GetCaretRect().width == 0);
+
+  FieldWindow field({.value = Signal<std::string>("ab")}, true);
+  CHECK(field.window.host.errors == std::vector<std::string>{"no fonts"});
+  field.window.root.OnKey({.key = Key::kTab});
+  field.Key(Key::kEnd);
+  field.Type("c");
+  CHECK(field.client().text() == "abc");
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(kLeft));
+  CHECK(Glyphs(field.window.Paint()) == 0);
+}
+
+}  // namespace
+}  // namespace mimikit

@@ -20,6 +20,19 @@ inline constexpr float kButtonRadius = 6;
 inline constexpr float kButtonPaddingX = 14;
 inline constexpr float kButtonPaddingY = 6;
 
+inline constexpr Color kFieldColor{.red = 1, .green = 1, .blue = 1};
+inline constexpr Color kFieldBorderColor{.red = 0.75F, .green = 0.75F, .blue = 0.79F};
+inline constexpr Color kPlaceholderColor{.red = 0.5F, .green = 0.5F, .blue = 0.54F};
+inline constexpr Color kSelectionColor{.red = 0.72F, .green = 0.83F, .blue = 0.98F};
+inline constexpr float kFieldRadius = 6;
+inline constexpr float kFieldBorderWidth = 1;
+// Around the text.
+inline constexpr float kFieldPaddingX = 8;
+inline constexpr float kFieldPaddingY = 6;
+inline constexpr float kFieldWidth = 200;    // Unless the layout says otherwise.
+inline constexpr float kCaretWidth = 1;      // At least one physical pixel.
+inline constexpr float kUnderlineWidth = 1;  // Of a preedit.
+
 // Around the widget that has the keyboard focus, inside its bounds.
 inline constexpr Color kRingColor{.red = 0.2F, .green = 0.45F, .blue = 0.9F};
 inline constexpr float kRingWidth = 2;

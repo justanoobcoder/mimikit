@@ -24,6 +24,13 @@ TextEditor With(std::string_view text) {
   return editor;
 }
 
+TEST_CASE("An editor that starts with a text has nothing to undo") {
+  TextEditor editor("a\nb");
+  CHECK(editor.text() == "a b");
+  CHECK(editor.selection() == TextSelection{.cursor = 3, .anchor = 3});
+  CHECK_FALSE(editor.Undo());
+}
+
 TEST_CASE("Typing goes in at the caret and replaces the selection") {
   TextEditor editor;
   Type(editor, "abc");

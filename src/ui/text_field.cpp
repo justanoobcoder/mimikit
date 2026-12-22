@@ -1,0 +1,482 @@
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "core/input.hpp"
+#include "core/text_input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "text/text_editor.hpp"
+#include "text/text_layout.hpp"
+#include "ui/display_text.hpp"
+#include "ui/follow.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+namespace {
+
+constexpr TextStyle kStyle{.size = style::kTextSize};
+
+class TextFieldWidget : public Widget, public TextInputClient {
+ public:
+  explicit TextFieldWidget(TextFieldOptions options)
+      : Widget(Role::kTextField),
+        value_(std::move(options.value)),
+        password_(options.password),
+        on_submit_(std::move(options.on_submit)),
+        editor_(value_.Peek()) {
+    Follow(placeholder_effect_, std::move(options.placeholder),
+           [this](std::string text) { SetPlaceholder(std::move(text)); });
+    Follow(disabled_effect_, std::move(options.disabled),
+           [this](bool disabled) { SetDisabled(disabled); });
+    // The field's own changes of the value come back here as the text it already has.
+    value_effect_.emplace([this] {
+      if (editor_.SetText(value_.get())) {
+        Changed(TextChangeCause::kOther);
+      }
+    });
+  }
+
+  const std::string& text() const override { return editor_.text(); }
+  TextSelection selection() const override { return editor_.selection(); }
+  bool password() const override { return password_; }
+
+  Rect GetCaretRect() const override {
+    Rect rect = ContentBox();
+    if (!IsEmpty(bounds())) {
+      Update();
+      if (layout_) {
+        rect.x += caret_x_ - scroll_;
+        rect.width = style::kCaretWidth;
+      }
+    }
+    const Point at = ToWindow({.x = rect.x, .y = rect.y});
+    return {.x = at.x, .y = at.y, .width = rect.width, .height = rect.height};
+  }
+
+  TextInputClient* text_input() override { return this; }
+  bool focusable() const override { return !disabled_; }
+  CursorShape cursor() const override {
+    return disabled_ ? CursorShape::kDefault : CursorShape::kText;
+  }
+
+  void OnPointer(const PointerEvent& event) override {
+    const bool primary = event.button == PointerButton::kPrimary;
+    if (event.action == PointerAction::kPress && primary && !disabled_) {
+      // After a double or triple click, a drag would only shrink what they selected.
+      dragging_ = event.clicks <= 1;
+      Apply(TextChangeCause::kOther, [this, &event] { Click(event); });
+    } else if (event.action == PointerAction::kMove && dragging_) {
+      Apply(TextChangeCause::kOther,
+            [this, &event] { editor_.MoveTo(OffsetAt(event.position.x), true); });
+    } else if ((event.action == PointerAction::kRelease && primary) ||
+               event.action == PointerAction::kLeave) {
+      dragging_ = false;
+    }
+  }
+
+  bool OnKey(const KeyEvent& event) override {
+    const KeyModifiers& held = event.modifiers;
+    if (!event.pressed || disabled_ || held.alt || held.super) {
+      return false;
+    }
+    if (held.control) {
+      return OnShortcut(event);
+    }
+    switch (event.key) {
+      case Key::kLeft:
+        Move(CaretMotion::kPrevious, held.shift);
+        return true;
+      case Key::kRight:
+        Move(CaretMotion::kNext, held.shift);
+        return true;
+      case Key::kHome:
+        Move(CaretMotion::kStart, held.shift);
+        return true;
+      case Key::kEnd:
+        Move(CaretMotion::kEnd, held.shift);
+        return true;
+      case Key::kBackspace:
+        Delete(CaretMotion::kPrevious);
+        return true;
+      case Key::kDelete:
+        Delete(CaretMotion::kNext);
+        return true;
+      case Key::kEnter:
+        if (!on_submit_) {
+          return false;
+        }
+        if (!event.repeated) {
+          // May destroy the field through signals, though only after the handler returned.
+          on_submit_();
+        }
+        return true;
+      default:
+        if (event.text.empty()) {
+          return false;
+        }
+        Apply(TextChangeCause::kOther, [this, &event] { editor_.Insert(event.text); });
+        return true;
+    }
+  }
+
+  void OnFocusChange(bool focused, bool /*ring*/) override {
+    if (focused != focused_) {
+      focused_ = focused;
+      RequestPaint();
+    }
+    if (!focused) {
+      FinishPreedit();
+    }
+  }
+
+  void OnTabFocus() override {
+    Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+  }
+
+  void OnTextInput(const TextInputEdit& edit) override {
+    Apply(TextChangeCause::kInputMethod, [this, &edit] { editor_.ApplyEdit(edit); });
+  }
+
+  void OnTextInputLost() override { FinishPreedit(); }
+
+  void OnPaste(std::string_view text) override {
+    Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
+  }
+
+  void Paint(Painter& painter) override {
+    painter.DrawRect({.rect = bounds(),
+                      .radius = style::kFieldRadius,
+                      .fill = disabled_ ? style::kButtonDisabledColor : style::kFieldColor,
+                      .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
+                      .border_color = focused_ ? style::kRingColor : style::kFieldBorderColor});
+    Update();
+    if (!layout_) {
+      return;
+    }
+    const Rect box = ContentBox();
+    // Not clipped above and below, where a fallback font may reach past the line.
+    painter.PushClip({.x = box.x, .y = bounds().y, .width = box.width, .height = bounds().height},
+                     {});
+    if (display_->text().empty()) {
+      PaintPlaceholder(painter, box);
+    } else {
+      PaintText(painter, box);
+    }
+    if (focused_ && (editor_.preedit().empty() || PreeditCaretShown())) {
+      painter.DrawRect({.rect = {.x = box.x + caret_x_ - scroll_,
+                                 .y = box.y,
+                                 .width = std::max(style::kCaretWidth, 1 / painter.scale()),
+                                 .height = box.height},
+                        .fill = style::kTextColor});
+    }
+    painter.PopClip();
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& context) override {
+    MeasureLine(context);
+    return {.width = style::kFieldWidth,
+            .height = ascent_ + descent_ + (2 * style::kFieldPaddingY)};
+  }
+
+  // The content of a window is arranged without being measured.
+  void OnArrange(LayoutContext& context) override { MeasureLine(context); }
+
+ private:
+  // Takes the height of the line from the font of the style, whatever the text needs.
+  void MeasureLine(LayoutContext& context) {
+    if (measured_) {
+      return;
+    }
+    const auto empty = TextLayout::Create(context.shaper, "", kStyle);
+    if (!empty) {
+      context.error = empty.error();
+      return;
+    }
+    ascent_ = empty->lines().front().ascent;
+    descent_ = empty->lines().front().descent;
+    measured_ = true;
+  }
+
+  // Where the line of text is: inside the padding, in the middle of the height.
+  Rect ContentBox() const {
+    const float height = ascent_ + descent_;
+    return {.x = bounds().x + style::kFieldPaddingX,
+            .y = bounds().y + ((bounds().height - height) / 2),
+            .width = std::max(bounds().width - (2 * style::kFieldPaddingX), 0.0F),
+            .height = height};
+  }
+
+  // Shapes the text if it changed, and scrolls as little as needed to keep the caret in view.
+  // Needs no Paint, as the caret is asked for before one.
+  void Update() const {
+    Shaper* const shaping = shaper();
+    const float width = ContentBox().width;
+    if (shaping == nullptr || (!stale_ && width == width_)) {
+      return;
+    }
+    stale_ = false;
+    width_ = width;
+    DisplayText display(editor_.text(), editor_.selection().cursor, editor_.preedit(), password_);
+    if (!layout_ || display.text() != display_->text()) {
+      layout_.reset();
+      // A font that cannot be matched was reported by the layout.
+      if (auto layout = TextLayout::Create(*shaping, display.text(), kStyle)) {
+        layout_ = *std::move(layout);
+      }
+    }
+    display_.emplace(std::move(display));
+    if (!layout_) {
+      return;
+    }
+    const TextLine& line = layout_->lines().front();
+    size_t caret = 0;
+    if (editor_.preedit().empty()) {
+      caret = display_->FromDocument(editor_.selection().cursor);
+    } else {
+      // Without a cursor, the end of what is being composed stays in view.
+      const auto& cursor = editor_.preedit_cursor();
+      caret = display_->FromPreedit(cursor ? cursor->begin : editor_.preedit().size());
+    }
+    caret_x_ = layout_->CaretX(caret) - line.runs_x;
+    scroll_ = std::max(std::min(scroll_, caret_x_), caret_x_ + style::kCaretWidth - width);
+    // No room is left at the right while text is hidden at the left.
+    scroll_ = std::clamp(scroll_, 0.0F, std::max(line.advance + style::kCaretWidth - width, 0.0F));
+  }
+
+  // Where the left edge of the layout of the text is.
+  float TextLeft() const { return ContentBox().x - layout_->lines().front().runs_x - scroll_; }
+
+  // Returns the offset of the document that is nearest to `x`. Ends a composition, which looks the
+  // same as text.
+  size_t OffsetAt(float x) {
+    if (editor_.FinishPreedit()) {
+      stale_ = true;
+    }
+    Update();
+    if (!layout_) {
+      return editor_.selection().cursor;
+    }
+    return display_->ToDocument(layout_->OffsetAt(x - TextLeft()));
+  }
+
+  void Click(const PointerEvent& event) {
+    const size_t offset = OffsetAt(event.position.x);
+    if (event.clicks >= 3 || (event.clicks == 2 && password_)) {
+      editor_.SelectAll();
+    } else if (event.clicks == 2) {
+      editor_.SelectWord(offset);
+    } else {
+      editor_.MoveTo(offset, event.modifiers.shift);
+    }
+  }
+
+  // A key with Ctrl. Returns whether the field uses it.
+  bool OnShortcut(const KeyEvent& event) {
+    const bool shift = event.modifiers.shift;
+    // The words of a password are not to be found out.
+    const CaretMotion previous = password_ ? CaretMotion::kStart : CaretMotion::kPreviousWord;
+    const CaretMotion next = password_ ? CaretMotion::kEnd : CaretMotion::kNextWord;
+    switch (event.key) {
+      case Key::kLeft:
+        Move(previous, shift);
+        return true;
+      case Key::kRight:
+        Move(next, shift);
+        return true;
+      case Key::kBackspace:
+        Delete(previous);
+        return true;
+      case Key::kDelete:
+        Delete(next);
+        return true;
+      case Key::kZ:
+        Apply(TextChangeCause::kOther, [this, shift] { shift ? editor_.Redo() : editor_.Undo(); });
+        return true;
+      default:
+        break;
+    }
+    if (shift) {
+      return false;
+    }
+    switch (event.key) {
+      case Key::kA:
+        Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+        return true;
+      case Key::kC:
+        Copy();
+        return true;
+      case Key::kX:
+        if (Copy()) {
+          Delete(CaretMotion::kNext);
+        }
+        return true;
+      case Key::kV:
+        RequestPaste();
+        return true;
+      case Key::kY:
+        Apply(TextChangeCause::kOther, [this] { editor_.Redo(); });
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // Returns whether there was a selection that may be copied, and is now.
+  bool Copy() {
+    if (password_ || editor_.selected_text().empty()) {
+      return false;
+    }
+    SetClipboard(std::string(editor_.selected_text()));
+    return true;
+  }
+
+  void Move(CaretMotion motion, bool extend) {
+    Apply(TextChangeCause::kOther, [this, motion, extend] { editor_.Move(motion, extend); });
+  }
+
+  void Delete(CaretMotion motion) {
+    Apply(TextChangeCause::kOther, [this, motion] { editor_.Delete(motion); });
+  }
+
+  void FinishPreedit() {
+    Apply(TextChangeCause::kOther, [this] { editor_.FinishPreedit(); });
+  }
+
+  // Runs `edit`, which may change the editor, and tells about what it changed.
+  template <typename F>
+  void Apply(TextChangeCause cause, F edit) {
+    const std::string text = editor_.text();
+    const TextSelection selection = editor_.selection();
+    const std::string preedit = editor_.preedit();
+    const std::optional<TextRange> preedit_cursor = editor_.preedit_cursor();
+    edit();
+    const bool typed = editor_.text() != text;
+    if (!typed && editor_.selection() == selection && editor_.preedit() == preedit &&
+        editor_.preedit_cursor() == preedit_cursor) {
+      return;
+    }
+    Changed(cause);
+    if (typed) {
+      // Last, as effects of the app may follow.
+      value_.set(editor_.text());
+    }
+  }
+
+  void Changed(TextChangeCause cause) {
+    stale_ = true;
+    TextInputChanged(cause);
+    RequestPaint();
+  }
+
+  bool PreeditCaretShown() const {
+    const auto& cursor = editor_.preedit_cursor();
+    return cursor && cursor->begin == cursor->end;
+  }
+
+  // Draws what covers the shown text from `begin` to `end`, `height` high with its top at `y`.
+  void PaintSpans(Painter& painter, size_t begin, size_t end, float y, float height,
+                  Color color) const {
+    for (const TextSpan& span : layout_->SelectionSpans(begin, end)) {
+      painter.DrawRect({.rect = {.x = TextLeft() + span.left,
+                                 .y = y,
+                                 .width = span.right - span.left,
+                                 .height = height},
+                        .fill = color});
+    }
+  }
+
+  void PaintText(Painter& painter, const Rect& box) const {
+    const TextRange selected = editor_.selected_range();
+    if (focused_ && selected.begin != selected.end) {
+      PaintSpans(painter, display_->FromDocument(selected.begin),
+                 display_->FromDocument(selected.end), box.y, box.height, style::kSelectionColor);
+    }
+    const auto& cursor = editor_.preedit_cursor();
+    if (cursor && cursor->begin != cursor->end) {
+      PaintSpans(painter, display_->FromPreedit(cursor->begin), display_->FromPreedit(cursor->end),
+                 box.y, box.height, style::kSelectionColor);
+    }
+    const Color color = disabled_ ? style::kDisabledTextColor : style::kTextColor;
+    // The baseline stays where the font of the style has it, also below taller ones.
+    painter.DrawText(
+      *layout_, {.x = TextLeft(), .y = box.y + ascent_ - layout_->lines().front().baseline}, color);
+    if (!editor_.preedit().empty()) {
+      PaintSpans(painter, display_->FromPreedit(0), display_->FromPreedit(editor_.preedit().size()),
+                 box.y + ascent_ + 1, style::kUnderlineWidth, color);
+    }
+  }
+
+  void PaintPlaceholder(Painter& painter, const Rect& box) {
+    if (!placeholder_layout_) {
+      if (auto layout = TextLayout::Create(*shaper(), placeholder_, kStyle)) {
+        placeholder_layout_ = *std::move(layout);
+      } else {
+        return;
+      }
+    }
+    painter.DrawText(
+      *placeholder_layout_,
+      {.x = box.x, .y = box.y + ascent_ - placeholder_layout_->lines().front().baseline},
+      style::kPlaceholderColor);
+  }
+
+  void SetPlaceholder(std::string text) {
+    if (text != placeholder_) {
+      placeholder_ = std::move(text);
+      placeholder_layout_.reset();
+      RequestPaint();
+    }
+  }
+
+  void SetDisabled(bool disabled) {
+    if (disabled == disabled_) {
+      return;
+    }
+    disabled_ = disabled;
+    if (disabled_) {
+      dragging_ = false;
+      DropInput();
+    }
+    RequestPaint();
+  }
+
+  const Signal<std::string> value_;
+  const bool password_;
+  const std::function<void()> on_submit_;
+  TextEditor editor_;
+  std::string placeholder_;
+  bool disabled_ = false;
+  bool focused_ = false;  // With the window.
+  bool dragging_ = false;
+  bool measured_ = false;
+  float ascent_ = 0;  // Of the font of the style.
+  float descent_ = 0;
+  std::optional<TextLayout> placeholder_layout_;
+  // What Update keeps, for the members of TextInputClient too, which are const.
+  mutable bool stale_ = true;
+  mutable float width_ = 0;
+  mutable std::optional<DisplayText> display_;  // With a value once `layout_` was asked for.
+  mutable std::optional<TextLayout> layout_;    // Of `display_`.
+  mutable float caret_x_ = 0;                   // From the start of the text.
+  mutable float scroll_ = 0;
+  // Last, so that they stop before what they write to is destroyed.
+  std::optional<Effect> placeholder_effect_;
+  std::optional<Effect> disabled_effect_;
+  std::optional<Effect> value_effect_;
+};
+
+}  // namespace
+
+Element TextField(TextFieldOptions options) {
+  return Element(std::make_unique<TextFieldWidget>(std::move(options)));
+}
+
+}  // namespace mimikit

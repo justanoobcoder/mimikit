@@ -76,6 +76,17 @@ ui::Button({.label = "Clear",
 Tab and Shift+Tab move the focus through the buttons in the order they were given, skipping disabled ones. When the
 focused button is disabled or removed, the next Tab goes on from where it was.
 
+## Text fields
+
+`TextField` edits one line. It is bound to a signal in both directions: what the user types sets it, and setting it
+changes what is shown. Input methods compose in the field itself.
+
+```cpp
+const ui::Signal<std::string> password{std::string()};
+ui::TextField({.value = name, .placeholder = "Your name"});
+ui::TextField({.value = password, .password = true, .on_submit = [password] { password.set(""); }});
+```
+
 ## Layout
 
 `Column` places its children below each other, `Row` beside each other. Both take `gap`, `padding`, `align` (across:

@@ -21,6 +21,8 @@ class Painter {
   // everything `offset` further up and left than it says, in whole physical pixels.
   void PushClip(const Rect& area, Point offset);
   void PopClip();
+  // Physical pixels per logical one.
+  float scale() const { return frame_.scale; }
   // Whether anything drawn within `rect` could be seen.
   bool Visible(const Rect& rect) const;
 

@@ -4,9 +4,10 @@ Include `<mimikit/mimikit.hpp>` and link with the `mimikit` pkg-config module. C
 every type and function; this page shows how they fit together.
 
 To compile faster, precompile a header that includes `<mimikit/mimikit.hpp>`, such as with Meson's `cpp_pch`. With
-GCC in a debug build, this saves about 0.3 s of the 1.6 s that `demo/hello.cpp` takes.
+GCC in a debug build, this saves about 0.3 s of the 1.7 s that `demo/hello.cpp` takes.
 
-`demo/settings.cpp` is an app that uses every widget.
+`demo/settings.cpp` is an app that uses most widgets. `demo/files.cpp`, a file browser that only reads, shows background
+jobs, context menus and typing to go to a row.
 
 ```cpp
 #include <cstdlib>

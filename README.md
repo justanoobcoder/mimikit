@@ -4,8 +4,8 @@ A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan
 text input (surrounding text for input methods such as fcitx5) and light builds.
 
 **Status: early.** An app can open windows with text, buttons, text fields, checkboxes,
-switches, selects, long lists, dialogs and layout, light or dark; [the milestones](docs/design.md#milestones) say what
-comes when.
+switches, selects, long lists, dialogs, context menus and layout, light or dark, and run work in the background;
+[the milestones](docs/design.md#milestones) say what comes when.
 
 ```sh
 nix develop -c meson setup build -Dwerror=true

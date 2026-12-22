@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 5 are done: how they work is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 6 are done: how they work is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -248,6 +248,12 @@ under 0.02 ms for each frame while scrolling. Asking the desktop for its color s
 waits for, and libsystemd and the theme 1.7 MiB of memory. An open popup cost under 1 MiB, and 20 more left nothing
 behind. An idle window with every widget used no CPU and sent no request in 3 s. The input method typed correctly in all four modes
 also when a popup or a dialog opened in the middle of a word.
+
+Measured at milestone 6, with a debug build: clean build of the library 10.3 s; rebuilding `demo/form` 1.5 s with
+linking, and `demo/hello`, which includes every public header, 1.9 s. `demo/files` takes 2.8 s, over the budget like
+`demo/settings` and for the same reason. A key typed in a list of 10,000 items that matches none took 0.8 ms (release
+build). An idle window with workers that wait used no CPU and sent no request in 2 s. The input method typed correctly in all four
+modes, at scale 1 and 1.25, also when a menu opened in the middle of a word and when text was pasted from it.
 
 ## Risks
 

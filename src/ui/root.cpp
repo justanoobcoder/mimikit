@@ -20,13 +20,11 @@ bool IsWithin(const Widget* widget, const Widget& top) {
   return widget != nullptr;
 }
 
-// Adds the focusable widgets of the tree at `widget` in tree order.
-void CollectFocusable(Widget& widget, std::vector<Widget*>& list) {
-  if (widget.focusable()) {
-    list.push_back(&widget);
-  }
+// Adds the widgets of the tree at `widget` in tree order.
+void CollectTree(Widget& widget, std::vector<Widget*>& list) {
+  list.push_back(&widget);
   for (const std::unique_ptr<Widget>& child : widget.children()) {
-    CollectFocusable(*child, list);
+    CollectTree(*child, list);
   }
 }
 
@@ -60,6 +58,7 @@ void Root::OnPointer(const PointerEvent& event) {
   pointer_ = event.position;
   UpdateHover();
   if (event.action == PointerAction::kPress && pressed_ == nullptr) {
+    lost_.reset();
     Widget* target = hovered_;
     while (target != nullptr && !target->focusable()) {
       target = target->parent();
@@ -128,6 +127,10 @@ void Root::Paint(Size size, Frame& frame) {
     error_reported_ = true;
     on_error_(*context.error);
   }
+  // Layout may have left the focused widget nothing to do with it, as a Scroll that now fits.
+  if (focused_ != nullptr && !focused_->focusable()) {
+    LoseFocus();
+  }
   if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
     ScrollIntoView(*focused_);
   }
@@ -151,7 +154,7 @@ void Root::DropInput(const Widget& top) {
     CancelPress();
   }
   if (IsWithin(focused_, top)) {
-    SetFocus(nullptr, false);
+    LoseFocus();
   }
 }
 
@@ -194,18 +197,56 @@ void Root::SetFocus(Widget* widget, bool ring) {
   }
 }
 
+void Root::LoseFocus() {
+  std::vector<Widget*> tree;
+  CollectTree(*content_, tree);
+  Place place{.id = focused_->id()};
+  for (const Widget* widget : tree) {
+    if (widget == focused_) {
+      break;
+    }
+    place.before.push_back(widget->id());
+  }
+  std::ranges::sort(place.before);
+  lost_ = std::move(place);
+  SetFocus(nullptr, false);
+}
+
 void Root::MoveFocus(bool backwards) {
-  std::vector<Widget*> list;
-  CollectFocusable(*content_, list);
+  // What changed since the last Paint may not have been told to the focus yet.
+  if (focused_ != nullptr && !focused_->focusable()) {
+    LoseFocus();
+  }
+  std::vector<Widget*> tree;
+  CollectTree(*content_, tree);
+  std::vector<Widget*> list;  // The focusable ones.
+  size_t after = 0;           // How many of them are not after the place where the focus was lost.
+  for (Widget* widget : tree) {
+    if (widget->focusable()) {
+      list.push_back(widget);
+    }
+    if (lost_ && std::ranges::binary_search(lost_->before, widget->id())) {
+      after = list.size();
+    }
+  }
   if (list.empty()) {
     return;
   }
   const size_t count = list.size();
+  const size_t step = backwards ? count - 1 : 1;
   const auto current = static_cast<size_t>(std::ranges::find(list, focused_) - list.begin());
-  size_t next = backwards ? count - 1 : 0;  // Without a focus.
+  size_t next = 0;
   if (current < count) {
-    next = (current + (backwards ? count - 1 : 1)) % count;
+    next = (current + step) % count;
+  } else {
+    // Without a lost place, `after` is 0, and these are the two ends.
+    next = (after + (backwards ? count - 1 : 0)) % count;
+    // The widget that lost the focus may take it again, but is the last to be asked.
+    if (lost_ && list[next]->id() == lost_->id) {
+      next = (next + step) % count;
+    }
   }
+  lost_.reset();
   SetFocus(list[next], true);
   reveal_focus_ = true;
   // Also when the focus stayed where it was, out of sight.

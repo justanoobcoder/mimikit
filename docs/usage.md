@@ -70,7 +70,8 @@ ui::Button({.label = "Clear",
             .disabled = [name] { return name.get().empty(); }});
 ```
 
-Tab and Shift+Tab move the focus through the buttons in the order they were given, skipping disabled ones.
+Tab and Shift+Tab move the focus through the buttons in the order they were given, skipping disabled ones. When the
+focused button is disabled or removed, the next Tab goes on from where it was.
 
 ## Layout
 

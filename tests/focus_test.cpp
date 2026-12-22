@@ -270,6 +270,121 @@ TEST_CASE("Tab skips what cannot be focused") {
   CHECK(pair.Take().empty());
 }
 
+// Four focusable widgets in one that is not, so that any of them can be taken out.
+struct Four {
+  Four() {
+    auto holder = std::make_unique<Control>(&log, "holder");
+    parent = holder.get();
+    parent->can_focus = false;
+    for (const char* name : {"a", "b", "c", "d"}) {
+      auto child = std::make_unique<Control>(&log, name);
+      items.push_back(child.get());
+      parent->Append(std::move(child));
+    }
+    window.emplace(Column({}, Element(std::move(holder))));
+    window->root.OnFocusChange(true);
+    window->Paint();
+  }
+
+  // Returns the name of the widget that a Tab or Shift+Tab focuses.
+  std::string Next(bool backwards = false) {
+    log.clear();
+    backwards ? ShiftTab(*window) : Tab(*window);
+    for (const std::string& line : log) {
+      if (line.ends_with(" ring")) {
+        return line.substr(0, line.size() - 5);
+      }
+    }
+    return {};
+  }
+
+  // The focused widget stops being focusable, as a button that is disabled does.
+  void Disable(std::size_t index) {
+    items[index]->can_focus = false;
+    items[index]->DropInput();
+  }
+
+  Log log;
+  Control* parent = nullptr;
+  std::vector<Control*> items;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("Tab goes on from where a widget lost the focus") {
+  Four four;
+  four.Next();
+  CHECK(four.Next() == "b");
+  SUBCASE("disabled") {
+    four.Disable(1);
+    CHECK(four.Next() == "c");
+  }
+  SUBCASE("disabled, backwards") {
+    four.Disable(1);
+    CHECK(four.Next(true) == "a");
+  }
+  SUBCASE("removed") {
+    four.parent->Remove(*four.items[1]);
+    CHECK(four.Next() == "c");
+  }
+  SUBCASE("removed, backwards") {
+    four.parent->Remove(*four.items[1]);
+    CHECK(four.Next(true) == "a");
+  }
+  SUBCASE("removed, and then its neighbours") {
+    four.parent->Remove(*four.items[1]);
+    four.parent->Remove(*four.items[0]);
+    four.parent->Remove(*four.items[2]);
+    CHECK(four.Next() == "d");
+  }
+  SUBCASE("focusable again before the Tab") {
+    four.Disable(1);
+    four.items[1]->can_focus = true;
+    CHECK(four.Next() == "c");
+  }
+  SUBCASE("found not to be focusable by the Tab itself") {
+    four.items[1]->can_focus = false;
+    CHECK(four.Next() == "c");
+  }
+  SUBCASE("found not to be focusable by the next frame") {
+    four.items[1]->can_focus = false;
+    four.log.clear();
+    four.items[1]->RequestPaint();
+    four.window->Paint();
+    CHECK(four.log == Log{"b blur"});
+    CHECK(four.Next() == "c");
+  }
+  SUBCASE("until a press") {
+    four.Disable(1);
+    Press(*four.window, 5, 90);
+    Release(*four.window, 5, 90);
+    CHECK(four.Next() == "a");
+  }
+}
+
+TEST_CASE("Tab wraps from where the last widget lost the focus") {
+  Four four;
+  four.Next(true);
+  SUBCASE("to the first") {
+    four.Disable(3);
+    CHECK(four.Next() == "a");
+  }
+  SUBCASE("or back to the one before") {
+    four.parent->Remove(*four.items[3]);
+    CHECK(four.Next(true) == "c");
+  }
+  SUBCASE("or to itself, if it is the only one") {
+    for (std::size_t i = 0; i < 3; ++i) {
+      four.items[i]->can_focus = false;
+    }
+    four.Disable(3);
+    four.items[3]->can_focus = true;
+    CHECK(four.Next() == "d");
+    four.Disable(3);
+    four.items[3]->can_focus = true;
+    CHECK(four.Next(true) == "d");
+  }
+}
+
 TEST_CASE("the ring is shown after the keyboard only, and not while the window has no focus") {
   Pair pair;
   TestWindow& window = *pair.window;

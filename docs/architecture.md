@@ -159,6 +159,10 @@ widget or one above it.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
   widget and then up its ancestors until one handles them.
+- **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
+  (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
+  order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were
+  removed meanwhile. A press forgets the place.
 - **Focus ring.** A widget is told to show it only after Tab moved the focus, until the next press. While the window has
   no focus, the focused widget is kept and told that it is not focused.
 - **Detaching.** `Widget::Remove` is the only way out of a tree that stays. It calls `Root::Detach`, which forgets the

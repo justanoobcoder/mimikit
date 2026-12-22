@@ -445,6 +445,27 @@ TEST_CASE("a Scroll can have the focus only if it does not fit and nothing in it
   CHECK(widgets[2]->focusable());
 }
 
+TEST_CASE("a Scroll whose content fits again loses the focus, and Tab goes on from it") {
+  std::string clicked;
+  const auto button = [&clicked](const std::string& name) {
+    return Button({.label = name, .on_click = [&clicked, name] { clicked += name; }});
+  };
+  View view(Boxes(10));
+  // Buttons have the color of the ring in their rectangles too, but no border of it.
+  const auto ring = [](const RoundedRect& rect) { return rect.border_width > 0; };
+  TestWindow window(Column({}, button("a"), Grow(std::move(view.element)), button("b")));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 200);
+  Down(window, Key::kTab);
+  Down(window, Key::kTab);
+  CHECK(std::ranges::any_of(Rects(window.Paint(200, 200)), ring));
+  // Without the ring of the Scroll: all the boxes now fit.
+  CHECK(std::ranges::none_of(Rects(window.Paint(200, 1000)), ring));
+  Down(window, Key::kTab);
+  Down(window, Key::kEnter);
+  CHECK(clicked == "b");
+}
+
 TEST_CASE("Tab scrolls the focused widget into view, and no further than needed") {
   std::string clicked;
   View view(Buttons(10, clicked));

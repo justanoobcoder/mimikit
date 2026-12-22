@@ -134,7 +134,7 @@ bool WaylandWindow::InitSurface(const WindowGlobals& globals) {
 
 bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
                                  const PlatformWindowOptions& options) {
-  // Only the events of version 1, which is what the platform binds.
+  // Only the events up to the version that the platform binds.
   static constexpr xdg_toplevel_listener kToplevelListener = {
     .configure = &HandleToplevelConfigure,
     .close = &HandleClose,
@@ -164,29 +164,20 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
 
 bool WaylandWindow::InitPopup(const WindowGlobals& globals, const WaylandWindow& parent,
                               const PopupOptions& options) {
-  // Only the events of version 1, which is what the platform binds.
+  // Which request a repositioning answers does not matter: the next configure says the size.
   static constexpr xdg_popup_listener kPopupListener = {
     .configure = &HandlePopupConfigure,
     .popup_done = &HandlePopupDone,
-    .repositioned = nullptr,
+    .repositioned = [](void*, xdg_popup*, uint32_t) {},
   };
 
-  const Proxy<xdg_positioner> positioner(xdg_wm_base_create_positioner(globals.wm_base));
+  parent_ = &parent;
+  wm_base_ = globals.wm_base;
+  wanted_size_ = size_;
+  const Proxy<xdg_positioner> positioner = MakePositioner(options.anchor);
   if (!positioner) {
     return false;
   }
-  // The window geometry is never set, so it is the whole surface, as large as the window.
-  const Span x = AnchorSpan(options.anchor.x, options.anchor.width, parent.size_.width);
-  const Span y = AnchorSpan(options.anchor.y, options.anchor.height, parent.size_.height);
-  xdg_positioner_set_size(positioner.get(), size_.width, size_.height);
-  xdg_positioner_set_anchor_rect(positioner.get(), x.start, y.start, x.length, y.length);
-  xdg_positioner_set_anchor(positioner.get(), XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
-  xdg_positioner_set_gravity(positioner.get(), XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-  xdg_positioner_set_constraint_adjustment(positioner.get(),
-                                           XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
-                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
-                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_Y);
-
   popup_.reset(
     xdg_surface_get_popup(xdg_surface_.get(), parent.xdg_surface_.get(), positioner.get()));
   if (!popup_) {
@@ -195,6 +186,41 @@ bool WaylandWindow::InitPopup(const WindowGlobals& globals, const WaylandWindow&
   xdg_popup_add_listener(popup_.get(), &kPopupListener, this);
   // Before the first commit, as the protocol demands.
   seat_->GrabPopup(popup_.get(), this, &parent);
+  return true;
+}
+
+Proxy<xdg_positioner> WaylandWindow::MakePositioner(const Rect& anchor) const {
+  Proxy<xdg_positioner> positioner(xdg_wm_base_create_positioner(wm_base_));
+  if (!positioner) {
+    return positioner;
+  }
+  // The window geometry is never set, so it is the whole surface, as large as the window.
+  const Span x = AnchorSpan(anchor.x, anchor.width, parent_->size_.width);
+  const Span y = AnchorSpan(anchor.y, anchor.height, parent_->size_.height);
+  xdg_positioner_set_size(positioner.get(), wanted_size_.width, wanted_size_.height);
+  xdg_positioner_set_anchor_rect(positioner.get(), x.start, y.start, x.length, y.length);
+  xdg_positioner_set_anchor(positioner.get(), XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+  xdg_positioner_set_gravity(positioner.get(), XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+  xdg_positioner_set_constraint_adjustment(positioner.get(),
+                                           XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
+                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+                                             XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_RESIZE_Y);
+  return positioner;
+}
+
+bool WaylandWindow::Reposition(const Rect& anchor) {
+  if (!popup_ || dismissed_ ||
+      xdg_popup_get_version(popup_.get()) < XDG_POPUP_REPOSITION_SINCE_VERSION) {
+    return false;
+  }
+  const Proxy<xdg_positioner> positioner = MakePositioner(anchor);
+  if (!positioner) {
+    return false;
+  }
+  // The anchor is of the frame that the parent is about to draw, which may have another size than
+  // the one the compositor has.
+  xdg_positioner_set_parent_size(positioner.get(), parent_->size_.width, parent_->size_.height);
+  xdg_popup_reposition(popup_.get(), positioner.get(), 0);
   return true;
 }
 

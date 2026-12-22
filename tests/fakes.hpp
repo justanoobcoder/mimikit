@@ -55,6 +55,10 @@ class FakePlatformWindow final : public PlatformWindow {
   NativeSurface native_surface() const override { return {}; }
   void DetachDelegate() override { events_->Add("delegate"); }
   void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
+  bool Reposition(const Rect& anchor) override {
+    events_->Add("reposition " + std::to_string(static_cast<int>(anchor.y)));
+    return true;
+  }
   void SetTextInput(TextInputClient* client) override {
     events_->Add(client != nullptr ? "text input" : "no text input");
   }

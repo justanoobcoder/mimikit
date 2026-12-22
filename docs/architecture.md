@@ -427,6 +427,10 @@ frames and the input shared, and either an `xdg_toplevel` or an `xdg_popup` as i
 - **Place.** An `xdg_positioner` puts it below the anchor, starting at its left edge, and lets the compositor flip it
   above, slide it sideways or make it less high. The anchor is rounded out to whole pixels and cut to the parent. The
   compositor says the size; where the popup ends up is not read.
+- **Moving.** `PlatformWindow::Reposition` sends `xdg_popup.reposition` with a new positioner, which asks for the size
+  wanted at first and tells the parent's size, as the anchor belongs to the frame that the parent is about to draw. The
+  compositor answers with a configure, which the next frame of the popup acks, whether or not anything changed. This
+  needs version 3 of `xdg_wm_base`.
 - **Grab.** `xdg_popup.grab` carries the serial of the latest key or button press, which compositors check, and is sent
   before the first commit. It gives the popup the keyboard. Compositors end the app over a grab that is not on top, so a
   popup only grabs from a toplevel while no popup has the grab, or from the popup that has it. Otherwise, and without a

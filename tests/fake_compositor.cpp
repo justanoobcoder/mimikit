@@ -138,8 +138,8 @@ struct FakeCompositor::Handlers {
 
   static void GetToplevel(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->windows_[self->Find(&Window::xdg_surface, resource)].toplevel =
-      Make(client, &xdg_toplevel_interface, 1, id, &kToplevel, self);
+    self->windows_[self->Find(&Window::xdg_surface, resource)].toplevel = Make(
+      client, &xdg_toplevel_interface, wl_resource_get_version(resource), id, &kToplevel, self);
   }
 
   // xdg_positioner
@@ -180,18 +180,25 @@ struct FakeCompositor::Handlers {
     Positioner(resource)->constraint_adjustment = adjustment;
   }
 
+  static void SetParentSize(wl_client* /*client*/, wl_resource* resource, int32_t width,
+                            int32_t height) {
+    Positioner(resource)->parent_size = {width, height};
+  }
+
   static constexpr struct xdg_positioner_interface kPositioner = {
     .destroy = &Destroy,
     .set_size = &SetSize,
     .set_anchor_rect = &SetAnchorRect,
     .set_anchor = &SetAnchor,
     .set_gravity = &SetGravity,
-    .set_constraint_adjustment = &SetAdjustment};
+    .set_constraint_adjustment = &SetAdjustment,
+    .set_parent_size = &SetParentSize};
 
   static void CreatePositioner(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
-    self->positioners_.emplace_back(
-      Make(client, &xdg_positioner_interface, 1, id, &kPositioner, self), FakePopup{});
+    self->positioners_.emplace_back(Make(client, &xdg_positioner_interface,
+                                         wl_resource_get_version(resource), id, &kPositioner, self),
+                                    FakePopup{});
   }
 
   // xdg_popup
@@ -237,7 +244,17 @@ struct FakeCompositor::Handlers {
     }
   }
 
-  static constexpr struct xdg_popup_interface kPopup = {.destroy = &DestroyPopup, .grab = &Grab};
+  static void Reposition(wl_client* /*client*/, wl_resource* resource, wl_resource* positioner,
+                         uint32_t token) {
+    FakeCompositor* self = Self(resource);
+    FakePopup popup = *Positioner(positioner);
+    popup.parent = self->windows_[self->Find(&Window::popup, resource)].parent;
+    self->reposition_token_ = token;
+    self->Update([&popup](FakeState& state) { state.repositions.push_back(popup); });
+  }
+
+  static constexpr struct xdg_popup_interface kPopup = {
+    .destroy = &DestroyPopup, .grab = &Grab, .reposition = &Reposition};
 
   static void GetPopup(wl_client* client, wl_resource* resource, uint32_t id, wl_resource* parent,
                        wl_resource* positioner) {
@@ -249,7 +266,8 @@ struct FakeCompositor::Handlers {
     popup.parent = self->Find(&Window::xdg_surface, parent);
     Window& window = self->windows_[self->Find(&Window::xdg_surface, resource)];
     window.parent = popup.parent;
-    window.popup = Make(client, &xdg_popup_interface, 1, id, &kPopup, self);
+    window.popup =
+      Make(client, &xdg_popup_interface, wl_resource_get_version(resource), id, &kPopup, self);
     self->Update([&popup](FakeState& state) { state.popups.push_back(popup); });
   }
 
@@ -275,8 +293,8 @@ struct FakeCompositor::Handlers {
   static void GetXdgSurface(wl_client* client, wl_resource* resource, uint32_t id,
                             wl_resource* surface) {
     FakeCompositor* self = Self(resource);
-    self->windows_[self->Find(&Window::surface, surface)].xdg_surface =
-      Make(client, &xdg_surface_interface, 1, id, &kXdgSurface, self);
+    self->windows_[self->Find(&Window::surface, surface)].xdg_surface = Make(
+      client, &xdg_surface_interface, wl_resource_get_version(resource), id, &kXdgSurface, self);
   }
 
   static void Pong(wl_client* /*client*/, wl_resource* resource, uint32_t serial) {
@@ -588,7 +606,8 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
     }
   };
   add(options.compositor, &wl_compositor_interface, 6, &Handlers::BindCompositor);
-  add(options.wm_base, &xdg_wm_base_interface, 1, &Handlers::BindWmBase);
+  add(options.wm_base_version > 0, &xdg_wm_base_interface,
+      static_cast<int>(options.wm_base_version), &Handlers::BindWmBase);
   add(options.decoration, &zxdg_decoration_manager_v1_interface, 1,
       &Handlers::BindDecorationManager);
   add(options.viewporter, &wp_viewporter_interface, 1, &Handlers::BindViewporter);
@@ -713,6 +732,10 @@ void FakeCompositor::PreferredScale(uint32_t scale) {
 
 void FakeCompositor::Close() {
   Invoke([this] { xdg_toplevel_send_close(windows_[target_].toplevel); });
+}
+
+void FakeCompositor::Repositioned() {
+  Invoke([this] { xdg_popup_send_repositioned(windows_[target_].popup, reposition_token_); });
 }
 
 void FakeCompositor::PopupDone() {

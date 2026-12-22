@@ -40,6 +40,8 @@ namespace {
 
 // The newest wl_compositor whose behaviour mimikit and the Vulkan driver rely on.
 constexpr uint32_t kCompositorVersion = 4;
+// The first that can move a popup.
+constexpr uint32_t kWmBaseVersion = 3;
 
 // The timeout for poll that reaches `deadline`, or forever without one. Rounded up, or the last
 // fraction of a millisecond would be spent spinning.
@@ -161,7 +163,8 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
   } else if (offered == xdg_wm_base_interface.name) {
     static constexpr xdg_wm_base_listener kListener = {.ping = &HandlePing};
     const bool first = !platform->wm_base_;
-    Bind(platform->wm_base_, registry, name, xdg_wm_base_interface, 1);
+    Bind(platform->wm_base_, registry, name, xdg_wm_base_interface,
+         std::min(version, kWmBaseVersion));
     if (first && platform->wm_base_) {
       xdg_wm_base_add_listener(platform->wm_base_.get(), &kListener, platform);
     }

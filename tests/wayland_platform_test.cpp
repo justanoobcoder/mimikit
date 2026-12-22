@@ -453,7 +453,7 @@ TEST_CASE("a compositor without the required globals is an error") {
     CHECK(platform.error().message.contains("wl_compositor"));
   }
   SUBCASE("xdg_wm_base") {
-    const FakeCompositor compositor({.wm_base = false});
+    const FakeCompositor compositor({.wm_base_version = 0});
     const auto platform = CreateWaylandPlatform();
     REQUIRE_FALSE(platform);
     CHECK(platform.error().message.contains("xdg_wm_base"));
@@ -1685,6 +1685,54 @@ TEST_CASE("a popup has the size the compositor gives it") {
   REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 3; }));
   CHECK(session.compositor.state().acked_serials == std::vector{serial});
   CHECK(session.compositor.state().viewport_destination == std::pair<int32_t, int32_t>{80, 25});
+}
+
+TEST_CASE("a popup is moved next to a new anchor") {
+  PopupSession session;
+  session.Configure(200, 100);
+  const auto popup = session.Open();
+  // Made smaller by the compositor than asked for.
+  session.Shown(80, 30);
+  session.Present(popup.window->PrepareCommit(), popup.window.get());
+  REQUIRE(popup.window->Reposition({190.5F, 60, 30, 10}));
+  session.Sync();
+  const FakeState moved = session.compositor.state();
+  REQUIRE(moved.repositions.size() == 1);
+  const testing::FakePopup& asked = moved.repositions[0];
+  CHECK(asked.size == std::pair<int32_t, int32_t>{80, 40});
+  CHECK(asked.parent_size == std::pair<int32_t, int32_t>{200, 100});
+  CHECK(asked.anchor_rect == std::array<int32_t, 4>{190, 60, 10, 10});
+  CHECK(asked.anchor == moved.popups[0].anchor);
+  CHECK(asked.gravity == moved.popups[0].gravity);
+  CHECK(asked.constraint_adjustment == moved.popups[0].constraint_adjustment);
+  CHECK(std::ranges::count(moved.destroyed, "xdg_positioner") == 2);
+
+  // The same metrics still ask for a frame, which acks them.
+  session.compositor.Repositioned();
+  const uint32_t serial = session.compositor.Configure(80, 30);
+  session.Sync();
+  REQUIRE(popup.recorder->configures.size() == 2);
+  CHECK(popup.recorder->configures[1] == popup.recorder->configures[0]);
+  session.Present(popup.window->PrepareCommit(), popup.window.get());
+  REQUIRE(session.compositor.WaitFor(
+    [serial](const FakeState& state) { return state.acked_serials.back() == serial; }));
+}
+
+TEST_CASE("a popup cannot be moved before version 3, nor once closed, and a window never") {
+  uint32_t version = 3;
+  SUBCASE("version 1") { version = 1; }
+  SUBCASE("version 2") { version = 2; }
+  SUBCASE("closed") {}
+  PopupSession session({.wm_base_version = version, .keymap = kKeymap});
+  CHECK_FALSE(session.window->Reposition({0, 0, 10, 10}));
+  const auto popup = session.Open();
+  if (version == 3) {
+    session.compositor.PopupDone();
+    session.Sync();
+  }
+  CHECK_FALSE(popup.window->Reposition({0, 20, 10, 10}));
+  session.Sync();
+  CHECK(session.compositor.state().repositions.empty());
 }
 
 TEST_CASE("a popup grabs with the serial of the latest press") {

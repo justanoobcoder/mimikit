@@ -22,7 +22,7 @@ struct PlatformWindowOptions {
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise
-// above it, moved sideways or made less high.
+// above it, moved sideways or made less high. `PlatformWindow::Reposition` gives it another anchor.
 struct PopupOptions {
   Rect anchor{};  // In the parent's window coordinates, and within it.
   Size size{};    // Wanted; `OnConfigure` tells what it is.
@@ -89,6 +89,12 @@ class PlatformWindow {
   // The shape of the pointer over this window, now if it is there and every time it comes back.
   // kDefault until told.
   virtual void SetCursor(CursorShape shape) = 0;
+
+  // For a popup: moves it next to `anchor`, in the parent's window coordinates, as if it had been
+  // opened there, with the size asked for then. `OnConfigure` follows, also if no metrics change.
+  // Returns false, and does nothing, if the window system cannot: it may not be able to move
+  // popups, or has closed this one.
+  virtual bool Reposition(const Rect& anchor) = 0;
 
   // The text field that has the focus in this window, or null for none. Used until it is replaced.
   // Input methods are told at the end of the event or task that calls this.

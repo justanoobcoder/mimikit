@@ -18,7 +18,7 @@ namespace mimikit::testing {
 
 struct FakeOptions {
   bool compositor = true;
-  bool wm_base = true;
+  uint32_t wm_base_version = 3;  // 0 leaves the xdg_wm_base out.
   bool viewporter = true;
   bool fractional_scale = true;
   bool decoration = true;
@@ -34,7 +34,7 @@ struct FakeOptions {
   int32_t repeat_delay = 0;  // Milliseconds.
 };
 
-// An xdg_popup the client made, with what its xdg_positioner said.
+// An xdg_popup the client made or moved, with what its xdg_positioner said.
 struct FakePopup {
   int parent = -1;  // The surface it belongs to, counted as for `Target`.
   std::pair<int32_t, int32_t> size = {0, 0};
@@ -42,7 +42,8 @@ struct FakePopup {
   uint32_t anchor = 0;
   uint32_t gravity = 0;
   uint32_t constraint_adjustment = 0;
-  uint32_t grab_serial = 0;  // 0 without a grab of the wl_seat.
+  std::pair<int32_t, int32_t> parent_size = {0, 0};  // 0 if not said.
+  uint32_t grab_serial = 0;                          // 0 without a grab of the wl_seat.
 };
 
 // What the client asked for so far.
@@ -70,6 +71,7 @@ struct FakeState {
   std::vector<std::string> received_types;  // Of each wl_data_offer.receive.
   int accepts = 0;                          // wl_data_offer.accept requests.
   std::vector<FakePopup> popups;            // In the order made.
+  std::vector<FakePopup> repositions;       // Of each xdg_popup.reposition.
 };
 
 // A Wayland server with just enough of a compositor for a window and its popups, running on its
@@ -97,6 +99,8 @@ class FakeCompositor {
   uint32_t Configure(int32_t width, int32_t height);
   void PreferredScale(uint32_t scale);
   void Close();
+  // Says that the popup was moved as last asked; a Configure completes it.
+  void Repositioned();
   // Closes the popup, which gives up its grab.
   void PopupDone();
   void Ping(uint32_t serial);
@@ -200,6 +204,7 @@ class FakeCompositor {
   wl_resource* keyboard_ = nullptr;
   wl_resource* text_input_ = nullptr;
   wl_resource* wm_base_ = nullptr;
+  uint32_t reposition_token_ = 0;  // Of the latest xdg_popup.reposition.
   std::vector<wl_resource*> frames_;
   wl_resource* data_device_ = nullptr;
   wl_resource* source_ = nullptr;  // The selection.

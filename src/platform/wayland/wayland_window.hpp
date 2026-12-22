@@ -82,6 +82,7 @@ class WaylandWindow final : public PlatformWindow {
 
   NativeSurface native_surface() const override;
   void SetCursor(CursorShape shape) override;
+  bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
   void TextInputChanged(TextChangeCause cause) override;
   void SetClipboard(std::string text) override;
@@ -113,6 +114,8 @@ class WaylandWindow final : public PlatformWindow {
   bool InitToplevel(const WindowGlobals& globals, const PlatformWindowOptions& options);
   bool InitPopup(const WindowGlobals& globals, const WaylandWindow& parent,
                  const PopupOptions& options);
+  // For a popup: says where to put it next to `anchor`, a part of the parent. Null without memory.
+  Proxy<xdg_positioner> MakePositioner(const Rect& anchor) const;
   void Commit();
   WindowMetrics metrics() const;
   // Runs on the render thread.
@@ -131,6 +134,10 @@ class WaylandWindow final : public PlatformWindow {
   Proxy<zxdg_toplevel_decoration_v1> decoration_;
   Proxy<wp_viewport> viewport_;
   Proxy<wp_fractional_scale_v1> fractional_scale_;
+  // Of a popup, for MakePositioner. The parent outlives it.
+  const WaylandWindow* parent_ = nullptr;
+  xdg_wm_base* wm_base_ = nullptr;
+  LogicalSize wanted_size_{};  // What it asked for, which the compositor may not give.
 
   // UI thread only.
   WindowDelegate* delegate_;  // Null once detached.

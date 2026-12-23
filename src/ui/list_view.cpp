@@ -41,7 +41,7 @@ constexpr float kRebaseStep = 120;
 class ListWidget : public Widget {
  public:
   ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style,
-             Prop<bool> scrollbar)
+             Prop<ScrollbarMode> scrollbar)
       : Widget(Role::kList), rows_(std::move(rows)), menu_(menu), style_(style) {
     if (rows_->is_constant()) {
       rows_->Update();
@@ -51,7 +51,8 @@ class ListWidget : public Widget {
     if (rows_->selectable()) {
       selected_effect_.emplace([this] { FollowSelected(); });
     }
-    Follow(scrollbar_effect_, std::move(scrollbar), [this](bool shown) { bar_.set_shown(shown); });
+    Follow(scrollbar_effect_, std::move(scrollbar),
+           [this](ScrollbarMode mode) { bar_.set_mode(mode); });
   }
 
   Point scroll_offset() const override { return {.y = offset_}; }
@@ -145,6 +146,8 @@ class ListWidget : public Widget {
   }
 
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
+
+  void OnUseChange() override { bar_.OnUseChange(); }
 
   bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
 
@@ -794,7 +797,8 @@ class ListWidget : public Widget {
 
 namespace detail {
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, Prop<bool> scrollbar) {
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style,
+                     Prop<ScrollbarMode> scrollbar) {
   return Element(
     std::make_unique<ListWidget>(std::move(rows), false, row_style, std::move(scrollbar)));
 }
@@ -802,7 +806,8 @@ Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, Prop<bo
 }  // namespace detail
 
 Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
-  return Element(std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, true));
+  return Element(
+    std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, ScrollbarMode::kAlways));
 }
 
 }  // namespace mimikit

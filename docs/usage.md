@@ -323,10 +323,12 @@ ui::Column({},
 While the content does not fit, the indicator at the right edge can be dragged, and a press beside it scrolls by a
 page. This does not move the focus, so a text field keeps it. The strip that takes the pointer for this is 12 pixels
 wide, over the content: leave that much room at the right for what is to be clicked. The same goes for a `ListView`.
-Both have an option `scrollbar`, a property like any other, that hides the indicator and gives its strip to the content:
+Both have an option `scrollbar`, a property like any other. With `kAuto` the indicator is there while the focus is in
+the view, the pointer is over it or it scrolls, and fades away a second later; with `kHidden` it never is. The strip
+then belongs to the content:
 
 ```cpp
-ui::Scroll(std::move(content), {.scrollbar = show_scrollbars})
+ui::Scroll(std::move(content), {.scrollbar = ui::ScrollbarMode::kAuto})
 ```
 
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.

@@ -313,6 +313,11 @@ bool Widget::HasFocusWithin() const {
   return root != nullptr && root->HasFocusWithin(*this);
 }
 
+bool Widget::IsInUse() const {
+  const Root* root = FindRoot();
+  return root != nullptr && root->IsInUse(*this);
+}
+
 void Widget::DropInput() {
   if (Root* root = FindRoot()) {
     root->DropInput(*this);

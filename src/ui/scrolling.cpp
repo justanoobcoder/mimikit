@@ -1,12 +1,19 @@
 #include "ui/scrolling.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #include <optional>
 
 #include "ui/style.hpp"
 
 namespace mimikit {
+namespace {
+
+// How long an automatic scrollbar stays after its last use.
+constexpr std::chrono::seconds kHideDelay{1};
+
+}  // namespace
 
 bool HasFocusable(const Widget& widget) {
   return widget.focusable() ||
@@ -57,12 +64,13 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
     {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
-void Scrollbar::set_shown(bool shown) {
-  if (shown == shown_) {
+void Scrollbar::set_mode(ScrollbarMode mode) {
+  if (mode == mode_) {
     return;
   }
-  shown_ = shown;
-  if (!shown) {
+  mode_ = mode;
+  last_use_.reset();
+  if (mode == ScrollbarMode::kHidden) {
     length_ = 0;
     over_ = false;
     drag_.reset();
@@ -130,7 +138,7 @@ void Scrollbar::OnHover(bool hovered) {
 }
 
 void Scrollbar::Paint(Painter& painter, float height, float offset) {
-  if (!shown_) {
+  if (mode_ == ScrollbarMode::kHidden) {
     return;
   }
   const Rect& bounds = view_.bounds();
@@ -147,13 +155,54 @@ void Scrollbar::Paint(Painter& painter, float height, float offset) {
   if (hidden <= 0) {
     return;
   }
+  Color fill = painter.theme().scrollbar;
+  if (mode_ == ScrollbarMode::kAuto) {
+    const float seen = Fade(painter.now(), offset);
+    if (seen == 0) {
+      length_ = 0;
+      return;
+    }
+    fill.alpha *= seen;
+  }
   const float width = over_ || drag_ ? style::kScrollbarActiveWidth : style::kScrollbarWidth;
   painter.DrawRect({.rect = {.x = bounds.x + bounds.width - style::kScrollbarMargin - width,
                              .y = bounds.y + style::kScrollbarMargin + (Travel() * way_),
                              .width = width,
                              .height = length_},
                     .radius = width / 2,
-                    .fill = painter.theme().scrollbar});
+                    .fill = fill});
+}
+
+void Scrollbar::OnUseChange() {
+  if (mode_ == ScrollbarMode::kAuto && view_.IsInUse() != in_use_) {
+    view_.RequestPaint();
+  }
+}
+
+float Scrollbar::Fade(Transition::TimePoint now, float offset) {
+  const bool in_use = view_.IsInUse();
+  const bool first = !last_use_;
+  // One that has just ended counts too.
+  if (first || in_use || in_use_ || offset != offset_) {
+    last_use_ = now;
+  }
+  in_use_ = in_use;
+  offset_ = offset;
+  const Transition::TimePoint due = *last_use_ + kHideDelay;
+  const bool shown = in_use || now < due;
+  if (first) {
+    fade_.Jump(1);
+  } else {
+    fade_.MoveTo(shown ? 1 : 0, now);
+  }
+  if (fade_.IsMoving(now)) {
+    view_.RequestPaint();
+  } else if (!in_use && shown && now >= wake_) {
+    // A timer cannot be taken back, so there is one at a time.
+    wake_ = due;
+    view_.RequestPaintAt(due);
+  }
+  return fade_.At(now);
 }
 
 float Scrollbar::Travel() const {

@@ -346,6 +346,15 @@ struct FlexOptions {
   Justify justify = Justify::kStart;
 };
 
+// When a Scroll or a ListView whose content does not fit shows the indicator of its position.
+enum class ScrollbarMode : uint8_t {
+  kAlways,
+  // While the keyboard focus of the window is in it, the pointer is over it, or it scrolls. A
+  // second after the last of these it fades away. It is also shown for a second at first.
+  kAuto,
+  kHidden,
+};
+
 // How a ListView marks the selected row.
 enum class RowStyle : uint8_t {
   kPlain,    // Fills it from side to side.
@@ -516,7 +525,8 @@ class ListRows {
   virtual std::string Text(std::size_t index) const = 0;
 };
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, Prop<bool> scrollbar);
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style,
+                     Prop<ScrollbarMode> scrollbar);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -656,9 +666,9 @@ Element Box(BoxOptions options, Element child);
 Element Separator();
 
 struct ScrollOptions {
-  // Whether the indicator is shown while the content does not fit. Hidden, it also leaves its strip
-  // to the content, and all other ways to scroll still work.
-  Prop<bool> scrollbar{true};
+  // When the indicator is shown. While it is not, its strip belongs to the content, and all other
+  // ways to scroll still work.
+  Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
 };
 
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
@@ -672,7 +682,7 @@ struct ScrollOptions {
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.
 //
-//   ui::Scroll(ui::Text(license), {.scrollbar = false})
+//   ui::Scroll(ui::Text(license), {.scrollbar = ui::ScrollbarMode::kAuto})
 Element Scroll(Element child, ScrollOptions options = {});
 
 template <typename T, typename Key>
@@ -694,7 +704,7 @@ struct ListOptions {
   std::function<bool(const T&)> selectable{};
   RowStyle row_style = RowStyle::kPlain;
   // As for a Scroll.
-  Prop<bool> scrollbar{true};
+  Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
 };
 
 namespace detail {
@@ -790,7 +800,7 @@ template <typename Items, typename KeyFunction, typename Builder,
 Element ListView(Items&& items, KeyFunction key, Builder builder,
                  ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
   const RowStyle row_style = options.row_style;
-  Prop<bool> scrollbar = options.scrollbar;
+  Prop<ScrollbarMode> scrollbar = options.scrollbar;
   return detail::MakeListView(
     std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
       std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),

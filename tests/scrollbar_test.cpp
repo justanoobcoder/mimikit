@@ -1,6 +1,7 @@
 // The scrollbar of a Scroll and a ListView.
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <numeric>
@@ -336,17 +337,17 @@ TEST_CASE("a list that is emptied during a drag starts at the top when it is fil
 }
 
 TEST_CASE("a hidden scrollbar is not painted, and leaves its strip to the content") {
-  const Signal<bool> shown{false};
+  const Signal<ScrollbarMode> mode{ScrollbarMode::kHidden};
   Log log;
   const auto control = [&log](float height) {
     return Box({.height = height}, Element(std::make_unique<Control>(&log, "a")));
   };
   std::optional<Element> view;
-  SUBCASE("of a Scroll") { view.emplace(Scroll(control(400), {.scrollbar = shown})); }
+  SUBCASE("of a Scroll") { view.emplace(Scroll(control(400), {.scrollbar = mode})); }
   SUBCASE("of a ListView") {
     view.emplace(ListView(
       std::vector<int>(1, 0), [](int item) { return item; },
-      [&control](const Signal<int>&) { return control(400); }, {.scrollbar = shown}));
+      [&control](const Signal<int>&) { return control(400); }, {.scrollbar = mode}));
   }
   TestWindow window(*std::move(view));
   const auto pressed = [&] {
@@ -358,17 +359,111 @@ TEST_CASE("a hidden scrollbar is not painted, and leaves its strip to the conten
   CHECK(Indicator(window.Paint()) == Rect{});
   CHECK(pressed());
 
-  shown.set(true);
+  mode.set(ScrollbarMode::kAlways);
   CHECK(Indicator(window.Paint()).height > 0);
   CHECK_FALSE(pressed());
 
   // Also in the middle of a drag, which then ends.
   Press(window, kBar, 90);
-  shown.set(false);
+  mode.set(ScrollbarMode::kHidden);
   CHECK(Indicator(window.Paint()) == Rect{});
   Move(window, kBar, 20);
   Release(window, kBar, 20);
   CHECK(pressed());
+}
+
+// Paints `ms` later, and returns how much of the indicator is seen, 0 to 1.
+float SeenAfter(TestWindow& window, int ms) {
+  window.host.now += std::chrono::milliseconds(ms);
+  const Frame frame = window.Paint();
+  for (const FrameItem& item : frame.items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect != nullptr && rect->rect.x >= 188 && rect->fill.alpha > 0) {
+      return rect->fill.alpha / kLightTheme.scrollbar.alpha;
+    }
+  }
+  return 0;
+}
+
+TEST_CASE("an automatic scrollbar is seen while its view is in use, and then fades away") {
+  Log log;
+  const auto control = [&log](float height) {
+    return Box({.height = height}, Element(std::make_unique<Control>(&log, "a")));
+  };
+  const auto view = [&](bool list) {
+    const Prop<ScrollbarMode> mode = ScrollbarMode::kAuto;
+    if (!list) {
+      return Scroll(control(400), {.scrollbar = mode});
+    }
+    return ListView(
+      std::vector<int>(1, 0), [](int item) { return item; },
+      [&control](const Signal<int>&) { return control(400); }, {.scrollbar = mode});
+  };
+  for (const bool list : {false, true}) {
+    CAPTURE(list);
+    // A button above, for the focus and the pointer to go to.
+    TestWindow window(Column({}, Button({.label = "b"}), Grow(view(list))));
+    CHECK(SeenAfter(window, 0) == 1);
+    CHECK(SeenAfter(window, 999) == 1);
+    const auto hide = [&window] {
+      SeenAfter(window, 1000);
+      const float fading = SeenAfter(window, 50);
+      const bool faded = fading > 0 && fading < 1;
+      return faded && SeenAfter(window, 200) == 0;
+    };
+    CHECK(hide());
+
+    // Hidden it asks for no frames, and its strip belongs to the content.
+    const int asked = window.host.invalidations;
+    const size_t wakeups = window.host.wakeups.size();
+    CHECK(SeenAfter(window, 5000) == 0);
+    CHECK(window.host.invalidations == asked);
+    CHECK(window.host.wakeups.size() == wakeups);
+
+    // The pointer, for as long as it stays.
+    Move(window, 50, 80);
+    CHECK(window.host.invalidations > asked);
+    SeenAfter(window, 0);
+    CHECK(SeenAfter(window, 200) == 1);
+    CHECK(SeenAfter(window, 5000) == 1);
+    Move(window, 5, 5);
+    CHECK(SeenAfter(window, 0) == 1);
+    CHECK(hide());
+
+    // The focus, while the window has it.
+    window.root.OnFocusChange(true);
+    Down(window, Key::kTab);
+    CHECK(SeenAfter(window, 200) == 0);
+    Down(window, Key::kTab);
+    SeenAfter(window, 0);
+    CHECK(SeenAfter(window, 5000) == 1);
+    window.root.OnFocusChange(false);
+    CHECK(SeenAfter(window, 0) == 1);
+    CHECK(hide());
+
+    // Scrolling, with one timer at a time.
+    const size_t before = window.host.wakeups.size();
+    for (int i = 0; i < 20; ++i) {
+      window.root.OnScroll({.position = {.x = 50, .y = 80}, .delta = {.y = 5}});
+      SeenAfter(window, 20);
+    }
+    CHECK(SeenAfter(window, 200) == 1);
+    CHECK(window.host.wakeups.size() == before + 1);
+    CHECK(hide());
+  }
+}
+
+TEST_CASE("an automatic scrollbar stays during a drag outside of its view") {
+  TestWindow window(Scroll(Probed(10, 400).element, {.scrollbar = ScrollbarMode::kAuto}));
+  window.Paint();
+  Press(window, kBar, 10);
+  Move(window, -50, 50);
+  CHECK(SeenAfter(window, 5000) == 1);
+  Send(window, PointerAction::kRelease, -50, 50, PointerButton::kPrimary);
+  Send(window, PointerAction::kLeave, -50, 50);
+  CHECK(SeenAfter(window, 0) == 1);
+  SeenAfter(window, 1000);
+  CHECK(SeenAfter(window, 200) == 0);
 }
 
 }  // namespace

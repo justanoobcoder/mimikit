@@ -21,7 +21,7 @@ class ScrollWidget : public Widget {
   ScrollWidget(Element child, ScrollOptions options) : Widget(Role::kGroup) {
     Append(std::move(child).Take());
     Follow(scrollbar_effect_, std::move(options.scrollbar),
-           [this](bool shown) { bar_.set_shown(shown); });
+           [this](ScrollbarMode mode) { bar_.set_mode(mode); });
   }
 
   Point scroll_offset() const override { return {.y = offset_}; }
@@ -56,6 +56,8 @@ class ScrollWidget : public Widget {
   }
 
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
+
+  void OnUseChange() override { bar_.OnUseChange(); }
 
   bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
 

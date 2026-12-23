@@ -3,11 +3,14 @@
 
 // What Scroll and ListView share.
 
+#include <chrono>
 #include <optional>
 
 #include "core/input.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/widgets.hpp"
 #include "ui/painter.hpp"
+#include "ui/transition.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -49,8 +52,8 @@ class Scrollbar {
   // `view` is the widget that has the scrollbar, whose bounds it is in.
   explicit Scrollbar(Widget& view) : view_(view) {}
 
-  // Whether to show it at all. A hidden one takes no pointer either; it is shown at first.
-  void set_shown(bool shown);
+  // When it is shown; kAlways at first. While it is not, it takes no pointer either.
+  void set_mode(ScrollbarMode mode);
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
   // content fit when it was last painted.
   bool Contains(Point point) const;
@@ -61,6 +64,8 @@ class Scrollbar {
   std::optional<Request> OnPointer(const PointerEvent& event);
   // The pointer left the view or came over it.
   void OnHover(bool hovered);
+  // See Widget::OnUseChange.
+  void OnUseChange();
   // Draws the indicator for content of `height`, scrolled down by `offset`. Draws nothing if the
   // content fits. During a drag the indicator stays where it was dragged.
   void Paint(Painter& painter, float height, float offset);
@@ -74,15 +79,24 @@ class Scrollbar {
   // How far the indicator can move.
   float Travel() const;
   void SetOver(bool over);
+  // Returns how much of it is seen at `now` in the mode kAuto, 0 to 1, with the content scrolled
+  // down by `offset`. Has the view painted again when that changes.
+  float Fade(Transition::TimePoint now, float offset);
 
   Widget& view_;
-  bool shown_ = true;
+  ScrollbarMode mode_ = ScrollbarMode::kAlways;
   // Of the indicator, as painted or dragged.
   float way_ = 0;
   float length_ = 0;  // 0 if the content fits.
   bool over_ = false;
   bool held_ = false;  // See held().
   std::optional<Drag> drag_;
+  // Only for kAuto, as of the last Paint.
+  bool in_use_ = false;
+  float offset_ = 0;
+  std::optional<Transition::TimePoint> last_use_;  // Or scroll. None before the first Paint.
+  Transition fade_{std::chrono::milliseconds(200)};
+  Transition::TimePoint wake_{};  // Of the latest RequestPaintAt.
 };
 
 }  // namespace mimikit

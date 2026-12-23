@@ -464,6 +464,11 @@ void Root::ClosePopup(const Widget& owner) {
 
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
+bool Root::IsInUse(const Widget& top) const {
+  return IsWithin(hovered_, top) || IsWithin(pressed_, top) ||
+         (window_focused_ && IsWithin(focused_, top));
+}
+
 bool Root::IsWithin(const Widget* widget, const Widget& top) const {
   while (widget != nullptr && widget != &top) {
     if (widget->parent() != nullptr) {
@@ -711,6 +716,14 @@ void Root::SetHover(Widget* widget) {
   if (hovered_ != nullptr) {
     hovered_->OnHover(true);
   }
+  TellUseChange(old);
+  TellUseChange(hovered_);
+}
+
+void Root::TellUseChange(Widget* widget) {
+  for (; widget != nullptr; widget = widget->parent()) {
+    widget->OnUseChange();
+  }
 }
 
 void Root::SetFocus(Widget* widget, bool ring) {
@@ -724,6 +737,10 @@ void Root::SetFocus(Widget* widget, bool ring) {
   if (focused_ != nullptr) {
     focused_->OnFocusChange(window_focused_, window_focused_ && ring_);
   }
+  if (old != widget) {
+    TellUseChange(old);
+  }
+  TellUseChange(focused_);
 }
 
 void Root::UpdateTextInput() {

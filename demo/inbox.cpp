@@ -91,7 +91,7 @@ struct State {
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
   ui::Signal<bool> writing{false};
-  ui::Signal<bool> scrollbars{true};
+  ui::Signal<int> scrollbars{1};  // A ui::ScrollbarMode.
   ui::FocusHandle search;
   Icons icons{};
 };
@@ -254,6 +254,10 @@ std::vector<Entry> Shown(const std::vector<Entry>& entries, const std::string& q
   return shown;
 }
 
+ui::Prop<ui::ScrollbarMode> Scrollbars(const State& state) {
+  return [mode = state.scrollbars] { return static_cast<ui::ScrollbarMode>(mode.get()); };
+}
+
 ui::Element Space(float width) { return ui::Box({.width = width}, ui::Text("")); }
 
 ui::Element VerticalLine() {
@@ -353,15 +357,18 @@ ui::Element Sidebar(const State& state) {
   const ui::Signal<bool> folders{true};
   return ui::Box(
     {.fill = ui::ThemeColor::kSidebar, .padding = ui::Insets::All(12), .width = kSidebarWidth},
-    ui::Column({.gap = 14},
-               ui::TextField({.value = state.query,
-                              .placeholder = "Search mail",
-                              .icon = state.icons.search,
-                              .hint = "/",
-                              .focus = state.search}),
-               Section(state, "ACCOUNTS", accounts, [state] { return Accounts(state); }),
-               Section(state, "MAILBOX", folders, [state] { return Folders(state); }),
-               ui::Switch({.on = state.scrollbars, .label = "Scrollbars"})));
+    ui::Column(
+      {.gap = 14},
+      ui::TextField({.value = state.query,
+                     .placeholder = "Search mail",
+                     .icon = state.icons.search,
+                     .hint = "/",
+                     .focus = state.search}),
+      Section(state, "ACCOUNTS", accounts, [state] { return Accounts(state); }),
+      Section(state, "MAILBOX", folders, [state] { return Folders(state); }),
+      ui::Column({.gap = 6}, Small("SCROLLBARS"),
+                 ui::Select({.items = std::vector<std::string>{"Always", "Automatic", "Hidden"},
+                             .selected = state.scrollbars}))));
 }
 
 ui::Element Mark(const Message& message) {
@@ -435,7 +442,7 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                              .text = [](const Entry& entry) { return entry.message.from; },
                              .selectable = [](const Entry& entry) { return entry.id > 0; },
                              .row_style = ui::RowStyle::kRounded,
-                             .scrollbar = state.scrollbars}))));
+                             .scrollbar = Scrollbars(state)}))));
 }
 
 // A button without a label, which its tooltip names.
@@ -480,7 +487,7 @@ ui::Element Reader(const State& state, const std::vector<Entry>& entries) {
                ui::Text("No conversation selected", {.color = ui::ThemeColor::kSecondaryText})));
            }),
     ui::If([none] { return !none.get(); },
-           [message, scrollbars = state.scrollbars] {
+           [message, scrollbars = Scrollbars(state)] {
              return ui::Grow(ui::Scroll(
                ui::Column(
                  {.gap = 12, .padding = 28},

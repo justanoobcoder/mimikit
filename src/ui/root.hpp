@@ -90,6 +90,8 @@ class Root {
   void TooltipChanged(const Widget& widget);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
+  // For the widgets: see Widget::IsInUse.
+  bool IsInUse(const Widget& top) const;
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
   // the focus if it is there.
   void DropInput(const Widget& top);
@@ -165,6 +167,9 @@ class Root {
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
   static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
+  // Tells `widget`, which may be null, and those above it that the pointer or the focus came or
+  // left.
+  static void TellUseChange(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
   // Tells the host which text field input methods write to: the focused one, but none while there
   // is a popup. The popup gets the keys, but some compositors leave the window its input method,

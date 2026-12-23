@@ -259,6 +259,7 @@ void WaylandSeat::Flush() {
     .position = position_,
     .delta = {delta(axes_[WL_POINTER_AXIS_HORIZONTAL_SCROLL]),
               delta(axes_[WL_POINTER_AXIS_VERTICAL_SCROLL])},
+    .wheel = axes_[WL_POINTER_AXIS_VERTICAL_SCROLL].notches.has_value(),
   };
   axes_ = {};
   if (WindowDelegate* delegate = window->input_delegate()) {

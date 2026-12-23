@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -862,6 +863,32 @@ TEST_CASE("the keys show the headings above the first row again") {
     window.Paint(200, 25);
     CHECK(top(headings) == 0);
   }
+}
+
+TEST_CASE("the wheel glides through rows that are made on the way, until a row is selected") {
+  Numbers numbers(Range(1000));
+  numbers.Paint();
+  const auto turn = [&] {
+    numbers.window->root.OnScroll(
+      {.position = {.x = 10, .y = 10}, .delta = {.y = 480}, .wheel = true});
+  };
+  const auto frames = [&](int count) {
+    for (int i = 0; i < count; ++i) {
+      numbers.window->host.now += std::chrono::milliseconds(10);
+      numbers.Paint();
+    }
+  };
+  turn();
+  frames(3);
+  CHECK(numbers.Shown().front() > 0);
+  CHECK(numbers.Shown().front() < 16);
+  frames(15);
+  CHECK(numbers.Y(16) == doctest::Approx(0).epsilon(0.02));
+  turn();
+  frames(3);
+  numbers.selected.set(500);
+  frames(15);
+  CHECK(numbers.Y(500) == 70);
 }
 
 }  // namespace

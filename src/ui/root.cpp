@@ -1,6 +1,7 @@
 #include "ui/root.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -11,6 +12,9 @@
 
 namespace mimikit {
 namespace {
+
+// How long a view takes to get where a notch of the wheel scrolls it.
+constexpr std::chrono::milliseconds kGlideTime{150};
 
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
@@ -104,6 +108,7 @@ void Root::OnPointer(const PointerEvent& event) {
   pointer_ = event.position;
   UpdateHover();
   if (event.action == PointerAction::kPress) {
+    glide_.reset();  // What is pressed stays under the pointer.
     keyboard_ = false;
     SetTooltip({.owner = TooltipOwner()});
   } else if (event.action == PointerAction::kMove && pressed_ == nullptr) {
@@ -151,7 +156,12 @@ void Root::OnScroll(const ScrollEvent& event) {
   // Not the hovered widget, which is none while a press is elsewhere.
   for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
        widget = widget->parent()) {
-    if (widget->OnScroll(event.delta)) {
+    if (event.wheel && widget->CanScroll(event.delta.y)) {
+      GlideBy(*widget, event.delta.y);
+      return;
+    }
+    if (!event.wheel && widget->OnScroll(event.delta)) {
+      StopGlide(*widget);
       return;
     }
   }
@@ -166,6 +176,7 @@ void Root::OnKey(const KeyEvent& event) {
   // A modifier does not end the repetition of the key held with it.
   if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
     shortcut_held_ = false;
+    glide_.reset();  // It may scroll too.
   }
   if (event.pressed) {
     keyboard_ = true;
@@ -262,6 +273,10 @@ void Root::Paint(Size size, Frame& frame) {
   focus_request_.reset();  // The layer above it stays.
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
+  if (reveal_focus_) {
+    glide_.reset();
+  }
+  AdvanceGlide();
   LayoutContext context{.shaper = shaper_};
   Arrange(size, context);
   if (context.error && !error_reported_) {
@@ -293,6 +308,9 @@ void Root::Paint(Size size, Frame& frame) {
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
+  if (glide_) {
+    Invalidate();
+  }
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
   Painter painter(frame, size, theme_, host_.Now());
   content_->Paint(painter);
@@ -300,6 +318,37 @@ void Root::Paint(Size size, Frame& frame) {
     layer.top->Paint(painter);
   }
   PaintTooltipLayer(painter, size);
+}
+
+void Root::GlideBy(Widget& view, float delta) {
+  // The other way, it turns around at once.
+  if (!glide_ || glide_->view != &view || (glide_->target > glide_->done) != (delta > 0)) {
+    glide_ = Glide{.view = &view, .way = Transition(kGlideTime)};
+  }
+  glide_->target += delta;
+  glide_->way.MoveTo(glide_->target, Now());
+  Invalidate();
+}
+
+void Root::AdvanceGlide() {
+  if (!glide_) {
+    return;
+  }
+  const auto now = Now();
+  const float at = glide_->way.At(now);
+  // A step too small to be used is left for the next one.
+  if (glide_->view->OnScroll({.y = at - glide_->done})) {
+    glide_->done = at;
+  }
+  if (!glide_->way.IsMoving(now) || !glide_->view->CanScroll(glide_->target - glide_->done)) {
+    glide_.reset();
+  }
+}
+
+void Root::StopGlide(const Widget& view) {
+  if (glide_ && glide_->view == &view) {
+    glide_.reset();
+  }
 }
 
 void Root::Arrange(Size size, LayoutContext& context) {
@@ -430,6 +479,9 @@ void Root::Detach(const Widget& top) {
   if (IsWithin(tooltip_.owner, top)) {
     SetTooltip({});
   }
+  if (glide_ && IsWithin(glide_->view, top)) {
+    glide_.reset();
+  }
   if (!layers_.empty()) {
     CloseLayers(top);
   }
@@ -441,6 +493,7 @@ void Root::Detach(const Widget& top) {
 
 void Root::OpenLayer(Widget& top, const Widget& owner) {
   CancelPress();
+  glide_.reset();
   if (popup_owner_ != nullptr) {
     DismissPopup();  // It belongs to what the layer covers.
   }

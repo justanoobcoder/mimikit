@@ -41,7 +41,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
   its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
 - **A lost session bus is not reconnected.** The color scheme then stays as it was.
-- **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches.
+- **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches. It does not
+  glide then either.
 
 ## Text
 
@@ -222,6 +223,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Scrolling
 
+- **Only the wheel glides.** The keys and a press on the track jump, and the wheel cannot be told to jump, as the
+  desktop's setting for fewer animations is not read.
 - **Only vertical.** Horizontal wheel and touchpad movements are ignored.
 - **A press on the track of a scrollbar scrolls one page**, and holding it does not go on.
 - **The strip of a scrollbar, 12 pixels, takes the pointer from the content under it.** Of nested ones whose strips are

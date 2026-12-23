@@ -15,6 +15,7 @@
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
 #include "ui/type_ahead.hpp"
@@ -142,6 +143,15 @@ class ListWidget : public Widget {
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
 
   bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
+
+  bool CanScroll(float delta) const override {
+    if (!placed_) {
+      return can_scroll_;  // Before the layout that is due, no more is known.
+    }
+    // Less than this is rounding.
+    constexpr float kLeast = 0.01F;
+    return !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeast;
+  }
 
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || HasCommandModifier(event.modifiers) || rows_->count() == 0) {
@@ -577,6 +587,9 @@ class ListWidget : public Widget {
 
   // Has the next layout show the row at `index`.
   void GoTo(size_t index) {
+    if (Root* root = FindRoot()) {
+      root->StopGlide(*this);
+    }
     reveal_ = index;
     placed_ = false;
     RequestLayout();
@@ -601,12 +614,6 @@ class ListWidget : public Widget {
       offset = std::min(offset, End(back_) - bounds().height);
     }
     return indices_[front_] == 0 ? std::max(offset, Top(front_)) : offset;
-  }
-
-  bool CanScroll(float delta) const {
-    // Less than this is rounding.
-    constexpr float kLeast = 0.01F;
-    return placed_ && !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeast;
   }
 
   // Returns whether there was anywhere to go.
@@ -642,8 +649,7 @@ class ListWidget : public Widget {
 
   bool OnScrollKey(Key key) {
     if (key == Key::kHome || key == Key::kEnd) {
-      // Before the layout that is due, only that there is somewhere to go is known.
-      if (placed_ ? !CanScroll(key == Key::kHome ? -1 : 1) : !can_scroll_) {
+      if (!CanScroll(key == Key::kHome ? -1 : 1)) {
         return false;
       }
       GoTo(key == Key::kHome ? 0 : rows_->count() - 1);

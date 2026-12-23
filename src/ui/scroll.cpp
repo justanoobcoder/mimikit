@@ -48,6 +48,10 @@ class ScrollWidget : public Widget {
 
   bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
 
+  bool CanScroll(float delta) const override {
+    return std::clamp(offset_ + delta, 0.0F, MaxOffset()) != offset_;
+  }
+
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || HasCommandModifier(event.modifiers)) {
       return false;

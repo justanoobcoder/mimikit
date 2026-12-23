@@ -19,6 +19,7 @@
 #include "text/shaper.hpp"
 #include "ui/root_host.hpp"
 #include "ui/theme.hpp"
+#include "ui/transition.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -38,7 +39,7 @@ class Root {
   void OnPointer(const PointerEvent& event);
   // Where the pointer is while a popup is open. Nothing is told about it, and nothing is hovered.
   void TrackPointer(Point position) { pointer_ = position; }
-  // Goes to the widget under the pointer, and up until one uses it.
+  // Goes to the widget under the pointer, and up until one uses it. A wheel has its view glide.
   void OnScroll(const ScrollEvent& event);
   // Tab and Shift+Tab move the focus; other keys go to the focused widget.
   void OnKey(const KeyEvent& event);
@@ -78,6 +79,8 @@ class Root {
   void TakeFocus(Widget& widget);
   // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
   void RevealFocus(const Widget& widget);
+  // For the widgets: `view` goes somewhere else than the wheel said.
+  void StopGlide(const Widget& view);
   void SetClipboard(std::string text);
   void RunJob(std::unique_ptr<detail::Job> job) { host_.RunJob(std::move(job)); }
   void RequestPaste(const Widget& widget);
@@ -98,6 +101,14 @@ class Root {
   void OpenLayer(Widget& top, const Widget& owner);
 
  private:
+  // A view on its way to where the wheel scrolls it.
+  struct Glide {
+    Widget* view = nullptr;
+    float target = 0;  // From where it started, as `way` and `done` are.
+    Transition way;
+    float done = 0;
+  };
+
   // The tooltip of the widget under the pointer. It waits while `since` is set, else it is shown or
   // was dismissed, and stays so until the pointer is over the tooltip of another widget or of none.
   struct TooltipState {
@@ -131,6 +142,10 @@ class Root {
   // a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
   void Arrange(Size size, LayoutContext& context);
+  // Has `view` glide on by `delta`.
+  void GlideBy(Widget& view, float delta);
+  // Scrolls the view that glides to where it is by now.
+  void AdvanceGlide();
   Place PlaceOf(const Widget& widget) const;
   // Closes the layers that `removed`, which is about to leave, takes with it.
   void CloseLayers(const Widget& removed);
@@ -191,6 +206,7 @@ class Root {
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;  // As the host was last told, see UpdateTextInput.
+  std::optional<Glide> glide_;
   uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.
   Widget* popup_owner_ = nullptr;   // While its popup is open.
   std::optional<Rect> popup_area_;  // Of the owner, see Widget::OpenPopup.

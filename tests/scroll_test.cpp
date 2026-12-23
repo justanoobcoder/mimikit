@@ -1,8 +1,11 @@
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -680,6 +683,121 @@ TEST_CASE("the rows of a For and the content of an If are painted and scroll") {
     CHECK(painted(window) == 1);
     rows.set({0, 1});
     CHECK(painted(window) == 2);
+  }
+}
+
+// Turns the wheel by `notches`.
+void Turn(TestWindow& window, float notches, float y = 10) {
+  window.root.OnScroll(
+    {.position = {.x = 10, .y = y}, .delta = {.y = 48 * notches}, .wheel = true});
+}
+
+// Paints one frame every 10 ms for as long as they are asked for, and returns what `read` says
+// after each.
+std::vector<float> Glide(TestWindow& window, const std::function<float()>& read) {
+  std::vector<float> seen;
+  int asked = -1;
+  while (window.host.invalidations != asked && seen.size() < 100) {
+    asked = window.host.invalidations;
+    window.host.now += std::chrono::milliseconds(10);
+    window.Paint();
+    seen.push_back(read());
+  }
+  return seen;
+}
+
+TEST_CASE("a notch of the wheel glides there, slowing down, and then nothing is painted") {
+  View view(Boxes(20));
+  const auto offset = [widget = &view] { return widget->offset(); };
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Turn(window, 1);
+  CHECK(offset() == 0);
+  const std::vector<float> seen = Glide(window, offset);
+  CHECK(seen.size() == 15);
+  CHECK(std::ranges::is_sorted(seen));
+  CHECK(seen[0] > 5);
+  CHECK(seen[0] < 48);
+  CHECK(seen.back() == doctest::Approx(48).epsilon(0.001));
+
+  // More notches on the way add up, and one the other way turns around at once.
+  Turn(window, 1);
+  window.host.now += std::chrono::milliseconds(50);
+  window.Paint();
+  Turn(window, 1);
+  CHECK(Glide(window, offset).back() == doctest::Approx(144).epsilon(0.001));
+  Turn(window, 2);
+  window.host.now += std::chrono::milliseconds(20);
+  window.Paint();
+  const float turned = offset();
+  Turn(window, -1);
+  CHECK(Glide(window, offset).back() == doctest::Approx(turned - 48).epsilon(0.001));
+}
+
+TEST_CASE("a glide stops at the end, and the next notch goes to the view around") {
+  View inner(Boxes(5));
+  View outer(detail::MakeColumn({}, [&] {
+    std::vector<Element> parts;
+    parts.push_back(Box({.height = 60}, std::move(inner.element)));
+    parts.push_back(Boxes(10));
+    return parts;
+  }()));
+  const auto inside = [&inner] { return inner.offset(); };
+  const auto outside = [&outer] { return outer.offset(); };
+  TestWindow window(std::move(outer.element));
+  window.Paint();
+  Turn(window, 3);
+  const std::vector<float> seen = Glide(window, inside);
+  CHECK(seen.size() < 15);
+  CHECK(seen.back() == 90);
+  CHECK(outside() == 0);
+  Turn(window, 1);
+  CHECK(Glide(window, outside).back() == doctest::Approx(48).epsilon(0.001));
+  CHECK(inside() == 90);
+}
+
+TEST_CASE("a press, a key and the fingers stop a glide, and so does the end of its view") {
+  const Signal<bool> open{true};
+  const Signal<bool> dialog{false};
+  View* view = nullptr;
+  std::optional<View> made;
+  TestWindow window(detail::MakeColumn({}, [&] {
+    std::vector<Element> parts;
+    parts.push_back(If(open, [&] {
+      made.emplace(Boxes(20));
+      view = &*made;
+      return Box({.height = 90}, std::move(made->element));
+    }));
+    parts.push_back(Dialog({.open = dialog}, [] { return Button({.label = "ok"}); }));
+    return parts;
+  }()));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Turn(window, 2);
+  window.host.now += std::chrono::milliseconds(20);
+  window.Paint();
+  const float before = view->offset();
+  REQUIRE(before > 0);
+  const auto offset = [&view] { return view->offset(); };
+  SUBCASE("a press") {
+    Press(window, 10, 10);
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("a key") {
+    Down(window, Key::kEscape);
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("the fingers") {
+    Wheel(window, 5);
+    CHECK(Glide(window, offset).back() == before + 5);
+  }
+  SUBCASE("a dialog") {
+    dialog.set(true);
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("the view is gone") {
+    open.set(false);
+    Glide(window, [] { return 0.0F; });
   }
 }
 

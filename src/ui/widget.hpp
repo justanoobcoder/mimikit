@@ -163,6 +163,9 @@ class Widget {
   // The wheel or touchpad over this widget or one below it: `delta` is that of the ScrollEvent.
   // Returns whether it was used, or else the parent gets it.
   virtual bool OnScroll(Point /*delta*/) { return false; }
+  // Whether OnScroll would move the view of this widget down by `delta`, or up if it is negative,
+  // or a part of that.
+  virtual bool CanScroll(float /*delta*/) const { return false; }
   // A key event for the focused widget or one below this one. Returns whether it was handled, or
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }

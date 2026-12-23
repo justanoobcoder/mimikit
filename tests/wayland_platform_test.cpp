@@ -613,6 +613,7 @@ TEST_CASE("a wheel scrolls by notches, not by the axis value") {
     REQUIRE(session.scrolls().size() == 1);
     CHECK(session.scrolls()[0].position == Point{3, 4});
     CHECK(session.scrolls()[0].delta == Point{-48, 24});
+    CHECK(session.scrolls()[0].wheel);
   }
   SUBCASE("in whole steps, before version 8") {
     InputSession session({.seat_version = 5, .keymap = kKeymap});
@@ -622,6 +623,7 @@ TEST_CASE("a wheel scrolls by notches, not by the axis value") {
     session.Frame();
     REQUIRE(session.scrolls().size() == 1);
     CHECK(session.scrolls()[0].delta == Point{0, -96});
+    CHECK(session.scrolls()[0].wheel);
   }
 }
 
@@ -633,6 +635,7 @@ TEST_CASE("continuous scrolling takes the axis values, both in one event") {
   session.Frame();
   REQUIRE(session.scrolls().size() == 1);
   CHECK(session.scrolls()[0].delta == Point{-1.25F, 2.5F});
+  CHECK_FALSE(session.scrolls()[0].wheel);
 
   // Nothing of a frame carries over to the next.
   session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, 4);

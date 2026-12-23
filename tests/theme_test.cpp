@@ -75,7 +75,7 @@ std::vector<Color> TextColors(const Frame& frame) {
 }
 
 TEST_CASE("another theme repaints the widgets with its colors and lays nothing out") {
-  Box box(10, 10);
+  Probed box(10, 10);
   Probe* const probe = box.probe;
   const Signal<std::string> empty{std::string()};
   TestWindow window(Column({}, Button({.label = "off", .disabled = true}), Button({.label = "on"}),

@@ -160,7 +160,7 @@ TEST_CASE("a disabled toggle ignores input, also while it is pressed") {
 TEST_CASE("a toggle follows its signal without a layout") {
   for (const Kind kind : kKinds) {
     const Signal<bool> value(false);
-    Box box(10, 10);
+    Probed box(10, 10);
     Probe* const probe = box.probe;
     TestWindow window(Column({}, Make(kind, value, "Label"), std::move(box.element)));
     const Frame off = window.Paint();

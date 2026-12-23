@@ -24,7 +24,7 @@ using Ints = std::vector<int>;
 // Rows of 10 logical pixels, each as wide as its number, and what was built of them.
 struct Numbers {
   Element Build(const Signal<int>& item) {
-    Box box(static_cast<float>(item.Peek()), 10);
+    Probed box(static_cast<float>(item.Peek()), 10);
     built.push_back(item.Peek());
     probes[item.Peek()] = box.probe;
     return std::move(box.element);
@@ -52,13 +52,13 @@ TEST_CASE("an If builds its content when shown and destroys it when hidden") {
   const auto held = std::make_shared<int>(0);
   int builds = 0;
   Probe* content = nullptr;
-  Box above(10, 10);
-  Box below(10, 10);
+  Probed above(10, 10);
+  Probed below(10, 10);
   TestWindow window(Column({.gap = 5}, std::move(above.element),
                            If(shown,
                               [&] {
                                 ++builds;
-                                Box box(Text([held] { return std::to_string(*held); }));
+                                Probed box(Text([held] { return std::to_string(*held); }));
                                 content = box.probe;
                                 return std::move(box.element);
                               }),
@@ -90,7 +90,7 @@ TEST_CASE("an If whose condition stays the same does nothing") {
   TestWindow window(Column({}, If([count] { return count.get() > 0; },
                                   [&builds] {
                                     ++builds;
-                                    return std::move(Box(10, 10).element);
+                                    return std::move(Probed(10, 10).element);
                                   })));
   window.Paint();
   count.set(2);
@@ -102,7 +102,7 @@ TEST_CASE("an If with a constant condition") {
   int builds = 0;
   const auto build = [&builds] {
     ++builds;
-    return std::move(Box(10, 10).element);
+    return std::move(Probed(10, 10).element);
   };
   TestWindow window(Column({}, If(true, build), If(false, build)));
   CHECK(window.Paint().items.size() == 1);
@@ -125,7 +125,7 @@ TEST_CASE("what builders and keys read is not followed") {
                              [&] {
                                ++builds;
                                other.get();
-                               return std::move(Box(1, 1).element);
+                               return std::move(Probed(1, 1).element);
                              }),
                            For(
                              items,
@@ -138,7 +138,7 @@ TEST_CASE("what builders and keys read is not followed") {
                                ++builds;
                                other.get();
                                item.get();
-                               return std::move(Box(1, 1).element);
+                               return std::move(Probed(1, 1).element);
                              })));
   other.set(1);
   CHECK(conditions == 1);
@@ -217,7 +217,7 @@ TEST_CASE("an item without == is set whenever the list is") {
                                              item.get();
                                              ++runs;
                                            });
-                                           return std::move(Box().element);
+                                           return std::move(Probed().element);
                                          })
                                          .Take();
   items.set({{.id = 1}});
@@ -234,7 +234,7 @@ TEST_CASE("a For takes a computed, a function, a Prop or a vector") {
     return list;
   };
   const auto key = [](int item) { return item; };
-  const auto row = [](const Signal<int>&) { return std::move(Box(1, 1).element); };
+  const auto row = [](const Signal<int>&) { return std::move(Probed(1, 1).element); };
   const std::unique_ptr<Widget> computed = For(Computed<Ints>(numbers), key, row).Take();
   const std::unique_ptr<Widget> function = For(numbers, key, row).Take();
   const std::unique_ptr<Widget> prop = For(Prop<Ints>(numbers), key, row).Take();
@@ -253,7 +253,7 @@ TEST_CASE("of items with the same key only the first has a row") {
                                          files, [](const File& file) { return file.id; },
                                          [&rows](const Signal<File>& file) {
                                            rows.push_back(file);
-                                           return std::move(Box().element);
+                                           return std::move(Probed().element);
                                          })
                                          .Take();
   CHECK(list->children().size() == 1);
@@ -273,7 +273,7 @@ TEST_CASE("an If in a For in a Column, with a row that grows") {
   const Signal<bool> details(false);
   std::map<int, Probe*> heads;
   std::map<int, Probe*> tails;
-  Box below(10, 10);
+  Probed below(10, 10);
   TestWindow window(Column({.gap = 2},
                            For(
                              items, [](int item) { return item; },
@@ -281,7 +281,7 @@ TEST_CASE("an If in a For in a Column, with a row that grows") {
                                const int id = item.Peek();
                                return If(true, [&, id] {
                                  return If(true, [&, id] {
-                                   Box head(10, 10);
+                                   Probed head(10, 10);
                                    heads[id] = head.probe;
                                    return std::move(head.element);
                                  });
@@ -289,7 +289,7 @@ TEST_CASE("an If in a For in a Column, with a row that grows") {
                              }),
                            If(details,
                               [&] {
-                                Box tail(10, 10);
+                                Probed tail(10, 10);
                                 tails[0] = tail.probe;
                                 return Grow(std::move(tail.element));
                               }),
@@ -481,7 +481,7 @@ TEST_CASE("an equal list, or the same keys in the same order, asks for no layout
   TestWindow window(Column({}, numbers.List(items),
                            For(
                              files, [](const File& file) { return file.id; },
-                             [](const Signal<File>&) { return std::move(Box(1, 1).element); })));
+                             [](const Signal<File>&) { return std::move(Probed(1, 1).element); })));
   window.Paint();
   items.set({1, 2});
   items.Update([](Ints&) {});
@@ -532,7 +532,7 @@ TEST_CASE("a thousand rows are reversed and removed without quadratic work") {
                                  },
                                  [&](const Signal<int>&) {
                                    ++builds;
-                                   Box box(1, 1);
+                                   Probed box(1, 1);
                                    probes.push_back(box.probe);
                                    return std::move(box.element);
                                  })));

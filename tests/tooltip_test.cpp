@@ -239,7 +239,7 @@ TEST_CASE("a nested tooltip wins, and a tooltip is nothing to layout") {
 }
 
 TEST_CASE("a tooltip keeps grow of its child") {
-  Box box(10, 10);
+  Probed box(10, 10);
   Fixture f(Row({}, Tooltip(Grow(std::move(box.element)), "tip")));
   CHECK(box.probe->bounds().width == 300);
 }

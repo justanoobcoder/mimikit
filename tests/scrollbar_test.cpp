@@ -41,7 +41,7 @@ float OffsetOf(TestWindow& window, const Widget& content) {
 }
 
 TEST_CASE("the indicator is dragged by the point where it was grabbed, also outside") {
-  Box content(10, 400);
+  Probed content(10, 400);
   Probe* const probe = content.probe;
   TestWindow window(Scroll(std::move(content.element)));
   window.Paint();
@@ -66,7 +66,7 @@ TEST_CASE("the indicator is dragged by the point where it was grabbed, also outs
 }
 
 TEST_CASE("a press on the track scrolls a page towards the pointer") {
-  Box content(10, 400);
+  Probed content(10, 400);
   Probe* const probe = content.probe;
   TestWindow window(Scroll(std::move(content.element)));
   window.Paint();
@@ -81,7 +81,7 @@ TEST_CASE("a press on the track scrolls a page towards the pointer") {
 }
 
 TEST_CASE("the indicator is wider while the pointer is on the strip or drags it") {
-  TestWindow window(Scroll(Box(10, 400).element));
+  TestWindow window(Scroll(Probed(10, 400).element));
   CHECK(Indicator(window.Paint()).width == 4);
   Move(window, 100, 50);
   CHECK(Indicator(window.Paint()).width == 4);
@@ -111,7 +111,7 @@ TEST_CASE("without content to scroll the strip leaves the pointer to the content
 TEST_CASE("a press on a scrollbar leaves the focus where it is, and opens no menu") {
   const Signal<std::string> text{std::string("abc")};
   TestWindow window(
-    Column({}, TextField({.value = text}), Grow(ContextMenu(Scroll(Box(10, 400).element), [] {
+    Column({}, TextField({.value = text}), Grow(ContextMenu(Scroll(Probed(10, 400).element), [] {
              return std::vector<MenuItem>{{.label = "Open"}};
            }))));
   window.Paint();
@@ -132,7 +132,7 @@ TEST_CASE("a press on a scrollbar leaves the focus where it is, and opens no men
 
 TEST_CASE("a scroll that is removed during a drag stops") {
   const Signal<bool> shown(true);
-  TestWindow window(Column({}, If(shown, [] { return Grow(Scroll(Box(10, 400).element)); })));
+  TestWindow window(Column({}, If(shown, [] { return Grow(Scroll(Probed(10, 400).element)); })));
   window.Paint();
   Press(window, kBar, 10);
   shown.set(false);

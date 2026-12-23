@@ -16,8 +16,8 @@ namespace mimikit {
 namespace {
 
 TEST_CASE("a column places its children below each other with gaps and padding") {
-  Box a(10, 20);
-  Box b(30, 5);
+  Probed a(10, 20);
+  Probed b(30, 5);
   const Probe* first = a.probe;
   const Probe* second = b.probe;
   TestWindow window(Column({.gap = 4, .padding = 8}, std::move(a.element), std::move(b.element)));
@@ -27,8 +27,8 @@ TEST_CASE("a column places its children below each other with gaps and padding")
 }
 
 TEST_CASE("a row places its children beside each other") {
-  Box a(10, 20);
-  Box b(30, 5);
+  Probed a(10, 20);
+  Probed b(30, 5);
   const Probe* first = a.probe;
   const Probe* second = b.probe;
   TestWindow window(Row({.gap = 4, .padding = 8}, std::move(a.element), std::move(b.element)));
@@ -39,7 +39,7 @@ TEST_CASE("a row places its children beside each other") {
 
 TEST_CASE("align places children across a column and a row") {
   const auto place = [](Align align, bool row) {
-    Box box(10, 20);
+    Probed box(10, 20);
     const Probe* probe = box.probe;
     const FlexOptions options{.padding = 5, .align = align};
     TestWindow window(row ? Row(options, std::move(box.element))
@@ -59,8 +59,8 @@ TEST_CASE("align places children across a column and a row") {
 
 TEST_CASE("justify places children along a column") {
   const auto top = [](Justify justify) {
-    Box a(10, 20);
-    Box b(10, 20);
+    Probed a(10, 20);
+    Probed b(10, 20);
     const Probe* first = a.probe;
     TestWindow window(
       Column({.gap = 10, .justify = justify}, std::move(a.element), std::move(b.element)));
@@ -73,9 +73,9 @@ TEST_CASE("justify places children along a column") {
 }
 
 TEST_CASE("growing children share what the others leave, by their factors") {
-  Box fixed(10, 20);
-  Box one(10, 500);
-  Box three(10, 1);
+  Probed fixed(10, 20);
+  Probed one(10, 500);
+  Probed three(10, 1);
   const Probe* small = one.probe;
   const Probe* large = three.probe;
   TestWindow window(Column({.gap = 5}, std::move(fixed.element), Grow(std::move(one.element)),
@@ -86,7 +86,7 @@ TEST_CASE("growing children share what the others leave, by their factors") {
 }
 
 TEST_CASE("a factor of 0 does not grow") {
-  Box box(10, 20);
+  Probed box(10, 20);
   const Probe* probe = box.probe;
   TestWindow window(Column({}, Grow(std::move(box.element), 0)));
   window.Paint();
@@ -94,11 +94,11 @@ TEST_CASE("a factor of 0 does not grow") {
 }
 
 TEST_CASE("without a bound, the length leaves every growing child what it needs") {
-  Box a(10, 10);
-  Box b(10, 30);
+  Probed a(10, 10);
+  Probed b(10, 30);
   const Probe* first = a.probe;
   const Probe* second = b.probe;
-  Box below(10, 5);
+  Probed below(10, 5);
   const Probe* last = below.probe;
   // The inner column is as high as it likes, so it is arranged at what it reported.
   TestWindow window(Column({},
@@ -111,9 +111,9 @@ TEST_CASE("without a bound, the length leaves every growing child what it needs"
 }
 
 TEST_CASE("children that do not fit overflow, and no size is negative") {
-  Box a(10, 80);
-  Box b(10, 80);
-  Box grown(10, 10);
+  Probed a(10, 80);
+  Probed b(10, 80);
+  Probed grown(10, 10);
   const Probe* second = b.probe;
   const Probe* rest = grown.probe;
   TestWindow window(Column({.padding = 4, .justify = Justify::kEnd}, std::move(a.element),
@@ -124,9 +124,9 @@ TEST_CASE("children that do not fit overflow, and no size is negative") {
 }
 
 TEST_CASE("children that cannot shrink reach past the end of their row") {
-  Box a(150, 10);
-  Box b(150, 10);
-  Box c(150, 10);
+  Probed a(150, 10);
+  Probed b(150, 10);
+  Probed c(150, 10);
   const Probe* second = b.probe;
   const Probe* third = c.probe;
   TestWindow window(Row({}, std::move(a.element), std::move(b.element), std::move(c.element)));
@@ -136,9 +136,9 @@ TEST_CASE("children that cannot shrink reach past the end of their row") {
 }
 
 TEST_CASE("nested rows and columns") {
-  Box side(20, 10);
-  Box main(10, 10);
-  Box bottom(10, 30);
+  Probed side(20, 10);
+  Probed main(10, 10);
+  Probed bottom(10, 30);
   const Probe* left = side.probe;
   const Probe* right = main.probe;
   const Probe* last = bottom.probe;
@@ -155,7 +155,7 @@ TEST_CASE("text wraps to the width of its column") {
   const std::string text = "Ti\u1EBFng Vi\u1EC7t c\u00F3 d\u1EA5u";
   for (const Align align : {Align::kStretch, Align::kStart, Align::kEnd}) {
     CAPTURE(static_cast<int>(align));
-    Box marker(1, 1);
+    Probed marker(1, 1);
     const Probe* probe = marker.probe;
     TestWindow window(Column({.align = align}, Text(text), std::move(marker.element)));
     const Frame frame = window.Paint(60);
@@ -166,8 +166,8 @@ TEST_CASE("text wraps to the width of its column") {
 
 TEST_CASE("text in a row wraps to the width that is left") {
   const std::string text = "one two three four";
-  Box first(150, 1);
-  Box text_box(Text(text));
+  Probed first(150, 1);
+  Probed text_box(Text(text));
   const Probe* probe = text_box.probe;
   TestWindow window(
     Row({.align = Align::kStart}, std::move(first.element), std::move(text_box.element)));
@@ -178,8 +178,8 @@ TEST_CASE("text in a row wraps to the width that is left") {
 }
 
 TEST_CASE("a growing text in a row takes the rest") {
-  Box first(150, 1);
-  Box text_box(Text("one two three four"));
+  Probed first(150, 1);
+  Probed text_box(Text("one two three four"));
   const Probe* probe = text_box.probe;
   TestWindow window(Row({}, std::move(first.element), Grow(std::move(text_box.element))));
   window.Paint();
@@ -197,7 +197,7 @@ TEST_CASE("text measured again in another width but left in its place keeps its 
 }
 
 TEST_CASE("a window without a size is laid out and painted") {
-  Box box(10, 10);
+  Probed box(10, 10);
   const Probe* probe = box.probe;
   TestWindow window(Column({.gap = 4, .padding = 8}, Text("ab"), Grow(std::move(box.element))));
   window.Paint(0, 0);
@@ -211,8 +211,8 @@ TEST_CASE("a window without a size is laid out and painted") {
 constexpr const char* kLong = "one two three four five six seven eight";
 
 TEST_CASE("text in a row gives a button after it its room") {
-  Box text_box(Text(kLong));
-  Box button(60, 10);
+  Probed text_box(Text(kLong));
+  Probed button(60, 10);
   const Probe* text = text_box.probe;
   const Probe* after = button.probe;
   TestWindow window(Row({.gap = 4, .align = Align::kStart}, std::move(text_box.element),
@@ -230,9 +230,9 @@ TEST_CASE("children of a row shrink by what each can give up") {
   const float word = TextSize("mmm").width;
   const float one = TextSize(first).width;
   const float two = TextSize(third).width;
-  Box a{Text(first)};
-  Box b(30, 10);
-  Box c{Text(third)};
+  Probed a{Text(first)};
+  Probed b(30, 10);
+  Probed c{Text(third)};
   const Probe* left = a.probe;
   const Probe* middle = b.probe;
   const Probe* right = c.probe;
@@ -246,8 +246,8 @@ TEST_CASE("children of a row shrink by what each can give up") {
 }
 
 TEST_CASE("a row whose smallest widths do not fit reaches past its end") {
-  Box a{Text("mmmmmmmm mm")};
-  Box b(150, 10);
+  Probed a{Text("mmmmmmmm mm")};
+  Probed b(150, 10);
   const Probe* text = a.probe;
   const Probe* after = b.probe;
   TestWindow window(Row({}, std::move(a.element), std::move(b.element)));
@@ -259,10 +259,10 @@ TEST_CASE("a row whose smallest widths do not fit reaches past its end") {
 
 TEST_CASE("rows, columns, If and For in a row shrink to what is in them") {
   const Signal<bool> shown(true);
-  Box button(40, 10);
-  Box nested(Row({.gap = 2, .padding = 3}, Text(kLong), std::move(button.element)));
-  Box column(Column({.padding = 5}, Text(kLong), Text("a")));
-  Box label{Text(kLong)};
+  Probed button(40, 10);
+  Probed nested(Row({.gap = 2, .padding = 3}, Text(kLong), std::move(button.element)));
+  Probed column(Column({.padding = 5}, Text(kLong), Text("a")));
+  Probed label{Text(kLong)};
   const Probe* row = nested.probe;
   const Probe* stack = column.probe;
   const Probe* inner = label.probe;
@@ -287,8 +287,8 @@ TEST_CASE("rows, columns, If and For in a row shrink to what is in them") {
 }
 
 TEST_CASE("a text with a line limit shrinks to its ellipsis") {
-  Box a{Text(kLong, {.max_lines = 1})};
-  Box b(190, 10);
+  Probed a{Text(kLong, {.max_lines = 1})};
+  Probed b(190, 10);
   const Probe* text = a.probe;
   const Probe* after = b.probe;
   TestWindow window(Row({}, std::move(a.element), std::move(b.element)));
@@ -298,9 +298,9 @@ TEST_CASE("a text with a line limit shrinks to its ellipsis") {
 }
 
 TEST_CASE("a growing child of a row is not narrower than its smallest width") {
-  Box long_word(Text("mmmmmmmm"));
-  Box other(10, 10);
-  Box button(100, 10);
+  Probed long_word(Text("mmmmmmmm"));
+  Probed other(10, 10);
+  Probed button(100, 10);
   const Probe* first = long_word.probe;
   const Probe* second = other.probe;
   const Probe* last = button.probe;
@@ -323,8 +323,8 @@ TEST_CASE("a growing child of a row is not narrower than its smallest width") {
 TEST_CASE("the height of a row that shrinks is that of its arranged text") {
   for (const Align align : {Align::kStretch, Align::kStart}) {
     CAPTURE(static_cast<int>(align));
-    Box texts(Row({.align = Align::kStart}, Text(kLong), Text(kLong), Text("a")));
-    Box after(10, 10);
+    Probed texts(Row({.align = Align::kStart}, Text(kLong), Text(kLong), Text("a")));
+    Probed after(10, 10);
     const Probe* first = texts.probe;
     const Probe* next = after.probe;
     TestWindow window(Column({.align = align}, std::move(texts.element), std::move(after.element)));
@@ -339,7 +339,7 @@ TEST_CASE("the height of a row that shrinks is that of its arranged text") {
 }
 
 TEST_CASE("a row without a bound shrinks nothing") {
-  Box a{Text(kLong)};
+  Probed a{Text(kLong)};
   const Probe* text = a.probe;
   // The inner row is measured without a bound by the outer one, which it fits in.
   TestWindow window(Row({}, Row({}, std::move(a.element), Text("b"))));
@@ -348,8 +348,8 @@ TEST_CASE("a row without a bound shrinks nothing") {
 }
 
 TEST_CASE("a row that fits measures each child once, and new widths shape nothing again") {
-  Box a(10, 10);
-  Box b(20, 10);
+  Probed a(10, 10);
+  Probed b(20, 10);
   const Probe* first = a.probe;
   const Probe* second = b.probe;
   TestWindow window(Row({}, std::move(a.element), std::move(b.element), Text(kLong), Text("x")));
@@ -388,8 +388,8 @@ TEST_CASE("the smallest widths of the widgets") {
 TEST_CASE("a list in a row takes what the others leave") {
   for (const bool first : {true, false}) {
     CAPTURE(first);
-    Box other(40, 10);
-    Box view(ListView(
+    Probed other(40, 10);
+    Probed view(ListView(
       std::vector<int>{1}, [](int i) { return i; }, [](const Signal<int>&) { return Text("a"); }));
     const Probe* probe = view.probe;
     TestWindow window(first ? Row({}, std::move(view.element), std::move(other.element))
@@ -400,7 +400,7 @@ TEST_CASE("a list in a row takes what the others leave") {
 }
 
 TEST_CASE("an unchanged tree is not laid out again") {
-  Box box(10, 10);
+  Probed box(10, 10);
   const Probe* probe = box.probe;
   TestWindow window(Column({}, std::move(box.element)));
   window.Paint();
@@ -414,8 +414,8 @@ TEST_CASE("an unchanged tree is not laid out again") {
 
 TEST_CASE("a changed text lays out only what it must") {
   const Signal<std::string> name("a");
-  Box label(Text(name));
-  Box sibling(10, 10);
+  Probed label(Text(name));
+  Probed sibling(10, 10);
   const Probe* above = label.probe;
   const Probe* other = sibling.probe;
   TestWindow window(Column({}, std::move(label.element), std::move(sibling.element)));
@@ -457,7 +457,7 @@ TEST_CASE("an equal value changes nothing") {
 
 TEST_CASE("a new color only paints") {
   const Signal<ThemedColor> color(Color{});
-  Box label(Text("a", {.color = color}));
+  Probed label(Text("a", {.color = color}));
   const Probe* probe = label.probe;
   TestWindow window(Column({}, std::move(label.element)));
   CHECK(Runs(window.Paint())[0].color == Color{});
@@ -529,8 +529,8 @@ TEST_CASE("the window gets the background of the style") {
 }
 
 TEST_CASE("rectangles are on physical pixels, and text is not moved") {
-  Box a(10, 10);
-  Box b(10, 10);
+  Probed a(10, 10);
+  Probed b(10, 10);
   TestWindow window(Column({.padding = 1}, std::move(a.element), std::move(b.element), Text("a")));
   const Frame frame = window.Paint(200, 100, 1.25F);
   const auto& first = std::get<RoundedRect>(frame.items.at(0)).rect;
@@ -543,7 +543,7 @@ TEST_CASE("rectangles are on physical pixels, and text is not moved") {
 }
 
 TEST_CASE("widgets have ids and roles") {
-  Box box;
+  Probed box;
   const Element text = Text("a");
   const std::unique_ptr<Widget> column = Column({}, std::move(box.element), Text("b")).Take();
   CHECK(column->role() == Role::kGroup);

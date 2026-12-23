@@ -75,7 +75,7 @@ struct View {
 Element Boxes(int count, float height = 30, std::vector<Probe*>* probes = nullptr) {
   std::vector<Element> list;
   for (int i = 0; i < count; ++i) {
-    Box box(50, height);
+    Probed box(50, height);
     if (probes != nullptr) {
       probes->push_back(box.probe);
     }
@@ -152,7 +152,7 @@ TEST_CASE("the offset follows content that shrinks and a window that grows") {
 
 TEST_CASE("in a Column a growing Scroll gets the space that is left") {
   View view(Boxes(10));
-  TestWindow window(Column({}, Box(10, 40).element, Grow(std::move(view.element))));
+  TestWindow window(Column({}, Probed(10, 40).element, Grow(std::move(view.element))));
   window.Paint();
   CHECK(view.widget->bounds() == Rect{.y = 40, .width = 200, .height = 60});
   Wheel(window, 1000, 50);
@@ -162,7 +162,7 @@ TEST_CASE("in a Column a growing Scroll gets the space that is left") {
 TEST_CASE("an inner Scroll scrolls first, and the outer one when it is at its end") {
   View inner(Boxes(5));
   Widget* const inner_widget = inner.widget;
-  View outer(Column({}, WithHeight(60, std::move(inner.element)), Box(10, 200).element));
+  View outer(Column({}, WithHeight(60, std::move(inner.element)), Probed(10, 200).element));
   TestWindow window(std::move(outer.element));
   window.Paint();
   const auto inner_offset = [inner_widget] { return inner_widget->scroll_offset().y; };
@@ -193,7 +193,7 @@ TEST_CASE("the wheel over a widget in a Scroll scrolls it") {
 TEST_CASE("scrolling lays nothing out") {
   std::vector<Probe*> rows;
   View view(Boxes(1000, 20, &rows));
-  Box around(std::move(view.element));
+  Probed around(std::move(view.element));
   rows.push_back(around.probe);
   TestWindow window(std::move(around.element));
   window.Paint();
@@ -223,9 +223,9 @@ TEST_CASE("only what is in view is painted") {
 
 TEST_CASE("a child that reaches past its parent into view is painted") {
   // The first box of the content is 10 high and holds one of 80.
-  auto tall = std::make_unique<Box>(50, 80);
+  auto tall = std::make_unique<Probed>(50, 80);
   auto column = Column({}, std::move(tall->element));
-  View view(Column({}, WithHeight(10, std::move(column)), Box(10, 200).element));
+  View view(Column({}, WithHeight(10, std::move(column)), Probed(10, 200).element));
   TestWindow window(std::move(view.element));
   window.Paint();
   Wheel(window, 40);
@@ -255,7 +255,7 @@ TEST_CASE("a long text in a Scroll draws only the lines around the view") {
 
 TEST_CASE("clips nest in the frame") {
   View inner(Boxes(5));
-  View outer(Column({}, Box(10, 70).element, WithHeight(60, std::move(inner.element))));
+  View outer(Column({}, Probed(10, 70).element, WithHeight(60, std::move(inner.element))));
   TestWindow window(std::move(outer.element));
   const auto clips = [&window] {
     std::vector<std::optional<Rect>> list;
@@ -371,7 +371,7 @@ TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
   std::string clicked;
   View view(Buttons(10, clicked));
   // The Scroll is asked before the box above it, and nothing is below it.
-  TestWindow window(Column({}, Box(10, 10).element, WithHeight(60, std::move(view.element))));
+  TestWindow window(Column({}, Probed(10, 10).element, WithHeight(60, std::move(view.element))));
   window.Paint();
   const auto click = [&window](float y) {
     Press(window, 10, y);
@@ -389,7 +389,7 @@ TEST_CASE("what is scrolled out of a Scroll cannot be hit") {
 }
 
 TEST_CASE("positions of pointer events are in the coordinates of the widget") {
-  auto target = std::make_unique<Recorder>(300, Box(10, 10).element);
+  auto target = std::make_unique<Recorder>(300, Probed(10, 10).element);
   Recorder* const recorder = target.get();
   View view(Column({}, Element(std::move(target))));
   TestWindow window(std::move(view.element));
@@ -491,7 +491,7 @@ TEST_CASE("keys that a widget in a Scroll does not take scroll it, then the one 
   std::string clicked;
   View inner(Buttons(3, clicked));
   Widget* const inner_widget = inner.widget;
-  View outer(Column({}, WithHeight(60, std::move(inner.element)), Box(10, 200).element));
+  View outer(Column({}, WithHeight(60, std::move(inner.element)), Probed(10, 200).element));
   TestWindow window(std::move(outer.element));
   window.root.OnFocusChange(true);
   window.Paint();
@@ -582,7 +582,7 @@ TEST_CASE("Tab scrolls the focused widget into view, and no further than needed"
 }
 
 TEST_CASE("Tab brings the only focusable widget back into view") {
-  View view(Column({}, Button({.label = "a"}), Box(10, 300).element));
+  View view(Column({}, Button({.label = "a"}), Probed(10, 300).element));
   TestWindow window(std::move(view.element));
   window.root.OnFocusChange(true);
   window.Paint();
@@ -614,8 +614,8 @@ TEST_CASE("Tab scrolls through nested Scrolls") {
   std::string clicked;
   View inner(Buttons(10, clicked));
   Widget* const inner_widget = inner.widget;
-  View outer(Column({}, Box(10, 300).element, WithHeight(60, std::move(inner.element)),
-                    Box(10, 300).element));
+  View outer(Column({}, Probed(10, 300).element, WithHeight(60, std::move(inner.element)),
+                    Probed(10, 300).element));
   TestWindow window(std::move(outer.element));
   window.root.OnFocusChange(true);
   window.Paint();

@@ -121,9 +121,9 @@ TEST_CASE("A password is shown as a dot for each letter") {
 }
 
 TEST_CASE("A point of a widget in a scrolled Scroll turns into one of the window and back") {
-  Box inner(10, 10);
+  Probed inner(10, 10);
   Probe* probe = inner.probe;
-  TestWindow window(Scroll(Column({}, Box(10, 200).element, std::move(inner.element))));
+  TestWindow window(Scroll(Column({}, Probed(10, 200).element, std::move(inner.element))));
   window.Paint();
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 50}});
   CHECK(probe->ToWindow({.x = 3, .y = 200}) == Point{.x = 3, .y = 150});
@@ -557,7 +557,7 @@ TEST_CASE("Undo by key takes back a word that an input method corrected") {
 }
 
 TEST_CASE("The caret is where the text is right after an edit, also in a scrolled Scroll") {
-  TestWindow window(Scroll(Column({}, Box(10, 100).element, TextField({}), Box(10, 300).element)));
+  TestWindow window(Scroll(Column({}, Probed(10, 100).element, TextField({}), Probed(10, 300).element)));
   window.root.OnFocusChange(true);
   window.Paint();
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 60}});
@@ -573,7 +573,7 @@ TEST_CASE("The caret is where the text is right after an edit, also in a scrolle
 
 TEST_CASE("Typing scrolls a field that is out of view back") {
   const Signal<std::string> value{std::string()};
-  TestWindow window(Scroll(Column({}, TextField({.value = value}), Box(10, 400).element)));
+  TestWindow window(Scroll(Column({}, TextField({.value = value}), Probed(10, 400).element)));
   window.root.OnFocusChange(true);
   window.Paint();
   Press(window, 50, FieldHeight() / 2);

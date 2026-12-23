@@ -102,7 +102,7 @@ TEST_CASE("an image is decoded once it is painted, and then asks for no more fra
 }
 
 TEST_CASE("an image with a size takes it before and after it arrives") {
-  Box below(10, 10);
+  Probed below(10, 10);
   TestWindow window(Column({.align = Align::kStart},
                            Image(Wide(), {.size = Size{.width = 60, .height = 60}}),
                            std::move(below.element)));
@@ -115,7 +115,7 @@ TEST_CASE("an image with a size takes it before and after it arrives") {
 }
 
 TEST_CASE("an image without a size takes that of the image, and keeps its shape when narrower") {
-  Box below(10, 10);
+  Probed below(10, 10);
   TestWindow window(Column({.align = Align::kStart}, Image(Wide()), std::move(below.element)));
   window.Paint();
   CHECK(below.probe->bounds().y == 0);
@@ -129,7 +129,7 @@ TEST_CASE("an image without a size takes that of the image, and keeps its shape 
 
 TEST_CASE("an image without a size is found under an If, in a Scroll that is scrolled") {
   TestWindow window(Scroll(
-    Column({}, Box(10, 300).element, If(true, [] { return Image(Wide()); }), Box(10, 10).element)));
+    Column({}, Probed(10, 300).element, If(true, [] { return Image(Wide()); }), Probed(10, 10).element)));
   window.Paint();
   CHECK(window.host.jobs.empty());
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
@@ -138,7 +138,7 @@ TEST_CASE("an image without a size is found under an If, in a Scroll that is scr
 
 TEST_CASE("an image out of view decodes nothing") {
   TestWindow window(Scroll(
-    Column({}, Box(10, 300).element, Image(Wide(), {.size = Size{.width = 40, .height = 20}}))));
+    Column({}, Probed(10, 300).element, Image(Wide(), {.size = Size{.width = 40, .height = 20}}))));
   window.Paint();
   CHECK(window.host.jobs.empty());
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
@@ -287,7 +287,7 @@ TEST_CASE("a failed image shows its alt text, cut to the width") {
 }
 
 TEST_CASE("an image without a size whose pixels are broken is as large as its alt text") {
-  Box below(10, 10);
+  Probed below(10, 10);
   TestWindow window(Column({.align = Align::kStart}, Image(Png(100, 400, 40), {.alt = "Lake"}),
                            std::move(below.element)));
   const Frame frame = Settle(window);
@@ -297,7 +297,7 @@ TEST_CASE("an image without a size whose pixels are broken is as large as its al
 }
 
 TEST_CASE("a failed image without a size is as large as its alt text, or nothing") {
-  Box below(10, 10);
+  Probed below(10, 10);
   const Signal<std::string> alt("");
   TestWindow window(Column({.align = Align::kStart},
                            Image(ImageSource::File("/nonexistent"), {.alt = alt}),
@@ -310,7 +310,7 @@ TEST_CASE("a failed image without a size is as large as its alt text, or nothing
 }
 
 TEST_CASE("images shrink in a row, down to nothing") {
-  Box beside(100, 10);
+  Probed beside(100, 10);
   TestWindow window(Row({.align = Align::kStart}, Image(Wide()), std::move(beside.element)));
   Shown(window);
   CHECK(Shown(window, 120).rect == Rect{.width = 20, .height = 10});
@@ -418,7 +418,7 @@ TEST_CASE("icons of one source share their mask, and a new source replaces it") 
 }
 
 TEST_CASE("an icon does not shrink, and is centred where it is stretched") {
-  Box beside(100, 10);
+  Probed beside(100, 10);
   TestWindow window(Column({}, Row({}, Icon(Wide()), std::move(beside.element)), Icon(Wide())));
   const std::vector<Picture> pictures = Pictures(Settle(window, 50));
   REQUIRE(pictures.size() == 2);
@@ -449,8 +449,8 @@ TEST_CASE("a button shows its icon before the label, in the color of the label")
 }
 
 TEST_CASE("a button without a label is as wide as its icon, and as high as one with a label") {
-  Box beside(10, 10);
-  Box below(10, 10);
+  Probed beside(10, 10);
+  Probed below(10, 10);
   TestWindow window(
     Column({.align = Align::kStart},
            Row({.align = Align::kStart}, Button({.icon = Wide()}), std::move(beside.element)),
@@ -463,7 +463,7 @@ TEST_CASE("a button without a label is as wide as its icon, and as high as one w
 
 TEST_CASE("the icon of a button follows a signal, and has its room while there is none") {
   const Signal<ImageSource> source{ImageSource()};
-  Box beside(10, 10);
+  Probed beside(10, 10);
   TestWindow window(Row({.align = Align::kStart}, Button({.label = "Save", .icon = source}),
                         std::move(beside.element)));
   CHECK(Pictures(Settle(window)).empty());
@@ -474,8 +474,8 @@ TEST_CASE("the icon of a button follows a signal, and has its room while there i
 }
 
 TEST_CASE("a menu button has its icon, label and arrow beside each other") {
-  Box icon(10, 10);
-  Box plain(10, 10);
+  Probed icon(10, 10);
+  Probed plain(10, 10);
   TestWindow with(Row({.align = Align::kStart}, MenuButton({.label = "File", .icon = Wide()}),
                       std::move(icon.element)));
   TestWindow without(

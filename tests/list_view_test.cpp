@@ -676,7 +676,7 @@ TEST_CASE("a row without a menu leaves the request to the menu around the list")
   TestWindow window(
     ContextMenu(ListView(
                   items, [](int item) { return item; },
-                  [](const Signal<int>&) { return Box(10, 30).element; }, {.selected = selected}),
+                  [](const Signal<int>&) { return Probed(10, 30).element; }, {.selected = selected}),
                 [&asked] {
                   ++asked;
                   return std::vector<MenuItem>{{.label = "new"}};
@@ -697,7 +697,7 @@ TEST_CASE("a menu around a list without a selected row opens at the corner of th
   std::vector<int> items = Range(10);
   TestWindow window(ContextMenu(
     ListView(
-      items, [](int item) { return item; }, [](const Signal<int>&) { return Box(10, 30).element; },
+      items, [](int item) { return item; }, [](const Signal<int>&) { return Probed(10, 30).element; },
       {.selected = Selection{std::nullopt}}),
     [] { return std::vector<MenuItem>{{.label = "new"}}; }));
   window.root.OnFocusChange(true);

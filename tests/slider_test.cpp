@@ -190,7 +190,7 @@ TEST_CASE("a slider without a usable range writes nothing") {
 
 TEST_CASE("the wheel over a slider scrolls what is around it") {
   const Signal<double> value(0.5);
-  TestWindow window(Scroll(Column({}, Slider({.value = value}), Box(10, 500).element)));
+  TestWindow window(Scroll(Column({}, Slider({.value = value}), Probed(10, 500).element)));
   window.Paint();
   window.root.OnScroll({.position = {.x = 100, .y = kMiddle}, .delta = {.y = 10}});
   CHECK(value.Peek() == 0.5);

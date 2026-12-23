@@ -69,11 +69,11 @@ class Probe : public Widget {
 };
 
 // A Probe for a tree that is being built, and a pointer to look at it later.
-struct Box {
-  explicit Box(float width = 0, float height = 0)
-      : Box(std::make_unique<Probe>(Size{.width = width, .height = height})) {}
-  explicit Box(Element child) : Box(std::make_unique<Probe>(std::move(child))) {}
-  explicit Box(std::unique_ptr<Probe> widget) : probe(widget.get()), element(std::move(widget)) {}
+struct Probed {
+  explicit Probed(float width = 0, float height = 0)
+      : Probed(std::make_unique<Probe>(Size{.width = width, .height = height})) {}
+  explicit Probed(Element child) : Probed(std::make_unique<Probe>(std::move(child))) {}
+  explicit Probed(std::unique_ptr<Probe> widget) : probe(widget.get()), element(std::move(widget)) {}
 
   Probe* probe;
   Element element;

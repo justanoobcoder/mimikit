@@ -174,8 +174,8 @@ TEST_CASE("a key that opens no menu goes on as before") {
 TEST_CASE("the innermost menu with items opens") {
   std::vector<MenuItem> inner{{.label = "inner"}};
   TestWindow window(ContextMenu(
-    Column({.align = Align::kStart}, ContextMenu(Box(50, 20).element, [&inner] { return inner; }),
-           Box(50, 20).element),
+    Column({.align = Align::kStart}, ContextMenu(Probed(50, 20).element, [&inner] { return inner; }),
+           Probed(50, 20).element),
     [] { return std::vector<MenuItem>{{.label = "outer"}, {.label = "outer"}}; }));
   window.root.OnFocusChange(true);
   window.Paint(300, 200);
@@ -192,7 +192,7 @@ TEST_CASE("the innermost menu with items opens") {
 }
 
 TEST_CASE("a ContextMenu takes the size and the growth of its child") {
-  Box child(50, 20);
+  Probed child(50, 20);
   Probe* probe = child.probe;
   TestWindow window(
     Row({}, ContextMenu(Grow(std::move(child.element)), [] { return std::vector<MenuItem>{}; })));
@@ -333,7 +333,7 @@ TEST_CASE("an item may open a dialog, and a dialog that opens closes a menu") {
   const Signal<bool> open{false};
   int chosen = 0;
   TestWindow window(Column({},
-                           ContextMenu(Box(100, 20).element,
+                           ContextMenu(Probed(100, 20).element,
                                        [&] {
                                          return std::vector<MenuItem>{
                                            {.label = "ask", .on_click = [&] {
@@ -382,10 +382,10 @@ TEST_CASE("in a dialog a request stays within it") {
 }
 
 TEST_CASE("a menu follows where it was asked for, and closes when that is out of sight") {
-  Box below(0, 300);
+  Probed below(0, 300);
   TestWindow window(Scroll(Column(
     {.align = Align::kStart},
-    ContextMenu(Box(100, 80).element, [] { return std::vector<MenuItem>{{.label = "one"}}; }),
+    ContextMenu(Probed(100, 80).element, [] { return std::vector<MenuItem>{{.label = "one"}}; }),
     std::move(below.element))));
   window.root.OnFocusChange(true);
   window.Paint(300, 100);

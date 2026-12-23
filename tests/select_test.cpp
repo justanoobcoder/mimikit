@@ -255,8 +255,8 @@ TEST_CASE("the popup closes when its Select is disabled, goes away or moves and 
 TEST_CASE("the popup follows its Select, to what is seen of it") {
   // A Select in a list that shows 100 of its height, with 40 above the Select.
   const Signal<int> selected{0};
-  Box above(0, 40);
-  Box below(0, 300);
+  Probed above(0, 40);
+  Probed below(0, 300);
   TestWindow window(Scroll(Column({.align = Align::kStart}, std::move(above.element),
                                   Select({.items = Texts{"one", "two"}, .selected = selected}),
                                   std::move(below.element))));
@@ -304,7 +304,7 @@ TEST_CASE("the popup follows its Select, to what is seen of it") {
 }
 
 TEST_CASE("a Select that is out of view opens its popup by its whole place, and it stays") {
-  Box below(0, 300);
+  Probed below(0, 300);
   TestWindow window(Scroll(
     Column({.align = Align::kStart}, Select({.items = Texts{"one"}}), std::move(below.element))));
   window.root.OnFocusChange(true);

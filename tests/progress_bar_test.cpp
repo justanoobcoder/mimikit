@@ -62,7 +62,7 @@ TEST_CASE("unknown progress moves a part back and forth, and a known one stops i
 }
 
 TEST_CASE("a progress bar scrolled out of view asks for no frames") {
-  TestWindow window(Scroll(Column({}, ProgressBar({}), Box(10, 500).element)));
+  TestWindow window(Scroll(Column({}, ProgressBar({}), Probed(10, 500).element)));
   window.host.invalidations = 0;
   window.Paint();
   CHECK(window.host.invalidations == 1);

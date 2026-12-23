@@ -87,11 +87,11 @@ struct Simple {
 
 TEST_CASE("a dialog takes no room, and leaves no gap in a Column") {
   const Signal<bool> open{false};
-  Box first(10, 10);
-  Box second(10, 10);
+  Probed first(10, 10);
+  Probed second(10, 10);
   Probe* below = second.probe;
   TestWindow window(Column({.gap = 8}, std::move(first.element),
-                           Dialog({.open = open}, [] { return Box(10, 10).element; }),
+                           Dialog({.open = open}, [] { return Probed(10, 10).element; }),
                            std::move(second.element)));
   Paint(window);
   CHECK(below->bounds().y == 18);
@@ -113,7 +113,7 @@ TEST_CASE("the content of a dialog is built each time it opens and destroyed whe
 
 TEST_CASE("a dialog is a panel in the middle of the window, above a scrim") {
   const Signal<bool> open{true};
-  Box content(100, 50);
+  Probed content(100, 50);
   Probe* probe = content.probe;
   TestWindow window(Dialog({.open = open}, [&content] { return std::move(content.element); }));
   const Frame frame = Paint(window);
@@ -137,7 +137,7 @@ TEST_CASE("a dialog is a panel in the middle of the window, above a scrim") {
 TEST_CASE("a dialog shows its title, unless it is empty") {
   const Signal<std::string> title{std::string("Title")};
   const Signal<bool> open{true};
-  Box content(10, 50);
+  Probed content(10, 50);
   Probe* probe = content.probe;
   TestWindow window(
     Dialog({.open = open, .title = title}, [&content] { return std::move(content.element); }));
@@ -155,7 +155,7 @@ TEST_CASE("a Scroll in a dialog gets the height that is left") {
   Control* button = nullptr;
   Log log;
   TestWindow window(Dialog({.open = open}, [&] {
-    return Column({}, Grow(Scroll(Box(10, 1000).element)), Recorder(log, "ok", &button));
+    return Column({}, Grow(Scroll(Probed(10, 1000).element)), Recorder(log, "ok", &button));
   }));
   const Rect panel = Panel(Paint(window));
   CHECK(button->bounds().y + button->bounds().height ==
@@ -183,10 +183,10 @@ TEST_CASE("nothing below a dialog gets the pointer or the wheel") {
 
 TEST_CASE("the wheel only scrolls the dialog") {
   const Signal<bool> open{false};
-  Box content(10, 1000);
+  Probed content(10, 1000);
   Probe* probe = content.probe;
   TestWindow window(Column({}, Grow(Scroll(std::move(content.element))),
-                           Dialog({.open = open}, [] { return Box(10, 10).element; })));
+                           Dialog({.open = open}, [] { return Probed(10, 10).element; })));
   Paint(window);
   open.set(true);
   Paint(window);
@@ -521,10 +521,10 @@ TEST_CASE("a dialog in a row of a ListView goes with the row, also while paintin
     numbers, [](int number) { return number; },
     [&](const Signal<int>& number) {
       if (number.Peek() != 3) {
-        return Box(10, 20).element;
+        return Probed(10, 20).element;
       }
-      return Column({}, Box(10, 20).element,
-                    Dialog({.open = open}, [] { return Box(10, 10).element; }));
+      return Column({}, Probed(10, 20).element,
+                    Dialog({.open = open}, [] { return Probed(10, 10).element; }));
     }));
   // Made while the list is arranged.
   CHECK(Scrims(Paint(window)) == 1);
@@ -542,9 +542,9 @@ TEST_CASE("a row of a ListView stays while the focus is in its dialog") {
     numbers, [](int number) { return number; },
     [&](const Signal<int>& number) {
       if (number.Peek() != 3) {
-        return Box(10, 20).element;
+        return Probed(10, 20).element;
       }
-      return Column({}, Box(10, 20).element,
+      return Column({}, Probed(10, 20).element,
                     Dialog({.open = open}, [&] { return Recorder(log, "x", &x); }));
     }));
   Paint(window);
@@ -558,7 +558,7 @@ TEST_CASE("a composition below ends when a dialog opens, and its text stays") {
   const Signal<std::string> value{std::string()};
   const Signal<bool> open{false};
   TestWindow window(Column({}, TextField({.value = value}),
-                           Dialog({.open = open}, [] { return Box(10, 10).element; })));
+                           Dialog({.open = open}, [] { return Probed(10, 10).element; })));
   window.root.OnFocusChange(true);
   Paint(window);
   Tab(window);

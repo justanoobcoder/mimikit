@@ -126,13 +126,6 @@ struct AppOptions {
   TextMenuLabels text_menu{};
 };
 
-// What a key does anywhere in a window.
-struct WindowShortcut {
-  Shortcut keys{};
-  // Called once for each press, however long the keys are held, on the UI thread.
-  std::function<void()> on_press{};
-};
-
 struct WindowOptions {
   std::string title{};
   // Used when the window system lets the window choose. A tiling compositor does not.
@@ -142,9 +135,10 @@ struct WindowOptions {
   Size min_size{};
   // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
   // goes into a focused text field, and in a focused list or Select to the item that starts with
-  // it, if there is one. Not while a dialog, a menu or the list of a Select is open. Of two with
-  // the same keys the first one counts. For an ASCII digit or sign, `shift` is ignored, as it
-  // depends on the keyboard layout which of them need it.
+  // it, if there is one. Not while a dialog, a menu or the list of a Select is open; a dialog has
+  // its own, see DialogOptions::shortcuts. Of two with the same keys the first one counts. For an
+  // ASCII digit or sign, `shift` is ignored, as it depends on the keyboard layout which of them
+  // need it.
   //
   //   {.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }}
   std::vector<WindowShortcut> shortcuts{};

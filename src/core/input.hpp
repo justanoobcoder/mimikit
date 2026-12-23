@@ -104,7 +104,7 @@ struct KeyEvent {
   std::string text{};
   // What a shortcut calls the key that is pressed, whatever is held with it: the UTF-8 it types
   // without a command modifier, letters in lower case, or "F1" to "F12". Empty for a release and
-  // for all other keys, such as a modifier.
+  // for all other keys, such as a modifier or Enter, which a shortcut knows by `key`.
   std::string symbol{};
   bool repeated = false;  // A press of a key that is being held down.
 };

@@ -724,6 +724,12 @@ struct DialogOptions {
   // radius of 10 and a line of 1 around it, which is drawn below the content: with a padding of 1,
   // the content reaches that line, and a Box in a corner needs a radius of 9 there.
   float padding = 16;
+  // What keys do while the dialog is the one on top: as WindowOptions::shortcuts does without a
+  // dialog, also while nothing in it has the focus. Those of the window and of a dialog below rest
+  // meanwhile. A handler may close the dialog.
+  //
+  //   {.keys = {.control = true, .key = "Enter"}, .on_press = Send}
+  std::vector<WindowShortcut> shortcuts{};
 };
 
 // A modal dialog: while `open` is true, what `builder` returns is shown on a panel in the middle of

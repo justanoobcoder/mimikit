@@ -295,6 +295,9 @@ app->OpenWindow({.title = "Notes",
                 build);
 ```
 
+The key is the character it types, "F1" to "F12", or "Enter". As Enter starts a new line in a `TextArea`, Ctrl+Enter
+is the usual way to send what was written there. A [dialog](#dialogs) has shortcuts of its own.
+
 `ShortcutField` shows a key combination and records another one after a click. It does not act on it: that is up to the
 app.
 
@@ -438,6 +441,14 @@ ui::Column({},
 `.padding` sets the space around the content. With 1, the content reaches the line around the panel, as for a settings
 dialog with a sidebar, whose `Box` then follows the round corners with `.corners = ui::Corners{.top_left = 9,
 .bottom_left = 9}`.
+
+`.shortcuts` of a dialog work like those of a [window](#shortcuts) while it is on top, and those of the window rest:
+
+```cpp
+ui::Dialog({.open = writing,
+            .shortcuts = {{.keys = {.control = true, .key = "Enter"}, .on_press = Send}}},
+           [body] { return ui::TextArea({.value = body}); });
+```
 
 A dialog is modal: only it gets input, and Escape closes it. The content is built anew each time it opens, like that of
 an `If`. The panel takes the width the content asks for, at least a minimum and at most the window less a margin, so a

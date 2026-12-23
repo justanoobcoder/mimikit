@@ -4,6 +4,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -220,16 +222,20 @@ void Root::OnKey(const KeyEvent& event) {
 }
 
 void Root::RunShortcut(const KeyEvent& event) {
-  if (!event.pressed || event.repeated || event.symbol.empty() || !layers_.empty()) {
+  // Enter types no character, so `symbol` does not name it.
+  const std::string_view key = event.key == Key::kEnter ? "Enter" : std::string_view(event.symbol);
+  if (!event.pressed || event.repeated || key.empty()) {
     return;
   }
+  const std::span<const WindowShortcut> shortcuts =
+    layers_.empty() ? std::span<const WindowShortcut>(shortcuts_) : layers_.back().shortcuts;
   const KeyModifiers& held = event.modifiers;
-  const auto found = std::ranges::find_if(shortcuts_, [&](const WindowShortcut& shortcut) {
+  const auto found = std::ranges::find_if(shortcuts, [&](const WindowShortcut& shortcut) {
     const Shortcut& keys = shortcut.keys;
-    return keys.key == event.symbol && keys.control == held.control && keys.alt == held.alt &&
+    return keys.key == key && keys.control == held.control && keys.alt == held.alt &&
            keys.super == held.super && (keys.shift == held.shift || !ShiftCounts(keys.key));
   });
-  if (found == shortcuts_.end() || !found->on_press) {
+  if (found == shortcuts.end() || !found->on_press) {
     return;
   }
   shortcut_held_ = true;
@@ -528,7 +534,7 @@ void Root::Detach(const Widget& top) {
   }
 }
 
-void Root::OpenLayer(Widget& top, const Widget& owner) {
+void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts) {
   CancelPress();
   glide_.reset();
   if (popup_owner_ != nullptr) {
@@ -540,7 +546,8 @@ void Root::OpenLayer(Widget& top, const Widget& owner) {
   }
   SetFocus(nullptr, false);
   lost_.reset();
-  layers_.push_back({.top = &top, .owner = &owner, .below = std::move(below)});
+  layers_.push_back(
+    {.top = &top, .owner = &owner, .below = std::move(below), .shortcuts = shortcuts});
   // Nothing of the new layer is arranged yet, so nothing is hovered.
   UpdateHover();
   // Last: a layer that belongs to a widget in this one comes above it.

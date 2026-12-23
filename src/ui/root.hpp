@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -99,8 +100,9 @@ class Root {
   // or belong to a widget in it, are closed.
   void Detach(const Widget& top);
   // For a Dialog: shows the tree at `top` over everything else, until it is detached. Until then,
-  // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to.
-  void OpenLayer(Widget& top, const Widget& owner);
+  // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to,
+  // and `shortcuts`, which must live as long, are what keys do that no widget in the layer uses.
+  void OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts);
 
  private:
   // A view on its way to where the wheel scrolls it.
@@ -135,6 +137,7 @@ class Root {
     Widget* top = nullptr;
     const Widget* owner = nullptr;
     Below below{};
+    std::span<const WindowShortcut> shortcuts{};  // Of its dialog.
     bool focus_pending = true;  // The next Paint that has it on top focuses its first widget.
   };
 
@@ -181,7 +184,8 @@ class Root {
   // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);
-  // Runs the shortcut of a key press that no widget used, if there is one.
+  // Runs the shortcut of a key press that no widget used, if there is one: of the top layer, or
+  // without a layer of the window.
   void RunShortcut(const KeyEvent& event);
   // Gives `widget` the focus as Tab does.
   void FocusByTab(Widget& widget, bool ring);

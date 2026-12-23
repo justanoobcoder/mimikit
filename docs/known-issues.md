@@ -181,7 +181,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.
 - **Without a frame, the strip that takes the pointer for the scrollbar is wider than the room left for it**, so a
   click on the last 4 pixels of the text goes to the scrollbar while the text does not fit.
-- **No signal or callback for Ctrl+Enter.** It goes to the widgets around the area and the shortcuts of the window.
+- **No signal or callback for Ctrl+Enter.** It goes to the widgets around the area and the shortcuts of the window or
+  dialog.
 
 ## Checkboxes and switches
 
@@ -208,7 +209,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A shortcut that the compositor uses cannot be recorded**, as its keys never arrive. keyboard-shortcuts-inhibit would
   ask for them, but the user could then not leave the field with those keys either.
 - **Only characters and F1 to F12 can be recorded**, not Enter, Tab, Escape, Backspace, Insert, Delete, the arrows,
-  Home, End, Page Up, Page Down or higher function keys, as a shortcut has no names for them.
+  Home, End, Page Up, Page Down or higher function keys. A shortcut can name "Enter", which a `ShortcutField` shows, but
+  the field does not record it; the others have no names.
 - **Ctrl+Alt+F1 to F12 cannot be recorded** in the usual layouts, which give these keys the meaning of switching the
   virtual terminal.
 - **A shortcut recorded in a Cyrillic layout has the Cyrillic letter**, not the Latin one of another layout.

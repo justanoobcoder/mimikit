@@ -1,6 +1,7 @@
 // The shortcuts of a window.
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -158,6 +159,176 @@ TEST_CASE("a character that no row starts with is a shortcut in a focused list")
   window.root.OnKey({.text = "/", .symbol = "/"});
   CHECK(slashes == 2);
   CHECK(selected.Peek() == 2);
+}
+
+void Enter(TestWindow& window, KeyModifiers modifiers = {}, bool repeated = false) {
+  window.root.OnKey({.key = Key::kEnter, .modifiers = modifiers, .repeated = repeated});
+}
+
+void ReleaseEnter(TestWindow& window) { window.root.OnKey({.key = Key::kEnter, .pressed = false}); }
+
+constexpr KeyModifiers kControl{.control = true};
+constexpr KeyModifiers kControlShift{.shift = true, .control = true};
+
+TEST_CASE("Enter is a key of a shortcut, and Shift counts for it") {
+  std::vector<std::string> seen;
+  TestWindow window(Text("a"));
+  const auto shortcut = [&seen](Shortcut keys, std::string name) {
+    return WindowShortcut{.keys = std::move(keys),
+                          .on_press = [&seen, name = std::move(name)] { seen.push_back(name); }};
+  };
+  window.root.set_shortcuts({shortcut({.key = "Enter"}, "plain"),
+                             shortcut({.control = true, .key = "Enter"}, "send"),
+                             shortcut({.control = true, .shift = true, .key = "Enter"}, "all")});
+  Enter(window);
+  Enter(window, kControl);
+  Enter(window, kControlShift);
+  Enter(window, {.shift = true});
+  Enter(window, kControl, true);
+  ReleaseEnter(window);
+  CHECK(seen == std::vector<std::string>{"plain", "send", "all"});
+}
+
+TEST_CASE("Ctrl+Enter reaches the shortcuts from fields, areas and buttons") {
+  const Signal<std::string> value{std::string()};
+  const Signal<bool> open{false};
+  int submits = 0;
+  int clicks = 0;
+  int sent = 0;
+  int window_sent = 0;
+  Element (*make)(const Signal<std::string>&, int&, int&) = nullptr;
+  SUBCASE("a TextField") {
+    make = [](const Signal<std::string>& text, int&, int&) { return TextField({.value = text}); };
+  }
+  SUBCASE("a TextField that submits") {
+    make = [](const Signal<std::string>& text, int& submitted, int&) {
+      return TextField({.value = text, .on_submit = [&submitted] { ++submitted; }});
+    };
+  }
+  SUBCASE("a TextArea") {
+    make = [](const Signal<std::string>& text, int&, int&) { return TextArea({.value = text}); };
+  }
+  SUBCASE("a Button") {
+    make = [](const Signal<std::string>&, int&, int& clicked) {
+      return Button({.label = "ok", .on_click = [&clicked] { ++clicked; }});
+    };
+  }
+  TestWindow window(Column({}, Dialog({.open = open,
+                                       .shortcuts = {{.keys = {.control = true, .key = "Enter"},
+                                                      .on_press = [&sent] { ++sent; }}}},
+                                      [&] { return make(value, submits, clicks); })));
+  window.root.set_shortcuts(
+    {{.keys = {.control = true, .key = "Enter"}, .on_press = [&window_sent] { ++window_sent; }}});
+  window.root.OnFocusChange(true);
+  open.set(true);
+  window.Paint();
+  Enter(window, kControl);
+  ReleaseEnter(window);
+  CHECK(sent == 1);
+  CHECK(window_sent == 0);
+  CHECK(submits == 0);
+  CHECK(clicks == 0);
+  CHECK(value.Peek().empty());
+}
+
+TEST_CASE("the shortcuts of a dialog work without a focus, and only while it is on top") {
+  const Signal<bool> first{false};
+  const Signal<bool> second{false};
+  std::vector<std::string> seen;
+  const auto shortcuts = [&seen](const std::string& name) {
+    return std::vector<WindowShortcut>{
+      {.keys = {.control = true, .key = "k"}, .on_press = [&seen, name] { seen.push_back(name); }}};
+  };
+  TestWindow window(
+    Column({}, Dialog({.open = first, .shortcuts = shortcuts("first")}, [] { return Text("a"); }),
+           Dialog({.open = second, .shortcuts = shortcuts("second")}, [] { return Text("b"); })));
+  window.root.set_shortcuts(shortcuts("window"));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto control_k = [&window] { window.root.OnKey({.modifiers = kControl, .symbol = "k"}); };
+  control_k();
+  first.set(true);
+  control_k();  // Also before its first frame.
+  window.Paint();
+  control_k();
+  second.set(true);
+  window.Paint();
+  control_k();
+  second.set(false);
+  control_k();
+  first.set(false);
+  control_k();
+  CHECK(seen == std::vector<std::string>{"window", "first", "first", "second", "first", "window"});
+}
+
+TEST_CASE("a shortcut of a dialog sees the text that is being composed") {
+  const Signal<std::string> value{std::string()};
+  const Signal<bool> open{true};
+  std::string seen;
+  TestWindow window(Dialog({.open = open,
+                            .shortcuts = {{.keys = {.control = true, .key = "Enter"},
+                                           .on_press = [&] { seen = value.Peek(); }}}},
+                           [value] { return TextArea({.value = value}); }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  window.root.OnTextInput({.preedit = "việ", .preedit_cursor = TextRange{.begin = 5, .end = 5}});
+  Enter(window, kControl);
+  CHECK(seen == "việ");
+}
+
+TEST_CASE("a shortcut may close its dialog, and its held key does nothing below") {
+  const Signal<bool> open{false};
+  int clicks = 0;
+  int sent = 0;
+  TestWindow window(Column(
+    {}, Button({.label = "write", .on_click = [&clicks] { ++clicks; }}),
+    Dialog({.open = open,
+            .shortcuts = {{.keys = {.control = true, .key = "Enter"},
+                           .on_press =
+                             [open, &sent, kept = std::make_shared<int>(1)] {
+                               open.set(false);
+                               sent += *kept;  // The dialog holds this until the key is done.
+                             }}}},
+           [] { return TextArea({.value = Signal<std::string>(std::string())}); })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  open.set(true);
+  window.Paint();
+  Enter(window, kControl);
+  CHECK(sent == 1);
+  window.Paint();
+  Enter(window, kControl, true);
+  window.root.OnKey({});  // Control is let go first.
+  Enter(window, {}, true);
+  ReleaseEnter(window);
+  CHECK(clicks == 0);
+  // The Button has the focus again.
+  Enter(window);
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("a ShortcutField shows Enter, and does not record it") {
+  const Signal<std::optional<Shortcut>> value{Shortcut{.control = true, .key = "Enter"}};
+  TestWindow window(ShortcutField({.value = value}));
+  window.root.OnFocusChange(true);
+  // The glyphs of its label.
+  const auto glyphs = [](TestWindow& shown) {
+    std::vector<uint32_t> ids;
+    for (const GlyphRun& run : Runs(shown.Paint())) {
+      for (const auto& glyph : run.glyphs) {
+        ids.push_back(glyph.id);
+      }
+    }
+    return ids;
+  };
+  TestWindow label(Text("Ctrl + Enter", {.weight = 600}));
+  CHECK(glyphs(window) == glyphs(label));
+  value.set(std::nullopt);
+  Down(window, Key::kTab);
+  Enter(window);  // Starts recording.
+  Enter(window, kControl);
+  CHECK(!value.Peek().has_value());
 }
 
 }  // namespace

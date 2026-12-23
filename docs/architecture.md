@@ -333,10 +333,12 @@ its widget or one above it.
   calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.
   A request from behind a layer waits until the next `Paint` for the layer to close: a handler may do both, and which
   effect runs first depends on which widget was made first.
-- **Shortcuts.** A press that no widget used is looked up in the shortcuts of the window, unless a layer is open. A
-  popup is a window of its own, without any. The repetition of a key that ran one is dropped until the next press, or it
-  would be typed into the field that the shortcut focused. `Widget::FinishEdit` ends a
-  composition before the shortcut runs, and makes what the app then sets an undo step of its own, as for Enter.
+- **Shortcuts.** A press that no widget used is looked up in the shortcuts of the top layer, which its dialog gave to
+  `OpenLayer`, or without a layer in those of the window. The key is `KeyEvent::symbol`, and "Enter" for `Key::kEnter`.
+  A handler may close the dialog that holds it: what follows from that runs when the batch of the key ends. A popup is
+  a window of its own, without any. The repetition of a key that ran one is dropped until the next press, or it would be
+  typed into the field that the shortcut focused. `Widget::FinishEdit` ends a composition before the shortcut runs, and
+  makes what the app then sets an undo step of its own, as for Enter.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were

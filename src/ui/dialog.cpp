@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
@@ -94,6 +95,7 @@ class DialogWidget : public Widget {
         open_(std::move(options.open)),
         title_(std::move(options.title)),
         padding_(options.padding),
+        shortcuts_(std::move(options.shortcuts)),
         builder_(std::move(builder)) {
     effect_.emplace([this] {
       const bool open = open_.get();
@@ -107,7 +109,7 @@ class DialogWidget : public Widget {
  protected:
   void OnAttach(Root& root) override {
     if (layer_ != nullptr) {
-      root.OpenLayer(*layer_, *this);
+      root.OpenLayer(*layer_, *this, shortcuts_);
     }
   }
 
@@ -135,13 +137,14 @@ class DialogWidget : public Widget {
     layer_ = std::make_unique<DialogLayer>(
       open_, padding_, Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
     if (root != nullptr) {
-      root->OpenLayer(*layer_, *this);
+      root->OpenLayer(*layer_, *this, shortcuts_);
     }
   }
 
   const Signal<bool> open_;
   const Prop<std::string> title_;
   const float padding_;
+  const std::vector<WindowShortcut> shortcuts_;  // The Root reads them while the layer is open.
   const std::function<Element()> builder_;
   std::unique_ptr<Widget> layer_;  // While open.
   // Last, so that it stops before what it uses is destroyed.

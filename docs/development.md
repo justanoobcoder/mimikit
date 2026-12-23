@@ -65,8 +65,8 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files`, `demo/gallery` and `demo/inbox` are apps
-written with the public headers only, and are linked like one. They have no options, except that `demo/files` takes the
+`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files`, `demo/gallery`, `demo/inbox` and `demo/mail_settings` are
+apps written with the public headers only, and are linked like one. They have no options, except that `demo/files` takes the
 directory to start in and `demo/gallery` the one whose pictures it shows; see [validating an app](#validating-an-app).
 The other two use the internals.
 
@@ -113,6 +113,11 @@ and an arrow over headings, the scrollbar and disabled buttons. Scroll its 568 m
 scrollbar, Page Down and End; every fifth of the older ones is long enough to scroll beside the list too. The wheel must
 glide, and the touchpad follow the fingers. The scrollbars must fade a second after the pointer and the focus have left
 their view; the choice at the left says when they are shown.
+
+Try `demo/mail_settings` at scale 1 and 1.25: the corners of the sidebar must follow those of the dialog, and the lines
+stay thin. Choose with the pointer and with Tab and the arrow keys. Export, change some settings and import the file
+again; cancel both dialogs; import a file that is something else; scroll and click while a dialog is open. The dialog
+must open over the window. A fake portal cannot show that, so do it with the portal of the desktop.
 
 ## Input methods
 

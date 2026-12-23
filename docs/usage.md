@@ -8,8 +8,8 @@ GCC in a debug build, this saves about 0.3 s of the 1.7 s that `demo/hello.cpp` 
 
 `demo/settings.cpp` is an app that uses most widgets. `demo/preferences.cpp` is a settings window with a sidebar, cards
 and tables to edit. `demo/inbox.cpp` is a mail window with a toolbar, a search field and a list with headings.
-`demo/files.cpp`, a file browser that only reads, shows background
-jobs, context menus and typing to go to a row.
+`demo/files.cpp`, a file browser that only reads, shows background jobs, context menus and typing to go to a row.
+`demo/mail_settings.cpp` is a settings dialog with a sidebar, which exports to a file and imports from it.
 
 ```cpp
 #include <cstdlib>

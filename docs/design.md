@@ -221,6 +221,7 @@ interfaces honest until then.
 | 7 | Rows that shrink, text cut with an ellipsis, `Slider`, `ProgressBar`, `MenuButton`, `Tooltip`, scrollbars to drag, `Image`, `Icon`, icons in buttons and menus | A sample image browser uses all of them; an idle window still uses no CPU |
 | 8 | Theme colors for apps, an accent color, `Box`, `Separator`, a primary button, a sidebar style for `ListView`, `ShortcutField`, a smallest window size | `demo/preferences`, a settings window with a sidebar, cards and editable tables, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
 | 9 | A hand over what can be clicked, flat and selected buttons, `Clickable`, headings in a `ListView`, shortcuts of a window, `FocusHandle`, an icon and a hint in a `TextField`, font families, a background color, round images, gradients | `demo/inbox`, a mail window in three columns, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
+| 10 | File dialogs, `Segmented`, round corners one by one, dialogs without padding | `demo/mail_settings`, the settings dialog of a mail app, uses all of them; exporting and importing go through the dialog of the desktop |
 
 ### Budgets
 

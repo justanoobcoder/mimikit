@@ -334,7 +334,8 @@ its widget or one above it.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
   scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. While
-  a widget with `takes_tab` has it, those keys go there, and the same with control move the focus. Other keys go to the
+  a widget with `takes_tab` has it, those keys go there, and the same with control move the focus. A held Tab that moved
+  the focus to such a widget stops there: its repetition is dropped, so that it types nothing. Other keys go to the
   focused widget and then up its ancestors until one handles them.
   An app moves the focus with a `FocusHandle`, a signal that counts the requests. The widget follows it in an effect and
   calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.

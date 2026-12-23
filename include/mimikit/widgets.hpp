@@ -355,6 +355,15 @@ enum class ScrollbarMode : uint8_t {
   kHidden,
 };
 
+struct ScrollOptions {
+  // When the indicator is shown. While it is not, its strip belongs to the content, and all other
+  // ways to scroll still work.
+  Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
+  // Of the indicator, as for a Text. It lies over the content, so one with an alpha below 1 leaves
+  // that readable. Without it, a translucent gray of the theme.
+  std::optional<Prop<ThemedColor>> scrollbar_color{};
+};
+
 // How a ListView marks the selected row.
 enum class RowStyle : uint8_t {
   kPlain,    // Fills it from side to side.
@@ -525,8 +534,7 @@ class ListRows {
   virtual std::string Text(std::size_t index) const = 0;
 };
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style,
-                     Prop<ScrollbarMode> scrollbar);
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -665,12 +673,6 @@ Element Box(BoxOptions options, Element child);
 // A thin line across a Column that stretches its children, which is the default.
 Element Separator();
 
-struct ScrollOptions {
-  // When the indicator is shown. While it is not, its strip belongs to the content, and all other
-  // ways to scroll still work.
-  Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
-};
-
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator
@@ -705,6 +707,7 @@ struct ListOptions {
   RowStyle row_style = RowStyle::kPlain;
   // As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
+  std::optional<Prop<ThemedColor>> scrollbar_color{};
 };
 
 namespace detail {
@@ -800,11 +803,11 @@ template <typename Items, typename KeyFunction, typename Builder,
 Element ListView(Items&& items, KeyFunction key, Builder builder,
                  ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
   const RowStyle row_style = options.row_style;
-  Prop<ScrollbarMode> scrollbar = options.scrollbar;
+  ScrollOptions scroll{.scrollbar = options.scrollbar, .scrollbar_color = options.scrollbar_color};
   return detail::MakeListView(
     std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
       std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),
-    row_style, std::move(scrollbar));
+    row_style, std::move(scroll));
 }
 
 // One choice of a context menu.

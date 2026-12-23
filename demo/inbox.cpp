@@ -442,7 +442,8 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                              .text = [](const Entry& entry) { return entry.message.from; },
                              .selectable = [](const Entry& entry) { return entry.id > 0; },
                              .row_style = ui::RowStyle::kRounded,
-                             .scrollbar = Scrollbars(state)}))));
+                             .scrollbar = Scrollbars(state),
+                             .scrollbar_color = ui::ThemeColor::kAccent}))));
 }
 
 // A button without a label, which its tooltip names.

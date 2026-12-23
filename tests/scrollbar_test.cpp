@@ -569,5 +569,40 @@ TEST_CASE("an automatic scrollbar without a use costs no frames, and comes with 
   CHECK(clock.seen == 0);
 }
 
+TEST_CASE("the indicator has the color that the app chooses, and fades from it") {
+  const Color own{.red = 1, .alpha = 0.5F};
+  const Signal<ThemedColor> color{own};
+  std::optional<Element> view;
+  SUBCASE("of a Scroll") {
+    view.emplace(Scroll(Probed(10, 400).element,
+                        {.scrollbar = ScrollbarMode::kAuto, .scrollbar_color = color}));
+  }
+  SUBCASE("of a ListView") {
+    view.emplace(ListView(
+      std::vector<int>(1, 0), [](int item) { return item; },
+      [](const Signal<int>&) { return Probed(10, 400).element; },
+      {.scrollbar = ScrollbarMode::kAuto, .scrollbar_color = color}));
+  }
+  TestWindow window(*std::move(view));
+  const auto fill = [&window](int ms) {
+    window.host.now += std::chrono::milliseconds(ms);
+    const Frame frame = window.Paint();
+    const auto* rect = std::get_if<RoundedRect>(&frame.items.back());
+    REQUIRE(rect != nullptr);
+    return rect->fill;
+  };
+  CHECK(fill(0) == own);
+  const int asked = window.host.invalidations;
+  color.set(ThemeColor::kAccent);
+  CHECK(window.host.invalidations == asked + 1);
+  CHECK(fill(0) == kLightTheme.accent);
+  color.set(own);
+  fill(1000);
+  const Color fading = fill(50);
+  CHECK(fading.red == 1);
+  CHECK(fading.alpha > 0);
+  CHECK(fading.alpha < 0.5F);
+}
+
 }  // namespace
 }  // namespace mimikit

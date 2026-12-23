@@ -6,7 +6,9 @@
 #include <optional>
 #include <utility>
 
+#include "ui/follow.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 
 namespace mimikit {
 namespace {
@@ -65,7 +67,19 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
     {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
-void Scrollbar::set_mode(ScrollbarMode mode) {
+Scrollbar::Scrollbar(Widget& view, ScrollOptions options) : view_(view) {
+  Follow(mode_effect_, std::move(options.scrollbar), [this](ScrollbarMode mode) { SetMode(mode); });
+  if (options.scrollbar_color) {
+    Follow(color_effect_, *std::move(options.scrollbar_color), [this](const ThemedColor& color) {
+      if (color != color_) {
+        color_ = color;
+        view_.RequestPaint();
+      }
+    });
+  }
+}
+
+void Scrollbar::SetMode(ScrollbarMode mode) {
   if (mode == mode_) {
     return;
   }
@@ -161,7 +175,7 @@ void Scrollbar::Paint(Painter& painter, float height, float offset) {
     }
     return;
   }
-  Color fill = painter.theme().scrollbar;
+  Color fill = color_ ? Resolve(painter.theme(), *color_) : painter.theme().scrollbar;
   if (mode_ == ScrollbarMode::kAuto) {
     const float seen = Fade(painter.now(), moved);
     if (seen == 0) {

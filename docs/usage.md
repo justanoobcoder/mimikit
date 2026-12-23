@@ -331,6 +331,9 @@ then belongs to the content:
 ui::Scroll(std::move(content), {.scrollbar = ui::ScrollbarMode::kAuto})
 ```
 
+`scrollbar_color` is its color, a translucent gray without it: a `ThemeColor`, or a `Color`, whose `alpha` lets the
+content under it through.
+
 An `Element` owns its widget: it can be moved, not copied, and is in one place only.
 
 `ListView` shows a list that may be very long, because only the rows in view exist. Its items, key and builder are those

@@ -13,10 +13,8 @@
 #include <vector>
 
 #include "core/input.hpp"
-#include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "ui/follow.hpp"
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
@@ -41,8 +39,12 @@ constexpr float kRebaseStep = 120;
 class ListWidget : public Widget {
  public:
   ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style,
-             Prop<ScrollbarMode> scrollbar)
-      : Widget(Role::kList), rows_(std::move(rows)), menu_(menu), style_(style) {
+             ScrollOptions scroll)
+      : Widget(Role::kList),
+        rows_(std::move(rows)),
+        menu_(menu),
+        style_(style),
+        bar_(*this, std::move(scroll)) {
     if (rows_->is_constant()) {
       rows_->Update();
     } else {
@@ -51,8 +53,6 @@ class ListWidget : public Widget {
     if (rows_->selectable()) {
       selected_effect_.emplace([this] { FollowSelected(); });
     }
-    Follow(scrollbar_effect_, std::move(scrollbar),
-           [this](ScrollbarMode mode) { bar_.set_mode(mode); });
   }
 
   Point scroll_offset() const override { return {.y = offset_}; }
@@ -786,31 +786,29 @@ class ListWidget : public Widget {
   std::optional<size_t> selected_;  // If it is in the list.
   std::optional<double> jump_;      // The next layout puts this row at the top, see MoveAnchorTo.
   Grabbed grab_;                    // While the scrollbar is dragged.
-  Scrollbar bar_{*this};
+  Scrollbar bar_;
   bool clicked_ = false;  // The selection is about to change because of a click.
   bool ring_ = false;
   TypeAhead type_ahead_;
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> items_effect_;
   std::optional<Effect> selected_effect_;
-  std::optional<Effect> scrollbar_effect_;
 };
 
 }  // namespace
 
 namespace detail {
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style,
-                     Prop<ScrollbarMode> scrollbar) {
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll) {
   return Element(
-    std::make_unique<ListWidget>(std::move(rows), false, row_style, std::move(scrollbar)));
+    std::make_unique<ListWidget>(std::move(rows), false, row_style, std::move(scroll)));
 }
 
 }  // namespace detail
 
 Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
   return Element(
-    std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, ScrollbarMode::kAlways));
+    std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, ScrollOptions{}));
 }
 
 }  // namespace mimikit

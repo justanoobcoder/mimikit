@@ -7,7 +7,9 @@
 #include <optional>
 
 #include "core/input.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/painter.hpp"
 #include "ui/transition.hpp"
@@ -50,10 +52,8 @@ class Scrollbar {
   };
 
   // `view` is the widget that has the scrollbar, whose bounds it is in.
-  explicit Scrollbar(Widget& view) : view_(view) {}
+  Scrollbar(Widget& view, ScrollOptions options);
 
-  // When it is shown; kAlways at first. While it is not, it takes no pointer either.
-  void set_mode(ScrollbarMode mode);
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
   // content fit when it was last painted.
   bool Contains(Point point) const;
@@ -78,6 +78,7 @@ class Scrollbar {
     float way = 0;  // Of the indicator then.
   };
 
+  void SetMode(ScrollbarMode mode);
   // How far the indicator can move.
   float Travel() const;
   void SetOver(bool over);
@@ -87,6 +88,7 @@ class Scrollbar {
 
   Widget& view_;
   ScrollbarMode mode_ = ScrollbarMode::kAlways;
+  std::optional<ThemedColor> color_;  // Instead of that of the theme.
   // Of the indicator, as painted or dragged.
   float way_ = 0;
   float length_ = 0;  // 0 if the content fits.
@@ -99,6 +101,9 @@ class Scrollbar {
   std::optional<Transition::TimePoint> last_use_;  // Or move. None while there is nothing to show.
   Transition fade_{std::chrono::milliseconds(200)};
   Transition::TimePoint wake_{};  // Of the latest RequestPaintAt.
+  // Last, so that they stop before what they use is destroyed.
+  std::optional<Effect> mode_effect_;
+  std::optional<Effect> color_effect_;
 };
 
 }  // namespace mimikit

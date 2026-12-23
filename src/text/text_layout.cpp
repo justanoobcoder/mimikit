@@ -148,6 +148,27 @@ std::vector<Letter> PlaceLetters(const TextLine& line) {
   return letters;
 }
 
+// Returns the letter that `x` is on, or the one at that end of the line. None without letters.
+std::optional<Letter> LetterAtX(const std::vector<Letter>& letters, float x) {
+  if (letters.empty()) {
+    return std::nullopt;
+  }
+  const Letter* leftmost = &letters.front();
+  const Letter* rightmost = &letters.front();
+  for (const Letter& letter : letters) {
+    if (x >= static_cast<float>(letter.left) && x < static_cast<float>(letter.right)) {
+      return letter;
+    }
+    if (letter.left < leftmost->left) {
+      leftmost = &letter;
+    }
+    if (letter.right > rightmost->right) {
+      rightmost = &letter;
+    }
+  }
+  return x < static_cast<float>(leftmost->left) ? *leftmost : *rightmost;
+}
+
 // Returns the start of the grapheme cluster that has `offset`, kept within the line.
 size_t ClusterStart(const TextLine& line, size_t offset) {
   size_t i = std::clamp(offset, line.begin, line.end) - line.begin;
@@ -486,51 +507,18 @@ float TextLayout::CaretX(size_t offset, size_t line) const {
 }
 
 size_t TextLayout::OffsetAt(float x, size_t line) const {
-  const std::vector<Letter> letters = PlaceLetters(lines_[line]);
-  if (letters.empty()) {
+  const std::optional<Letter> letter = LetterAtX(PlaceLetters(lines_[line]), x);
+  if (!letter) {
     return lines_[line].begin;
   }
-  const auto side = [](const Letter& letter, bool left) {
-    return left == letter.right_to_left ? letter.end : letter.begin;
-  };
-  const Letter* leftmost = &letters.front();
-  const Letter* rightmost = &letters.front();
-  for (const Letter& letter : letters) {
-    // As floats, like the positions that CaretX returns.
-    const auto left = static_cast<float>(letter.left);
-    const auto right = static_cast<float>(letter.right);
-    if (x >= left && x < right) {
-      return side(letter, x < (left + right) / 2);
-    }
-    if (letter.left < leftmost->left) {
-      leftmost = &letter;
-    }
-    if (letter.right > rightmost->right) {
-      rightmost = &letter;
-    }
-  }
-  return x < static_cast<float>(leftmost->left) ? side(*leftmost, true) : side(*rightmost, false);
+  // As floats, like the positions that CaretX returns.
+  const bool left = x < (static_cast<float>(letter->left) + static_cast<float>(letter->right)) / 2;
+  return left == letter->right_to_left ? letter->end : letter->begin;
 }
 
 size_t TextLayout::ClusterAt(float x, size_t line) const {
-  const std::vector<Letter> letters = PlaceLetters(lines_[line]);
-  if (letters.empty()) {
-    return lines_[line].begin;
-  }
-  const Letter* leftmost = &letters.front();
-  const Letter* rightmost = &letters.front();
-  for (const Letter& letter : letters) {
-    if (x >= static_cast<float>(letter.left) && x < static_cast<float>(letter.right)) {
-      return letter.begin;
-    }
-    if (letter.left < leftmost->left) {
-      leftmost = &letter;
-    }
-    if (letter.right > rightmost->right) {
-      rightmost = &letter;
-    }
-  }
-  return x < static_cast<float>(leftmost->left) ? leftmost->begin : rightmost->begin;
+  const std::optional<Letter> letter = LetterAtX(PlaceLetters(lines_[line]), x);
+  return letter ? letter->begin : lines_[line].begin;
 }
 
 std::vector<TextSpan> TextLayout::SelectionSpans(size_t begin, size_t end, size_t line) const {

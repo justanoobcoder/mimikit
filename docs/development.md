@@ -64,8 +64,9 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello`, `demo/form`, `demo/settings` and `demo/files` are apps written with the public headers only, and are linked
-like one. They have no options, except that `demo/files` takes the directory to start in; see
+`demo/hello`, `demo/form`, `demo/settings`, `demo/files` and `demo/gallery` are apps written with the public headers
+only, and are linked like one. They have no options, except that `demo/files` takes the directory to start in and
+`demo/gallery` the one whose pictures it shows; see
 [validating an app](#validating-an-app). The other two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
@@ -96,6 +97,10 @@ gone. Without the empty configuration it also runs your autostart programs again
 Try `demo/settings` at scale 1 and 1.25: open a `Select` with a key and with a click, and the one at the bottom of the
 fonts, which opens upwards; close it with Escape, a click beside it and a click into another app; hold the arrow keys in
 the list of 10,000 fonts; switch between light and dark.
+
+Try `demo/gallery` on a directory with large photos, SVGs and a broken file: scroll fast with the wheel and by dragging
+the scrollbar, change the size of the thumbnails, resize the window, rest the pointer on the buttons, and open the menu
+while a tooltip shows. Once everything is decoded it must be idle.
 
 ## Input methods
 

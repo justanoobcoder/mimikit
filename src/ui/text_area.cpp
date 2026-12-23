@@ -46,6 +46,7 @@ class TextAreaWidget : public TextEditBase {
   }
 
   bool password() const override { return false; }
+  bool multiline() const override { return true; }
 
   Rect GetCaretRect() const override {
     Rect rect = ContentBox();

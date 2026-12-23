@@ -143,7 +143,9 @@ void TextInputState::Flush() {
 }
 
 TextInputState::Report TextInputState::MakeReport() const {
-  Report report{.cursor = WholePixels(client_->GetCaretRect()), .password = client_->password()};
+  Report report{.cursor = WholePixels(client_->GetCaretRect()),
+                .password = client_->password(),
+                .multiline = client_->multiline()};
   if (!report.password) {
     report.surrounding = CutSurroundingText(client_->text(), client_->selection());
   }
@@ -156,7 +158,7 @@ void TextInputState::Send(const Report& report) {
   if (!report.password) {
     peer_.SetSurroundingText(report.surrounding);
   }
-  peer_.SetContentType(report.password);
+  peer_.SetContentType(report.password, report.multiline);
   peer_.SetCursorRectangle(report.cursor);
   sent_ = report;
   Commit();

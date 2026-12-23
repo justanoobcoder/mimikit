@@ -1136,6 +1136,7 @@ class FieldSession : public InputSession, public TextInputClient {
   TextSelection selection() const override { return editor.selection(); }
   Rect GetCaretRect() const override { return caret; }
   bool password() const override { return secret; }
+  bool multiline() const override { return tall; }
 
   // The requests of the text input since the last call.
   std::vector<std::string> Requests() {
@@ -1149,6 +1150,7 @@ class FieldSession : public InputSession, public TextInputClient {
   TextEditor editor;
   Rect caret{.x = 10, .y = 20, .width = 1, .height = 16};
   bool secret = false;
+  bool tall = false;
 
  private:
   size_t seen_ = 0;
@@ -1181,6 +1183,15 @@ TEST_CASE("a password field is told as one, and version 2 that the preedit is sh
   session.window->SetTextInput(&session);
   session.compositor.TextInputEnter();
   CHECK(session.Requests() == Requests{"enable", type, "rect 10 20 1 16", "commit"});
+}
+
+TEST_CASE("a field of several lines is told as one") {
+  FieldSession session;
+  session.tall = true;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  CHECK(session.Requests() ==
+        Requests{"enable", "text  0 0", "type 512 0", "rect 10 20 1 16", "commit"});
 }
 
 TEST_CASE("Backspaces forwarded by an input method and the commit after them stay in order") {

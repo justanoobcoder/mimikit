@@ -30,10 +30,12 @@ class Field : public TextInputClient {
   TextSelection selection() const override { return editor.selection(); }
   Rect GetCaretRect() const override { return caret; }
   bool password() const override { return secret; }
+  bool multiline() const override { return tall; }
 
   TextEditor editor;
   Rect caret{.x = 1, .y = 2, .width = 1, .height = 16};
   bool secret = false;
+  bool tall = false;
 };
 
 // A window with fields, and the compositor's end of the protocol. Records the requests, except for
@@ -47,9 +49,12 @@ class Session : public TextInputPeer {
                   std::to_string(surrounding.anchor));
   }
   void SetOtherCause() override { log.emplace_back("other"); }
-  void SetContentType(bool password) override {
+  void SetContentType(bool password, bool multiline) override {
     if (password) {
       log.emplace_back("password");
+    }
+    if (multiline) {
+      log.emplace_back("multiline");
     }
   }
   void SetCursorRectangle(const Rect& rect) override { cursor = rect; }
@@ -451,6 +456,15 @@ TEST_CASE("Long text is cut around the cursor") {
     CHECK(other.cursor == 0);
     CHECK(other.anchor == other.text.size());
   }
+}
+
+TEST_CASE("A field of several lines is told as one") {
+  Session session;
+  Field field("a\nb", LineMode::kSeveral);
+  field.tall = true;
+  session.state.Enter(&field);
+  session.state.Flush();
+  CHECK(session.Take() == Log{"enable", "a\nb|3|3", "multiline", "commit"});
 }
 
 TEST_CASE("Lines are told as they are, and corrected across a line break") {

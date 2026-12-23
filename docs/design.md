@@ -166,7 +166,8 @@ All offsets are UTF-8 bytes, which is what Wayland uses. Backends that need UTF-
    the edge of the window.
 9. The preedit is never part of the surrounding text. A click or focus change ends the composition. After an `enter`,
    send `disable` first if the last window was left enabled: wlroots and Umbriel do not reset the input method then.
-10. Password fields send purpose `password` with the hidden and sensitive hints, and no surrounding text.
+10. Password fields send purpose `password` with the hidden and sensitive hints, and no surrounding text. Fields of
+    several lines send the hint `multiline`.
 11. Key events and text-input events are handled in arrival order in one queue, so a forwarded Backspace followed by a
     commit cannot swap.
 

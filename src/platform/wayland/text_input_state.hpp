@@ -41,7 +41,7 @@ class TextInputPeer {
   virtual void SetSurroundingText(const SurroundingText& surrounding) = 0;
   // Not requested for a change by the input method, which is what a commit means without it.
   virtual void SetOtherCause() = 0;
-  virtual void SetContentType(bool password) = 0;
+  virtual void SetContentType(bool password, bool multiline) = 0;
   virtual void SetCursorRectangle(const Rect& rect) = 0;
   virtual void Commit() = 0;
 
@@ -90,6 +90,7 @@ class TextInputState {
     SurroundingText surrounding{};  // Empty for a password.
     Rect cursor{};
     bool password = false;
+    bool multiline = false;
 
     bool operator==(const Report&) const = default;
   };

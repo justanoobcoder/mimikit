@@ -61,6 +61,9 @@ class TextInputClient {
   virtual Rect GetCaretRect() const = 0;
   // Whether the text is secret: input methods are told so, and do not get the text.
   virtual bool password() const = 0;
+  // Whether the text may have several lines, so that an on-screen keyboard offers a key for a new
+  // one.
+  virtual bool multiline() const { return false; }
 };
 
 }  // namespace mimikit

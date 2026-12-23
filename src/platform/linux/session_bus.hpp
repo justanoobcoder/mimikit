@@ -15,10 +15,13 @@ namespace mimikit {
 inline constexpr const char* kPortalName = "org.freedesktop.portal.Desktop";
 inline constexpr const char* kPortalPath = "/org/freedesktop/portal/desktop";
 
+// What a poll skips.
+inline constexpr pollfd kNothingToPoll{.fd = -1, .events = 0, .revents = 0};
+
 struct UnrefBusSlot {
   void operator()(sd_bus_slot* slot) const { sd_bus_slot_unref(slot); }
 };
-// Must be destroyed before the bus it is of.
+// A handler on a bus, which is not called once this is gone. It keeps the closed bus in memory.
 using BusSlot = std::unique_ptr<sd_bus_slot, UnrefBusSlot>;
 
 // A connection to the session bus, for an event loop of the owner. Nothing here waits: the owner
@@ -37,6 +40,8 @@ class SessionBus {
   pollfd poll_fd() const;
   // When `Process` is due even without events; empty for never.
   std::optional<Clock::time_point> deadline() const;
+  // Has `handler` called with `data` for the signals that `rule` describes. Null if that failed.
+  BusSlot Match(const char* rule, sd_bus_message_handler_t handler, void* data);
   // Handles at most one message, so that a busy bus cannot hold up the caller.
   void Process();
 

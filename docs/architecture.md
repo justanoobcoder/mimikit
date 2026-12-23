@@ -427,7 +427,7 @@ portal, and the event loop drives it until it has a result.
 Each dialog has a connection to the session bus of its own, which only exists while it is open. The portal sends the
 `Response` to the caller alone, so any that arrives belongs to this dialog, and it can be waited for before the name of
 the request is known. Dropping the connection makes the portal close the dialog, which is how one goes with the `App`.
-The dialog also fails when the portal leaves the bus, as no answer would ever come.
+The dialog also fails when the portal leaves the bus or another one takes its place, as no answer would ever come.
 
 ## The life of a frame
 

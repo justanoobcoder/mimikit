@@ -27,7 +27,7 @@ pollfd SessionBus::poll_fd() const {
       return {.fd = fd, .events = static_cast<int16_t>(events), .revents = 0};
     }
   }
-  return {.fd = -1, .events = 0, .revents = 0};
+  return kNothingToPoll;
 }
 
 std::optional<SessionBus::Clock::time_point> SessionBus::deadline() const {
@@ -39,6 +39,15 @@ std::optional<SessionBus::Clock::time_point> SessionBus::deadline() const {
     return std::nullopt;
   }
   return Clock::time_point{std::chrono::microseconds(microseconds)};
+}
+
+BusSlot SessionBus::Match(const char* rule, sd_bus_message_handler_t handler, void* data) {
+  sd_bus_slot* slot = nullptr;
+  // Without a handler for the answer, sd-bus closes the connection if the bus refuses the match.
+  if (sd_bus_add_match_async(bus_.get(), &slot, rule, handler, nullptr, data) < 0) {
+    return nullptr;
+  }
+  return BusSlot(slot);
 }
 
 void SessionBus::Process() {

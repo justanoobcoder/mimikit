@@ -45,7 +45,6 @@ class PortalSettings {
   // The portal cannot tell, unless it already has.
   void GiveUp() { dark_ = dark_.value_or(false); }
 
-  // The slots go first.
   std::unique_ptr<SessionBus> bus_;  // Never null.
   BusSlot change_;
   BusSlot read_one_;

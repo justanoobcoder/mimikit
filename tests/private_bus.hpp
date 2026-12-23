@@ -10,10 +10,15 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <stop_token>
 #include <string>
 #include <system_error>
+#include <thread>
+#include <utility>
 
 #include <doctest/doctest.h>
+#include <systemd/sd-bus.h>
 
 namespace mimikit {
 
@@ -74,6 +79,52 @@ class PrivateBus {
  private:
   std::filesystem::path directory_;
   pid_t pid_ = -1;
+};
+
+// Answers the calls to the desktop portal on the private bus, on a thread of its own.
+class PortalThread {
+ public:
+  // `handler` gets each call, with `data`. `turn` is called again and again between them, if given.
+  // Takes the name from another portal, if there is one.
+  PortalThread(sd_bus_message_handler_t handler, void* data, std::function<void(sd_bus*)> turn = {})
+      : turn_(std::move(turn)) {
+    REQUIRE(sd_bus_open_user(&bus_) >= 0);
+    REQUIRE(sd_bus_add_object(bus_, nullptr, "/org/freedesktop/portal/desktop", handler, data) >=
+            0);
+    REQUIRE(sd_bus_request_name(bus_, "org.freedesktop.portal.Desktop",
+                                SD_BUS_NAME_ALLOW_REPLACEMENT | SD_BUS_NAME_REPLACE_EXISTING) >= 0);
+    thread_ = std::jthread([this](const std::stop_token& stop) { Serve(stop); });
+  }
+
+  PortalThread(const PortalThread&) = delete;
+  PortalThread& operator=(const PortalThread&) = delete;
+
+  ~PortalThread() {
+    thread_.request_stop();
+    thread_.join();
+    sd_bus_close_unref(bus_);
+  }
+
+ private:
+  void Serve(const std::stop_token& stop) {
+    while (!stop.stop_requested()) {
+      if (turn_) {
+        turn_(bus_);
+      }
+      // Fails once the daemon is gone.
+      const int processed = sd_bus_process(bus_, nullptr);
+      if (processed < 0) {
+        return;
+      }
+      if (processed == 0) {
+        sd_bus_wait(bus_, 5000);
+      }
+    }
+  }
+
+  const std::function<void(sd_bus*)> turn_;
+  sd_bus* bus_ = nullptr;
+  std::jthread thread_;
 };
 
 }  // namespace mimikit

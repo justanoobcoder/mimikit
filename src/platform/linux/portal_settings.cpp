@@ -51,13 +51,8 @@ bool PortalSettings::Subscribe() {
     "type='signal',sender='org.freedesktop.portal.Desktop',"
     "path='/org/freedesktop/portal/desktop',interface='org.freedesktop.portal.Settings',"
     "member='SettingChanged',arg0='org.freedesktop.appearance',arg1='color-scheme'";
-  sd_bus_slot* slot = nullptr;
-  // Without a handler for the answer, sd-bus closes the connection if the bus refuses the match.
-  if (sd_bus_add_match_async(bus_->get(), &slot, kMatch, &HandleChange, nullptr, this) < 0) {
-    return false;
-  }
-  change_.reset(slot);
-  return true;
+  change_ = bus_->Match(kMatch, &HandleChange, this);
+  return change_ != nullptr;
 }
 
 bool PortalSettings::Ask(const char* method, BusSlot& slot) {
@@ -104,6 +99,9 @@ void PortalSettings::Process() {
   bus_->Process();
   if (bus_->get() == nullptr) {
     GiveUp();
+    change_.reset();
+    read_one_.reset();
+    read_.reset();
   }
 }
 

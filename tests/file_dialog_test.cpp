@@ -1,34 +1,30 @@
 // ShowFileDialog of the Wayland platform, against a private dbus-daemon and a fake portal.
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
 #include <systemd/sd-bus.h>
-#include <wayland-client.h>
 
 #include "fake_compositor.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
 #include "private_bus.hpp"
+#include "run_platform.hpp"
 
 namespace mimikit {
 namespace {
 
 using std::chrono::milliseconds;
-using Clock = std::chrono::steady_clock;
 
 struct Answer {
   uint32_t response = 0;
@@ -40,22 +36,7 @@ class FakePortal {
  public:
   // Answers each call with `answer`, if there is one, or refuses it.
   explicit FakePortal(std::optional<Answer> answer, bool refuses = false)
-      : answer_(std::move(answer)), refuses_(refuses) {
-    REQUIRE(sd_bus_open_user(&bus_) >= 0);
-    REQUIRE(sd_bus_add_object(bus_, nullptr, "/org/freedesktop/portal/desktop", &Handle, this) >=
-            0);
-    REQUIRE(sd_bus_request_name(bus_, "org.freedesktop.portal.Desktop", 0) >= 0);
-    thread_ = std::jthread([this](const std::stop_token& stop) { Serve(stop); });
-  }
-
-  FakePortal(const FakePortal&) = delete;
-  FakePortal& operator=(const FakePortal&) = delete;
-
-  ~FakePortal() {
-    thread_.request_stop();
-    thread_.join();
-    sd_bus_close_unref(bus_);
-  }
+      : answer_(std::move(answer)), refuses_(refuses) {}
 
   // Each as "method parent title name".
   std::vector<std::string> calls() {
@@ -90,7 +71,7 @@ class FakePortal {
       return 1;
     }
     sd_bus_message* signal = nullptr;
-    REQUIRE(sd_bus_message_new_signal(portal->bus_, &signal, kRequest,
+    REQUIRE(sd_bus_message_new_signal(sd_bus_message_get_bus(call), &signal, kRequest,
                                       "org.freedesktop.portal.Request", "Response") >= 0);
     sd_bus_message_set_destination(signal, sd_bus_message_get_sender(call));
     const Answer& answer = *portal->answer_;
@@ -100,29 +81,16 @@ class FakePortal {
       sd_bus_message_append(signal, "ua{sv}", answer.response, 2, "writable", "b", 1, "uris", "as",
                             1, answer.uri.c_str());
     }
-    sd_bus_send(portal->bus_, signal, nullptr);
+    sd_bus_send(sd_bus_message_get_bus(call), signal, nullptr);
     sd_bus_message_unref(signal);
     return 1;
   }
 
-  void Serve(const std::stop_token& stop) {
-    while (!stop.stop_requested()) {
-      const int processed = sd_bus_process(bus_, nullptr);
-      if (processed < 0) {
-        return;
-      }
-      if (processed == 0) {
-        sd_bus_wait(bus_, 5000);
-      }
-    }
-  }
-
   const std::optional<Answer> answer_;
   const bool refuses_;
-  sd_bus* bus_ = nullptr;
   std::mutex mutex_;
-  std::vector<std::string> calls_;  // Guarded by `mutex_`.
-  std::jthread thread_;
+  std::vector<std::string> calls_;      // Guarded by `mutex_`.
+  PortalThread thread_{&Handle, this};  // Last, as it uses the others.
 };
 
 class Delegate final : public WindowDelegate {
@@ -156,20 +124,8 @@ struct App {
     CHECK(results.empty());
   }
 
-  // Runs the event loop for `time`.
-  void RunFor(milliseconds time) const {
-    platform->PostAt(Clock::now() + time, [this] { platform->Quit(); });
-    REQUIRE(platform->Run());
-  }
-
-  // Runs the event loop until `done`, or fails the test after a few seconds.
-  void RunUntil(const std::function<bool()>& done) const {
-    const auto deadline = Clock::now() + std::chrono::seconds(5);
-    while (!done()) {
-      REQUIRE(Clock::now() < deadline);
-      RunFor(milliseconds(5));
-    }
-  }
+  void RunFor(milliseconds time) const { mimikit::RunFor(*platform, time); }
+  void RunUntil(const std::function<bool()>& done) const { mimikit::RunUntil(*platform, done); }
 
   FileResult Result() {
     RunUntil([this] { return !results.empty(); });
@@ -201,6 +157,7 @@ TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
   FakePortal portal(Answer{.uri = "file:///tmp/%E1%BA%A3nh%201.json"});
   App app;
   std::string call;
+  size_t exports = 1;
   SUBCASE("to open") {
     app.Show(app.window.get());
     call = "OpenFile wayland:window0 Open ";
@@ -212,11 +169,13 @@ TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
   SUBCASE("without a window") {
     app.Show(nullptr);
     call = "OpenFile  Open ";
+    exports = 0;
   }
   const FileResult result = app.Result();
   REQUIRE(result);
   CHECK(*result == "/tmp/ảnh 1.json");
   CHECK(portal.calls() == std::vector{call});
+  CHECK(app.compositor.state().exports.size() == exports);
 }
 
 TEST_CASE("without xdg-foreign the dialog belongs to no window") {
@@ -278,7 +237,9 @@ TEST_CASE("a portal or a bus that goes away ends the dialog") {
   app.RunUntil([&] { return !portal->calls().empty(); });
   app.RunFor(milliseconds(20));
   CHECK(app.results.empty());
+  std::optional<FakePortal> other;
   SUBCASE("portal") { portal.reset(); }
+  SUBCASE("another portal takes its place") { other.emplace(std::nullopt); }
   SUBCASE("bus") { bus.Kill(); }
   CHECK_FALSE(app.Result());
 }

@@ -3,15 +3,16 @@
 
 #include <poll.h>
 
+#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include <systemd/sd-bus.h>
 
 #include "mimikit/app.hpp"
+#include "mimikit/error.hpp"
 #include "platform/linux/session_bus.hpp"
 #include "platform/platform.hpp"
 
@@ -45,7 +46,6 @@ class PortalFileChooser {
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleResponse(sd_bus_message* message, void* data, sd_bus_error* error);
 
-  bool Match(const char* rule, sd_bus_message_handler_t handler, BusSlot& slot);
   bool Call(const FileDialogOptions& options, const std::string& parent);
   // Only the first result counts.
   void Finish(FileResult result);
@@ -53,7 +53,6 @@ class PortalFileChooser {
     Finish(std::unexpected(Error{"cannot show the file dialog: " + reason}));
   }
 
-  // The slots go first.
   std::unique_ptr<SessionBus> bus_;  // Null if there is none.
   BusSlot owner_;
   BusSlot response_;

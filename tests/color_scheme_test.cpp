@@ -8,7 +8,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -23,6 +22,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
 #include "private_bus.hpp"
+#include "run_platform.hpp"
 
 namespace mimikit {
 namespace {
@@ -42,21 +42,7 @@ struct PortalOptions {
 // The settings of a desktop portal, on the private bus and its own thread.
 class FakePortal {
  public:
-  explicit FakePortal(const PortalOptions& options) : options_(options) {
-    REQUIRE(sd_bus_open_user(&bus_) >= 0);
-    REQUIRE(sd_bus_add_object(bus_, nullptr, kPath, &Handle, this) >= 0);
-    REQUIRE(sd_bus_request_name(bus_, "org.freedesktop.portal.Desktop", 0) >= 0);
-    thread_ = std::jthread([this](const std::stop_token& stop) { Serve(stop); });
-  }
-
-  FakePortal(const FakePortal&) = delete;
-  FakePortal& operator=(const FakePortal&) = delete;
-
-  ~FakePortal() {
-    thread_.request_stop();
-    thread_.join();
-    sd_bus_close_unref(bus_);
-  }
+  explicit FakePortal(const PortalOptions& options) : options_(options) {}
 
   // Sends SettingChanged for a key of org.freedesktop.appearance.
   void Change(const char* key, uint32_t value) {
@@ -83,33 +69,21 @@ class FakePortal {
     return sd_bus_reply_method_errorf(call, "org.freedesktop.DBus.Error.UnknownMethod", "no");
   }
 
-  void Serve(const std::stop_token& stop) {
-    while (!stop.stop_requested()) {
-      {
-        const std::scoped_lock lock(mutex_);
-        for (const auto& [key, value] : changes_) {
-          sd_bus_emit_signal(bus_, kPath, kSettings, "SettingChanged", "ssv",
-                             "org.freedesktop.appearance", key.c_str(), "u", value);
-        }
-        changes_.clear();
-      }
-      // Fails once the daemon is gone.
-      const int processed = sd_bus_process(bus_, nullptr);
-      if (processed < 0) {
-        return;
-      }
-      if (processed == 0) {
-        sd_bus_wait(bus_, 5000);
-      }
+  void SendChanges(sd_bus* bus) {
+    const std::scoped_lock lock(mutex_);
+    for (const auto& [key, value] : changes_) {
+      sd_bus_emit_signal(bus, kPath, kSettings, "SettingChanged", "ssv",
+                         "org.freedesktop.appearance", key.c_str(), "u", value);
     }
+    changes_.clear();
   }
 
   const PortalOptions options_;
-  sd_bus* bus_ = nullptr;
   std::atomic<int> calls_ = 0;
   std::mutex mutex_;
   std::vector<std::pair<std::string, uint32_t>> changes_;  // Guarded by `mutex_`.
-  std::jthread thread_;
+  // Last, as it uses the others.
+  PortalThread thread_{&Handle, this, [this](sd_bus* bus) { SendChanges(bus); }};
 };
 
 class Delegate final : public WindowDelegate {
@@ -155,23 +129,8 @@ struct App {
     CHECK(told.empty());
   }
 
-  // Runs the event loop for `time`.
-  void RunFor(milliseconds time) {
-    const std::jthread timer([this, time] {
-      std::this_thread::sleep_for(time);
-      platform->Post([this] { platform->Quit(); });
-    });
-    REQUIRE(platform->Run());
-  }
-
-  // Runs the event loop until `done`, or fails the test after a few seconds.
-  void RunUntil(const std::function<bool()>& done) {
-    const auto deadline = Clock::now() + std::chrono::seconds(5);
-    while (!done()) {
-      REQUIRE(Clock::now() < deadline);
-      RunFor(milliseconds(5));
-    }
-  }
+  void RunFor(milliseconds time) const { mimikit::RunFor(*platform, time); }
+  void RunUntil(const std::function<bool()>& done) const { mimikit::RunUntil(*platform, done); }
 
   // Configures the window and returns how long after `Watch` its delegate heard of it.
   milliseconds Configure() {

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -26,6 +27,7 @@
 #include "mimikit/error.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
 #include "platform/linux/portal_settings.hpp"
+#include "platform/linux/session_bus.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
@@ -69,6 +71,15 @@ std::optional<WaylandSeat::Clock::time_point> Earlier(
     return b;
   }
   return a;
+}
+
+// Has `source`, which is driven as a SessionBus is, handle what the poll of its `fd` found.
+template <typename Source>
+void ProcessIfDue(Source& source, const pollfd& fd) {
+  const auto due = source.deadline();
+  if (fd.revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
+    source.Process();
+  }
 }
 
 // The newest zwp_text_input_manager_v3 whose events are handled.
@@ -322,10 +333,7 @@ void WaylandPlatform::UpdateFileDialogs(std::span<const pollfd> fds) {
     if (!chooser) {
       continue;
     }
-    const auto due = chooser->deadline();
-    if (fds[i].revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
-      chooser->Process();
-    }
+    ProcessIfDue(*chooser, fds[i]);
   }
   // Taken out first, as `done` may ask for another one.
   const auto open = std::ranges::stable_partition(file_dialogs_, [](const auto& dialog) {
@@ -406,11 +414,10 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.clear();
   fds_.push_back({.fd = wl_display_get_fd(display), .events = display_events, .revents = 0});
   fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
-  fds_.push_back(portal_ ? portal_->poll_fd() : pollfd{.fd = -1, .events = 0, .revents = 0});
+  fds_.push_back(portal_ ? portal_->poll_fd() : kNothingToPoll);
   const size_t file_dialogs = file_dialogs_.size();
   for (const auto& dialog : file_dialogs_) {
-    fds_.push_back(dialog->chooser ? dialog->chooser->poll_fd()
-                                   : pollfd{.fd = -1, .events = 0, .revents = 0});
+    fds_.push_back(dialog->chooser ? dialog->chooser->poll_fd() : kNothingToPoll);
   }
   clipboard_.AddPollFds(fds_);
   std::optional<WaylandSeat::Clock::time_point> deadline = seat_.next_repeat();
@@ -454,10 +461,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   // What was pasted has changed the text field.
   seat_.text_input().Flush();
   if (portal_) {
-    const auto due = portal_->deadline();
-    if (fds_[2].revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
-      portal_->Process();
-    }
+    ProcessIfDue(*portal_, fds_[2]);
   }
   UpdateColorScheme();
   UpdateFileDialogs(std::span(fds_).subspan(3, file_dialogs));

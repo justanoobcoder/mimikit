@@ -90,20 +90,13 @@ PortalFileChooser::PortalFileChooser(const FileDialogOptions& options, const std
     "member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'";
   if (!bus_) {
     Fail("there is no session bus");
-  } else if (!Match(kResponse, &HandleResponse, response_) ||
-             !Match(kOwner, &HandleOwner, owner_) || !Call(options, parent)) {
+    return;
+  }
+  response_ = bus_->Match(kResponse, &HandleResponse, this);
+  owner_ = bus_->Match(kOwner, &HandleOwner, this);
+  if (!response_ || !owner_ || !Call(options, parent)) {
     Fail("the request cannot be made");
   }
-}
-
-bool PortalFileChooser::Match(const char* rule, sd_bus_message_handler_t handler, BusSlot& slot) {
-  sd_bus_slot* added = nullptr;
-  // Without a handler for the answer, sd-bus closes the connection if the bus refuses the match.
-  if (sd_bus_add_match_async(bus_->get(), &added, rule, handler, nullptr, this) < 0) {
-    return false;
-  }
-  slot.reset(added);
-  return true;
 }
 
 bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string& parent) {
@@ -137,9 +130,10 @@ void PortalFileChooser::Finish(FileResult result) {
 }
 
 int PortalFileChooser::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  const char* now = nullptr;
-  if (sd_bus_message_skip(message, "ss") >= 0 && sd_bus_message_read(message, "s", &now) > 0 &&
-      std::string_view(now).empty()) {
+  const char* before = nullptr;
+  // Another portal in its place does not know the request. Before the portal starts, there is none.
+  if (sd_bus_message_skip(message, "s") >= 0 && sd_bus_message_read(message, "s", &before) > 0 &&
+      !std::string_view(before).empty()) {
     static_cast<PortalFileChooser*>(data)->Fail("the desktop portal has stopped");
   }
   return 0;
@@ -177,9 +171,7 @@ int PortalFileChooser::HandleResponse(sd_bus_message* message, void* data,
   return 0;
 }
 
-pollfd PortalFileChooser::poll_fd() const {
-  return bus_ ? bus_->poll_fd() : pollfd{.fd = -1, .events = 0, .revents = 0};
-}
+pollfd PortalFileChooser::poll_fd() const { return bus_ ? bus_->poll_fd() : kNothingToPoll; }
 
 std::optional<SessionBus::Clock::time_point> PortalFileChooser::deadline() const {
   // A result that is there from the start is not waited for.

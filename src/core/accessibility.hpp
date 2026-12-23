@@ -149,6 +149,11 @@ class AccessibleSource {
   virtual std::optional<AccessibleText> GetAccessibleText(AccessibleId id) const = 0;
   // Returns where the letters of `range` are, in window coordinates, or an empty rectangle.
   virtual Rect GetAccessibleTextBounds(AccessibleId id, TextRange range) const = 0;
+  // Returns the line on the screen that holds `offset`, with the newline that ends it, or an empty
+  // range. A text that wraps has more of them than paragraphs.
+  virtual TextRange GetAccessibleLine(AccessibleId id, size_t offset) const = 0;
+  // Returns the offset of the letter at `point`, in window coordinates; none beside the text.
+  virtual std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const = 0;
   // Does what the user could do now: nothing to a disabled node or one behind a dialog. Returns
   // whether it was done.
   virtual bool Perform(AccessibleId id, const AccessibleAction& action) = 0;

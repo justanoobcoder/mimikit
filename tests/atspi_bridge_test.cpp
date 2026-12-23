@@ -128,6 +128,10 @@ class Source final : public AccessibleSource {
   std::optional<AccessibleText> GetAccessibleText(AccessibleId /*id*/) const override {
     return std::nullopt;
   }
+  TextRange GetAccessibleLine(AccessibleId /*id*/, size_t /*offset*/) const override { return {}; }
+  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId /*id*/, Point /*point*/) const override {
+    return std::nullopt;
+  }
   Rect GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const override {
     return {};
   }

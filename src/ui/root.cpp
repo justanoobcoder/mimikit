@@ -1022,6 +1022,12 @@ std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId /*id*/) const
 
 Rect Root::GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const { return {}; }
 
+TextRange Root::GetAccessibleLine(AccessibleId /*id*/, size_t /*offset*/) const { return {}; }
+
+std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId /*id*/, Point /*point*/) const {
+  return std::nullopt;
+}
+
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
   using Kind = AccessibleAction::Kind;
   const Batch batch;

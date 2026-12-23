@@ -107,6 +107,8 @@ class Root final : public AccessibleSource {
   AccessibleTree GetAccessibleTree() const override;
   std::optional<AccessibleText> GetAccessibleText(AccessibleId id) const override;
   Rect GetAccessibleTextBounds(AccessibleId id, TextRange range) const override;
+  TextRange GetAccessibleLine(AccessibleId id, size_t offset) const override;
+  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const override;
   bool Perform(AccessibleId id, const AccessibleAction& action) override;
 
  private:

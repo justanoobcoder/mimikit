@@ -60,7 +60,8 @@ Theme WithAccent(Theme theme, Color accent) {
   const float luminance = Luminance(accent);
   const bool light = luminance > kMiddle;
   theme.accent = accent;
-  // Away from the color on it, so that this one stays readable.
+  // Away from the color on it, so that text stays readable. A white knob on a light accent loses
+  // some contrast to it meanwhile, which a shape of its size can.
   theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, 0.12F);
   theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, 0.3F);
   theme.on_accent = light ? kBlack : kWhite;

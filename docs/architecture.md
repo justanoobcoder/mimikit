@@ -439,7 +439,8 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Text.** A press carries the UTF-8 it types, taken from the keymap alone; control characters and keys pressed with
   Ctrl, Alt or Super type nothing, while AltGr is none of these. With such a modifier held, a key whose symbol in the
   active layout is not ASCII becomes the shortcut letter another layout has on it, so that Ctrl+C works with a Russian
-  layout active. A Latin layout keeps its own letters.
+  layout active. A Latin layout keeps its own letters. `KeyEvent::symbol` names the pressed key also with such a
+  modifier, for a widget that records shortcuts.
 - **Key repeat** is the client's job. The seat holds the deadline of the last repeating key pressed, from
   `wl_keyboard.repeat_info` (rate 0 turns it off; before version 4, 25 per second after 600 ms), and the event loop
   sleeps in `poll` no longer than that; without one it has no timeout. The loop dispatches the events that arrived

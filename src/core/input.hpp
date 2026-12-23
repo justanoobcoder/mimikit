@@ -96,6 +96,10 @@ struct KeyEvent {
   // The UTF-8 that the press types. Empty for a release, for a key that types a control character
   // or nothing, and while `HasCommandModifier`.
   std::string text{};
+  // What a shortcut calls the key that is pressed, whatever is held with it: the UTF-8 it types
+  // without a command modifier, letters in lower case, or "F1" to "F12". Empty for a release and
+  // for all other keys, such as a modifier.
+  std::string symbol{};
   bool repeated = false;  // A press of a key that is being held down.
 };
 

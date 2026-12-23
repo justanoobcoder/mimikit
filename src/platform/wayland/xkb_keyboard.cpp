@@ -3,6 +3,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -116,6 +117,18 @@ std::string Text(xkb_state* state, xkb_keycode_t keycode) {
   return IsControl(DecodeUtf8(text).code_points.front()) ? std::string() : text;
 }
 
+// See KeyEvent::symbol.
+std::string ShortcutSymbol(xkb_keysym_t symbol) {
+  if (symbol >= XKB_KEY_F1 && symbol <= XKB_KEY_F12) {
+    return "F" + std::to_string(symbol - XKB_KEY_F1 + 1);
+  }
+  std::array<char, 8> text{};  // Enough for any code point, with the terminating zero.
+  if (xkb_keysym_to_utf8(xkb_keysym_to_lower(symbol), text.data(), text.size()) <= 0) {
+    return {};
+  }
+  return IsControl(DecodeUtf8(text.data()).code_points.front()) ? std::string() : text.data();
+}
+
 }  // namespace
 
 void XkbKeyboard::SetKeymap(uint32_t format, int fd, uint32_t size) {
@@ -167,6 +180,9 @@ std::optional<KeyEvent> XkbKeyboard::Translate(uint32_t code, bool pressed) cons
   const bool ascii = symbol >= XKB_KEY_space && symbol <= XKB_KEY_asciitilde;
   if (command && event.key == Key::kUnknown && !ascii) {
     event.key = ShortcutLetter(keymap_.get(), keycode);
+  }
+  if (pressed) {
+    event.symbol = ShortcutSymbol(symbol);
   }
   if (pressed && !command) {
     event.text = Text(state_.get(), keycode);

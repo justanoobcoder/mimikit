@@ -150,6 +150,7 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     <KP7> = 79; <KP8> = 80; <KP9> = 81; <KP4> = 83; <KP6> = 85; <KP1> = 87; <KP2> = 88;
     <KP3> = 89; <KPEN> = 104; <HOME> = 110; <UP> = 111; <PGUP> = 112; <LEFT> = 113;
     <RGHT> = 114; <END> = 115; <DOWN> = 116; <PGDN> = 117;
+    <TLDE> = 49; <AE12> = 21; <FK01> = 67; <FK12> = 96;
   };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; map[none] = Level1; };
@@ -178,6 +179,10 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     key <DELE> { [ Delete ] };
     key <FK10> { [ F10 ] };
     key <COMP> { [ Menu ] };
+    key <TLDE> { type = "TWO_LEVEL", symbols[Group1] = [ grave, asciitilde ] };
+    key <AE12> { type = "TWO_LEVEL", symbols[Group1] = [ equal, plus ] };
+    key <FK01> { [ F1 ] };
+    key <FK12> { [ F12 ] };
     key <KPDL> { [ KP_Delete ] };
     key <SPCE> { type = "TWO_LEVEL", symbols[Group1] = [ space, nobreakspace ] };
     key <KP7> { [ KP_Home ] };
@@ -720,6 +725,45 @@ TEST_CASE("the keys widgets act on are told apart, on the keypad too") {
   for (size_t i = 0; i < expected.size(); ++i) {
     CAPTURE(expected[i].first);
     CHECK(session.keys()[i].key == expected[i].second);
+  }
+}
+
+TEST_CASE("a pressed key has the name that shortcuts give it, also with modifiers") {
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  struct Case {
+    uint32_t modifiers = 0;
+    uint32_t code = 0;
+    std::string symbol{};
+  };
+  const std::vector<Case> cases = {
+    {0, KEY_A, "a"},
+    {kShift, KEY_A, "a"},
+    {kControl, KEY_GRAVE, "`"},
+    {kControl | kAlt, KEY_EQUAL, "="},
+    {kControl | kShift, KEY_EQUAL, "+"},
+    {kSuper, KEY_SPACE, " "},
+    {kControl, KEY_A, "a"},
+    {kAlt, KEY_F1, "F1"},
+    {0, KEY_F10, "F10"},
+    {0, KEY_F12, "F12"},
+    {kControl, KEY_LEFTSHIFT, ""},
+    {kControl, KEY_ENTER, ""},
+    {kControl, KEY_BACKSPACE, ""},
+    {kControl, KEY_DELETE, ""},
+    {kControl, KEY_ESC, ""},
+    {kControl, KEY_LEFT, ""},
+  };
+  for (const Case& pressed : cases) {
+    session.compositor.Modifiers(pressed.modifiers);
+    session.Press(pressed.code);
+  }
+  session.Sync();
+  REQUIRE(session.keys().size() == 2 * cases.size());
+  for (size_t i = 0; i < cases.size(); ++i) {
+    CAPTURE(i);
+    CHECK(session.keys()[2 * i].symbol == cases[i].symbol);
+    CHECK(session.keys()[(2 * i) + 1].symbol.empty());
   }
 }
 

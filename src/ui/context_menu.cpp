@@ -163,7 +163,7 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
   // Signals of this opening only: what a popup that is about to go does then reaches nothing.
   const Signal<bool> open(true);
   const Signal<std::optional<size_t>> chosen(std::nullopt);
-  menu_effect_.emplace([this, open, chosen, items = std::move(items)]() mutable {
+  menu_effect_.emplace([this, open, chosen, items = std::move(items)] mutable {
     if (open.get()) {
       return;
     }

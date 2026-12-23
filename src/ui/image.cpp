@@ -161,7 +161,6 @@ class ImageWidget final : public SourceWidget {
     return area;
   }
 
- private:
   void OnOtherSource() override { asked_.reset(); }
 
   void OnState(const detail::ImageState* state) override {
@@ -177,6 +176,7 @@ class ImageWidget final : public SourceWidget {
     failed_ = failed;
   }
 
+ private:
   // Asks for the bitmap of the size that is shown, and takes it once it is there.
   void Load(detail::ImageState& state, const Painter& painter) {
     if (!size_ && !natural_) {
@@ -294,7 +294,6 @@ class IconWidget final : public SourceWidget {
     return {.width = size_, .height = size_};
   }
 
- private:
   void OnState(const detail::ImageState* state) override {
     if (state != nullptr) {
       // Only to subscribe: any change of the source may bring the mask.
@@ -303,6 +302,7 @@ class IconWidget final : public SourceWidget {
     RequestPaint();
   }
 
+ private:
   const float size_;
   std::optional<Color> color_;  // The one of the app; without it, that of the text.
   // Last, so that it stops before what it writes to is destroyed.

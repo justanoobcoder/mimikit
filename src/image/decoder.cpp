@@ -48,7 +48,7 @@ void Finish(std::vector<uint8_t>& pixels, bool mask) {
       continue;
     }
     for (size_t channel = 0; channel < 3; ++channel) {
-      pixels[at + channel] = static_cast<uint8_t>((pixels[at + channel] * alpha + 127) / 255);
+      pixels[at + channel] = static_cast<uint8_t>(((pixels[at + channel] * alpha) + 127) / 255);
     }
   }
   if (mask) {
@@ -183,7 +183,7 @@ Raster Orient(Raster from, int orientation, size_t channels) {
       size_t source_y = transpose ? x : y;
       source_x = mirror_x ? width - 1 - source_x : source_x;
       source_y = mirror_y ? height - 1 - source_y : source_y;
-      std::memcpy(&to.pixels[out], &from.pixels[(source_y * width + source_x) * channels],
+      std::memcpy(&to.pixels[out], &from.pixels[((source_y * width) + source_x) * channels],
                   channels);
       out += channels;
     }
@@ -260,8 +260,7 @@ bool LooksLikeSvg(std::string_view text) {
     text.remove_prefix(3);
   }
   const size_t start = text.find_first_not_of(" \t\r\n");
-  return start != std::string_view::npos && text[start] == '<' &&
-         text.find("<svg") != std::string_view::npos;
+  return start != std::string_view::npos && text[start] == '<' && text.contains("<svg");
 }
 
 }  // namespace

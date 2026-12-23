@@ -5,7 +5,7 @@
 namespace mimikit {
 
 RenderThread::RenderThread(RendererFactory create_renderer)
-    : thread_([this, create_renderer = std::move(create_renderer)]() mutable {
+    : thread_([this, create_renderer = std::move(create_renderer)] mutable {
         RunJobs(std::move(create_renderer));
       }) {}
 
@@ -21,7 +21,7 @@ RenderThread::~RenderThread() {
 RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
                                                ErrorCallback on_error) {
   const TargetId id = next_id_++;
-  Enqueue([this, id, surface, on_error = std::move(on_error)]() mutable {
+  Enqueue([this, id, surface, on_error = std::move(on_error)] mutable {
     Target& entry = targets_[id];
     entry.on_error = std::move(on_error);
     if (!renderer_) {
@@ -43,7 +43,7 @@ void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_
     const std::scoped_lock lock(mutex_);
     closing_.insert(id);
   }
-  Enqueue([this, id, on_removed = std::move(on_removed)]() mutable {
+  Enqueue([this, id, on_removed = std::move(on_removed)] mutable {
     targets_.erase(id);
     {
       const std::scoped_lock lock(mutex_);
@@ -55,23 +55,22 @@ void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_
 
 void RenderThread::Submit(TargetId id, Frame frame,
                           std::move_only_function<void()> before_present) {
-  Enqueue(
-    [this, id, frame = std::move(frame), before_present = std::move(before_present)]() mutable {
-      {
-        // A window that was closed must not flash up.
-        const std::scoped_lock lock(mutex_);
-        if (closing_.contains(id)) {
-          return;
-        }
-      }
-      const auto it = targets_.find(id);
-      if (it == targets_.end() || !it->second.target) {
+  Enqueue([this, id, frame = std::move(frame), before_present = std::move(before_present)] mutable {
+    {
+      // A window that was closed must not flash up.
+      const std::scoped_lock lock(mutex_);
+      if (closing_.contains(id)) {
         return;
       }
-      if (const auto drawn = it->second.target->Draw(frame, std::move(before_present)); !drawn) {
-        it->second.on_error(drawn.error());
-      }
-    });
+    }
+    const auto it = targets_.find(id);
+    if (it == targets_.end() || !it->second.target) {
+      return;
+    }
+    if (const auto drawn = it->second.target->Draw(frame, std::move(before_present)); !drawn) {
+      it->second.on_error(drawn.error());
+    }
+  });
 }
 
 void RenderThread::Enqueue(Job job) {

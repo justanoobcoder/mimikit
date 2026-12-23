@@ -57,9 +57,9 @@ Window::~Window() {
   }
   platform_window_->DetachDelegate();
   render_thread_.RemoveTarget(target_, [&platform = platform_, window = std::move(platform_window_),
-                                        gone = std::move(callbacks_.on_gone)]() mutable {
+                                        gone = std::move(callbacks_.on_gone)] mutable {
     // Windows belong to the UI thread, so the last owner is a task there.
-    platform.Post([window = std::move(window), gone = std::move(gone)]() mutable {
+    platform.Post([window = std::move(window), gone = std::move(gone)] mutable {
       window.reset();
       if (gone) {
         gone();

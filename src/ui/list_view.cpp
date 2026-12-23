@@ -422,7 +422,7 @@ class ListWidget : public Widget {
   // Returns the enabled item at `from` or the nearest one further in this direction, or else in the
   // other one. None if no item is enabled.
   std::optional<size_t> Nearest(size_t from, bool down) const {
-    const auto after = [this, from]() -> std::optional<size_t> {
+    const auto after = [this, from] -> std::optional<size_t> {
       for (size_t index = from; index < rows_->count(); ++index) {
         if (rows_->enabled(index)) {
           return index;
@@ -430,7 +430,7 @@ class ListWidget : public Widget {
       }
       return std::nullopt;
     };
-    const auto before = [this, from]() -> std::optional<size_t> {
+    const auto before = [this, from] -> std::optional<size_t> {
       for (size_t end = from + 1; end > 0; --end) {
         if (rows_->enabled(end - 1)) {
           return end - 1;

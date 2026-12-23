@@ -156,7 +156,7 @@ void AppCore::Quit() {
 }
 
 void AppCore::Post(std::move_only_function<void()> task) {
-  platform_->Post([task = std::move(task)]() mutable {
+  platform_->Post([task = std::move(task)] mutable {
     const Batch batch;
     task();
   });

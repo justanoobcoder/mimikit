@@ -208,7 +208,7 @@ class Gallery {
           return std::to_string(shown_.get().size()) + " pictures";
         },
         {.max_lines = 1})),
-      ui::ProgressBar({.value = [this]() -> std::optional<double> {
+      ui::ProgressBar({.value = [this] -> std::optional<double> {
         const std::optional<size_t> place = place_.get();
         const size_t count = shown_.get().size();
         return place ? static_cast<double>(*place + 1) / static_cast<double>(count) : 0;
@@ -217,7 +217,7 @@ class Gallery {
 
   ui::Element Step(std::string tip, const ui::ImageSource& icon, int by) {
     // The place of the picture to go to, if there is one.
-    const auto target = [this, by]() -> std::optional<size_t> {
+    const auto target = [this, by] -> std::optional<size_t> {
       const std::optional<size_t> place = place_.get();
       if (!place || (by < 0 && *place == 0) || (by > 0 && *place + 1 == shown_.get().size())) {
         return std::nullopt;
@@ -258,7 +258,7 @@ class Gallery {
     return shown;
   }};
   // Where the selected one is among them.
-  const ui::Computed<std::optional<size_t>> place_{[this]() -> std::optional<size_t> {
+  const ui::Computed<std::optional<size_t>> place_{[this] -> std::optional<size_t> {
     const std::vector<Photo> shown = shown_.get();
     const auto photo = std::ranges::find(shown, selected_.get(), &Photo::path);
     return photo == shown.end() ? std::nullopt : std::optional<size_t>(photo - shown.begin());

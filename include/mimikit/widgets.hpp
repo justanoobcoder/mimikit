@@ -468,7 +468,7 @@ Element If(Prop<bool> condition, std::function<Element()> builder);
 //             return ui::Text([file] { return file.get().name; });
 //           })
 template <typename Items, typename KeyFunction, typename Builder,
-          typename T = typename decltype(detail::ListOf(
+          typename T = decltype(detail::ListOf(
             std::declval<const std::remove_cvref_t<Items>&>()))::type::value_type>
   requires std::constructible_from<Prop<std::vector<T>>, Items> &&
            std::invocable<KeyFunction&, const T&> &&
@@ -641,7 +641,7 @@ class LazyRows final : public ListRows {
 //                },
 //                {.selected = selected_path})
 template <typename Items, typename KeyFunction, typename Builder,
-          typename T = typename decltype(detail::ListOf(
+          typename T = decltype(detail::ListOf(
             std::declval<const std::remove_cvref_t<Items>&>()))::type::value_type>
   requires std::constructible_from<Prop<std::vector<T>>, Items> &&
            std::invocable<KeyFunction&, const T&> &&

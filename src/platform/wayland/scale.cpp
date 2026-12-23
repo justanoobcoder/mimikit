@@ -20,7 +20,7 @@ PixelSize ToPixelSize(LogicalSize size, uint32_t scale) {
   // Integers, so that exact halves do not depend on floating-point error.
   const auto apply = [scale](int32_t length) {
     const uint64_t pixels =
-      (static_cast<uint64_t>(length) * scale + kScaleDenominator / 2) / kScaleDenominator;
+      ((static_cast<uint64_t>(length) * scale) + (kScaleDenominator / 2)) / kScaleDenominator;
     return std::max(static_cast<uint32_t>(pixels), uint32_t{1});
   };
   return {.width = apply(size.width), .height = apply(size.height)};

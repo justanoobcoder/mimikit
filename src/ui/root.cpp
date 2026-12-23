@@ -167,11 +167,10 @@ void Root::OnKey(const KeyEvent& event) {
   if (target == nullptr && (popup_ || !layers_.empty())) {
     target = &TopTree();
   }
-  if (target != nullptr && event.pressed && AsksForMenu(event)) {
-    if (RequestContextMenu(*target,
-                           {.target = target, .anchor = MenuAnchor(*target, content_->bounds())})) {
-      return;
-    }
+  if (target != nullptr && event.pressed && AsksForMenu(event) &&
+      RequestContextMenu(*target,
+                         {.target = target, .anchor = MenuAnchor(*target, content_->bounds())})) {
+    return;
   }
   for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
     if (widget->OnKey(event)) {

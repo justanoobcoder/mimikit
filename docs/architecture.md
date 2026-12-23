@@ -333,8 +333,9 @@ its widget or one above it.
   a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
-  scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other
-  keys go to the focused widget and then up its ancestors until one handles them.
+  scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. While
+  a widget with `takes_tab` has it, those keys go there, and the same with control move the focus. Other keys go to the
+  focused widget and then up its ancestors until one handles them.
   An app moves the focus with a `FocusHandle`, a signal that counts the requests. The widget follows it in an effect and
   calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.
   A request from behind a layer waits until the next `Paint` for the layer to close: a handler may do both, and which

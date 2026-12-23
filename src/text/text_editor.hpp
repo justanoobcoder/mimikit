@@ -40,6 +40,8 @@ enum class LineMode : uint8_t {
 // the document, where the user sees it.
 class TextEditor {
  public:
+  static constexpr size_t kIndent = 4;
+
   TextEditor() = default;
   explicit TextEditor(LineMode lines) : lines_(lines) {}
   // Starts with `text`, cleaned, the caret at its end and nothing to undo.
@@ -72,6 +74,14 @@ class TextEditor {
   void Paste(std::string_view text);
   // Deletes the selection or, without one, up to where `motion` leads.
   void Delete(CaretMotion motion);
+
+  // For text of several lines. Indents by kIndent spaces: every line of a selection that has a line
+  // break, except empty ones, and else from the caret or over the selection to the next multiple of
+  // kIndent. Outdent takes up to as many away at the start of the lines that the caret or the
+  // selection is on. A line that only has the end of the selection at its start is not among them.
+  // Each is an undo step of its own.
+  void Indent();
+  void Outdent() { ShiftLines(true); }
 
   // Moves the caret. Without `extend`, nothing is selected afterwards, and a move by one cluster
   // from a selection only goes to its end on that side.
@@ -121,6 +131,8 @@ class TextEditor {
   // Drops the preedit and returns the selection for when the document becomes `text`.
   TextSelection PrepareSetText(std::string_view text);
 
+  // Indents the lines of the selection, or takes that back.
+  void ShiftLines(bool back);
   size_t Destination(CaretMotion motion) const;
   // Replaces `range` by `inserted`, which is clean, sets the selection and records the change.
   void Replace(TextRange range, std::string_view inserted, TextSelection after, Kind kind);

@@ -39,6 +39,7 @@ class TextAreaWidget : public TextEditBase {
   explicit TextAreaWidget(TextAreaOptions options)
       : TextEditBase(options.value, LineMode::kSeveral, options.frame),
         rows_(std::max(options.rows, 1)),
+        tab_indents_(options.tab_indents),
         bar_(*this, {.scrollbar = std::move(options.scrollbar)}) {
     Follow(placeholder_effect_, std::move(options.placeholder),
            [this](std::string text) { placeholder_.Set(*this, std::move(text)); });
@@ -66,6 +67,8 @@ class TextAreaWidget : public TextEditBase {
     Update();
     return layout_ ? KeptInArea(CaretRect()) : bounds();
   }
+
+  bool takes_tab() const override { return tab_indents_; }
 
   bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
 
@@ -135,6 +138,12 @@ class TextAreaWidget : public TextEditBase {
         }
         goal_x_.reset();
         Insert("\n");
+        break;
+      case Key::kTab:
+        // Only comes here for an area that takes it.
+        goal_x_.reset();
+        Apply(TextChangeCause::kOther,
+              [this, &held] { held.shift ? editor().Outdent() : editor().Indent(); });
         break;
       case Key::kHome:
       case Key::kEnd:
@@ -613,6 +622,7 @@ class TextAreaWidget : public TextEditBase {
   }
 
   const int rows_;
+  const bool tab_indents_;
   Note placeholder_{kStyle};
   float rows_height_ = 0;  // Of `rows_` lines.
   Point drag_point_{};     // Where the pointer of a drag last was.

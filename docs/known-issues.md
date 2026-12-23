@@ -183,7 +183,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   would avoid it, but has to be kept right.
 - **The code that scrolls an area repeats that of a `Scroll`**, about 25 lines. An area first has to lay out its text, so
   sharing them would save little.
-- **A Tab cannot be typed**, as Tab moves the focus. Pasted ones become spaces.
+- **There are no tab characters.** With `tab_indents` Tab types spaces, and pasted tabs become one space each, as layout
+  has no tab stops. Spaces line up at the start of lines, but not after letters of different widths.
 - **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.
 - **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.
 - **Without a frame, the strip that takes the pointer for the scrollbar is wider than the room left for it**, so a

@@ -197,7 +197,10 @@ void Root::OnKey(const KeyEvent& event) {
     // The key may come before the first frame of a layer or popup.
     FocusFirst(false);
   }
-  if (event.key == Key::kTab && !HasCommandModifier(event.modifiers)) {
+  // Control tells moving the focus from a Tab of the widget.
+  const bool takes_tab = focused_ != nullptr && focused_->takes_tab();
+  if (event.key == Key::kTab && event.modifiers.control == takes_tab && !event.modifiers.alt &&
+      !event.modifiers.super) {
     if (event.pressed) {
       MoveFocus(event.modifiers.shift);
     }

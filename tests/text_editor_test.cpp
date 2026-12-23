@@ -546,5 +546,71 @@ TEST_CASE("Delete lengths cross line breaks as bytes of the document") {
   CHECK(editor.text() == text);
 }
 
+TEST_CASE("Indenting at the caret goes to the next multiple of four letters") {
+  TextEditor editor = Lines("một\nab");
+  editor.MoveTo(std::string("mộ").size(), false);
+  editor.Indent();
+  CHECK(editor.text() == "mộ  t\nab");
+  CHECK(editor.selection().cursor == std::string("mộ  ").size());
+  editor.Indent();
+  CHECK(editor.text() == "mộ      t\nab");
+  CHECK(editor.Undo());
+  CHECK(editor.text() == "mộ  t\nab");
+  CHECK(editor.Undo());
+  CHECK(editor.text() == "một\nab");
+  // A selection within a line is typed over.
+  editor.MoveTo(0, false);
+  editor.MoveTo(1, true);
+  editor.Indent();
+  CHECK(editor.text() == "    ột\nab");
+}
+
+TEST_CASE("Indenting a selection of several lines indents each of them, and keeps it") {
+  TextEditor editor = Lines("a\n\n  b\nc\nd");
+  editor.MoveTo(1, false);
+  SUBCASE("up to within a line") {
+    editor.MoveTo(std::string("a\n\n  b\nc").size(), true);
+    editor.Indent();
+    CHECK(editor.text() == "    a\n\n    b\n    c\nd");
+    CHECK(editor.selected_text() == "\n\n    b\n    c");
+    editor.Outdent();
+    CHECK(editor.text() == "a\n\nb\nc\nd");
+    CHECK(editor.selected_text() == "\n\nb\nc");
+    editor.Undo();
+  }
+  SUBCASE("up to the start of a line, which is left out") {
+    editor.MoveTo(std::string("a\n\n  b\n").size(), true);
+    editor.Indent();
+    CHECK(editor.text() == "    a\n\n    b\nc\nd");
+    CHECK(editor.selected_text() == "\n\n    b\n");
+  }
+  editor.Undo();
+  CHECK(editor.text() == "a\n\n  b\nc\nd");
+  CHECK_FALSE(editor.CanUndo());
+}
+
+TEST_CASE("Outdenting goes back to a multiple of four, wherever the caret is in the line") {
+  TextEditor editor = Lines("x\n      ab");
+  editor.Outdent();
+  CHECK(editor.text() == "x\n    ab");
+  CHECK(editor.selection().cursor == editor.text().size());
+  editor.MoveTo(3, false);  // After the first space, so not to the line before.
+  editor.Outdent();
+  CHECK(editor.text() == "x\nab");
+  CHECK(editor.selection() == TextSelection{.cursor = 2, .anchor = 2});
+  // Nothing is left to take away, and that is no step.
+  editor.Outdent();
+  CHECK(editor.Undo());
+  CHECK(editor.text() == "x\n    ab");
+}
+
+TEST_CASE("Indenting makes the preedit part of the text first") {
+  TextEditor editor = Lines("");
+  editor.ApplyEdit({.preedit = "chà"});
+  editor.Indent();
+  CHECK(editor.text() == "chà ");
+  CHECK(editor.preedit().empty());
+}
+
 }  // namespace
 }  // namespace mimikit

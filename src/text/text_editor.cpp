@@ -236,6 +236,57 @@ void TextEditor::Delete(CaretMotion motion) {
   }
 }
 
+void TextEditor::Indent() {
+  FinishPreedit();
+  if (selected_text().contains('\n')) {
+    ShiftLines(false);
+    return;
+  }
+  const TextRange range = selected_range();
+  const size_t line = ParagraphAt(text_, range.begin).begin;
+  const size_t column =
+    GraphemeBoundaries(Part(text_, {.begin = line, .end = range.begin})).size() - 1;
+  Paste(std::string(kIndent - (column % kIndent), ' '));
+}
+
+void TextEditor::ShiftLines(bool back) {
+  FinishPreedit();
+  const TextRange range = selected_range();
+  const size_t begin = ParagraphAt(text_, range.begin).begin;
+  const bool ends_at_start = range.begin < range.end && text_[range.end - 1] == '\n';
+  const size_t end = ParagraphAt(text_, ends_at_start ? range.end - 1 : range.end).end;
+  std::string shifted;
+  TextSelection after = selection_;
+  for (size_t line = begin;; ++line) {
+    const size_t line_end = std::min(text_.find('\n', line), end);
+    const size_t text = std::min(text_.find_first_not_of(' ', line), line_end);
+    const size_t old = text - line;
+    size_t indent = old;
+    if (back) {
+      indent = old == 0 ? 0 : (old - 1) / kIndent * kIndent;
+    } else if (line < line_end) {
+      indent = ((old / kIndent) + 1) * kIndent;
+    }
+    // What is at the start of a line stays there, and nothing goes to the line before.
+    const auto move = [&](size_t from, size_t& to) {
+      if (from > line) {
+        to = back ? to - std::min(old - indent, from - line) : to + indent - old;
+      }
+    };
+    move(selection_.cursor, after.cursor);
+    move(selection_.anchor, after.anchor);
+    shifted.append(indent, ' ').append(text_, text, line_end - text);
+    if (line_end == end) {
+      break;
+    }
+    shifted += '\n';
+    line = line_end;
+  }
+  if (shifted != Part(text_, {.begin = begin, .end = end})) {
+    Replace({.begin = begin, .end = end}, shifted, after, Kind::kAlone);
+  }
+}
+
 size_t TextEditor::Destination(CaretMotion motion) const {
   const size_t caret = selection_.cursor;
   const TextRange paragraph = ParagraphAt(text_, caret);

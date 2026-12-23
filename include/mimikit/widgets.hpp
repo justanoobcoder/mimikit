@@ -184,6 +184,10 @@ struct TextAreaOptions {
   // As for a TextField. Without a frame the indicator of the position has a narrow strip of its
   // own at the right, unless `scrollbar` is kHidden.
   bool frame = true;
+  // Has Tab indent the text instead of moving the focus, for notes or code: by spaces up to the
+  // next multiple of 4 letters, or all lines of a selection of several. Shift+Tab takes that back.
+  // Ctrl+Tab and Ctrl+Shift+Tab then move the focus.
+  bool tab_indents = false;
 };
 
 // A field for text of several lines, that input methods can compose in. Lines that are too long are
@@ -191,10 +195,10 @@ struct TextAreaOptions {
 // or a selection dragged past its top or bottom. It stretches in a Column.
 //
 // Enter, also with Shift, starts a new line; with Ctrl or another command modifier it goes to what
-// is around the area, such as a shortcut. Tab moves the focus, so none can be typed. It is edited
-// with the keys of a TextField, but Home and End go to the ends of the line as it is wrapped, with
-// Ctrl to those of the text, and Up, Down, Page Up and Page Down move by such lines. A double click
-// selects a word, a triple one a paragraph.
+// is around the area, such as a shortcut. Tab moves the focus, unless `tab_indents` is set. It is
+// edited with the keys of a TextField, but Home and End go to the ends of the line as it is
+// wrapped, with Ctrl to those of the text, and Up, Down, Page Up and Page Down move by such lines.
+// A double click selects a word, a triple one a paragraph.
 //
 // Edits and moves by keys bring the caret into view. A click, a context menu and Ctrl+A scroll
 // nothing, neither the area nor what is around it, and a value that the app sets does not either.

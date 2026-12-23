@@ -283,6 +283,8 @@ ui::Row({.gap = 8}, ui::Text("Subject:"), ui::Grow(ui::TextField({.value = subje
 
 Enter starts a new line, so a form is submitted by a button or a shortcut: Ctrl+Enter is left to what is around the
 area. Tab moves the focus, and does not select the text as it does in a field.
+With `.tab_indents = true`, for notes or code, Tab and Shift+Tab indent the line or the selected lines by 4 spaces and
+back, and Ctrl+Tab and Ctrl+Shift+Tab move the focus.
 
 ## Shortcuts
 

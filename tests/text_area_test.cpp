@@ -116,6 +116,34 @@ TEST_CASE("Enter starts a new line, and Tab moves the focus") {
   CHECK(value.Peek() == "Tiếng\n\n\nViệt");
 }
 
+TEST_CASE("Tab indents in an area that asks for it, and moves the focus with Ctrl") {
+  const Signal<std::string> value{std::string("a\nb")};
+  AreaWindow area({.value = value, .tab_indents = true});
+  area.Focus();
+  area.log.clear();
+  area.Key(Key::kHome);
+  area.Key(Key::kTab);
+  CHECK(value.Peek() == "a\n    b");
+  CHECK(area.cursor() == value.Peek().size() - 1);
+  area.Key(Key::kTab, {.shift = true});
+  CHECK(value.Peek() == "a\nb");
+  area.Ctrl(Key::kA);
+  area.Key(Key::kTab);
+  CHECK(value.Peek() == "    a\n    b");
+  area.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "a\nb");
+  CHECK(area.log.empty());
+  area.Ctrl(Key::kTab);
+  CHECK(area.log == Log{"other ring"});
+  // The next widget does not take Tab, so that brings the focus back.
+  area.Key(Key::kTab);
+  REQUIRE(area.window.host.text_input != nullptr);
+  area.log.clear();
+  area.Key(Key::kTab, {.shift = true, .control = true});
+  CHECK(area.log == Log{"other ring"});
+  CHECK(value.Peek() == "a\nb");
+}
+
 TEST_CASE("Keys that the area does not use go to what is around it") {
   Log log;
   auto around = std::make_unique<Control>(&log, "around");

@@ -482,9 +482,11 @@ for it, however often it is asked meanwhile, and the widget gives it to the work
 itself and only a weak pointer to the state, which it uses after it has run, back on the UI thread. Then the state's
 signal changes, so that an effect that asked runs again.
 
-- A color bitmap belongs to the widgets that show it: the state keeps a weak pointer for each size, and holds the bitmap
-  itself only until it is first asked for. Once the natural size is known, a request is answered by any bitmap of the
-  size that it would be decoded at.
+- A color bitmap belongs to the widgets that show it, and the state only keeps a weak pointer for each size. Once the
+  natural size is known, a request is answered by any bitmap of the size that it would be decoded at.
+- A widget that waits holds a `Ticket`, which gets the bitmap when it arrives, until the widget asks again. A job whose
+  ticket is gone returns at once, so rows that were scrolled past do not hold up those in view.
+- Meanwhile a request is answered with the largest bitmap there is of the image, if any.
 - A mask is small and stays with the state.
 - A failure is remembered for the source and not tried again.
 

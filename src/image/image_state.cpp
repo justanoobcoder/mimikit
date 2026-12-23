@@ -11,10 +11,18 @@ namespace detail {
 // Holds all it needs, so that the source may go while it waits or runs.
 class ImageState::DecodeJob final : public Job {
  public:
-  DecodeJob(std::weak_ptr<ImageState> state, Input input, DecodeRequest request)
-      : state_(std::move(state)), input_(std::move(input)), request_(request) {}
+  DecodeJob(std::weak_ptr<ImageState> state, Input input, DecodeRequest request,
+            std::weak_ptr<Ticket> ticket)
+      : state_(std::move(state)),
+        input_(std::move(input)),
+        request_(request),
+        ticket_(std::move(ticket)) {}
 
   void Run() override {
+    // All that a worker may do with a ticket, which belongs to the UI thread.
+    if (ticket_.expired()) {
+      return;
+    }
     if (const auto* data = std::get_if<1>(&input_)) {
       decoded_ = DecodeImage(**data, request_);
       return;
@@ -24,8 +32,9 @@ class ImageState::DecodeJob final : public Job {
   }
 
   void Finish() override {
-    if (const std::shared_ptr<ImageState> state = state_.lock()) {
-      state->Complete(request_, std::move(decoded_));
+    const std::shared_ptr<ImageState> state = state_.lock();
+    if (state && decoded_) {
+      state->Complete(request_.mask, ticket_, *std::move(decoded_));
     }
   }
 
@@ -33,7 +42,8 @@ class ImageState::DecodeJob final : public Job {
   std::weak_ptr<ImageState> state_;
   Input input_;
   DecodeRequest request_;
-  std::expected<DecodedImage, Error> decoded_;
+  std::weak_ptr<Ticket> ticket_;
+  std::optional<std::expected<DecodedImage, Error>> decoded_;  // None if nobody wanted it.
 };
 
 std::optional<PixelSize> ImageState::SizeFor(const DecodeRequest& request) const {
@@ -43,40 +53,55 @@ std::optional<PixelSize> ImageState::SizeFor(const DecodeRequest& request) const
   return DecodedSize(*natural_, request, scalable_);
 }
 
-std::shared_ptr<const Bitmap> ImageState::Find(const DecodeRequest& request) {
+std::shared_ptr<const Bitmap> ImageState::Find(const DecodeRequest& request) const {
   const std::optional<PixelSize> size = SizeFor(request);
-  for (Cached& cached : cached_) {
-    if (cached.mask != request.mask || cached.size != size) {
+  const auto cached = std::ranges::find_if(
+    cached_, [&](const Cached& it) { return it.mask == request.mask && it.size == size; });
+  return cached == cached_.end() ? nullptr : cached->bitmap.lock();
+}
+
+std::shared_ptr<const Bitmap> ImageState::StandIn(bool mask) const {
+  std::shared_ptr<const Bitmap> largest;
+  for (const Cached& cached : cached_) {
+    if (cached.mask != mask || (largest && cached.size.width <= largest->size().width)) {
       continue;
     }
-    std::shared_ptr<const Bitmap> bitmap = cached.bitmap.lock();
-    // A color image is now kept by whoever shows it.
-    if (!request.mask) {
-      cached.kept.reset();
+    if (std::shared_ptr<const Bitmap> bitmap = cached.bitmap.lock()) {
+      largest = std::move(bitmap);
     }
-    return bitmap;
+  }
+  return largest;
+}
+
+std::shared_ptr<const ImageState::Ticket> ImageState::FindPending(
+  const DecodeRequest& request) const {
+  for (const Pending& pending : pending_) {
+    // Without the natural size, to fit and to cover a box are not the same yet.
+    if (pending.request.mask == request.mask &&
+        (natural_ || pending.request.cover == request.cover) &&
+        SizeFor(pending.request) == SizeFor(request)) {
+      if (std::shared_ptr<const Ticket> ticket = pending.ticket.lock()) {
+        return ticket;
+      }
+    }
   }
   return nullptr;
 }
 
-std::unique_ptr<Job> ImageState::Start(const DecodeRequest& request) {
-  const bool on_its_way = std::ranges::any_of(pending_, [&](const DecodeRequest& pending) {
-    // Without the natural size, to fit and to cover a box are not the same yet.
-    return pending.mask == request.mask && (natural_ || pending.cover == request.cover) &&
-           SizeFor(pending) == SizeFor(request);
-  });
-  if (failed_ || on_its_way) {
-    return nullptr;
-  }
-  pending_.push_back(request);
-  return std::make_unique<DecodeJob>(weak_from_this(), input_, request);
+std::pair<std::shared_ptr<const ImageState::Ticket>, std::unique_ptr<Job>> ImageState::Start(
+  const DecodeRequest& request) {
+  std::erase_if(pending_, [](const Pending& pending) { return pending.ticket.expired(); });
+  const auto ticket = std::make_shared<Ticket>();
+  pending_.push_back({.request = request, .ticket = ticket});
+  return {ticket, std::make_unique<DecodeJob>(weak_from_this(), input_, request, ticket)};
 }
 
-void ImageState::Complete(const DecodeRequest& request,
+void ImageState::Complete(bool mask, const std::weak_ptr<Ticket>& ticket,
                           std::expected<DecodedImage, Error> decoded) {
-  std::erase_if(pending_, [&](const DecodeRequest& pending) {
-    return pending.mask == request.mask && pending.size == request.size &&
-           pending.cover == request.cover;
+  const std::shared_ptr<Ticket> wanted = ticket.lock();
+  std::erase_if(pending_, [&](const Pending& pending) {
+    const std::shared_ptr<Ticket> other = pending.ticket.lock();
+    return !other || other == wanted;
   });
   if (decoded) {
     natural_ = decoded->natural_size;
@@ -84,10 +109,15 @@ void ImageState::Complete(const DecodeRequest& request,
     const PixelSize size = decoded->bitmap->size();
     // Also drops those that nobody shows any more.
     std::erase_if(cached_, [&](const Cached& cached) {
-      return cached.bitmap.expired() || (cached.size == size && cached.mask == request.mask);
+      return cached.bitmap.expired() || (cached.size == size && cached.mask == mask);
     });
-    cached_.push_back(
-      {.bitmap = decoded->bitmap, .kept = decoded->bitmap, .size = size, .mask = request.mask});
+    cached_.push_back({.bitmap = decoded->bitmap,
+                       .kept = mask ? decoded->bitmap : nullptr,
+                       .size = size,
+                       .mask = mask});
+    if (wanted) {
+      wanted->bitmap = decoded->bitmap;
+    }
   } else {
     failed_ = true;
   }

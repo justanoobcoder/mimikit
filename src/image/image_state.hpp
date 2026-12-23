@@ -43,34 +43,56 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
     return failed_;
   }
 
-  // Returns the image that `request` asks for, for its size in physical pixels or in its natural
-  // one, if it is there. If not,
-  // returns null and, unless one is on its way or it has failed, hands `run` a job that decodes it,
-  // such as for WorkerPool::Queue.
+  // Says that somebody wants an image that is being decoded, and then holds that image.
+  struct Ticket {
+    std::shared_ptr<const Bitmap> bitmap{};
+  };
+
+  struct Answer {
+    // The image, or, while there is a ticket, another size of it to show meanwhile. May be null.
+    std::shared_ptr<const Bitmap> bitmap{};
+    // Set while the image is on its way.
+    std::shared_ptr<const Ticket> ticket{};
+  };
+
+  // Returns the image that `request` asks for, in its size in physical pixels or in the natural
+  // one. If it is not there, hands `run` a job that decodes it, such as for WorkerPool::Queue,
+  // unless one is on its way or decoding has failed.
   //
-  // The caller keeps the bitmap for as long as it shows it: the source only remembers a color
-  // image while someone does, apart from the time until it is first asked for. A mask is small and
-  // stays.
+  // The caller keeps the bitmap for as long as it shows it, as the source does not keep a color
+  // image; a mask is small and stays. It keeps the ticket until its next request: a job whose
+  // ticket nobody holds any more is not run.
   template <typename Run>
-  std::shared_ptr<const Bitmap> Request(const DecodeRequest& request, Run&& run) {
+  Answer Request(const DecodeRequest& request, Run&& run) {
     changes_.get();
     if (std::shared_ptr<const Bitmap> bitmap = Find(request)) {
-      return bitmap;
+      return {.bitmap = std::move(bitmap)};
     }
-    if (std::unique_ptr<Job> job = Start(request)) {
+    Answer answer{.bitmap = StandIn(request.mask)};
+    if (failed_) {
+      return answer;
+    }
+    answer.ticket = FindPending(request);
+    if (!answer.ticket) {
+      auto [ticket, job] = Start(request);
+      answer.ticket = std::move(ticket);
       std::forward<Run>(run)(std::move(job));
     }
-    return nullptr;
+    return answer;
   }
 
  private:
   class DecodeJob;
 
+  struct Pending {
+    DecodeRequest request{};
+    std::weak_ptr<Ticket> ticket{};
+  };
+
   // A decoded bitmap.
   struct Cached {
     std::weak_ptr<const Bitmap> bitmap{};
-    // A mask, or a color image that nobody has asked for yet.
-    std::shared_ptr<const Bitmap> kept{};
+    std::shared_ptr<const Bitmap> kept{};  // Only a mask.
     PixelSize size{};
     bool mask = false;
   };
@@ -78,16 +100,22 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   // The size of the bitmap that answers `request`, once the natural size is known; until then the
   // size wanted, which only tells requests apart.
   std::optional<PixelSize> SizeFor(const DecodeRequest& request) const;
-  std::shared_ptr<const Bitmap> Find(const DecodeRequest& request);
-  std::unique_ptr<Job> Start(const DecodeRequest& request);
-  void Complete(const DecodeRequest& request, std::expected<DecodedImage, Error> decoded);
+  std::shared_ptr<const Bitmap> Find(const DecodeRequest& request) const;
+  // Returns the largest bitmap that somebody still holds, or null.
+  std::shared_ptr<const Bitmap> StandIn(bool mask) const;
+  // Returns the ticket of the job on its way that answers `request`, or null.
+  std::shared_ptr<const Ticket> FindPending(const DecodeRequest& request) const;
+  std::pair<std::shared_ptr<const Ticket>, std::unique_ptr<Job>> Start(
+    const DecodeRequest& request);
+  void Complete(bool mask, const std::weak_ptr<Ticket>& ticket,
+                std::expected<DecodedImage, Error> decoded);
 
   Input input_;
   std::optional<PixelSize> natural_;
   bool scalable_ = false;
   bool failed_ = false;
   std::vector<Cached> cached_;
-  std::vector<DecodeRequest> pending_;  // Those with a job that is not finished.
+  std::vector<Pending> pending_;  // Those with a job that is not finished.
   Signal<int> changes_{0};
 };
 

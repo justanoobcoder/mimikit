@@ -51,6 +51,7 @@ class SourceWidget : public Widget {
       if (value != source_.Peek()) {
         // The old picture goes at once.
         bitmap_.reset();
+        ticket_.reset();
         OnOtherSource();
         source_.set(value);
       }
@@ -64,14 +65,16 @@ class SourceWidget : public Widget {
   detail::ImageState* state() const { return source_.Peek().state(); }
   const std::shared_ptr<const Bitmap>& bitmap() const { return bitmap_; }
 
-  // Takes the bitmap that `request` asks `state` for, if it is there, or else keeps the one before.
+  // Takes the bitmap that `request` asks `state` for, if it is there. Until it is, keeps the one
+  // before, or takes what there is of the image.
   void Request(detail::ImageState& state, const DecodeRequest& request) {
     const detail::UntrackedScope untracked;
-    std::shared_ptr<const Bitmap> bitmap =
+    detail::ImageState::Answer answer =
       state.Request(request, [this](std::unique_ptr<detail::Job> job) { RunJob(std::move(job)); });
-    if (bitmap) {
-      bitmap_ = std::move(bitmap);
+    if (answer.bitmap && (!answer.ticket || !bitmap_)) {
+      bitmap_ = std::move(answer.bitmap);
     }
+    ticket_ = std::move(answer.ticket);
   }
 
   // The source is about to be replaced.
@@ -82,6 +85,8 @@ class SourceWidget : public Widget {
  private:
   Signal<ImageSource> source_{ImageSource()};
   std::shared_ptr<const Bitmap> bitmap_;  // Kept while it is shown.
+  // Of the bitmap that is on its way; without it, the job is not run.
+  std::shared_ptr<const detail::ImageState::Ticket> ticket_;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> source_effect_;
   std::optional<Effect> state_effect_;

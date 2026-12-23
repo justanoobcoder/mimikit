@@ -15,6 +15,7 @@
 #include <png.h>
 
 #include "core/pixel_size.hpp"
+#include "image/image_state.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "scene/bitmap.hpp"
@@ -316,6 +317,33 @@ TEST_CASE("an icon is a mask of its square in the color of the text") {
 
   window.root.set_theme(kDarkTheme);
   CHECK(Shown(window).color == kDarkTheme.text);
+}
+
+TEST_CASE("an image without a size that is shown smaller does not keep the large one") {
+  const ImageSource source = Png(800, 400);
+  TestWindow window(Column({.align = Align::kStart}, Image(source)));
+  window.Paint();
+  window.host.RunJobs();
+  // The large one is shown until the smaller one arrives.
+  std::vector<Picture> pictures = Pictures(window.Paint());
+  REQUIRE(pictures.size() == 1);
+  CHECK(pictures.front().bitmap->size() == PixelSize{800, 400});
+  const std::weak_ptr large = pictures.front().bitmap;
+  pictures = Pictures(Settle(window));
+  REQUIRE(pictures.size() == 1);
+  CHECK(pictures.front().bitmap->size() == PixelSize{200, 100});
+  CHECK(large.expired());
+}
+
+TEST_CASE("images that are gone before their turn are not decoded") {
+  const Signal<bool> shown(true);
+  const ImageSource source = ImageSource::Bytes("broken");
+  TestWindow window(Column({}, If(shown, [source] { return Image(source); })));
+  window.Paint();
+  shown.set(false);
+  window.Paint();
+  CHECK(window.host.RunJobs() == 1);
+  CHECK_FALSE(source.state()->failed());
 }
 
 TEST_CASE("an icon is decoded in the physical pixels it covers, and placed on whole ones") {

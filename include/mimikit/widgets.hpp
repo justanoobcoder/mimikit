@@ -179,9 +179,9 @@ struct ImageOptions {
 
 // Shows the image of `source`: an ImageSource, or a signal, computed or function that gives one.
 // It is decoded on a worker when it is first painted, at the size it is shown at, so an image that
-// is scrolled out of view costs nothing. A failure is not an error of the app. When `source` gives
-// another image, the old one goes at once. An empty one shows nothing. In a Row that is short of
-// room, it shrinks down to nothing.
+// has not been scrolled into view yet costs nothing. A failure is not an error of the app. When
+// `source` gives another image, the old one goes at once. An empty one shows nothing. In a Row that
+// is short of room, it shrinks down to nothing.
 //
 // Keep the ImageSource: each one is decoded for itself, so a function that makes a new one does so
 // every time it is called.

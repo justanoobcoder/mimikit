@@ -531,15 +531,23 @@ TEST_CASE("only regular files are read") {
 struct Jobs {
   std::vector<std::unique_ptr<detail::Job>> waiting;
   int started = 0;
+  std::vector<std::shared_ptr<const detail::ImageState::Ticket>> tickets;
 
+  // Returns the image if it is there. Until then, holds the ticket.
   std::shared_ptr<const Bitmap> Request(const ImageSource& source,
                                         std::optional<PixelSize> size = std::nullopt,
                                         bool mask = false) {
-    return source.state()->Request({.size = size, .mask = mask},
-                                   [this](std::unique_ptr<detail::Job> job) {
-                                     ++started;
-                                     waiting.push_back(std::move(job));
-                                   });
+    auto [bitmap, ticket] = source.state()->Request({.size = size, .mask = mask},
+                                                    [this](std::unique_ptr<detail::Job> job) {
+                                                      ++started;
+                                                      waiting.push_back(std::move(job));
+                                                    });
+    if (!ticket) {
+      tickets.clear();
+      return bitmap;
+    }
+    tickets.push_back(std::move(ticket));
+    return nullptr;
   }
 
   // As WorkerPool does: on another thread, then back on this one.
@@ -632,6 +640,40 @@ TEST_CASE("a color image is freed with the last that shows it, a mask stays") {
   CHECK_FALSE(weak_mask.expired());
   CHECK(jobs.Request(source) == nullptr);
   CHECK(jobs.started == 3);
+}
+
+TEST_CASE("a job that nobody waits for any more is not run") {
+  const ImageSource source = ImageSource::File("/nonexistent/image.png");
+  Jobs jobs;
+  jobs.Request(source);
+  jobs.tickets.clear();
+  // Asked for again before the first job came to its turn.
+  jobs.Request(source);
+  CHECK(jobs.started == 2);
+  jobs.tickets.clear();
+  jobs.Finish();
+  CHECK_FALSE(source.state()->failed());
+  jobs.Request(source);
+  CHECK(jobs.started == 3);
+  jobs.Finish();
+  CHECK(source.state()->failed());
+}
+
+TEST_CASE("a color image that arrived lives as long as its ticket, and stands in for other sizes") {
+  const ImageSource source = PngSource(40);
+  Jobs jobs;
+  jobs.Request(source);
+  jobs.Finish();
+  REQUIRE(jobs.tickets.size() == 1);
+  const std::weak_ptr<const Bitmap> large = jobs.tickets.front()->bitmap;
+  const auto ignore = [](std::unique_ptr<detail::Job> /*job*/) {};
+  detail::ImageState::Answer answer = source.state()->Request({.size = PixelSize{10, 10}}, ignore);
+  CHECK(answer.ticket != nullptr);
+  CHECK(answer.bitmap == large.lock());
+  jobs.tickets.clear();
+  CHECK_FALSE(large.expired());
+  answer = {};
+  CHECK(large.expired());
 }
 
 TEST_CASE("a failure is remembered") {

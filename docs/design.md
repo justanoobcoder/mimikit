@@ -274,6 +274,11 @@ linking, and `demo/hello`, which includes every public header, 2.1 s, now just o
 three `ListView`s, takes 4.2 s. Idle at scale 1.25, it used no CPU and sent no request in 2 s, with a peak memory of
 125 MiB.
 
+Measured at milestone 9, with a debug build: clean build of the library 16.3 s; rebuilding `demo/form` 1.6 s with
+linking, and `demo/hello` 2.0 s. `demo/inbox` takes 3.9 s, over the budget for the same reason as `demo/files`. Idle at
+scale 1.25, it used no CPU and sent no request in 3 s, with a peak memory of 126 MiB. The input method typed correctly in all four
+modes in its search field, at scale 1 and 1.25.
+
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend

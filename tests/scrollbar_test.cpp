@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -313,6 +314,25 @@ TEST_CASE("the end of a drag in the popup of a Select chooses nothing") {
     CHECK(chosen.Peek() == -1);
     CHECK(window.host.popups_closed == 0);
   }
+}
+
+TEST_CASE("a list that is emptied during a drag starts at the top when it is filled again") {
+  std::vector<int> many(50);
+  std::iota(many.begin(), many.end(), 0);
+  const Signal<std::vector<int>> items(many);
+  TestWindow window(ListView(
+    items, [](int item) { return item; },
+    [](const Signal<int>& item) { return Text(std::to_string(item.get())); }));
+  window.Paint();
+  const Rect top = Indicator(window.Paint());
+  Press(window, kBar, 10);
+  Move(window, kBar, 60);
+  items.set({});
+  window.Paint();
+  Release(window, kBar, 60);
+  items.set(many);
+  window.Paint();
+  CHECK(Indicator(window.Paint()).y == top.y);
 }
 
 }  // namespace

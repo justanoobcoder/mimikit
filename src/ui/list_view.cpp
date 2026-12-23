@@ -204,6 +204,7 @@ class ListWidget : public Widget {
       back_ = 0;
       layout.Finish(1, 0);
       can_scroll_ = false;
+      jump_.reset();  // The place was one among rows that are gone.
       return;
     }
     anchor_ = std::min(anchor_, count - 1);

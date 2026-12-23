@@ -69,6 +69,12 @@ void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   }
 }
 
+// Returns the widget with this id in `list`, or null.
+Widget* FindIn(const std::vector<Widget*>& list, uint64_t id) {
+  const auto found = std::ranges::find(list, id, &Widget::id);
+  return found != list.end() ? *found : nullptr;
+}
+
 // Returns where `area`, relative to the top left corner of `widget`, is in the window. Without one,
 // where the bounds of the widget are.
 Rect PlaceOfArea(const Widget& widget, const std::optional<Rect>& area) {
@@ -755,8 +761,7 @@ void Root::CloseLayers(const Widget& removed) {
 Widget* Root::Find(uint64_t id) const {
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
-  const auto found = std::ranges::find(tree, id, &Widget::id);
-  return found != tree.end() ? *found : nullptr;
+  return FindIn(tree, id);
 }
 
 void Root::Restore(const Below& below, const Widget& removed) {
@@ -1023,11 +1028,11 @@ Root::TextNode Root::FindText(AccessibleId id) const {
   for (const Layer& layer : layers_) {
     CollectTree(*layer.top, all);
   }
-  const auto found = std::ranges::find(all, id.widget, &Widget::id);
-  if (found == all.end() || id.part != 0) {
+  const Widget* const found = id.part == 0 ? FindIn(all, id.widget) : nullptr;
+  if (found == nullptr) {
     return {};
   }
-  return {.widget = *found, .text = (*found)->accessible_text()};
+  return {.widget = found, .text = found->accessible_text()};
 }
 
 std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId id) const {
@@ -1131,12 +1136,12 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     default:
       return false;
   }
+    case Kind::kSetText:
   // Not the text that the action is for: its offsets are from before a composition ends.
   if (focused_ != nullptr && (!edits_text || focused_ != widget)) {
     focused_->FinishEdit();  // As for a shortcut: the app may read the text now.
   }
   return list != nullptr ? list->OnItemAction(child, action) : widget->OnAction(action);
-    case Kind::kSetText:
 }
 
 }  // namespace mimikit

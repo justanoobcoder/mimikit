@@ -171,12 +171,7 @@ class TextAreaWidget : public TextEditBase {
     ShowCaret();
   }
 
-  void Describe(AccessibleNode& node) const override {
-    TextEditBase::Describe(node);
-    if (node.name.empty()) {
-      node.name = placeholder_.text();
-    }
-  }
+  const std::string& placeholder() const override { return placeholder_.text(); }
 
   Rect GetTextBounds(TextRange range) const override {
     if (!Update()) {

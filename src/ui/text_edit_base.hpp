@@ -49,6 +49,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void OnTextInputLost() override { FinishPreedit(); }
   void FinishEdit() override;
   void OnPaste(std::string_view text) override;
+  // Names a field without a name of its own.
+  virtual const std::string& placeholder() const = 0;
   void Describe(AccessibleNode& node) const override;
   const WidgetText* accessible_text() const override { return password() ? nullptr : this; }
   bool OnAction(const AccessibleAction& action) override;

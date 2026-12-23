@@ -94,7 +94,7 @@ void TextEditBase::OnPaste(std::string_view text) {
 }
 
 void TextEditBase::Describe(AccessibleNode& node) const {
-  node.name = name_.text();
+  node.name = name_.text().empty() ? placeholder() : name_.text();
   node.states.disabled = disabled_;
   node.states.editable = true;
   node.states.multiline = multiline();

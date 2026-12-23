@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -475,6 +476,21 @@ TEST_CASE("a press that rests at the edge of a Scroll does not scroll it") {
   Send(*scrolled.window, PointerAction::kMove, 2, 99);
   scrolled.Run(10);
   CHECK(scrolled.view->scroll_offset().y == 0);
+}
+
+TEST_CASE("only the selected lines in view are highlighted") {
+  Scrolled scrolled;
+  TestWindow& window = *scrolled.window;
+  Press(window, 1, Row(0));
+  Release(window, 1, Row(0));
+  Down(window, Key::kA, kControl);
+  const auto in_view = static_cast<size_t>(std::ceil(100 / LineHeight()));
+  CHECK(Filled(window.Paint(), kLightTheme.selection).size() <= in_view);
+  // Also after the view moved, where other lines are in it.
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 200}});
+  const size_t after = Filled(window.Paint(), kLightTheme.selection).size();
+  CHECK(after > 0);
+  CHECK(after <= in_view + 1);
 }
 
 TEST_CASE("a press on selectable text in a list row does not select the row") {

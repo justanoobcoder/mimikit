@@ -355,14 +355,19 @@ class SelectableText final : public TextBase<MenuOwner> {
     const std::span<const TextLine> lines = layout()->lines();
     for (size_t i = 0; i < lines.size(); ++i) {
       const TextLine& line = lines[i];
-      if (selected.begin >= line.end || selected.end <= line.begin) {
+      const Rect strip{.x = bounds().x,
+                       .y = bounds().y + line.baseline - line.ascent,
+                       .width = bounds().width,
+                       .height = line.ascent + line.descent};
+      // Finding the letters of a line costs, so not for one that is scrolled away.
+      if (selected.begin >= line.end || selected.end <= line.begin || !painter.Visible(strip)) {
         continue;
       }
       for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
         painter.DrawRect({.rect = {.x = bounds().x + span.left,
-                                   .y = bounds().y + line.baseline - line.ascent,
+                                   .y = strip.y,
                                    .width = span.right - span.left,
-                                   .height = line.ascent + line.descent},
+                                   .height = strip.height},
                           .fill = painter.theme().selection});
       }
     }

@@ -151,7 +151,7 @@ class ListWidget : public Widget {
 
   bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
 
-  bool CanScroll(Point delta) const override { return CanScrollBy(delta.y); }
+  bool CanScroll(Point delta) const override { return delta.y != 0 && CanScrollBy(delta.y); }
 
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || HasCommandModifier(event.modifiers) || rows_->count() == 0) {

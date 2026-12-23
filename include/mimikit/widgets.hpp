@@ -30,8 +30,8 @@ struct TextOptions {
   std::optional<float> size{};
   // 100 (thin) to 900 (black), as in OpenType and CSS.
   int weight = 400;
-  // A color, or a signal, computed or function that gives one. Without it, the color of the style.
-  std::optional<Prop<Color>> color{};
+  // A Color or a ThemeColor, or a function that gives one. Without it, the color of the style.
+  std::optional<Prop<ThemedColor>> color{};
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
@@ -193,9 +193,8 @@ Element Image(Prop<ImageSource> source, ImageOptions options = {});
 struct IconOptions {
   // The width and the height.
   float size = 16;
-  // A color, or a signal, computed or function that gives one. Without it, that of the text around
-  // the icon.
-  std::optional<Prop<Color>> color{};
+  // As for a Text. Without it, that of the text around the icon.
+  std::optional<Prop<ThemedColor>> color{};
 };
 
 // A square that shows the shape of an image in one color: only its alpha counts, so the colors in

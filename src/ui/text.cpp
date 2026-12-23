@@ -9,6 +9,7 @@
 #include "text/text_layout.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -23,7 +24,8 @@ class TextWidget : public Widget {
     // The effects only store what they read: the text is shaped when it is laid out.
     Follow(text_effect_, std::move(text), [this](std::string value) { SetText(std::move(value)); });
     if (options.color) {
-      Follow(color_effect_, *std::move(options.color), [this](Color value) { SetColor(value); });
+      Follow(color_effect_, *std::move(options.color),
+             [this](ThemedColor value) { SetColor(value); });
     }
   }
 
@@ -38,7 +40,7 @@ class TextWidget : public Widget {
   void Paint(Painter& painter) override {
     if (layout_) {
       painter.DrawText(*layout_, {.x = bounds().x, .y = bounds().y},
-                       color_.value_or(painter.text_color()));
+                       color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
     }
   }
 
@@ -75,7 +77,7 @@ class TextWidget : public Widget {
     RequestLayout();
   }
 
-  void SetColor(Color color) {
+  void SetColor(ThemedColor color) {
     if (color == color_) {
       return;
     }
@@ -110,8 +112,8 @@ class TextWidget : public Widget {
   const TextStyle style_;
   const int max_lines_;
   std::string text_;
-  std::optional<Color> color_;  // The one of the app; without it, that of the theme.
-  bool outdated_ = true;        // `prepared_` does not show `text_`.
+  std::optional<ThemedColor> color_;  // The one of the app; without it, that of the theme.
+  bool outdated_ = true;              // `prepared_` does not show `text_`.
   std::optional<PreparedText> prepared_;
   std::optional<TextLayout> layout_;
   std::optional<float> wrapped_at_;

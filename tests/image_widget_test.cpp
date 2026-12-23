@@ -388,7 +388,7 @@ TEST_CASE("an icon is decoded in the physical pixels it covers, and placed on wh
 }
 
 TEST_CASE("an icon takes the color of the app and follows it") {
-  const Signal<Color> color(kRed);
+  const Signal<ThemedColor> color(kRed);
   TestWindow window(InRow(Icon(Wide(), {.color = color})));
   CHECK(Shown(window).color == kRed);
   color.set(Color{.blue = 1});

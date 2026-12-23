@@ -102,8 +102,8 @@ An input-method bug fix starts with a unit test that replays the event sequence.
 Google C++ Style with the user's deviations (`~/.claude/rules/cpp-style.md`), checked by `.clang-format` (100 columns)
 and `.clang-tidy`. Built with `-fno-exceptions -fno-rtti`; anything that can fail returns `std::expected`.
 
-- Two deliberate exceptions: `Prop<T>` has implicit constructors (`NOLINT(google-explicit-constructor)`), and
-  `Signal<T>` holds a `std::shared_ptr`.
+- Two deliberate exceptions: `Prop<T>` and `ThemedColor` have implicit constructors
+  (`NOLINT(google-explicit-constructor)`), and `Signal<T>` holds a `std::shared_ptr`.
 - In structs meant for designated initializers, every member has an initializer (`Color fill{};`). Otherwise
   `{.gap = 12}` warns about the omitted members under `-Wextra`, also in the code of apps.
 - clang-tidy accepts any `snake_case` method, because it cannot recognise accessors. Only accessors and mutators may

@@ -38,6 +38,12 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CAPTURE(under.blue);
       CHECK(Contrast(theme.text, under) >= 4.5F);
     }
+    for (const Color under : {theme.background, theme.sidebar, theme.card}) {
+      CAPTURE(under.red);
+      CHECK(Contrast(theme.text, under) >= 4.5F);
+      CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+      CHECK(Contrast(theme.accent, under) >= 3);
+    }
     // Marks need less than text.
     for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
       CHECK(Contrast(theme.on_accent, fill) >= 3);
@@ -96,6 +102,24 @@ TEST_CASE("another theme repaints the widgets with its colors and lays nothing o
   CHECK(probe->measures() == measures);
   CHECK(probe->arranges() == arranges);
   CHECK(window.fonts.matches == matches);
+}
+
+TEST_CASE("a text in a color of the theme follows the theme, and a function can choose another") {
+  const Signal<bool> off{false};
+  TestWindow window(Column({}, Text("note", {.color = ThemeColor::kSecondaryText}),
+                           Text("setting", {.color = [off] {
+                                  return off.get() ? ThemeColor::kDisabledText : ThemeColor::kText;
+                                }})));
+  CHECK(TextColors(window.Paint(200, 300)) ==
+        std::vector{kLightTheme.secondary_text, kLightTheme.text});
+
+  window.root.set_theme(kDarkTheme);
+  CHECK(TextColors(window.Paint(200, 300)) ==
+        std::vector{kDarkTheme.secondary_text, kDarkTheme.text});
+
+  off.set(true);
+  CHECK(TextColors(window.Paint(200, 300)) ==
+        std::vector{kDarkTheme.secondary_text, kDarkTheme.disabled_text});
 }
 
 }  // namespace

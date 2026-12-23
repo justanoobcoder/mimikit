@@ -16,6 +16,7 @@
 #include "text/text_layout.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -251,7 +252,7 @@ class IconWidget final : public SourceWidget {
  public:
   IconWidget(Prop<ImageSource> source, IconOptions options) : size_(options.size) {
     if (options.color) {
-      Follow(color_effect_, *std::move(options.color), [this](Color value) {
+      Follow(color_effect_, *std::move(options.color), [this](ThemedColor value) {
         if (value != color_) {
           color_ = value;
           RequestPaint();
@@ -286,7 +287,7 @@ class IconWidget final : public SourceWidget {
                          .y = square.y + middle(box.height, shown.height),
                          .width = static_cast<float>(shown.width) / painter.scale(),
                          .height = static_cast<float>(shown.height) / painter.scale()},
-                        color_.value_or(painter.text_color()));
+                        color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
   }
 
  protected:
@@ -304,7 +305,7 @@ class IconWidget final : public SourceWidget {
 
  private:
   const float size_;
-  std::optional<Color> color_;  // The one of the app; without it, that of the text.
+  std::optional<ThemedColor> color_;  // The one of the app; without it, that of the text.
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> color_effect_;
 };

@@ -322,7 +322,8 @@ hands that memory to the one above.
 
 The colors are in a `Theme` (`src/ui/theme.hpp`), with a light and a dark one; the sizes are in `style.hpp`. A widget
 picks its colors in `Paint`, through `Painter::theme`, and keeps none that depend on it, so `Root::set_theme` only asks
-for a repaint. A `Text` without a color from the app takes `Painter::text_color`, which is the theme's unless the widget
+for a repaint. An app names a color of the theme by a `ThemeColor`; a `Text` or an `Icon` keeps that name and `Resolve`
+looks it up in `Paint`. One without a color from the app takes `Painter::text_color`, which is the theme's unless the widget
 around it sets another, as a disabled `Button` does.
 
 `AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,

@@ -456,7 +456,7 @@ TEST_CASE("an equal value changes nothing") {
 }
 
 TEST_CASE("a new color only paints") {
-  const Signal<Color> color(Color{});
+  const Signal<ThemedColor> color(Color{});
   Box label(Text("a", {.color = color}));
   const Probe* probe = label.probe;
   TestWindow window(Column({}, std::move(label.element)));

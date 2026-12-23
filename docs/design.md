@@ -116,7 +116,8 @@ int main() {
 Google C++ Style: `PascalCase` functions, `snake_case` accessors and fields, `kConstant`, `.hpp` with
 `MIMIKIT_<PATH>_HPP_` guards, no exceptions, no RTTI, no `using namespace`. Two exceptions, both needed by the API:
 
-- The constructors of `Prop<T>` are implicit, or `.label = "Clear"` would not compile.
+- The constructors of `Prop<T>` and `ThemedColor` are implicit, or `.label = "Clear"` and `.color = kRed` would not
+  compile.
 - `Signal<T>` uses `std::shared_ptr`, because widgets and callbacks share the value and none of them outlives the
   others in a fixed order.
 

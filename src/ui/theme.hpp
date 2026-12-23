@@ -9,6 +9,7 @@ namespace mimikit {
 struct Theme {
   Color background{};  // Of a window.
   Color text{};
+  Color secondary_text{};
   Color disabled_text{};
 
   Color button{};
@@ -34,12 +35,18 @@ struct Theme {
   Color surface{};  // Background of a dialog or a popup.
   Color surface_border{};
 
+  // For the app, which picks them as a ThemeColor.
+  Color sidebar{};
+  Color card{};
+  Color border{};
+
   bool operator==(const Theme&) const = default;
 };
 
 inline constexpr Theme kLightTheme{
   .background = {.red = 0.96F, .green = 0.96F, .blue = 0.97F},
   .text = {.red = 0.11F, .green = 0.11F, .blue = 0.13F},
+  .secondary_text = {.red = 0.38F, .green = 0.38F, .blue = 0.41F},
   .disabled_text = {.red = 0.58F, .green = 0.58F, .blue = 0.61F},
   .button = {.red = 0.89F, .green = 0.89F, .blue = 0.91F},
   .button_hovered = {.red = 0.85F, .green = 0.85F, .blue = 0.88F},
@@ -60,11 +67,15 @@ inline constexpr Theme kLightTheme{
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
   .surface = {.red = 1, .green = 1, .blue = 1},
   .surface_border = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
+  .sidebar = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
+  .card = {.red = 1, .green = 1, .blue = 1},
+  .border = {.red = 0.86F, .green = 0.86F, .blue = 0.88F},
 };
 
 inline constexpr Theme kDarkTheme{
   .background = {.red = 0.12F, .green = 0.12F, .blue = 0.13F},
   .text = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
+  .secondary_text = {.red = 0.68F, .green = 0.68F, .blue = 0.7F},
   .disabled_text = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
   .button = {.red = 0.23F, .green = 0.23F, .blue = 0.25F},
   .button_hovered = {.red = 0.27F, .green = 0.27F, .blue = 0.3F},
@@ -85,7 +96,13 @@ inline constexpr Theme kDarkTheme{
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},
   .surface = {.red = 0.18F, .green = 0.18F, .blue = 0.2F},
   .surface_border = {.red = 0.32F, .green = 0.32F, .blue = 0.35F},
+  .sidebar = {.red = 0.15F, .green = 0.15F, .blue = 0.16F},
+  .card = {.red = 0.17F, .green = 0.17F, .blue = 0.18F},
+  .border = {.red = 0.24F, .green = 0.24F, .blue = 0.26F},
 };
+
+// Returns what `color` is in `theme`.
+Color Resolve(const Theme& theme, const ThemedColor& color);
 
 }  // namespace mimikit
 

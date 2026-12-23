@@ -92,7 +92,8 @@ struct ClickableOptions {
 //                 ui::Text("Folders", {.size = 11}))
 Element Clickable(ClickableOptions options, Element child);
 
-// When a Scroll or a ListView whose content does not fit shows the indicator of its position.
+// When a Scroll, a ListView or a TextArea whose content does not fit shows the indicator of its
+// position.
 enum class ScrollbarMode : uint8_t {
   kAlways,
   // While the keyboard focus of the window is in it, the pointer is over it, or it scrolls. A
@@ -989,8 +990,8 @@ struct MenuItem {
 //
 // `items` is called each time the menu is about to open, on the UI thread, and what it reads is not
 // followed. An empty list opens nothing, and then a ContextMenu around this one is asked, as if
-// this one were not there. Of nested ones the innermost with items opens. A TextField has a menu of
-// its own, which comes before this one, unless the field is disabled.
+// this one were not there. Of nested ones the innermost with items opens. A TextField and a
+// TextArea have a menu of their own, which comes before this one, unless they are disabled.
 //
 // Around a ListView, the menu is that of rows without one of their own, and a press selects the row
 // first. For a menu of each row, `builder` of the ListView returns a ContextMenu around the row:

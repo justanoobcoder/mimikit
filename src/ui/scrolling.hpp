@@ -1,7 +1,7 @@
 #ifndef MIMIKIT_UI_SCROLLING_HPP_
 #define MIMIKIT_UI_SCROLLING_HPP_
 
-// What Scroll and ListView share.
+// What Scroll, ListView and TextArea share.
 
 #include <chrono>
 #include <optional>
@@ -38,10 +38,10 @@ std::optional<float> KeyDistance(Key key, float height);
 // Draws the ring of the keyboard focus inside the edges of `bounds`.
 void PaintFocusRing(Painter& painter, const Rect& bounds);
 
-// The position indicator at the right edge of a Scroll or a ListView. While the content does not
-// fit, it takes the pointer on a strip there, wider than itself: the indicator can be dragged, and
-// a press beside it on the strip scrolls a page towards the pointer. It only turns events into what
-// the view is to do; where the content is stays the view's business.
+// The position indicator at the right edge of a Scroll, a ListView or a TextArea. While the content
+// does not fit, it takes the pointer on a strip there, wider than itself: the indicator can be
+// dragged, and a press beside it on the strip scrolls a page towards the pointer. It only turns
+// events into what the view is to do; where the content is stays the view's business.
 class Scrollbar {
  public:
   // What a pointer event asks of the view.

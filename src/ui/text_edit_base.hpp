@@ -114,8 +114,9 @@ class TextEditBase : public MenuOwner, public TextInputClient {
 
   // Whether the input method has a caret in its preedit, rather than a selection or nothing.
   bool PreeditCaretShown() const;
-  // Draws the background and the border or focus ring of a widget that is framed. To be called by
-  // every Paint.
+  // Draws the background and the border or focus ring of a widget that is framed. Every Paint must
+  // call it, also without a frame: it ends the time in which what the app sets is an answer to the
+  // last edit, and later values would not be undo steps of their own.
   void PaintFrame(Painter& painter);
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 

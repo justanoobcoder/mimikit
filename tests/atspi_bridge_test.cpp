@@ -41,18 +41,22 @@ struct UnrefMessage {
 };
 using Message = std::unique_ptr<sd_bus_message, UnrefMessage>;
 
-// The registry, which can ask the application.
+// The registry, which hears every event and can ask the application.
 class FakeRegistry {
  public:
   explicit FakeRegistry(const PrivateBus& bus) : peer_(bus.address(), "org.a11y.atspi.Registry") {
     REQUIRE(sd_bus_add_object(peer_.bus(), nullptr, "/org/a11y/atspi/accessible/root", &HandleEmbed,
                               this) >= 0);
+    REQUIRE(sd_bus_add_match(peer_.bus(), nullptr,
+                             "type='signal',path_namespace='/org/a11y/atspi/accessible'",
+                             &HandleEvent, this) >= 0);
   }
 
   void Process() const { peer_.Process(); }
   sd_bus* bus() const { return peer_.bus(); }
 
-  std::string app;  // The bus name of the application, once it was embedded.
+  std::string app;                  // The bus name of the application, once it was embedded.
+  std::vector<std::string> events;  // Each as "OBJECT Member:detail:detail1=value".
 
  private:
   static int HandleEmbed(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
@@ -68,6 +72,32 @@ class FakeRegistry {
     const char* own = nullptr;
     REQUIRE(sd_bus_get_unique_name(registry->bus(), &own) >= 0);
     return sd_bus_reply_method_return(call, "(so)", own, path);
+  }
+
+  static int HandleEvent(sd_bus_message* event, void* data, sd_bus_error* /*error*/) {
+    const std::string_view path = sd_bus_message_get_path(event);
+    const char* detail = nullptr;
+    int32_t detail1 = 0;
+    int32_t detail2 = 0;
+    CHECK(std::string_view(sd_bus_message_get_signature(event, 1)) == "siiva{sv}");
+    REQUIRE(sd_bus_message_read(event, "sii", &detail, &detail1, &detail2) > 0);
+    std::string text = std::string(path.substr(path.rfind('/') + 1)) + " " +
+                       sd_bus_message_get_member(event) + ":" + detail + ":" +
+                       std::to_string(detail1);
+    char type = 0;
+    const char* contents = nullptr;
+    REQUIRE(sd_bus_message_peek_type(event, &type, &contents) > 0);
+    const char* name = nullptr;
+    const char* value = nullptr;
+    if (std::string_view(contents) == "s") {
+      REQUIRE(sd_bus_message_read(event, "v", "s", &value) > 0);
+      text += std::string("=") + value;
+    } else if (std::string_view(contents) == "(so)") {
+      REQUIRE(sd_bus_message_read(event, "v", "(so)", &name, &value) > 0);
+      text += "=" + std::string(value).substr(std::string_view(value).rfind('/') + 1);
+    }
+    static_cast<FakeRegistry*>(data)->events.push_back(std::move(text));
+    return 0;
   }
 
   const Peer peer_;
@@ -206,6 +236,7 @@ struct App {
     Settle();
   }
   void Change() {
+    registry->events.clear();
     window->AccessibleChanged();
     Settle();
   }
@@ -262,6 +293,8 @@ struct App {
   Source source;
   std::unique_ptr<PlatformWindow> window;
 };
+
+using Events = std::vector<std::string>;
 
 std::string ReadReference(const Message& reply) {
   const char* name = nullptr;
@@ -431,9 +464,12 @@ TEST_CASE("what assistive technology asks for is performed") {
 TEST_CASE("an action may take the window away") {
   App app;
   app.Show();
+  app.registry->events.clear();
   app.source.on_perform = [&] { app.window->DetachDelegate(); };
   CHECK(ReadBool(app.Call(PathTo("1_7_0"), "org.a11y.atspi.Action", "DoAction", "i", 0)));
   app.Settle();
+  CHECK(app.registry->events ==
+        Events{"1_0_0 Destroy::0=Mail", "root ChildrenChanged:remove:0=1_0_0"});
   CHECK(app.Get<int32_t>("root", kAccessible, "ChildCount", "i") == 0);
   const int reads = app.source.reads;
   app.window->AccessibleChanged();
@@ -477,6 +513,29 @@ TEST_CASE("bad requests get an error") {
   CHECK(app.source.performed.empty());
 }
 
+TEST_CASE("changes are read once for each turn, and told") {
+  App app;
+  app.Show();
+  CHECK(app.registry->events == Events{"root ChildrenChanged:add:0=1_0_0", "1_0_0 Create::0=Mail"});
+  const int reads = app.source.reads;
+  app.source.tree.active = true;
+  app.source.tree.nodes[1].name = "Sending";
+  app.window->AccessibleChanged();
+  app.window->AccessibleChanged();
+  app.Change();
+  CHECK(app.source.reads == reads + 1);
+  CHECK(app.registry->events == Events{"1_7_0 PropertyChange:accessible-name:0=Sending",
+                                       "1_0_0 Activate::0=Mail", "1_0_0 StateChanged:active:1",
+                                       "1_7_0 StateChanged:focused:1"});
+
+  app.source.tree.nodes.pop_back();
+  app.Change();
+  CHECK(app.registry->events == Events{"1_9_0 ChildrenChanged:remove:1=1_9_2"});
+  // Nothing new, nothing told.
+  app.Change();
+  CHECK(app.registry->events.empty());
+}
+
 TEST_CASE("a request sees what has just changed") {
   App app;
   app.Show();
@@ -486,6 +545,33 @@ TEST_CASE("a request sees what has just changed") {
   };
   CHECK(ReadBool(app.Call(PathTo("1_7_0"), "org.a11y.atspi.Action", "DoAction", "i", 0)));
   CHECK(app.GetString("1_7_0", kAccessible, "Name") == "Sent");
+}
+
+TEST_CASE("the focus goes from one window to another") {
+  App app;
+  app.source.tree.active = true;
+  app.Show();
+  Delegate delegate;
+  Source other;
+  auto made = app.platform->CreateWindow({.size = {100, 100}}, &delegate);
+  REQUIRE(made);
+  const std::unique_ptr<PlatformWindow> second = std::move(*made);
+  app.registry->events.clear();
+  other.tree = {.nodes = {{.role = Role::kWindow, .name = "Second"}}, .active = true};
+  second->SetAccessibleSource(&other);
+  app.source.tree.active = false;
+  app.Change();
+  CHECK(app.registry->events == Events{"root ChildrenChanged:add:1=2_0_0", "2_0_0 Create::0=Second",
+                                       "1_0_0 Deactivate::0=Mail", "1_0_0 StateChanged:active:0",
+                                       "1_7_0 StateChanged:focused:0", "2_0_0 Activate::0=Second",
+                                       "2_0_0 StateChanged:active:1"});
+  // The first closes, so the other one moves up.
+  app.registry->events.clear();
+  app.window.reset();
+  app.Settle();
+  CHECK(app.registry->events ==
+        Events{"1_0_0 Destroy::0=Mail", "root ChildrenChanged:remove:0=1_0_0"});
+  CHECK(ReadReference(app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 0)) == "2_0_0");
 }
 
 }  // namespace

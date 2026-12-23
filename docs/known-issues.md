@@ -70,7 +70,7 @@ In no order.
   selected.
 - **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
   something, such as a magnifier, miss it unless the window is in the corner.
-- **No event tells what changed.** A client that asks gets the right answer.
+- **No event tells that something moved** (`BoundsChanged`). A client that asks gets the right place.
 - **An app is lost to screen readers if only the registry restarts** (`at-spi2-registryd`), until accessibility is
   turned off and on or the app starts again.
 - **Clients read one object at a time**, as there is no `org.a11y.atspi.Cache`. libatspi and Orca do without it.

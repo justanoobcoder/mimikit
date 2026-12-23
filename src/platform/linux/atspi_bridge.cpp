@@ -16,7 +16,9 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <systemd/sd-bus.h>
@@ -681,7 +683,7 @@ void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool p
     if (known->source == source) {
       return;
     }
-    windows_.erase(known);
+    Remove(static_cast<size_t>(known - windows_.begin()));
   }
   if (source == nullptr) {
     return;
@@ -797,13 +799,98 @@ bool AtspiBridge::Perform(const Target& target, const AccessibleAction& action) 
   return target.window->source->Perform(id, action);
 }
 
+void AtspiBridge::Emit(const std::string& path, const AtspiEvent& event, uint64_t window) {
+  sd_bus_message* made = nullptr;
+  if (sd_bus_message_new_signal(bus_->get(), &made, path.c_str(), event.interface, event.member) <
+      0) {
+    return;
+  }
+  const std::unique_ptr<sd_bus_message, UnrefMessage> signal(made);
+  const auto append_value = [&]<typename T>(const T& value) {
+    if constexpr (std::is_same_v<T, std::string>) {
+      return sd_bus_message_append(made, "v", "s", value.c_str());
+    } else if constexpr (std::is_same_v<T, AccessibleId>) {
+      const char* name = nullptr;
+      const int result = sd_bus_get_unique_name(bus_->get(), &name);
+      return result < 0
+               ? result
+               : sd_bus_message_append(made, "v", "(so)", name, PathOf(window, value).c_str());
+    } else if constexpr (std::is_same_v<T, double>) {
+      return sd_bus_message_append(made, "v", "d", value);
+    } else if constexpr (std::is_same_v<T, uint32_t>) {
+      return sd_bus_message_append(made, "v", "u", value);
+    } else {
+      return sd_bus_message_append(made, "v", "i", value);
+    }
+  };
+  // The last part is reserved, and empty. A signal that cannot be sent is lost: nobody could be
+  // told.
+  if (sd_bus_message_append(made, "sii", event.detail, event.detail1, 0) >= 0 &&
+      std::visit(append_value, event.value) >= 0 && sd_bus_message_append(made, "a{sv}", 0) >= 0) {
+    static_cast<void>(sd_bus_message_send(made));
+  }
+}
+
+void AtspiBridge::EmitRootChild(const char* detail, size_t index, uint64_t window) {
+  Emit(kRootPath,
+       {.interface = kAtspiObjectEvent,
+        .member = "ChildrenChanged",
+        .detail = detail,
+        .detail1 = static_cast<int32_t>(index),
+        .value = AccessibleId{}},
+       window);
+}
+
+void AtspiBridge::Remove(size_t index) {
+  const Window window = std::move(windows_[index]);
+  windows_.erase(windows_.begin() + static_cast<std::ptrdiff_t>(index));
+  // Nobody heard of it before it was read.
+  if (!window.tree) {
+    return;
+  }
+  const std::string path = PathOf(window.number, {});
+  const std::string& name = window.tree->nodes()[0].name;
+  if (window.tree->active()) {
+    Emit(path, {.interface = kAtspiWindowEvent, .member = "Deactivate", .value = name},
+         window.number);
+  }
+  Emit(path, {.interface = kAtspiWindowEvent, .member = "Destroy", .value = name}, window.number);
+  EmitRootChild("remove", index, window.number);
+}
+
 void AtspiBridge::Flush() {
   if (!embedded_) {
     return;
   }
-  for (Window& window : windows_) {
-    if (std::exchange(window.changed, false)) {
-      window.tree.emplace(window.source->GetAccessibleTree(), window.popup);
+  struct Update {
+    size_t window = 0;
+    bool active = false;
+    std::vector<AtspiEvent> events;
+  };
+  std::vector<Update> updates;
+  for (size_t i = 0; i < windows_.size(); ++i) {
+    Window& window = windows_[i];
+    if (!std::exchange(window.changed, false)) {
+      continue;
+    }
+    AtspiTree tree(window.source->GetAccessibleTree(), window.popup);
+    if (!window.tree) {
+      const std::string& name = tree.nodes()[0].name;
+      EmitRootChild("add", i, window.number);
+      Emit(PathOf(window.number, {}),
+           {.interface = kAtspiWindowEvent, .member = "Create", .value = name}, window.number);
+    }
+    updates.push_back({.window = i,
+                       .active = tree.active(),
+                       .events = CompareTrees(window.tree ? &*window.tree : nullptr, tree)});
+    window.tree.emplace(std::move(tree));
+  }
+  // The window that lost the focus tells before the one that got it.
+  std::ranges::stable_partition(updates, [](const Update& update) { return !update.active; });
+  for (const Update& update : updates) {
+    const uint64_t number = windows_[update.window].number;
+    for (const AtspiEvent& event : update.events) {
+      Emit(PathOf(number, event.source), event, number);
     }
   }
 }

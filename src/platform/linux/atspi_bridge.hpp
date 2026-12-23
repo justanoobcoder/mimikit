@@ -44,7 +44,7 @@ class AtspiBridge {
   void SetSource(const void* window, AccessibleSource* source, bool popup);
   // What the source of `window` tells may have changed.
   void Changed(const void* window);
-  // Reads what changed. To be called at the end of events and tasks.
+  // Reads what changed and tells it. To be called at the end of events and tasks.
   void Flush();
 
   // What to poll for, and when HandlePoll is due without events; empty for never.
@@ -60,7 +60,7 @@ class AtspiBridge {
     AccessibleSource* source = nullptr;
     bool popup = false;
     bool changed = true;
-    // As it was last read. Empty until the first time.
+    // As it was last read and told. Empty until the first time.
     std::optional<AtspiTree> tree{};
   };
   // What an object path names. Good until something is performed.
@@ -80,6 +80,10 @@ class AtspiBridge {
   std::optional<Target> Resolve(const char* path) const;
   // Returns whether it was done. No Target is good afterwards.
   static bool Perform(const Target& target, const AccessibleAction& action);
+
+  void Emit(const std::string& path, const AtspiEvent& event, uint64_t window);
+  void EmitRootChild(const char* detail, size_t index, uint64_t window);
+  void Remove(size_t index);
 
   std::string app_name_;
   std::vector<Window> windows_;  // In the order they were opened.

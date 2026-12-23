@@ -1,6 +1,7 @@
 #include "platform/linux/atspi_tree.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -16,7 +17,7 @@
 namespace mimikit {
 namespace {
 
-// The values of AtspiStateType that are used, with their names.
+// The values of AtspiStateType that are used, with the names that events give them.
 struct State {
   uint32_t bit = 0;
   const char* name = "";
@@ -43,6 +44,12 @@ constexpr State kCheckable{41, "checkable"};
 constexpr State kHasPopup{42, "has-popup"};
 constexpr State kReadOnly{43, "read-only"};
 
+constexpr std::array kAllStates{
+  kActive,    kChecked,    kCollapsed, kEditable,      kEnabled,    kExpandable, kExpanded,
+  kFocusable, kFocused,    kModal,     kMultiLine,     kSelectable, kSelected,   kSensitive,
+  kShowing,   kSingleLine, kVisible,   kIndeterminate, kCheckable,  kHasPopup,   kReadOnly,
+};
+
 constexpr uint64_t Bit(const State& state) { return uint64_t{1} << state.bit; }
 
 // Replaces what D-Bus refuses in a string: bytes that are not UTF-8, and noncharacters.
@@ -62,6 +69,117 @@ void MakeValid(std::string& text) {
     }
   }
   text = std::move(valid);
+}
+
+AtspiEvent ObjectEvent(AccessibleId source, const char* member, const char* detail) {
+  return {.source = source, .interface = kAtspiObjectEvent, .member = member, .detail = detail};
+}
+
+AtspiEvent StateEvent(AccessibleId source, const State& state, bool on) {
+  AtspiEvent event = ObjectEvent(source, "StateChanged", state.name);
+  event.detail1 = on ? 1 : 0;
+  return event;
+}
+
+AtspiEvent WindowEvent(const AtspiTree& tree, const char* member) {
+  return {.interface = kAtspiWindowEvent, .member = member, .value = tree.nodes()[0].name};
+}
+
+// Tells which children `parent`, which was at `old_parent`, lost and got. One that moved among its
+// siblings is lost and got too.
+void CompareChildren(const AtspiTree& before, size_t old_parent, const AtspiTree& after,
+                     size_t parent, std::vector<AtspiEvent>& events) {
+  const std::span<const size_t> old_children = before.children(old_parent);
+  const std::span<const size_t> children = after.children(parent);
+  const auto same = [&](size_t old_child, size_t child) {
+    return before.nodes()[old_child].id == after.nodes()[child].id;
+  };
+  if (std::ranges::equal(old_children, children, same)) {
+    return;
+  }
+  // Goes through both lists at once. What stays is in both, in the same order; the rest went or
+  // came. The children that moved are passed over when their old place comes up.
+  std::vector<bool> stays(old_children.size());
+  std::vector<bool> stayed(children.size());
+  std::vector<bool> moved(old_children.size());
+  size_t next = 0;
+  for (size_t i = 0; i < children.size(); ++i) {
+    const std::optional<size_t> old = before.Find(after.nodes()[children[i]].id);
+    if (!old || *old == 0 || before.nodes()[*old].parent != old_parent) {
+      continue;
+    }
+    // Skips what went away or moved.
+    const auto gone = [&](size_t place) {
+      const std::optional<size_t> now = after.Find(before.nodes()[old_children[place]].id);
+      return moved[place] || !now || after.nodes()[*now].parent != parent;
+    };
+    while (next < old_children.size() && gone(next)) {
+      ++next;
+    }
+    const size_t place = before.index_in_parent(*old);
+    if (place == next) {
+      stays[place] = true;
+      stayed[i] = true;
+      ++next;
+    } else {
+      moved[place] = true;
+    }
+  }
+
+  const AccessibleId source = after.nodes()[parent].id;
+  const auto add = [&](const char* detail, size_t index, AccessibleId child) {
+    AtspiEvent event = ObjectEvent(source, "ChildrenChanged", detail);
+    event.detail1 = static_cast<int32_t>(index);
+    event.value = child;
+    events.push_back(std::move(event));
+  };
+  // From the last to the first, and then from the first to the last, so that each index is right
+  // when it is told.
+  for (size_t i = old_children.size(); i-- > 0;) {
+    if (!stays[i]) {
+      add("remove", i, before.nodes()[old_children[i]].id);
+    }
+  }
+  for (size_t i = 0; i < children.size(); ++i) {
+    if (!stayed[i]) {
+      add("add", i, after.nodes()[children[i]].id);
+    }
+  }
+}
+
+// Tells what else is new of a node that was there before, except that it got the focus.
+void CompareNodes(const AtspiTree& before, size_t old_place, const AtspiTree& after, size_t place,
+                  std::vector<AtspiEvent>& events) {
+  const AccessibleNode& old = before.nodes()[old_place];
+  const AccessibleNode& node = after.nodes()[place];
+  const auto property = [&](const char* name) -> AtspiEvent& {
+    return events.emplace_back(ObjectEvent(node.id, "PropertyChange", name));
+  };
+  if (place != 0 && old_place != 0 &&
+      before.nodes()[old.parent].id != after.nodes()[node.parent].id) {
+    property("accessible-parent").value = after.nodes()[node.parent].id;
+  }
+  if (const uint32_t role = after.role(place).number; before.role(old_place).number != role) {
+    property("accessible-role").value = role;
+  }
+  if (old.name != node.name) {
+    property("accessible-name").value = node.name;
+  }
+  if (old.description != node.description) {
+    property("accessible-description").value = node.description;
+  }
+  const uint64_t was = before.states(old_place);
+  const uint64_t is = after.states(place);
+  for (const State& state : kAllStates) {
+    const bool on = (is & Bit(state)) != 0;
+    const bool last = on && (state.bit == kFocused.bit || state.bit == kActive.bit);
+    if (((was ^ is) & Bit(state)) != 0 && !last) {
+      events.push_back(StateEvent(node.id, state, on));
+    }
+  }
+  if (node.value && old.value != node.value) {
+    property("accessible-value").value = node.value->now;
+  }
 }
 
 }  // namespace
@@ -234,6 +352,47 @@ std::optional<size_t> AtspiTree::NodeAt(size_t node, Point point) const {
     }
     node = *top;
   }
+}
+
+std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& after) {
+  std::vector<AtspiEvent> events;
+  const bool was_active = before != nullptr && before->active();
+  if (was_active && !after.active()) {
+    events.push_back(WindowEvent(after, "Deactivate"));
+  }
+  std::optional<size_t> focused;
+  // The parents of children that were selected or no longer are.
+  std::vector<bool> selection_changed(after.nodes().size());
+  for (size_t i = 0; i < after.nodes().size(); ++i) {
+    const AccessibleNode& node = after.nodes()[i];
+    const std::optional<size_t> old = before != nullptr ? before->Find(node.id) : std::nullopt;
+    const bool focus = node.states.focused && after.active();
+    if (focus && !(old && was_active && before->nodes()[*old].states.focused)) {
+      focused = i;
+    }
+    if (!old) {
+      continue;
+    }
+    CompareChildren(*before, *old, after, i, events);
+    CompareNodes(*before, *old, after, i, events);
+    if (i > 0 && before->selected(*old) != after.selected(i)) {
+      selection_changed[node.parent] = true;
+    }
+  }
+  for (size_t i = 0; i < selection_changed.size(); ++i) {
+    if (selection_changed[i]) {
+      events.push_back(ObjectEvent(after.nodes()[i].id, "SelectionChanged", ""));
+    }
+  }
+  if (after.active() && !was_active) {
+    events.push_back(WindowEvent(after, "Activate"));
+    events.push_back(StateEvent(after.nodes()[0].id, kActive, true));
+  }
+  // Last, as a screen reader reads the node at once.
+  if (focused) {
+    events.push_back(StateEvent(after.nodes()[*focused].id, kFocused, true));
+  }
+  return events;
 }
 
 }  // namespace mimikit

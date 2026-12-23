@@ -6,7 +6,9 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 #include "core/accessibility.hpp"
@@ -14,14 +16,17 @@
 
 namespace mimikit {
 
-// An accessible tree in the terms of AT-SPI. Knows no bus, so that tests need none. The names and
-// numbers are those of atspi-constants.h and the XML files of at-spi2-core.
+// An accessible tree in the terms of AT-SPI, and what to tell when it changes. Knows no bus, so
+// that tests need none. The names and numbers are those of atspi-constants.h and the XML files of
+// at-spi2-core.
 
 inline constexpr const char* kAtspiAccessible = "org.a11y.atspi.Accessible";
 inline constexpr const char* kAtspiAction = "org.a11y.atspi.Action";
 inline constexpr const char* kAtspiComponent = "org.a11y.atspi.Component";
 inline constexpr const char* kAtspiSelection = "org.a11y.atspi.Selection";
 inline constexpr const char* kAtspiValue = "org.a11y.atspi.Value";
+inline constexpr const char* kAtspiObjectEvent = "org.a11y.atspi.Event.Object";
+inline constexpr const char* kAtspiWindowEvent = "org.a11y.atspi.Event.Window";
 
 struct AtspiRole {
   uint32_t number = 0;
@@ -69,6 +74,21 @@ class AtspiTree {
   std::vector<size_t> first_child_;
   std::vector<size_t> index_in_parent_;
 };
+
+// A signal of AT-SPI.
+struct AtspiEvent {
+  AccessibleId source{};
+  const char* interface = "";
+  const char* member = "";
+  const char* detail = "";
+  int32_t detail1 = 0;
+  // An AccessibleId stands for a reference to that object of the same window.
+  std::variant<int32_t, uint32_t, double, std::string, AccessibleId> value{};
+};
+
+// Returns what to tell of a window that changed from `before`, null for a new one, to `after`, in
+// this order. Takes about linear time.
+std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& after);
 
 }  // namespace mimikit
 

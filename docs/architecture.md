@@ -277,12 +277,13 @@ Linux:
 - **`AccessibilityStatus`** follows `org.a11y.Bus` on the session bus from the first source on, and never starts that
   service. While nobody needs accessibility, no tree is read and there is no other connection.
 - **`AtspiBridge`** connects to the accessibility bus when it is needed and answers there. Its answers come from the
-  tree that it read last.
-- **`AtspiTree`** turns a tree into roles, states and interfaces of AT-SPI. It knows no bus, so unit tests
-  cover it.
+  tree that it read last, so a client sees the same content in calls and in events.
+- **`AtspiTree`** turns a tree into roles, states and interfaces of AT-SPI, and `CompareTrees` finds what to tell
+  about a change. Both know no bus, so unit tests cover them.
 
 `AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
-each marked window once.
+each marked window once, compares it with the tree before by `AccessibleId`, and sends the events. The focus is told
+last, and only of the active window.
 
 A request such as a click may change or close anything. So nothing keeps a pointer into a tree, or to a window, over
 `AccessibleSource::Perform`.

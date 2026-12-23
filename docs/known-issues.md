@@ -39,6 +39,8 @@ In no order.
 - **Fonts that are installed while the app runs are not noticed.** PCF, BDF, Type 1 and WOFF fonts are not used.
 - **A font file that is overwritten in place crashes the app** (`SIGBUS`), as it is mapped. Package managers replace
   files instead, which is safe.
+- **Selecting does not scroll a view that ends at the edge of the screen**, in a `TextArea` or around selectable text,
+  as the pointer cannot be dragged past it. The wheel still scrolls during the drag.
 
 ## Selectable text
 

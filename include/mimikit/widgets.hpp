@@ -41,6 +41,11 @@ struct TextOptions {
 // string, or a signal, computed or function that the widget follows.
 Element Text(Prop<std::string> text, TextOptions options = {});
 
+enum class ButtonKind : uint8_t {
+  kNormal,
+  kPrimary,  // In the accent color, for the one button of a window or dialog that matters most.
+};
+
 struct ButtonOptions {
   // The text on the button: a string, or a signal, computed or function that gives one.
   Prop<std::string> label{};
@@ -52,6 +57,7 @@ struct ButtonOptions {
   std::function<void()> on_click{};
   // A disabled button is greyed out, ignores input and cannot have the focus.
   Prop<bool> disabled{};
+  ButtonKind kind = ButtonKind::kNormal;
 };
 
 // A button with its icon and label in the middle. It is clicked by a press and release of the

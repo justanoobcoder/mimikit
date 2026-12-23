@@ -124,6 +124,29 @@ TEST_CASE("another theme repaints the widgets with its colors and lays nothing o
   CHECK(window.fonts.matches == matches);
 }
 
+TEST_CASE("a primary button has the accent color in each state, and a ring that shows on it") {
+  const Signal<bool> disabled{false};
+  TestWindow window(Button({.label = "save", .disabled = disabled, .kind = ButtonKind::kPrimary}));
+  const auto button = [&window] {
+    return std::get<RoundedRect>(window.Paint(100, 40).items.at(0));
+  };
+  const Theme& theme = kLightTheme;
+  CHECK(button().fill == theme.accent);
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.on_accent});
+  Send(window, PointerAction::kMove, 5, 5);
+  CHECK(button().fill == theme.accent_hovered);
+  Press(window, 5, 5);
+  CHECK(button().fill == theme.accent_pressed);
+  Release(window, 5, 5);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  CHECK(button().border_width == style::kRingWidth);
+  CHECK(button().border_color == theme.on_accent);
+  disabled.set(true);
+  CHECK(button().fill == theme.button_disabled);
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.disabled_text});
+}
+
 TEST_CASE("a text in a color of the theme follows the theme, and a function can choose another") {
   const Signal<bool> off{false};
   TestWindow window(Column({}, Text("note", {.color = ThemeColor::kSecondaryText}),

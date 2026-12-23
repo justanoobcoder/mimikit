@@ -43,6 +43,7 @@ class ButtonWidget : public Pressable {
   Color Fill(const Theme& theme) const;
 
   const std::function<void()> on_click_;
+  const bool primary_;
 };
 
 }  // namespace mimikit

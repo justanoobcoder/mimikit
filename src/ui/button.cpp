@@ -10,7 +10,8 @@ namespace mimikit {
 
 ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
-      on_click_(std::move(options.on_click)) {
+      on_click_(std::move(options.on_click)),
+      primary_(options.kind == ButtonKind::kPrimary) {
   Append(Text(std::move(options.label)).Take());
   if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
@@ -19,14 +20,18 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
 
 void ButtonWidget::Paint(Painter& painter) {
   const Theme& theme = painter.theme();
+  const bool disabled = look().state == State::kDisabled;
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kButtonRadius,
                     .fill = Fill(theme),
                     .border_width = look().ring ? style::kRingWidth : 0,
-                    .border_color = theme.ring});
+                    // The ring has the color of a primary button.
+                    .border_color = primary_ ? theme.on_accent : theme.ring});
   const Color outer = painter.text_color();
-  if (look().state == State::kDisabled) {
+  if (disabled) {
     painter.set_text_color(theme.disabled_text);
+  } else if (primary_) {
+    painter.set_text_color(theme.on_accent);
   }
   Widget::Paint(painter);
   painter.set_text_color(outer);
@@ -78,20 +83,21 @@ ButtonWidget::Parts ButtonWidget::MeasureParts(Size max, LayoutContext& context)
 }
 
 Color ButtonWidget::Fill(const Theme& theme) const {
+  const Color pressed = primary_ ? theme.accent_pressed : theme.button_pressed;
   if (held() && look().state != State::kDisabled) {
-    return theme.button_pressed;
+    return pressed;
   }
   switch (look().state) {
     case State::kNormal:
       break;
     case State::kHovered:
-      return theme.button_hovered;
+      return primary_ ? theme.accent_hovered : theme.button_hovered;
     case State::kPressed:
-      return theme.button_pressed;
+      return pressed;
     case State::kDisabled:
       return theme.button_disabled;
   }
-  return theme.button;
+  return primary_ ? theme.accent : theme.button;
 }
 
 Element Button(ButtonOptions options) {

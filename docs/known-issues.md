@@ -98,7 +98,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Images
 
-- **Only PNG and JPEG.** No WebP, GIF, AVIF or other formats, and no animation: an animated PNG shows its still image.
+- **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.
+- **Only PNG, JPEG and SVG.** No WebP, GIF, AVIF or other formats, and no animation: an animated PNG shows its still
+  image.
 - **Color profiles are ignored**, so an image in a wide gamut looks pale. libpng does apply the gamma and primaries of
   a PNG without a profile.
 - **The limits** are 16384 pixels a side, 8192 x 8192 pixels in all and 64 MiB a file. Images beyond them are refused,

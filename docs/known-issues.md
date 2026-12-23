@@ -14,7 +14,7 @@ In no order.
 | File dialogs | Telling the app which of the `filters` the user picked |
 | Menus | Submenus, menu bars, shortcuts beside the labels |
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
-| Text | Selecting across several `Text`, or the text of a `Button` or a menu, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
+| Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 | Widgets | A checkbox with a mixed state, a vertical `Separator` |
 
@@ -45,9 +45,11 @@ In no order.
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
 - **One selection does not span several `Text`.**
 - **It cannot be selected with the keyboard alone**, as Tab passes it over.
-- **It cannot be selected inside what takes the pointer as a whole**, such as a `Button` or a `Clickable`.
-- **In a `ListView` row, a press on selectable text does not select the row**, nor does a double click activate it: the
-  text takes the press.
+- **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
+- **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click
+  does not activate it, and a right press opens the menu of the text in place of that of the row.
+- **A drag does not scroll a `horizontal` `Scroll` sideways**, only up and down.
+- **Shift with Left or Right does not scroll the end that it moves into view.**
 
 ## Input methods
 

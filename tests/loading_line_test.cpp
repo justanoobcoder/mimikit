@@ -105,6 +105,28 @@ TEST_CASE("a loading line that is active from the start begins at the left") {
   CHECK(lines[1].rect.x == 0);
 }
 
+TEST_CASE("a loading line out of view asks for no frames, and later begins at the left again") {
+  const Signal<bool> active(true);
+  TestWindow window(Scroll(Column({}, LoadingLine({.active = active}), Probed(10, 500).element),
+                           {.scrollbar = ScrollbarMode::kHidden}));
+  window.Paint();
+  window.root.OnScroll({.position = {.x = 50, .y = 50}, .delta = {.y = 100}});
+  window.Paint();
+  window.host.invalidations = 0;
+  window.Paint();
+  CHECK(window.host.invalidations == 0);
+
+  active.set(false);
+  window.host.now += milliseconds(1900);
+  active.set(true);
+  window.root.OnScroll({.position = {.x = 50, .y = 50}, .delta = {.y = -100}});
+  window.host.now += milliseconds(60);
+  const std::vector<RoundedRect> lines = Lines(window.Paint());
+  REQUIRE(lines.size() == 3);  // With that of the Probe.
+  CHECK(lines[1].rect.x == 0);
+  CHECK(lines[1].rect.width < 20);
+}
+
 TEST_CASE("a loading line is a progress bar that is only visible while active") {
   const Signal<bool> active(false);
   TestWindow window(

@@ -143,7 +143,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   // coordinates of bounds().
   virtual size_t OffsetAt(Point point) = 0;
   // Ends a composition, and returns the offset where the letter at `point` starts.
-  virtual size_t LetterAt(Point point) { return OffsetAt(point); }
+  virtual size_t LetterAt(Point point) = 0;
   // Moves the caret there, inside an Apply.
   virtual void MoveToPoint(Point point, bool extend) = 0;
   // The text, the selection or the preedit changed, so the layout is out of date.

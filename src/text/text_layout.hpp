@@ -93,6 +93,11 @@ class TextLayout {
   // a letter decides between its two sides. Left or right of the line gives the offset at that end.
   size_t OffsetAt(float x, size_t line = 0) const;
 
+  // Returns where the grapheme cluster starts that `x` is on, on `line`, which must be one of
+  // lines(): either half of a letter gives that letter. Left or right of the line gives the letter
+  // at that end, and an empty line its start.
+  size_t ClusterAt(float x, size_t line = 0) const;
+
   // Returns what covers the bytes from `begin` to `end` on `line`, which must be one of lines(),
   // from left to right, with neighbours merged. Mixed directions may give several spans.
   std::vector<TextSpan> SelectionSpans(size_t begin, size_t end, size_t line = 0) const;

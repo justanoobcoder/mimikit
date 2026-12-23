@@ -163,6 +163,20 @@ TEST_CASE("two clicks past the end of a wrapped line select its last word") {
   CHECK(!shown.window->host.primary.empty());
 }
 
+TEST_CASE("two clicks on either half of the last letter of a word select the word") {
+  Shown shown("Hello a world");
+  const auto pick = [&shown](float x) {
+    shown.window->host.primary.clear();
+    shown.Press(x, Row(0), 2);
+    shown.Release(x, Row(0));
+    return shown.window->host.primary;
+  };
+  CHECK(pick(Width("Hell") + 1) == "Hello");
+  CHECK(pick(Width("Hello") - 1) == "Hello");
+  CHECK(pick(Width("Hello a") - Width("a") + 1) == "a");
+  CHECK(pick(Width("Hello a") - 1) == "a");
+}
+
 TEST_CASE("Shift and a press extend the selection") {
   Shown shown("Hello world");
   shown.Press(Width("Hello"), Row(0), 1, {.shift = true});

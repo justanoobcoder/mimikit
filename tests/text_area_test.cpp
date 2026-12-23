@@ -1030,5 +1030,18 @@ TEST_CASE("A right click and Select all leave the view of an area where it is") 
   CHECK(Runs(area.Paint()).at(0).origin.y == first);
 }
 
+TEST_CASE("Two clicks on either half of the last letter of a word select the word") {
+  AreaWindow area({.value = Signal<std::string>("Hello a world")});
+  const auto pick = [&area](float x) {
+    area.window.host.primary.clear();
+    area.Click(kLeft + x, Row(0), 2);
+    return area.window.host.primary;
+  };
+  CHECK(pick(Width("Hell") + 1) == "Hello");
+  CHECK(pick(Width("Hello") - 1) == "Hello");
+  CHECK(pick(Width("Hello a") - Width("a") + 1) == "a");
+  CHECK(pick(Width("Hello a") - 1) == "a");
+}
+
 }  // namespace
 }  // namespace mimikit

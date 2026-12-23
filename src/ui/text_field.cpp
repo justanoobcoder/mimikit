@@ -231,15 +231,28 @@ class TextFieldWidget : public TextEditBase {
   // Where the left edge of the layout of the text is.
   float TextLeft() const { return ContentBox().x - layout_->lines().front().runs_x - scroll_; }
 
-  size_t OffsetAt(Point point) override {
+  // Ends a composition, so that positions are those of the document, which looks the same.
+  // Returns whether there is a layout.
+  bool Settle() {
     if (editor().FinishPreedit()) {
       stale_ = true;
     }
     Update();
-    if (!layout_) {
+    return layout_.has_value();
+  }
+
+  size_t OffsetAt(Point point) override {
+    if (!Settle()) {
       return editor().selection().cursor;
     }
     return display_->ToDocument(layout_->OffsetAt(point.x - TextLeft()));
+  }
+
+  size_t LetterAt(Point point) override {
+    if (!Settle()) {
+      return editor().selection().cursor;
+    }
+    return display_->ToDocument(layout_->ClusterAt(point.x - TextLeft()));
   }
 
   void MoveToPoint(Point point, bool extend) override { editor().MoveTo(OffsetAt(point), extend); }

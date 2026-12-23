@@ -178,6 +178,12 @@ DocumentPosition DocumentLayout::PositionOnLine(float x, size_t line) const {
           .affinity = wraps_there ? Affinity::kUpstream : Affinity::kDownstream};
 }
 
+size_t DocumentLayout::ClusterAt(Point point) const {
+  const size_t line = LineAt(point.y);
+  const Paragraph& paragraph = ParagraphOfLine(line);
+  return paragraph.begin + paragraph.layout.ClusterAt(point.x, line - paragraph.first_line);
+}
+
 std::vector<Rect> DocumentLayout::SelectionRects(size_t begin, size_t end, float top,
                                                  float bottom) const {
   std::vector<Rect> rects;

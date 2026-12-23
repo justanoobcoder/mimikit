@@ -285,6 +285,30 @@ TEST_CASE("the middle of a letter decides where a point goes") {
   CHECK(hebrew.OffsetAt(1000) == 0);
 }
 
+TEST_CASE("either half of a letter gives that letter") {
+  const TextLayout latin = Layout("mm");
+  const float one = Width("m");
+  CHECK(latin.ClusterAt(-10) == 0);
+  CHECK(latin.ClusterAt(one * 0.9F) == 0);
+  CHECK(latin.ClusterAt(one * 1.1F) == 1);
+  CHECK(latin.ClusterAt(1000) == 1);
+
+  // The letters of a ligature have equal parts of it, from the right in Arabic.
+  const TextLayout ligature = Layout("ffi");
+  const float third = ligature.lines().front().advance / 3;
+  CHECK(ligature.ClusterAt(third * 0.9F) == 0);
+  CHECK(ligature.ClusterAt(third * 1.9F) == 1);
+  CHECK(ligature.ClusterAt(third * 2.9F) == 2);
+  const TextLayout arabic = Layout("\u0644\u0627");
+  const float half = arabic.lines().front().advance / 2;
+  CHECK(arabic.ClusterAt(half * 0.1F) == 2);
+  CHECK(arabic.ClusterAt(half * 1.9F) == 0);
+  CHECK(arabic.ClusterAt(-10) == 2);
+  CHECK(arabic.ClusterAt(1000) == 0);
+
+  CHECK(Layout("").ClusterAt(5) == 0);
+}
+
 TEST_CASE("between two directions the caret is at the letter after it") {
   const std::string text = "ab\u05D0\u05D1cd";
   const TextLayout layout = Layout(text);

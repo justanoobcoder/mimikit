@@ -83,6 +83,9 @@ class DocumentLayout {
   // Returns the caret position nearest to `point`.
   DocumentPosition HitTest(Point point) const { return PositionOnLine(point.x, LineAt(point.y)); }
 
+  // Returns where the grapheme cluster starts that `point` is on. See TextLayout::ClusterAt.
+  size_t ClusterAt(Point point) const;
+
   // Returns what covers the bytes from `begin` to `end`, on the lines that show between `top` and
   // `bottom`. A selected '\n' adds a stub past the end of its line, a third of the line's height
   // wide, so that selected empty lines can be seen.

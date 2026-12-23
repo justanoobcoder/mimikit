@@ -260,34 +260,28 @@ class SelectableText final : public TextBase<MenuOwner> {
     Show(editor_.text());
   }
 
-  // Returns the caret offset nearest to `point`, in the coordinates of bounds(), on the line that
-  // is at its height, or the first or last one. Sets `line` to the index of that.
-  size_t OffsetAt(Point point, size_t* line = nullptr) const {
-    if (layout() == nullptr) {
-      return editor_.selection().cursor;
-    }
+  // Returns the index of the line at the height of `point`, in the coordinates of bounds(), or of
+  // the first or last one. Needs a layout.
+  size_t LineAt(Point point) const {
     const std::span<const TextLine> lines = layout()->lines();
     size_t at = 0;
     while (at + 1 < lines.size() &&
            point.y - bounds().y >= lines[at].baseline + lines[at].descent) {
       ++at;
     }
-    if (line != nullptr) {
-      *line = at;
-    }
-    return layout()->OffsetAt(point.x - bounds().x, at);
+    return at;
   }
 
-  // As OffsetAt, but an offset in the letter at `point`: past the end of a wrapped or cut line,
-  // the offset there belongs to what follows.
+  // Returns the caret offset nearest to `point` on that line.
+  size_t OffsetAt(Point point) const {
+    return layout() == nullptr ? editor_.selection().cursor
+                               : layout()->OffsetAt(point.x - bounds().x, LineAt(point));
+  }
+
+  // Returns the offset where the letter at `point` starts.
   size_t LetterAt(Point point) const {
-    size_t at = 0;
-    const size_t offset = OffsetAt(point, &at);
-    const std::string& text = editor_.text();
-    const bool past = layout() != nullptr && offset == layout()->lines()[at].end &&
-                      offset > layout()->lines()[at].begin && offset < text.size() &&
-                      text[offset] != '\n';
-    return past ? offset - 1 : offset;
+    return layout() == nullptr ? editor_.selection().cursor
+                               : layout()->ClusterAt(point.x - bounds().x, LineAt(point));
   }
 
   void StartDrag(const PointerEvent& press) {

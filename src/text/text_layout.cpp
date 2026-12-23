@@ -504,6 +504,27 @@ size_t TextLayout::OffsetAt(float x, size_t line) const {
   return x < static_cast<float>(leftmost->left) ? side(*leftmost, true) : side(*rightmost, false);
 }
 
+size_t TextLayout::ClusterAt(float x, size_t line) const {
+  const std::vector<Letter> letters = PlaceLetters(lines_[line]);
+  if (letters.empty()) {
+    return lines_[line].begin;
+  }
+  const Letter* leftmost = &letters.front();
+  const Letter* rightmost = &letters.front();
+  for (const Letter& letter : letters) {
+    if (x >= static_cast<float>(letter.left) && x < static_cast<float>(letter.right)) {
+      return letter.begin;
+    }
+    if (letter.left < leftmost->left) {
+      leftmost = &letter;
+    }
+    if (letter.right > rightmost->right) {
+      rightmost = &letter;
+    }
+  }
+  return x < static_cast<float>(leftmost->left) ? leftmost->begin : rightmost->begin;
+}
+
 std::vector<TextSpan> TextLayout::SelectionSpans(size_t begin, size_t end, size_t line) const {
   const size_t from = ClusterStart(lines_[line], begin);
   const size_t to = ClusterStart(lines_[line], end);

@@ -1160,5 +1160,22 @@ TEST_CASE("the handler that closes two dialogs can give the focus to a field beh
   CHECK(window.host.text_input != nullptr);
 }
 
+TEST_CASE("two clicks on either half of the last letter of a word select the word") {
+  FieldWindow field({.value = Signal<std::string>("Hello a world"), .frame = false});
+  const auto pick = [&field](float x) {
+    field.window.host.primary.clear();
+    field.window.root.OnPointer({.action = PointerAction::kPress,
+                                 .position = {.x = x, .y = LineHeight() / 2},
+                                 .button = PointerButton::kPrimary,
+                                 .clicks = 2});
+    Release(field.window, x, LineHeight() / 2);
+    return field.window.host.primary;
+  };
+  CHECK(pick(Width("Hell") + 1) == "Hello");
+  CHECK(pick(Width("Hello") - 1) == "Hello");
+  CHECK(pick(Width("Hello a") - Width("a") + 1) == "a");
+  CHECK(pick(Width("Hello a") - 1) == "a");
+}
+
 }  // namespace
 }  // namespace mimikit

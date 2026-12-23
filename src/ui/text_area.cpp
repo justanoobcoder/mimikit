@@ -426,9 +426,11 @@ class TextAreaWidget : public TextEditBase {
   size_t OffsetAt(Point point) override { return PositionAt(point).offset; }
 
   size_t LetterAt(Point point) override {
-    // Right of a wrapped line, the offset is that where the next one starts.
-    const DocumentPosition position = PositionAt(point);
-    return position.offset - (position.affinity == Affinity::kUpstream ? 1 : 0);
+    if (!Settle()) {
+      return editor().selection().cursor;
+    }
+    const Rect box = ContentBox();
+    return layout_->ClusterAt({.x = point.x - box.x, .y = point.y - box.y + offset_});
   }
 
   void MoveToPoint(Point point, bool extend) override {

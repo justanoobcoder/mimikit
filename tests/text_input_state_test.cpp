@@ -23,7 +23,8 @@ using Log = std::vector<std::string>;
 // A text field over a real editor.
 class Field : public TextInputClient {
  public:
-  explicit Field(std::string_view text = "") { editor.SetText(text); }
+  explicit Field(std::string_view text = "", LineMode lines = LineMode::kOne)
+      : editor(text, lines) {}
 
   const std::string& text() const override { return editor.text(); }
   TextSelection selection() const override { return editor.selection(); }
@@ -450,6 +451,74 @@ TEST_CASE("Long text is cut around the cursor") {
     CHECK(other.cursor == 0);
     CHECK(other.anchor == other.text.size());
   }
+}
+
+TEST_CASE("Lines are told as they are, and corrected across a line break") {
+  Session session;
+  Field field("một\nla", LineMode::kSeveral);
+  session.Enter(&field);
+  session.state.DeleteSurroundingText(1, 0);
+  session.state.CommitString("ã");
+  session.Done();
+  CHECK(field.text() == "một\nlã");
+  CHECK(session.Take() == Log{"một\nlã|9|9", "commit"});
+  // The lengths are bytes of the document, in which a line break is one.
+  session.state.DeleteSurroundingText(static_cast<uint32_t>(std::string_view("ột\nlã").size()), 0);
+  session.state.CommitString("ạ");
+  session.Done();
+  CHECK(field.text() == "mạ");
+  CHECK(session.Take() == Log{"mạ|4|4", "commit"});
+}
+
+TEST_CASE("A commit may bring line breaks, which a field of one line takes as spaces") {
+  for (const LineMode lines : {LineMode::kOne, LineMode::kSeveral}) {
+    Session session;
+    Field field("", lines);
+    session.Enter(&field);
+    session.state.CommitString("xin\r\nchào");
+    session.state.PreeditString("a\nb", 3, 3);
+    session.Done();
+    const std::string text = lines == LineMode::kOne ? "xin chào" : "xin\nchào";
+    CHECK(field.text() == text);
+    CHECK(field.editor.preedit() == "a b");
+    CHECK(session.Take() == Log{text + "|9|9", "commit"});
+  }
+}
+
+TEST_CASE("Enter during a composition keeps it before the new line, and starts afresh") {
+  Session session;
+  Field field("", LineMode::kSeveral);
+  session.Enter(&field);
+  session.state.PreeditString("chào", 5, 5);
+  session.Done();
+  session.Take();
+  field.editor.Insert("\n");
+  session.Change();
+  CHECK(field.text() == "chào\n");
+  CHECK(session.Take() == Log{"disable", "commit", "enable", "chào\n|6|6", "commit"});
+}
+
+TEST_CASE("Long text of several lines is cut around the cursor, and corrected at the right place") {
+  std::string text;
+  for (int i = 0; i < 1000; ++i) {
+    text += "việt\n";
+  }
+  const size_t line = std::string_view("việt\n").size();
+  Session session;
+  Field field(text, LineMode::kSeveral);
+  field.editor.MoveTo((500 * line) - 1, false);  // At the end of a line in the middle.
+  session.Enter(&field);
+  const SurroundingText cut = CutSurroundingText(text, field.selection());
+  CHECK(cut.text.size() <= kMaxSurroundingText);
+  CHECK(cut.text.size() > 3900);
+  CHECK(cut.text.substr(0, cut.cursor).ends_with("\nviệt"));
+  CHECK(cut.text.substr(cut.cursor).starts_with("\nviệt"));
+  session.state.DeleteSurroundingText(static_cast<uint32_t>(std::string_view("ệt").size()), 0);
+  session.state.CommitString("ết");
+  session.Done();
+  std::string corrected = text;
+  corrected.replace((499 * line) + 2, std::string_view("ệt").size(), "ết");
+  CHECK(field.text() == corrected);
 }
 
 }  // namespace

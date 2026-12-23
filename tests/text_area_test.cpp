@@ -656,6 +656,39 @@ TEST_CASE("A composition ends as text at a click, a move and a loss of the focus
   CHECK(value.Peek() == "ab\ncde");
 }
 
+TEST_CASE("A preedit that wraps moves what is after it down, and a click there finds its place") {
+  const Signal<std::string> value{std::string("ab\ncd")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Key(Key::kUp);
+  REQUIRE(area.cursor() == 2);
+  const std::string preedit = " mmmmmmm mmmmmmm";
+  area.Compose(preedit, TextRange{.begin = preedit.size(), .end = preedit.size()});
+  // The popup of the input method goes to the second line at once, before a Paint.
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+  area.Paint();
+  // "cd" is on the third line now. The click ends the composition, which moves nothing.
+  area.Click(kLeft + Width("c"), Row(2));
+  CHECK(value.Peek() == "ab" + preedit + "\ncd");
+  CHECK(area.cursor() == value.Peek().size() - 1);
+  area.window.root.OnTextInput({.commit = "đ"});
+  CHECK(value.Peek() == "ab" + preedit + "\ncđd");
+}
+
+TEST_CASE("A composition at the end of a full view scrolls as it wraps") {
+  const Signal<std::string> value{Numbers(4)};
+  AreaWindow area({.value = value});
+  area.Focus();
+  const float before = area.caret().y;
+  const std::string preedit = " mmmmmmm mmmmmmm";
+  area.Compose(preedit, TextRange{.begin = preedit.size(), .end = preedit.size()});
+  CHECK(area.caret().y == doctest::Approx(before));
+  // Taking it back leaves no empty room below the text.
+  area.Compose("", std::nullopt);
+  CHECK(area.caret().y == doctest::Approx(before));
+  CHECK(value.Peek() == Numbers(4));
+}
+
 TEST_CASE("The clipboard keeps the lines, and the menu is that of a field") {
   const Signal<std::string> value{std::string("a\nb")};
   AreaWindow area({.value = value});

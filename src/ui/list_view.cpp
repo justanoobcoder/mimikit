@@ -228,6 +228,22 @@ class ListWidget : public Widget {
     return true;
   }
 
+  // Selects as the keys do. A click then also does what Enter does.
+  bool OnItemAction(size_t child, const AccessibleAction& action) override {
+    const size_t index = indices_[child];
+    const bool click = action.kind == AccessibleAction::Kind::kClick;
+    if ((!click && action.kind != AccessibleAction::Kind::kSelect) || !rows_->selectable() ||
+        !rows_->enabled(index)) {
+      return false;
+    }
+    rows_->Select(index);
+    GoTo(index);
+    if (click) {
+      rows_->Activate(index);
+    }
+    return true;
+  }
+
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& /*context*/) override {
     const Size max = constraints.max;

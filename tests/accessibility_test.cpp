@@ -3,6 +3,7 @@
 #include "core/accessibility.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <numeric>
 #include <optional>
@@ -392,6 +393,206 @@ TEST_CASE("another name asks for a frame, and lays nothing out") {
   window.host.invalidations = 0;
   name.set("Pause");
   CHECK(window.host.invalidations == 0);
+}
+
+using Kind = AccessibleAction::Kind;
+
+bool Do(TestWindow& window, const AccessibleNode& node, Kind kind, double value = 0) {
+  return window.root.Perform(node.id, {.kind = kind, .value = value});
+}
+
+TEST_CASE("a click by assistive technology does what one of the user does, in a batch") {
+  const Signal<int> clicks(0);
+  const Signal<bool> on(false);
+  const Signal<bool> disabled(false);
+  const auto click = [clicks] {
+    clicks.set(clicks.Peek() + 1);
+    clicks.set(clicks.Peek() + 1);
+  };
+  TestWindow window(Column({}, Button({.label = "a", .on_click = click, .disabled = disabled}),
+                           Clickable({.on_click = click}, Text("b")),
+                           Checkbox({.checked = on, .label = "c"}), Text("d"), Slider({})));
+  // Nothing is there before the first frame.
+  CHECK(!Do(window, Get(window, Role::kButton), Kind::kClick));
+  window.Paint();
+  int runs = 0;
+  const Effect effect([&runs, clicks] {
+    static_cast<void>(clicks.get());
+    ++runs;
+  });
+  CHECK(Do(window, Get(window, Role::kButton, "a"), Kind::kClick));
+  CHECK(runs == 2);
+  CHECK(Do(window, Get(window, Role::kButton, "b"), Kind::kClick));
+  CHECK(clicks.Peek() == 4);
+  CHECK(Do(window, Get(window, Role::kCheckbox), Kind::kClick));
+  CHECK(on.Peek());
+  CHECK(!Do(window, Get(window, Role::kText), Kind::kClick));
+  CHECK(!Do(window, Get(window, Role::kSlider), Kind::kClick));
+  CHECK(!Do(window, Get(window, Role::kButton, "a"), Kind::kSetValue));
+  CHECK(!Do(window, Get(window, Role::kButton, "a"), Kind::kReplaceText));
+  CHECK(!Do(window, Get(window, Role::kButton, "a"), Kind::kSetSelection));
+  disabled.set(true);
+  for (const Kind kind : {Kind::kClick, Kind::kFocus, Kind::kScrollTo}) {
+    CHECK(!Do(window, Get(window, Role::kButton, "a"), kind));
+  }
+  CHECK(clicks.Peek() == 4);
+}
+
+TEST_CASE("an id that names no node is refused") {
+  TestWindow window(Column({}, Button({.label = "a"})));
+  window.Paint();
+  const AccessibleId button = Get(window, Role::kButton).id;
+  CHECK(!window.root.Perform({}, {}));
+  CHECK(!window.root.Perform({.widget = button.widget + 1000}, {}));
+  CHECK(!window.root.Perform({.widget = button.widget, .part = 1}, {}));
+  CHECK(!window.root.Perform({.widget = button.widget, .part = 2}, {}));
+}
+
+TEST_CASE("assistive technology moves the focus") {
+  TestWindow window(Column({}, Button({.label = "a"}), TextField({}), Text("b")));
+  window.Paint();
+  CHECK(Do(window, Get(window, Role::kTextField), Kind::kFocus));
+  CHECK(Get(window, Role::kTextField).states.focused);
+  CHECK(window.host.text_input != nullptr);
+  CHECK(!Do(window, Get(window, Role::kText), Kind::kFocus));
+}
+
+TEST_CASE("assistive technology scrolls to a node, focused or not") {
+  TestWindow window(Scroll(Column({}, Text("a"), Box({.height = 500}, Text("b")), Text("c"))));
+  window.Paint();
+  REQUIRE(!Get(window, Role::kText, "c").states.visible);
+  CHECK(Do(window, Get(window, Role::kText, "c"), Kind::kScrollTo));
+  window.Paint();
+  CHECK(Get(window, Role::kText, "c").states.visible);
+  CHECK(!Get(window, Role::kText, "a").states.visible);
+}
+
+TEST_CASE("assistive technology sets a slider to what the user could choose") {
+  const Signal<double> value(0.0);
+  TestWindow window(Column({}, Slider({.value = value, .max = 10, .step = 4}), Slider({.max = 0})));
+  window.Paint();
+  const AccessibleNode slider = Get(window, Role::kSlider);
+  CHECK(Do(window, slider, Kind::kSetValue, 5));
+  CHECK(value.Peek() == 4);
+  CHECK(Do(window, slider, Kind::kSetValue, 9.5));
+  CHECK(value.Peek() == 10);
+  CHECK(Do(window, slider, Kind::kSetValue, -3));
+  CHECK(value.Peek() == 0);
+  CHECK(!Do(window, slider, Kind::kSetValue, std::nan("")));
+  CHECK(!Do(window, window.root.GetAccessibleTree().nodes.back(), Kind::kSetValue, 0));
+}
+
+TEST_CASE("assistive technology chooses the items of a Segmented and of a list") {
+  const Signal<int> chosen(0);
+  const Signal<std::optional<int>> selected(std::nullopt);
+  int activated = -1;
+  TestWindow window(
+    Column({}, Segmented({.items = {"Small", "Large"}, .selected = chosen}),
+           Box({.height = 60}, ListView(
+                                 Numbers(50), [](int item) { return item; },
+                                 [](const Signal<int>& item) { return Label(item); },
+                                 {.selected = selected,
+                                  .on_activate = [&activated](int key) { activated = key; },
+                                  .selectable = [](int item) { return item != 1; }}))));
+  window.Paint();
+  CHECK(Do(window, Get(window, Role::kRadioButton, "Large"), Kind::kSelect));
+  CHECK(chosen.Peek() == 1);
+  CHECK(Do(window, Get(window, Role::kRadioButton, "Small"), Kind::kClick));
+  CHECK(chosen.Peek() == 0);
+
+  CHECK(Do(window, Get(window, Role::kListItem, "row 0"), Kind::kSelect));
+  CHECK(selected.Peek() == 0);
+  CHECK(activated == -1);
+  CHECK(!Do(window, Get(window, Role::kListItem, "row 1"), Kind::kSelect));
+  CHECK(!Do(window, Get(window, Role::kListItem, "row 1"), Kind::kClick));
+  // The last row that exists is not in view yet.
+  const AccessibleNode last = window.root.GetAccessibleTree().nodes.back();
+  REQUIRE(!last.states.visible);
+  CHECK(Do(window, last, Kind::kClick));
+  CHECK(activated == last.index);
+  window.Paint();
+  CHECK(Get(window, Role::kListItem, last.name).states.visible);
+}
+
+TEST_CASE("what is behind a dialog takes no action") {
+  const Signal<bool> open(true);
+  int clicks = 0;
+  TestWindow window(Column({}, Button({.label = "behind", .on_click = [&clicks] { ++clicks; }}),
+                           Dialog({.open = open}, [open] {
+                             return Button(
+                               {.label = "Close", .on_click = [open] { open.set(false); }});
+                           })));
+  window.Paint();
+  const AccessibleNode behind = Get(window, Role::kButton, "behind");
+  for (const Kind kind : {Kind::kClick, Kind::kFocus, Kind::kScrollTo}) {
+    CHECK(!Do(window, behind, kind));
+  }
+  CHECK(Do(window, Get(window, Role::kButton, "Close"), Kind::kClick));
+  CHECK(!open.Peek());
+  CHECK(Do(window, behind, Kind::kClick));
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("assistive technology opens a popup, also out of view, and closes it") {
+  const Signal<int> chosen(0);
+  int clicks = 0;
+  TestWindow window(Scroll(
+    Column({}, Button({.label = "other", .on_click = [&clicks] { ++clicks; }}),
+           Box({.height = 500}, Text("a")),
+           Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = chosen}))));
+  window.Paint();
+  REQUIRE(!Get(window, Role::kSelect).states.visible);
+  CHECK(Do(window, Get(window, Role::kSelect), Kind::kClick));
+  REQUIRE(window.host.popups.size() == 1);
+  window.Paint();
+  CHECK(Get(window, Role::kSelect).states.expanded);
+  CHECK(Get(window, Role::kSelect).states.visible);
+  // It has the input now.
+  CHECK(!Do(window, Get(window, Role::kButton), Kind::kClick));
+  CHECK(!Do(window, Get(window, Role::kButton), Kind::kFocus));
+  CHECK(clicks == 0);
+  CHECK(Do(window, Get(window, Role::kSelect), Kind::kClick));
+  CHECK(window.host.popups_closed == 1);
+  CHECK(!Get(window, Role::kSelect).states.expanded);
+
+  CHECK(Do(window, Get(window, Role::kSelect), Kind::kClick));
+  PopupWindow popup(window);
+  popup.Paint();
+  CHECK(Do(popup, Get(popup, Role::kListItem, "Large"), Kind::kClick));
+  CHECK(chosen.Peek() == 1);
+  CHECK(!Get(window, Role::kSelect).states.expanded);
+
+  // The window system may refuse one that no input asked for.
+  CHECK(Do(window, Get(window, Role::kSelect), Kind::kClick));
+  window.root.OnPopupClosed();
+  CHECK(!Get(window, Role::kSelect).states.expanded);
+  CHECK(Do(window, Get(window, Role::kButton), Kind::kClick));
+}
+
+TEST_CASE("assistive technology chooses from a menu") {
+  int opened = 0;
+  TestWindow window(MenuButton({.label = "File", .items = [&opened] {
+                                  return std::vector<MenuItem>{
+                                    {.label = "Open", .on_click = [&opened] { ++opened; }},
+                                    {.label = "Close", .disabled = true}};
+                                }}));
+  window.Paint();
+  CHECK(Do(window, Get(window, Role::kButton), Kind::kClick));
+  PopupWindow popup(window);
+  popup.Paint();
+  CHECK(!Do(popup, Get(popup, Role::kMenuItem, "Close"), Kind::kClick));
+  CHECK(Do(popup, Get(popup, Role::kMenuItem, "Open"), Kind::kClick));
+  CHECK(opened == 1);
+}
+
+TEST_CASE("a ShortcutField records after a click by assistive technology") {
+  const Signal<std::optional<Shortcut>> value(std::nullopt);
+  TestWindow window(Column({}, Button({.label = "a"}), ShortcutField({.value = value})));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  CHECK(Do(window, window.root.GetAccessibleTree().nodes.back(), Kind::kClick));
+  window.root.OnKey({.modifiers = {.control = true}, .symbol = "k"});
+  CHECK(value.Peek() == Shortcut{.control = true, .key = "k"});
 }
 
 }  // namespace

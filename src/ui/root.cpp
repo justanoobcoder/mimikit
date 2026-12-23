@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -386,7 +387,7 @@ void Root::Paint(Size size, Frame& frame) {
   focus_request_.reset();  // The layer above it stays.
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
-  if (reveal_focus_) {
+  if (reveal_focus_ || reveal_) {
     StopGlides();
   }
   AdvanceGlides();
@@ -402,8 +403,12 @@ void Root::Paint(Size size, Frame& frame) {
     LoseFocus();
   }
   FocusFirst(true);
-  if (std::exchange(reveal_focus_, false) && focused_ != nullptr) {
-    ScrollIntoView(*focused_);
+  const Widget* shown = std::exchange(reveal_focus_, false) ? focused_ : nullptr;
+  if (const std::optional<uint64_t> asked = std::exchange(reveal_, std::nullopt)) {
+    shown = Find(*asked);
+  }
+  if (shown != nullptr) {
+    ScrollIntoView(*shown);
     // A ListView may now show rows that it has not arranged.
     Arrange(size, context);
   }
@@ -1017,6 +1022,72 @@ std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId /*id*/) const
 
 Rect Root::GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const { return {}; }
 
-bool Root::Perform(AccessibleId /*id*/, const AccessibleAction& /*action*/) { return false; }
+bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
+  using Kind = AccessibleAction::Kind;
+  const Batch batch;
+  Widget* const widget = Find(id.widget);
+  // Before the first Paint there is nothing to act on.
+  if (widget == nullptr || IsEmpty(content_->bounds())) {
+    return false;
+  }
+  Widget* const list = id.part == kItemPart ? widget->parent() : nullptr;  // Of an item.
+  size_t child = 0;
+  AccessibleNode node;
+  if (list != nullptr) {
+    child = static_cast<size_t>(
+      std::ranges::find(list->children(), widget, &std::unique_ptr<Widget>::get) -
+      list->children().begin());
+    if (!list->DescribeItem(child, node)) {
+      return false;
+    }
+  } else if (id.part == 0) {
+    node = DescribeWidget(*widget);
+  } else {
+    return false;
+  }
+  if (node.states.disabled) {
+    return false;
+  }
+  if (action.kind == Kind::kScrollTo) {
+    reveal_ = id.widget;
+    Invalidate();
+    return true;
+  }
+  if (popup_owner_ != nullptr) {
+    // It has the input of this window. All that is left here is to close it where it was opened.
+    if (action.kind != Kind::kClick || !node.states.expanded) {
+      return false;
+    }
+    DismissPopup();
+    return true;
+  }
+  switch (action.kind) {
+    case Kind::kFocus:
+      if (!node.states.focusable) {
+        return false;
+      }
+      TakeFocus(*widget);
+      return true;
+    case Kind::kClick:
+      if (!node.clickable) {
+        return false;
+      }
+      if (node.states.expandable) {
+        // Its popup would close at once if nothing of it were seen.
+        StopGlides();
+        ScrollIntoView(*widget);
+      }
+      break;
+    case Kind::kSetValue:
+    case Kind::kSelect:
+      break;
+    default:
+      return false;
+  }
+  if (focused_ != nullptr) {
+    focused_->FinishEdit();  // As for a shortcut: the app may read the text now.
+  }
+  return list != nullptr ? list->OnItemAction(child, action) : widget->OnAction(action);
+}
 
 }  // namespace mimikit

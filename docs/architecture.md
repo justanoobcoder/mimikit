@@ -185,6 +185,10 @@ made anew each time somebody asks and never otherwise, so widgets keep nothing f
 - A name comes from the app (`AccessibleName`) or the widget, then from the texts and pictures in a control or an item, which then have no node, then
   from the placeholder, and at last from the tooltip. A tooltip that is not needed as a name is the description.
 - A dialog is a node below the window. What it covers stays in the tree.
+- `Root::Perform` does what the user could do now: nothing to a disabled node, behind a dialog or, but for closing it,
+  while a popup is open. `Widget::OnAction` and `OnItemAction` do the rest, by the way a click or a key takes.
+- An action is no input, so a popup that it opens is asked for with the last press of a key or button. If the
+  window system refuses it, it is closed at once like any other.
 - **The content of a password field is never told.**
 - **What changes a node must ask for a paint**, even if it looks the same, because the platform is told after one.
 

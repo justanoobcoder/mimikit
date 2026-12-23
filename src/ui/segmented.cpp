@@ -132,6 +132,15 @@ class SegmentedWidget final : public Pressable {
     return true;
   }
 
+  bool OnItemAction(std::size_t child, const AccessibleAction& action) override {
+    if (action.kind != AccessibleAction::Kind::kClick &&
+        action.kind != AccessibleAction::Kind::kSelect) {
+      return false;
+    }
+    selected_.set(static_cast<int>(child));
+    return true;
+  }
+
  protected:
   void OnClick() override {
     if (under_ && under_ == pressed_) {

@@ -64,6 +64,7 @@ In no order.
 - **`MenuButton`, `Checkbox`, `Switch` and `ShortcutField` have no `accessible_name`.** Without a label, a `Tooltip`
   names them.
 - **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter.
+- **Assistive technology cannot open a context menu**, other than with the keys, nor move the row of a `Reorderable`.
 - **The focus stays on the list**: the selected row of a `ListView`, or the marked item of a menu, is only told as
   selected.
 

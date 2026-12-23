@@ -73,6 +73,14 @@ void Pressable::Describe(AccessibleNode& node) const {
   node.clickable = true;
 }
 
+bool Pressable::OnAction(const AccessibleAction& action) {
+  if (action.kind != AccessibleAction::Kind::kClick) {
+    return false;
+  }
+  OnClick();
+  return true;
+}
+
 void Pressable::PaintBehind(Painter& painter, State state) const {
   const Theme& theme = painter.theme();
   if (!look_.ring && state != State::kHovered && state != State::kPressed) {

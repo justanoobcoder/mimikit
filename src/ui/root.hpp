@@ -245,6 +245,7 @@ class Root final : public AccessibleSource {
   bool ring_ = false;               // The focus was last moved with the keyboard.
   bool keyboard_ = false;           // The last key or button that went down was a key.
   bool reveal_focus_ = false;       // The next Paint scrolls to the focused widget.
+  std::optional<uint64_t> reveal_;  // The next Paint scrolls to the widget with this id instead.
   bool window_focused_ = false;
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
   TooltipState tooltip_;

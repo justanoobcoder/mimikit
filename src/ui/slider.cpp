@@ -139,6 +139,14 @@ class SliderWidget final : public Pressable {
     }
   }
 
+  bool OnAction(const AccessibleAction& action) override {
+    if (action.kind != AccessibleAction::Kind::kSetValue || !usable() || std::isnan(action.value)) {
+      return false;
+    }
+    value_.set(Nearest(action.value));
+    return true;
+  }
+
  protected:
   void OnClick() override {}
 
@@ -183,6 +191,16 @@ class SliderWidget final : public Pressable {
     return At(whole + steps, step);
   }
 
+  // Returns the value nearest to `value` that can be chosen.
+  double Nearest(double value) const {
+    value = Clamped(value);
+    if (step_ <= 0) {
+      return value;
+    }
+    const double nearest = At(std::round((value - min_) / step_), step_);
+    return max_ - value < std::abs(nearest - value) ? max_ : nearest;
+  }
+
   // Chooses the value whose place on the track is at `x`.
   void DragTo(float x) {
     const float travel = bounds().width - kSlot;
@@ -190,12 +208,7 @@ class SliderWidget final : public Pressable {
       return;
     }
     const float way = std::clamp((x - bounds().x - (kSlot / 2)) / travel, 0.0F, 1.0F);
-    double value = way >= 1 ? max_ : min_ + (static_cast<double>(way) * (max_ - min_));
-    if (step_ > 0 && way < 1) {
-      const double nearest = At(std::round((value - min_) / step_), step_);
-      value = max_ - value < std::abs(nearest - value) ? max_ : nearest;
-    }
-    value_.set(value);
+    value_.set(Nearest(way >= 1 ? max_ : min_ + (static_cast<double>(way) * (max_ - min_))));
   }
 
   Color KnobColor(const Theme& theme) const {

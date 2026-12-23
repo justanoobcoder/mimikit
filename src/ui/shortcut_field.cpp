@@ -90,6 +90,14 @@ class ShortcutFieldWidget : public Pressable {
   // Tab came back to the only widget that can have the focus.
   void OnTabFocus() override { SetRecording(false); }
 
+  // Only a field with the focus records.
+  bool OnAction(const AccessibleAction& action) override {
+    if (action.kind == AccessibleAction::Kind::kClick) {
+      TakeFocus();
+    }
+    return Pressable::OnAction(action);
+  }
+
   // For Shift+F10.
   bool takes_menu_keys() const override { return recording_.Peek(); }
 

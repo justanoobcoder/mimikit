@@ -30,6 +30,7 @@ class Pressable : public Widget {
   void OnFocusChange(bool focused, bool ring) override;
   // As something that a click does something to.
   void Describe(AccessibleNode& node) const override;
+  bool OnAction(const AccessibleAction& action) override;
 
  protected:
   enum class State : uint8_t { kNormal, kHovered, kPressed, kDisabled };

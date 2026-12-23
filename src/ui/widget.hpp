@@ -244,6 +244,13 @@ class Widget {
   // around that of the child. `node` has the bounds() of the child, whose texts will name it.
   // Returns whether there is one.
   virtual bool DescribeItem(std::size_t /*child*/, AccessibleNode& /*node*/) const { return false; }
+  // Does what assistive technology asks of this widget, or of the item with the child at `child`:
+  // kClick, kSetValue or kSelect. As a handler of input. Not called while Describe says that the
+  // node is disabled, nor for kClick unless it says clickable. Returns whether it was done.
+  virtual bool OnAction(const AccessibleAction& /*action*/) { return false; }
+  virtual bool OnItemAction(std::size_t /*child*/, const AccessibleAction& /*action*/) {
+    return false;
+  }
 
   // Whether this widget or one below it is the focused one of its window.
   bool HasFocusWithin() const;

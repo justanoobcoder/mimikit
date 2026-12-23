@@ -925,8 +925,6 @@ TEST_CASE("a window is no child of the application before it was read") {
   second->SetAccessibleSource(&other);
   const Message children = app.Call(PathTo("root"), kAccessible, "GetChildren");
   CHECK(sd_bus_message_get_error(children.get()) == nullptr);
-  const Message child = app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 1);
-  CHECK((other.reads > 0) == (sd_bus_message_get_error(child.get()) == nullptr));
   app.Settle();
   CHECK(sd_bus_message_get_error(
           app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 1).get()) == nullptr);

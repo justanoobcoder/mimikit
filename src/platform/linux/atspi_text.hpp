@@ -28,10 +28,10 @@ std::optional<size_t> OffsetOfCharacter(std::string_view text, int32_t character
 enum class AtspiGranularity : uint8_t { kCharacter, kWord, kSentence, kLine, kParagraph };
 
 // Returns the piece of `text` around `offset`, up to the start of the next one, so a word has the
-// spaces after it and a paragraph its newline. A character is a grapheme cluster. At the end
-// of the text, a character and what follows a newline are empty, and else it is the last piece. Not
-// for lines, which only a layout knows. In a long line, characters
-// and words cost no more than in a short one.
+// spaces after it and a paragraph its newline. A character is a grapheme cluster. At the end of the
+// text, a character and what follows a newline are empty, and else it is the last piece. Not for
+// lines, which only a layout knows. In a long line, characters and words cost no more than in a
+// short one.
 TextRange PieceAt(std::string_view text, size_t offset, AtspiGranularity granularity);
 
 }  // namespace mimikit

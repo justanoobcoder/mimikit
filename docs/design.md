@@ -300,6 +300,17 @@ With its dialog open and text in it, `demo/inbox` used no CPU and sent no reques
 opening the dialog added 0.4 MiB to its peak memory. The input method typed correctly in all four modes, at scale 1 and 1.25, over
 several and wrapped lines, across a joined line, after a click in the middle of a word, and with undo and redo.
 
+Measured after `Prop` and the lists were made lighter to compile, with a debug build and with linking: rebuilding
+`demo/inbox` takes 3.5 s, against 4.4 s before, `demo/preferences` 3.1 s (4.1 s), `demo/files` 2.6 s (3.4 s),
+`demo/settings` 2.5 s (3.2 s), `demo/hello` 1.8 s (2.1 s) and `demo/form` 1.5 s (1.7 s). A clean build of the library
+stays at 20 s. The lists were only part of the cost: the three of `demo/inbox` took 0.9 of its 4.4 s, and take 0.6 s
+now. As much came from the `std::variant` in each `Prop<T>`. What is left above the 0.6 s of the headers is mostly the
+code of the app itself, such as a `std::function` for each lambda, so an app with 700 lines in one file stays over the
+budget, and should be split into several. Two more changes to `Signal` gained 2 to 5% and were dropped: instantiating
+the usual ones in the library, and doing without `std::make_shared`. Matching 100,000 items after a change (release
+build) takes 15 ms with strings as keys, against 26 ms before, and 4 ms with integers, as before; the first time with
+integers takes 2.6 ms, against 1.5 ms.
+
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend

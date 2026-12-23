@@ -12,7 +12,6 @@
 #include <optional>
 #include <string>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -471,6 +470,31 @@ inline constexpr std::size_t kNewRow = static_cast<std::size_t>(-1);
 template <typename T, typename KeyFunction>
 using KeyOf = std::remove_cvref_t<std::invoke_result_t<KeyFunction&, const T&>>;
 
+// Finds places in a list by the hashes of the keys there. Not a std::unordered_map, which takes
+// long to compile for each type of key.
+class PlaceIndex {
+ public:
+  // Makes room for `count` places.
+  explicit PlaceIndex(std::size_t count = 0);
+
+  // Adds the next place, counted from 0. At most as many as there is room for.
+  void Add(std::size_t hash);
+  // Return the places with `hash`, one after another, and then kNewRow.
+  std::size_t First(std::size_t hash) const;
+  std::size_t Next(std::size_t place) const;
+
+ private:
+  struct Entry {
+    std::size_t hash;
+    std::size_t next;  // In the same bucket, or kNewRow.
+  };
+
+  std::size_t Match(std::size_t place, std::size_t hash) const;
+
+  std::vector<std::size_t> buckets_;  // The first place of each, or kNewRow. A power of two.
+  std::vector<Entry> entries_;
+};
+
 // The items of a For or a ListView, and which place each key has.
 template <typename T, typename KeyFunction>
 class KeyedItems {
@@ -495,39 +519,50 @@ class KeyedItems {
     }
     std::vector<T>& items = change.items;
     const UntrackedScope untracked;
-    std::unordered_map<Key, std::size_t> places;
-    places.reserve(items.size());
+    Places places{.keys = {}, .index = PlaceIndex(items.size())};
+    places.keys.reserve(items.size());
     change.from.reserve(items.size());
-    std::size_t count = 0;
     for (std::size_t i = 0; i < items.size(); ++i) {
       Key key = KeyFor(items[i]);
-      const auto old = places_.find(key);
-      if (!places.try_emplace(std::move(key), count).second) {
+      const std::size_t hash = std::hash<Key>()(key);
+      if (places.Find(key, hash) != kNewRow) {
         continue;
       }
-      change.from.push_back(old != places_.end() ? old->second : kNewRow);
+      change.from.push_back(places_.Find(key, hash));
+      const std::size_t count = places.keys.size();
       if (count != i) {
         items[count] = std::move(items[i]);
       }
-      ++count;
+      places.keys.push_back(std::move(key));
+      places.index.Add(hash);
     }
-    items.erase(items.begin() + static_cast<std::ptrdiff_t>(count), items.end());
+    items.erase(items.begin() + static_cast<std::ptrdiff_t>(places.keys.size()), items.end());
     places_ = std::move(places);
     return change;
   }
 
   Key KeyFor(const T& item) { return std::invoke(key_, item); }
 
-  // Returns where the item with `key` is, if there is one.
-  std::optional<std::size_t> Find(const Key& key) const {
-    const auto place = places_.find(key);
-    return place != places_.end() ? std::optional(place->second) : std::nullopt;
-  }
+  // Returns where the item with `key` is, or kNewRow.
+  std::size_t Find(const Key& key) const { return places_.Find(key, std::hash<Key>()(key)); }
 
  private:
+  struct Places {
+    std::vector<Key> keys{};
+    PlaceIndex index{};
+
+    std::size_t Find(const Key& key, std::size_t hash) const {
+      std::size_t place = index.First(hash);
+      while (place != kNewRow && !(keys[place] == key)) {
+        place = index.Next(place);
+      }
+      return place;
+    }
+  };
+
   Prop<std::vector<T>> items_;
   KeyFunction key_;
-  std::unordered_map<Key, std::size_t> places_;
+  Places places_;
 };
 
 // The items of a For and their rows, whatever the types.
@@ -891,23 +926,38 @@ class LazyRows final : public ListRows {
   std::vector<std::size_t> Update() override {
     auto change = items_.Read();
     list_ = std::move(change.items);
-    std::erase_if(rows_, [this](const auto& row) { return !items_.Find(row.first); });
-    for (const auto& [key, item] : rows_) {
-      item.set(list_[*items_.Find(key)]);
+    std::vector<Row> rows;
+    for (Row& row : rows_) {
+      if (const std::size_t place = items_.Find(row.key); place != kNewRow) {
+        row.item.set(list_[place]);
+        rows.push_back(std::move(row));
+      }
     }
+    rows_ = std::move(rows);
     return std::move(change.from);
   }
 
   Element Build(std::size_t index) override {
-    const auto row = rows_.try_emplace(items_.KeyFor(list_[index]), T(list_[index])).first;
-    return std::invoke(builder_, row->second);
+    const Signal<T> item(list_[index]);
+    rows_.push_back({.key = items_.KeyFor(list_[index]), .item = item});
+    return std::invoke(builder_, item);
   }
-  void Forget(std::size_t index) override { rows_.erase(items_.KeyFor(list_[index])); }
+  void Forget(std::size_t index) override {
+    const Key key = items_.KeyFor(list_[index]);
+    for (Row& row : rows_) {
+      if (row.key == key) {
+        std::swap(row, rows_.back());
+        rows_.pop_back();
+        return;
+      }
+    }
+  }
 
   bool selectable() const override { return options_.selected.has_value(); }
   std::optional<std::size_t> Selected() const override {
     const std::optional<Key> key = options_.selected ? options_.selected->get() : std::nullopt;
-    return key ? items_.Find(*key) : std::nullopt;
+    const std::size_t place = key ? items_.Find(*key) : kNewRow;
+    return place != kNewRow ? std::optional(place) : std::nullopt;
   }
   void Select(std::size_t index) override {
     if (options_.selected) {
@@ -928,11 +978,16 @@ class LazyRows final : public ListRows {
   std::string Text(std::size_t index) const override { return options_.text(list_[index]); }
 
  private:
+  struct Row {
+    Key key;
+    Signal<T> item;
+  };
+
   KeyedItems<T, KeyFunction> items_;
   Builder builder_;
   const ListOptions<T, Key> options_;
   std::vector<T> list_;
-  std::unordered_map<Key, Signal<T>> rows_;  // Of the items that have a row.
+  std::vector<Row> rows_;  // Of the items that have a row, which are few.
 };
 
 }  // namespace detail

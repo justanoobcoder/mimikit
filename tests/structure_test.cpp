@@ -20,6 +20,25 @@
 namespace mimikit {
 namespace {
 
+// A key that has the same hash as every other one with the same last digit.
+struct Clashing {
+  int value = 0;
+  bool operator==(const Clashing&) const = default;
+};
+
+}  // namespace
+}  // namespace mimikit
+
+template <>
+struct std::hash<mimikit::Clashing> {
+  std::size_t operator()(const mimikit::Clashing& key) const {
+    return static_cast<std::size_t>(key.value % 10);
+  }
+};
+
+namespace mimikit {
+namespace {
+
 using Ints = std::vector<int>;
 // Rows of 10 logical pixels, each as wide as its number, and what was built of them.
 struct Numbers {
@@ -266,6 +285,23 @@ TEST_CASE("of items with the same key only the first has a row") {
   CHECK(rows.size() == 2);
   CHECK(rows[0].Peek().name == "d");
   CHECK(rows[1].Peek().name == "c");
+}
+
+TEST_CASE("keys with the same hash are told apart") {
+  const Signal<Ints> items({1, 11, 2, 21, 11});
+  detail::KeyedItems rows(Prop<Ints>(items), [](int item) { return Clashing(item); });
+  CHECK(rows.Find({1}) == detail::kNewRow);
+  auto change = rows.Read();
+  CHECK(change.items == Ints{1, 11, 2, 21});
+  CHECK(change.from == std::vector<std::size_t>(4, detail::kNewRow));
+  CHECK(rows.Find({1}) == 0);
+  CHECK(rows.Find({11}) == 1);
+  CHECK(rows.Find({21}) == 3);
+  CHECK(rows.Find({31}) == detail::kNewRow);
+  items.set({21, 31, 1});
+  change = rows.Read();
+  CHECK(change.from == std::vector<std::size_t>{3, detail::kNewRow, 0});
+  CHECK(rows.Find({11}) == detail::kNewRow);
 }
 
 TEST_CASE("an If in a For in a Column, with a row that grows") {

@@ -312,7 +312,9 @@ the search until one matches, and folds them with `FoldForSearch` (`src/text/uni
 first letter without a match is forgotten and left to the shortcuts of the window.
 
 `For` and `ListView` share `detail::KeyedItems`, which finds out which item is which after a change. This reads the
-whole list, so a change costs time in proportion to its length; scrolling does not.
+whole list, so a change costs time in proportion to its length; scrolling does not. The template only keeps the keys and
+compares them. Their hashes are in a `detail::PlaceIndex`, which knows no types and is compiled once, in
+`src/ui/keyed_rows.cpp`: a `std::unordered_map` would be compiled again for each type of key, in every app.
 
 ### Events and focus
 

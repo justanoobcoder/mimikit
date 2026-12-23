@@ -30,10 +30,10 @@ class PrivateBus {
     std::string pattern = (std::filesystem::temp_directory_path() / "mimikit-bus-XXXXXX").string();
     REQUIRE(mkdtemp(pattern.data()) != nullptr);
     directory_ = pattern;
-    const std::string address = "unix:path=" + (directory_ / "bus").string();
+    address_ = "unix:path=" + (directory_ / "bus").string();
     const std::string config = "--config-file=" + (directory_ / "bus.conf").string();
     std::ofstream(directory_ / "bus.conf")
-      << "<busconfig><type>session</type><listen>" << address << "</listen>"
+      << "<busconfig><type>session</type><listen>" << address_ << "</listen>"
       << R"(<auth>EXTERNAL</auth><policy context="default"><allow send_destination="*"/>)"
       << R"(<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>)";
 
@@ -55,7 +55,7 @@ class PrivateBus {
     const bool listens = read(ready[0], &first, 1) == 1;
     close(ready[0]);
     REQUIRE(listens);
-    REQUIRE(setenv("DBUS_SESSION_BUS_ADDRESS", address.c_str(), 1) == 0);
+    REQUIRE(setenv("DBUS_SESSION_BUS_ADDRESS", address_.c_str(), 1) == 0);
   }
 
   PrivateBus(const PrivateBus&) = delete;
@@ -68,6 +68,8 @@ class PrivateBus {
     setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/bus", 1);
   }
 
+  const std::string& address() const { return address_; }
+
   void Kill() {
     if (pid_ > 0) {
       kill(pid_, SIGKILL);
@@ -78,6 +80,7 @@ class PrivateBus {
 
  private:
   std::filesystem::path directory_;
+  std::string address_;
   pid_t pid_ = -1;
 };
 

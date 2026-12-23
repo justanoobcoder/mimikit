@@ -24,14 +24,21 @@ struct UnrefBusSlot {
 // A handler on a bus, which is not called once this is gone. It keeps the closed bus in memory.
 using BusSlot = std::unique_ptr<sd_bus_slot, UnrefBusSlot>;
 
-// A connection to the session bus, for an event loop of the owner. Nothing here waits: the owner
-// polls `poll_fd` until `deadline`, then calls `Process`. Belongs to one thread.
+struct UnrefMessage {
+  void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
+};
+
+// A connection to the session bus or another one, for an event loop of the owner. Nothing here
+// waits: the owner polls `poll_fd` until `deadline`, then calls `Process`. Belongs to one thread.
 class SessionBus {
  public:
   using Clock = std::chrono::steady_clock;  // CLOCK_MONOTONIC, as sd-bus uses.
 
   // Null without a session bus.
   static std::unique_ptr<SessionBus> Open();
+  // As `Open`, for the bus at `address`, of which everybody may call what the owner offers. Null if
+  // that is no address or nobody listens there.
+  static std::unique_ptr<SessionBus> OpenAt(const char* address);
 
   // Null once the connection is lost.
   sd_bus* get() const { return bus_.get(); }
@@ -56,6 +63,19 @@ class SessionBus {
   std::unique_ptr<sd_bus, CloseBus> bus_;
   bool more_ = false;  // `Process` may have more to do at once.
 };
+
+// The earlier of two deadlines, where empty means never.
+std::optional<SessionBus::Clock::time_point> Earlier(
+  std::optional<SessionBus::Clock::time_point> a, std::optional<SessionBus::Clock::time_point> b);
+
+// Has `source`, which is driven as a SessionBus is, handle what the poll of its `fd` found.
+template <typename Source>
+void ProcessIfDue(Source& source, const pollfd& fd) {
+  const auto due = source.deadline();
+  if (fd.revents != 0 || (due && *due <= SessionBus::Clock::now())) {
+    source.Process();
+  }
+}
 
 }  // namespace mimikit
 

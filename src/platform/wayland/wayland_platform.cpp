@@ -63,25 +63,6 @@ int PollTimeout(std::optional<WaylandSeat::Clock::time_point> deadline) {
 // and turn dark right after.
 constexpr std::chrono::milliseconds kColorSchemeWait{100};
 
-// The earlier of two deadlines, where empty means never.
-std::optional<WaylandSeat::Clock::time_point> Earlier(
-  std::optional<WaylandSeat::Clock::time_point> a,
-  std::optional<WaylandSeat::Clock::time_point> b) {
-  if (!a || (b && *b < *a)) {
-    return b;
-  }
-  return a;
-}
-
-// Has `source`, which is driven as a SessionBus is, handle what the poll of its `fd` found.
-template <typename Source>
-void ProcessIfDue(Source& source, const pollfd& fd) {
-  const auto due = source.deadline();
-  if (fd.revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
-    source.Process();
-  }
-}
-
 // The newest zwp_text_input_manager_v3 whose events are handled.
 constexpr uint32_t kTextInputVersion = 2;
 

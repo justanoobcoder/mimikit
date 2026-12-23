@@ -86,6 +86,7 @@ endforeach
 
 wayland_tests = executable(
   'wayland_tests',
+  'accessibility_status_test.cpp',
   'color_scheme_test.cpp',
   'fake_compositor.cpp',
   'file_dialog_test.cpp',

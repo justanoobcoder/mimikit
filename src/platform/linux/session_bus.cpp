@@ -19,6 +19,19 @@ std::unique_ptr<SessionBus> SessionBus::Open() {
   return std::unique_ptr<SessionBus>(new SessionBus(opened));
 }
 
+std::unique_ptr<SessionBus> SessionBus::OpenAt(const char* address) {
+  sd_bus* made = nullptr;
+  if (sd_bus_new(&made) < 0) {
+    return nullptr;
+  }
+  std::unique_ptr<SessionBus> bus(new SessionBus(made));
+  if (sd_bus_set_address(made, address) < 0 || sd_bus_set_bus_client(made, 1) < 0 ||
+      sd_bus_set_trusted(made, 1) < 0 || sd_bus_start(made) < 0) {
+    return nullptr;
+  }
+  return bus;
+}
+
 pollfd SessionBus::poll_fd() const {
   if (bus_) {
     const int fd = sd_bus_get_fd(bus_.get());
@@ -59,6 +72,14 @@ void SessionBus::Process() {
   if (processed < 0) {
     bus_.reset();
   }
+}
+
+std::optional<SessionBus::Clock::time_point> Earlier(
+  std::optional<SessionBus::Clock::time_point> a, std::optional<SessionBus::Clock::time_point> b) {
+  if (!a || (b && *b < *a)) {
+    return b;
+  }
+  return a;
 }
 
 }  // namespace mimikit

@@ -18,7 +18,7 @@ After a change to the dependencies in the flake, delete `build` and set it up ag
 | Test | What it covers |
 |---|---|
 | `unit` | Everything that needs no window system or GPU, on a fake platform and renderer |
-| `wayland` | The Wayland backend against a small server in the test, and the portal against a fake one on a bus of its own |
+| `wayland` | The Wayland backend against a small server in the test, and the portal and accessibility against fake ones on buses of their own |
 | `vulkan_renderer` | Pixels and golden images, on lavapipe with validation; any validation message fails |
 | `includes` | Which headers each module may include |
 

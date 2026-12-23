@@ -21,10 +21,6 @@ namespace mimikit {
 // Returns the path of a file: URI, or empty if it is none.
 std::string PathOfUri(std::string_view uri);
 
-struct UnrefMessage {
-  void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
-};
-
 // One file dialog of the desktop portal. The owner drives it as it does a SessionBus, until there
 // is a result. It has a connection of its own, so destroying it also closes the dialog, and every
 // answer that arrives is its own. Belongs to one thread.

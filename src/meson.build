@@ -15,6 +15,7 @@ mimikit_sources = files(
   'image/svg_decoder.cpp',
   'image/svg_guard.cpp',
   'image/webp_decoder.cpp',
+  'platform/linux/accessibility_status.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'platform/linux/portal_file_chooser.cpp',
   'platform/linux/portal_settings.cpp',

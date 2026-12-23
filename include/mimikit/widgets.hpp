@@ -1048,6 +1048,13 @@ Element MenuButton(MenuButtonOptions options);
 //   ui::Tooltip(ui::Button({.label = "Save"}), "Write the file to disk")
 Element Tooltip(Element child, Prop<std::string> text);
 
+// The library holds what these need, so that apps do not compile it again in each file.
+extern template class Prop<bool>;
+extern template class Prop<std::string>;
+extern template class Prop<ImageSource>;
+extern template class Prop<ScrollbarMode>;
+extern template class Prop<ThemedColor>;
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_WIDGETS_HPP_

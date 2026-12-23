@@ -43,6 +43,7 @@ mimikit_sources = files(
   'ui/popup_panel.cpp',
   'ui/pressable.cpp',
   'ui/progress_bar.cpp',
+  'ui/prop.cpp',
   'ui/reorder.cpp',
   'ui/root.cpp',
   'ui/scroll.cpp',

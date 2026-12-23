@@ -89,6 +89,10 @@ Window callbacks that reach code of the app run in a `Batch`, which the `Root` o
 signal, computed and effect, with an edge to everything it read in its last run. Each run drops the edges and collects
 them again. An edge knows its place at both ends, so removing it takes constant time however many read a signal.
 
+`Prop` (`prop.hpp`) holds a constant or a function. The library holds its members for the types that options use most,
+which `widgets.hpp` declares as `extern template`, so that apps do not compile them in each file (`src/ui/prop.cpp`). An
+option of another type works without that, and only costs compile time.
+
 A change marks, then pulls. `set` gives the signal a new version, marks everything that depends on it as stale and
 queues the effects among it. When a queued effect's turn comes, it first brings the computeds it read up to date, and
 runs only if something it read has a new version. So it never sees a value that is only partly updated, and does not run

@@ -56,8 +56,8 @@ PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted, bool co
 // SVG, is drawn at its FittedSize, and any other image reduced to no less than that.
 PixelSize DecodedSize(PixelSize natural, const DecodeRequest& request, bool scalable);
 
-// Decodes a PNG, a JPEG, a WebP or an SVG, told apart by their content. A JPEG is turned as its
-// EXIF orientation says. Of an animated WebP, only the first frame is decoded.
+// Decodes a PNG, a JPEG, a GIF, a WebP or an SVG, told apart by their content. A JPEG is turned as
+// its EXIF orientation says. Of an animated GIF or WebP, only the first frame is decoded.
 std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
                                                const DecodeRequest& request);
 

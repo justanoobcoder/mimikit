@@ -141,8 +141,8 @@ ui::ProgressBar({.value = done})
 
 ## Images
 
-`Image` shows a PNG, JPEG, WebP or SVG, told apart by their content, from a file or from memory. Of an animated WebP it
-shows the first frame:
+`Image` shows a PNG, JPEG, GIF, WebP or SVG, told apart by their content, from a file or from memory. Of an animated GIF
+or WebP it shows the first frame:
 
 ```cpp
 const ui::ImageSource photo = ui::ImageSource::File("/usr/share/backgrounds/a.jpg");

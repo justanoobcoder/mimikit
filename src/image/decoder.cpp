@@ -15,6 +15,7 @@
 #include <turbojpeg.h>
 
 #include "image/fail.hpp"
+#include "image/gif_decoder.hpp"
 #include "image/raster.hpp"
 #include "image/svg_decoder.hpp"
 #include "image/webp_decoder.hpp"
@@ -248,6 +249,11 @@ std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
   }
   if (StartsWith(data, kJpeg)) {
     return DecodeJpeg(data, request);
+  }
+  constexpr std::array<uint8_t, 6> kGif87{'G', 'I', 'F', '8', '7', 'a'};
+  constexpr std::array<uint8_t, 6> kGif89{'G', 'I', 'F', '8', '9', 'a'};
+  if (StartsWith(data, kGif87) || StartsWith(data, kGif89)) {
+    return DecodeGif(data, request);
   }
   constexpr std::array<uint8_t, 4> kRiff{'R', 'I', 'F', 'F'};
   constexpr std::array<uint8_t, 4> kWebp{'W', 'E', 'B', 'P'};

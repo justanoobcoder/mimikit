@@ -16,6 +16,8 @@ unit_tests = executable(
   'font_face_test.cpp',
   'font_provider_test.cpp',
   'geometry_test.cpp',
+  'gif_builder.cpp',
+  'gif_test.cpp',
   'glyph_rasterizer_test.cpp',
   'image_test.cpp',
   'image_widget_test.cpp',

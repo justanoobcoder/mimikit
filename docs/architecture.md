@@ -547,6 +547,10 @@ long as both sides stay at least as long as shown, and never enlarged. Halving a
 does up to three halvings while it decodes. A JPEG is turned as its EXIF orientation says. An animated WebP is drawn as
 its first frame on the canvas, by libwebpdemux. What the decoders share is in `src/image/raster.hpp`.
 
+GIF is decoded by mimikit itself (`src/image/gif_decoder.hpp`), its blocks and its LZW. `GifReader` draws one image
+after another onto the logical screen, which starts transparent, and clips each to it. Every read is checked against the
+end of the data, and an index beyond the color table is transparent.
+
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
 `ReadImageFile` reads only regular files.

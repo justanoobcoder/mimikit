@@ -36,7 +36,7 @@ Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, them
 | Code style | Google C++ Style with the local deviations below | Same as the user's other C++ projects |
 | Errors | `std::expected`, built with `-fno-exceptions -fno-rtti` | Required by the style; start-up failures stay visible in the type |
 | Themes | A built-in light and dark one, whose colors widgets pick while painting | A change of theme only repaints |
-| Images | libpng, libturbojpeg, libwebp and lunasvg, inside `src/image` | Small, and their simple interfaces need no `setjmp`. libwebp has a pkg-config file and composes the frames of an animation itself (libwebpdemux). librsvg brings GLib, Cairo and Pango; nanosvg knows less of SVG |
+| Images | libpng, libturbojpeg, libwebp and lunasvg, inside `src/image`; GIF is decoded by hand | Small, and their simple interfaces need no `setjmp`. libwebp has a pkg-config file and composes the frames of an animation itself (libwebpdemux). librsvg brings GLib, Cairo and Pango; nanosvg knows less of SVG. giflib has no pkg-config file, and GIF is small enough to decode without one more library |
 | Tooltips | A layer in the window, not a popup | There is one popup at a time, so a tooltip in one would keep a menu from opening. It cannot reach past the window |
 | Rows without enough room | Children give up width down to their smallest one | Long text before a button leaves it its place, without the app having to say so |
 | Dialogs | A layer in the window, not a window of its own | Needs no second surface, and is the same on every platform |

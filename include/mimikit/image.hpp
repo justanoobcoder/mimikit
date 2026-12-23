@@ -13,8 +13,9 @@ namespace detail {
 class ImageState;
 }  // namespace detail
 
-// Where an image comes from: a PNG, JPEG, WebP or SVG, told apart by its content. Of an animated
-// WebP the first frame is shown. SVG text, and images and patterns inside an SVG, are not drawn.
+// Where an image comes from: a PNG, JPEG, GIF, WebP or SVG, told apart by its content. Of an
+// animated GIF or WebP the first frame is shown. SVG text, and images and patterns inside an SVG,
+// are not drawn.
 //
 // A cheap handle like Signal, of the UI thread only: copies share what has been decoded. Making one
 // reads nothing; the file or the bytes are decoded on a worker when a widget first shows them, and

@@ -32,7 +32,7 @@ constexpr float kDraftWidth = 718;
 constexpr float kDraftPadding = 20;
 constexpr float kDraftRowHeight = 44;
 constexpr float kDraftLabelWidth = 68;
-constexpr std::chrono::milliseconds kReloadTime{2500};  // As a slow server.
+constexpr std::chrono::milliseconds kReloadTime{2500};  // As a slow server. Quitting waits for it.
 
 constexpr std::array<std::string_view, 2> kAccounts{"lan@example.org", "workshop@example.org"};
 

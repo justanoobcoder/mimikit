@@ -12,8 +12,8 @@ namespace {
 // How many steps can be undone.
 constexpr size_t kMaxSteps = 200;
 
-// Returns `text` as the document may have it; see the class comment.
-std::string Clean(std::string_view text) {
+// Returns `text` as a document with these lines may have it; see the class comment.
+std::string Clean(std::string_view text, LineMode lines) {
   const DecodedText decoded = DecodeUtf8(text);
   std::string clean;
   clean.reserve(text.size());
@@ -23,7 +23,9 @@ std::string Clean(std::string_view text) {
     if (c == '\n' && i > 0 && decoded.code_points[i - 1] == '\r') {
       continue;  // One line break with the character before it.
     }
-    if (c == '\t' || IsNewline(c)) {
+    if (IsNewline(c)) {
+      clean += lines == LineMode::kSeveral ? '\n' : ' ';
+    } else if (c == '\t') {
       clean += ' ';
     } else if (c == 0xFFFD) {
       clean += "\uFFFD";
@@ -34,10 +36,61 @@ std::string Clean(std::string_view text) {
   return clean;
 }
 
+// The bytes of the paragraph that contains `offset`, without the '\n' that ends it. A '\n' always
+// is a boundary of graphemes and words, so only the paragraph concerned needs to be analysed.
+TextRange ParagraphAt(std::string_view text, size_t offset) {
+  offset = std::min(offset, text.size());
+  const size_t before = offset == 0 ? std::string_view::npos : text.rfind('\n', offset - 1);
+  return {.begin = before == std::string_view::npos ? 0 : before + 1,
+          .end = std::min(text.find('\n', offset), text.size())};
+}
+
+std::string_view Part(std::string_view text, TextRange range) {
+  return text.substr(range.begin, range.end - range.begin);
+}
+
 // The nearest grapheme boundary of `text` at or before `offset`.
 size_t FloorGrapheme(std::string_view text, size_t offset) {
-  const std::vector<size_t> boundaries = GraphemeBoundaries(text);
-  return *std::prev(std::ranges::upper_bound(boundaries, offset));
+  const TextRange paragraph = ParagraphAt(text, offset);
+  const std::vector<size_t> boundaries = GraphemeBoundaries(Part(text, paragraph));
+  return paragraph.begin +
+         *std::prev(std::ranges::upper_bound(boundaries, offset - paragraph.begin));
+}
+
+// The start of the last word of `text` that starts before `caret`, or 0.
+size_t PreviousWordStart(std::string_view text, size_t caret) {
+  for (;;) {
+    const TextRange paragraph = ParagraphAt(text, caret);
+    std::optional<size_t> start;
+    for (const WordSegment& segment : WordSegments(Part(text, paragraph))) {
+      if (paragraph.begin + segment.begin >= caret) {
+        break;
+      }
+      if (segment.is_word) {
+        start = paragraph.begin + segment.begin;
+      }
+    }
+    if (start || paragraph.begin == 0) {
+      return start.value_or(0);
+    }
+    caret = paragraph.begin - 1;  // The end of the paragraph before.
+  }
+}
+
+// The end of the first word of `text` that ends after `caret`, or the size of the text.
+size_t NextWordEnd(std::string_view text, size_t caret) {
+  for (;;) {
+    const TextRange paragraph = ParagraphAt(text, caret);
+    for (const WordSegment& segment : WordSegments(Part(text, paragraph))) {
+      if (segment.is_word && paragraph.begin + segment.end > caret) {
+        return paragraph.begin + segment.end;
+      }
+    }
+    if (paragraph.end == text.size()) {
+      return text.size();
+    }
+    caret = paragraph.end + 1;
+  }
 }
 
 // The bytes between two offsets in either order.
@@ -45,8 +98,10 @@ TextRange Between(size_t a, size_t b) { return {.begin = std::min(a, b), .end = 
 
 }  // namespace
 
-TextEditor::TextEditor(std::string_view text)
-    : text_(Clean(text)), selection_{.cursor = text_.size(), .anchor = text_.size()} {}
+TextEditor::TextEditor(std::string_view text, LineMode lines)
+    : lines_(lines),
+      text_(Clean(text, lines)),
+      selection_{.cursor = text_.size(), .anchor = text_.size()} {}
 
 TextRange TextEditor::selected_range() const {
   return Between(selection_.cursor, selection_.anchor);
@@ -62,7 +117,7 @@ bool TextEditor::SetText(std::string_view text) {
   if (text == text_) {
     return false;
   }
-  const std::string clean = Clean(text);
+  const std::string clean = Clean(text, lines_);
   if (clean == text_) {
     return false;
   }
@@ -77,7 +132,7 @@ bool TextEditor::AmendText(std::string_view text) {
   if (text == text_) {
     return false;
   }
-  std::string clean = Clean(text);
+  std::string clean = Clean(text, lines_);
   if (clean == text_) {
     return false;
   }
@@ -146,7 +201,7 @@ TextSelection TextEditor::PrepareSetText(std::string_view text) {
 
 void TextEditor::Insert(std::string_view text) {
   FinishPreedit();
-  const std::string clean = Clean(text);
+  const std::string clean = Clean(text, lines_);
   const TextRange range = selected_range();
   if (clean.empty()) {
     return;
@@ -159,7 +214,7 @@ void TextEditor::Insert(std::string_view text) {
 
 void TextEditor::Paste(std::string_view text) {
   FinishPreedit();
-  const std::string clean = Clean(text);
+  const std::string clean = Clean(text, lines_);
   if (clean.empty()) {
     return;
   }
@@ -183,36 +238,25 @@ void TextEditor::Delete(CaretMotion motion) {
 
 size_t TextEditor::Destination(CaretMotion motion) const {
   const size_t caret = selection_.cursor;
+  const TextRange paragraph = ParagraphAt(text_, caret);
   switch (motion) {
     case CaretMotion::kPrevious: {
-      const std::vector<size_t> boundaries = GraphemeBoundaries(text_);
-      const auto at = std::ranges::lower_bound(boundaries, caret);
-      return at == boundaries.begin() ? 0 : *std::prev(at);
+      if (caret == paragraph.begin) {
+        return caret == 0 ? 0 : caret - 1;  // Over the '\n'.
+      }
+      return FloorGrapheme(text_, caret - 1);
     }
     case CaretMotion::kNext: {
-      const std::vector<size_t> boundaries = GraphemeBoundaries(text_);
-      const auto after = std::ranges::upper_bound(boundaries, caret);
-      return after == boundaries.end() ? text_.size() : *after;
-    }
-    case CaretMotion::kPreviousWord: {
-      size_t start = 0;
-      for (const WordSegment& segment : WordSegments(text_)) {
-        if (segment.begin >= caret) {
-          break;
-        }
-        if (segment.is_word) {
-          start = segment.begin;
-        }
+      if (caret == paragraph.end) {
+        return std::min(caret + 1, text_.size());
       }
-      return start;
+      const std::vector<size_t> boundaries = GraphemeBoundaries(Part(text_, paragraph));
+      return paragraph.begin + *std::ranges::upper_bound(boundaries, caret - paragraph.begin);
     }
+    case CaretMotion::kPreviousWord:
+      return PreviousWordStart(text_, caret);
     case CaretMotion::kNextWord:
-      for (const WordSegment& segment : WordSegments(text_)) {
-        if (segment.is_word && segment.end > caret) {
-          return segment.end;
-        }
-      }
-      return text_.size();
+      return NextWordEnd(text_, caret);
     case CaretMotion::kStart:
       return 0;
     case CaretMotion::kEnd:
@@ -246,13 +290,24 @@ void TextEditor::MoveTo(size_t offset, bool extend) {
 void TextEditor::SelectWord(size_t offset) {
   FinishPreedit();
   joinable_ = false;
-  // Past the end, the last segment.
-  for (const WordSegment& segment : WordSegments(text_)) {
-    selection_ = {.cursor = segment.end, .anchor = segment.begin};
-    if (offset < segment.end) {
+  const TextRange paragraph = ParagraphAt(text_, offset);
+  // An empty paragraph has no segment to select.
+  selection_ = {.cursor = paragraph.begin, .anchor = paragraph.begin};
+  // Past the end of the paragraph, its last segment.
+  for (const WordSegment& segment : WordSegments(Part(text_, paragraph))) {
+    selection_ = {.cursor = paragraph.begin + segment.end,
+                  .anchor = paragraph.begin + segment.begin};
+    if (offset < paragraph.begin + segment.end) {
       break;
     }
   }
+}
+
+void TextEditor::SelectParagraph(size_t offset) {
+  FinishPreedit();
+  const TextRange paragraph = ParagraphAt(text_, offset);
+  selection_ = {.cursor = paragraph.end, .anchor = paragraph.begin};
+  joinable_ = false;
 }
 
 void TextEditor::SelectAll() {
@@ -293,8 +348,8 @@ bool TextEditor::Redo() {
 void TextEditor::ApplyEdit(const TextInputEdit& edit) {
   preedit_.clear();
   preedit_cursor_.reset();
-  const std::string commit = Clean(edit.commit);
-  std::string preedit = Clean(edit.preedit);
+  const std::string commit = Clean(edit.commit, lines_);
+  std::string preedit = Clean(edit.preedit, LineMode::kOne);
 
   const TextRange selected = selected_range();
   const bool replaces = !commit.empty() || !preedit.empty();
@@ -381,8 +436,10 @@ bool TextEditor::Join(TextRange range, std::string_view inserted, Kind kind) {
   if (kind == Kind::kErase && !within && !step.inserted.empty()) {
     return false;
   }
-  // A word after a space starts a step. Text never has another kind of white space that is typed.
-  if (range.begin == step_end && step.inserted.ends_with(' ') && !inserted.starts_with(' ')) {
+  // A word after a space, and anything after a line break, starts a step. Text never has another
+  // kind of white space that is typed.
+  if (range.begin == step_end && ((step.inserted.ends_with(' ') && !inserted.starts_with(' ')) ||
+                                  (step.inserted.ends_with('\n') && !inserted.starts_with('\n')))) {
     return false;
   }
   // What the change removes on either side of the step was there before it.

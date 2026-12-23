@@ -379,5 +379,172 @@ TEST_CASE("Text set by the app drops the preedit") {
   CHECK(editor.text() == "new");
 }
 
+// Several lines.
+
+TextEditor Lines(std::string_view text) { return TextEditor(text, LineMode::kSeveral); }
+
+TEST_CASE("With several lines every line break becomes one newline") {
+  const std::string_view raw = "a\r\nb\rc\u2028d\ve\tf\x01\n\n";
+  const std::string clean = "a\nb\nc\nd\ne f\n\n";
+  CHECK(Lines(raw).text() == clean);
+  TextEditor editor(LineMode::kSeveral);
+  SUBCASE("set") {
+    CHECK(editor.SetText(raw));
+    CHECK_FALSE(editor.SetText(raw));
+    CHECK_FALSE(editor.SetText(clean));
+  }
+  SUBCASE("amended") {
+    CHECK(editor.AmendText(raw));
+    CHECK_FALSE(editor.AmendText(raw));
+  }
+  SUBCASE("typed") { editor.Insert(raw); }
+  SUBCASE("pasted") { editor.Paste(raw); }
+  SUBCASE("committed") { editor.ApplyEdit({.commit = std::string(raw)}); }
+  CHECK(editor.text() == clean);
+  CHECK(editor.selection().cursor == clean.size());
+}
+
+TEST_CASE("A preedit stays on one line") {
+  TextEditor editor(LineMode::kSeveral);
+  editor.ApplyEdit({.preedit = "chào\r\nbạn\n"});
+  CHECK(editor.preedit() == "chào bạn ");
+  CHECK(editor.FinishPreedit());
+  CHECK(editor.text() == "chào bạn ");
+}
+
+TEST_CASE("A line break is one cluster to step over and to delete") {
+  TextEditor editor = Lines("ề\n\ne\u0302\u0300");
+  const size_t first = std::string("ề").size();
+  editor.Move(CaretMotion::kPrevious, false);
+  CHECK(editor.selection().cursor == first + 2);
+  editor.Move(CaretMotion::kPrevious, false);
+  CHECK(editor.selection().cursor == first + 1);
+  editor.Move(CaretMotion::kPrevious, false);
+  CHECK(editor.selection().cursor == first);
+  editor.Move(CaretMotion::kPrevious, false);
+  CHECK(editor.selection().cursor == 0);
+  editor.Move(CaretMotion::kPrevious, false);
+  CHECK(editor.selection().cursor == 0);
+  for (const size_t expected : {first, first + 1, first + 2, editor.text().size()}) {
+    editor.Move(CaretMotion::kNext, false);
+    CHECK(editor.selection().cursor == expected);
+  }
+  editor.Move(CaretMotion::kNext, false);
+  CHECK(editor.selection().cursor == editor.text().size());
+  editor.MoveTo(first + 1, false);
+  editor.Delete(CaretMotion::kPrevious);
+  CHECK(editor.text() == "ề\ne\u0302\u0300");
+  editor.Delete(CaretMotion::kNext);
+  CHECK(editor.text() ==
+        "ề"
+        "e\u0302\u0300");
+  editor.Delete(CaretMotion::kNext);
+  CHECK(editor.text() == "ề");
+}
+
+TEST_CASE("The caret never lands inside a letter of a later paragraph") {
+  TextEditor editor = Lines("a\n\nbe\u0302\u0300");
+  editor.MoveTo(5, false);  // Between the e and its first mark.
+  CHECK(editor.selection().cursor == 4);
+  editor.MoveTo(2, false);  // The empty paragraph.
+  CHECK(editor.selection().cursor == 2);
+  editor.MoveTo(1, false);
+  CHECK(editor.selection().cursor == 1);
+  // SetText keeps the caret at a boundary of its paragraph.
+  editor.MoveTo(3, false);
+  editor.SetText("a\ne\u0302");
+  CHECK(editor.selection().cursor == 2);
+}
+
+TEST_CASE("The caret moves by words across paragraphs") {
+  TextEditor editor = Lines("xin chào\n\n  bạn ơi\n");
+  const size_t hello = std::string("xin ").size();
+  const size_t hello_end = std::string("xin chào").size();
+  const size_t friend_begin = std::string("xin chào\n\n  ").size();
+  const size_t friend_end = friend_begin + std::string("bạn").size();
+  editor.Move(CaretMotion::kPreviousWord, false);
+  CHECK(editor.selection().cursor == friend_end + 1);
+  editor.Move(CaretMotion::kPreviousWord, false);
+  CHECK(editor.selection().cursor == friend_begin);
+  editor.Move(CaretMotion::kPreviousWord, false);
+  CHECK(editor.selection().cursor == hello);
+  editor.Move(CaretMotion::kNextWord, false);
+  CHECK(editor.selection().cursor == hello_end);
+  editor.Move(CaretMotion::kNextWord, false);
+  CHECK(editor.selection().cursor == friend_end);
+  editor.Move(CaretMotion::kNextWord, false);
+  editor.Move(CaretMotion::kNextWord, false);
+  CHECK(editor.selection().cursor == editor.text().size());
+  // Nothing but line breaks before the first word.
+  TextEditor blank = Lines("\n\na");
+  blank.MoveTo(2, false);
+  blank.Move(CaretMotion::kPreviousWord, false);
+  CHECK(blank.selection().cursor == 0);
+}
+
+TEST_CASE("Start and end are those of the document") {
+  TextEditor editor = Lines("a\nb\nc");
+  editor.MoveTo(2, false);
+  editor.Move(CaretMotion::kStart, false);
+  CHECK(editor.selection().cursor == 0);
+  editor.Move(CaretMotion::kEnd, false);
+  CHECK(editor.selection().cursor == 5);
+}
+
+TEST_CASE("A word or a paragraph is selected within its paragraph") {
+  TextEditor editor = Lines("xin chào\n\ntạm biệt");
+  const size_t end = std::string("xin chào").size();
+  const size_t last = end + 2;
+  editor.SelectParagraph(2);
+  CHECK(editor.selected_text() == "xin chào");
+  editor.SelectParagraph(end);  // At the line break.
+  CHECK(editor.selected_text() == "xin chào");
+  editor.SelectParagraph(end + 1);
+  CHECK(editor.selection() == TextSelection{.cursor = end + 1, .anchor = end + 1});
+  editor.SelectParagraph(last);
+  CHECK(editor.selected_text() == "tạm biệt");
+  editor.SelectParagraph(1000);
+  CHECK(editor.selected_text() == "tạm biệt");
+  editor.SelectWord(end);
+  CHECK(editor.selected_text() == "chào");
+  editor.SelectWord(end + 1);
+  CHECK(editor.selection() == TextSelection{.cursor = end + 1, .anchor = end + 1});
+  editor.SelectWord(last);
+  CHECK(editor.selected_text() == "tạm");
+}
+
+TEST_CASE("Typing after a line break starts an undo step") {
+  TextEditor editor(LineMode::kSeveral);
+  Type(editor, "one");
+  Type(editor, "\n\n");
+  Type(editor, "two");
+  CHECK(editor.Undo());
+  CHECK(editor.text() == "one\n\n");
+  CHECK(editor.Undo());
+  CHECK(editor.text().empty());
+  CHECK(editor.Redo());
+  CHECK(editor.Redo());
+  CHECK(editor.text() == "one\n\ntwo");
+}
+
+TEST_CASE("Delete lengths cross line breaks as bytes of the document") {
+  const std::string text = "lã\n\ncha\u0300o";
+  TextEditor editor = Lines(text);
+  editor.MoveTo(std::string("lã\n\n").size(), false);
+  SUBCASE("before and after the cursor") {
+    editor.ApplyEdit({.delete_before = std::string("ã\n\n").size(),
+                      .delete_after = std::string("cha\u0300").size(),
+                      .commit = "á\n"});
+    CHECK(editor.text() == "lá\no");
+    CHECK(editor.selection().cursor == std::string("lá\n").size());
+  }
+  SUBCASE("only deleting") {
+    editor.ApplyEdit({.delete_before = 1, .delete_after = 1});
+    CHECK(editor.text() == "lã\nha\u0300o");
+  }
+  editor.Undo();
+  CHECK(editor.text() == text);
+}
+
 }  // namespace
 }  // namespace mimikit

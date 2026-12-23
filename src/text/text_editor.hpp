@@ -22,20 +22,28 @@ enum class CaretMotion : uint8_t {
   kEnd,
 };
 
-// One line of text being edited: the document, its selection, the preedit of an input method and
-// the undo history. Knows nothing about fonts, widgets or the platform.
+// How many lines a document may have.
+enum class LineMode : uint8_t {
+  kOne,
+  kSeveral,  // Paragraphs separated by '\n'.
+};
+
+// Text being edited: the document, its selection, the preedit of an input method and the undo
+// history. Knows nothing about fonts, widgets or the platform.
 //
-// The document is always valid UTF-8 without control characters: whatever goes in has its line
-// breaks and tabs turned into spaces, other control characters left out, and invalid bytes replaced
-// by U+FFFD.
+// The document is always valid UTF-8 without control characters, except that with several lines it
+// has '\n' as its only line break. Whatever goes in has its tabs turned into spaces, other control
+// characters left out, and invalid bytes replaced by U+FFFD. A line break, "\r\n" counting as one,
+// becomes '\n', or a space in a document of one line. A preedit is always one line.
 //
 // Every function but ApplyEdit and SetText first ends a composition by making the preedit part of
 // the document, where the user sees it.
 class TextEditor {
  public:
   TextEditor() = default;
+  explicit TextEditor(LineMode lines) : lines_(lines) {}
   // Starts with `text`, cleaned, the caret at its end and nothing to undo.
-  explicit TextEditor(std::string_view text);
+  explicit TextEditor(std::string_view text, LineMode lines = LineMode::kOne);
 
   const std::string& text() const { return text_; }
   TextSelection selection() const { return selection_; }
@@ -72,6 +80,8 @@ class TextEditor {
   void MoveTo(size_t offset, bool extend);
   // Selects the word, or what is between two words, that contains `offset`.
   void SelectWord(size_t offset);
+  // Selects the paragraph that contains `offset`, without the '\n' that ends it.
+  void SelectParagraph(size_t offset);
   void SelectAll();
 
   bool CanUndo() const { return !undo_.empty(); }
@@ -117,6 +127,7 @@ class TextEditor {
   // Adds the change to the last step, if it belongs there.
   bool Join(TextRange range, std::string_view inserted, Kind kind);
 
+  LineMode lines_ = LineMode::kOne;
   std::string text_;
   TextSelection selection_{};
   std::string preedit_;

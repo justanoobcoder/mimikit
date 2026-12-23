@@ -886,18 +886,21 @@ Color is not part of a layout: `GlyphRuns` takes it, so a change of color shapes
 
 ## Editing text
 
-`TextEditor` holds one line: the document, the selection, the preedit of an input method and the undo history. It knows
-no fonts and no widgets, so tests drive it directly. Whatever goes in is cleaned first, so the document is always valid
-UTF-8 without line breaks. Offsets are bytes between code points; the caret moves and deletes by grapheme clusters or
-words (UAX 29, libunibreak), in the order of the text.
+`TextEditor` holds the document, the selection, the preedit of an input method and the undo history. It knows no fonts
+and no widgets, so tests drive it directly. Whatever goes in is cleaned first, so the document is always valid UTF-8
+without control characters. Its `LineMode`, chosen at construction, says what becomes of a line break: a space in a
+document of one line, `'\n'` in one of several. A preedit is one line in both. Offsets are bytes between code points; the
+caret moves and deletes by grapheme clusters or words (UAX 29, libunibreak), in the order of the text. A `'\n'` always
+is a boundary of both, so the editor only analyses the paragraph that a motion starts in, and the ones it crosses into.
+Moving by lines on the screen is not its business, as it knows no layout.
 
 `ApplyEdit` takes everything an input method wants at once and does it in the order of the protocol. The preedit is kept
 apart from the document. Any other change ends the composition first, and makes the preedit part of the document where
 it was; only text set by the app and an edit from the input method drop it.
 
 An undo step is one replaced piece of text. A change that touches the last step is merged into it, so typing is undone
-word by word, and a correction by the input method, whether it deletes surrounding text or forwards Backspace, is undone
-with its word. Moving the caret, pasting, deleting a selection and text set by the app are the breaks between steps. An
+word by word and line by line, and a correction by the input method, whether it deletes surrounding text or forwards
+Backspace, is undone with its word. Moving the caret, pasting, deleting a selection and text set by the app are the breaks between steps. An
 edit is never split.
 
 ## Errors

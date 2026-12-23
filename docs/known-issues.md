@@ -25,7 +25,7 @@ In no order.
   ends it.
 - **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again.
 - **An open file dialog does not block the windows**, and the app cannot close it.
-- **A color scheme that changes after the session bus was lost is not noticed.**
+- **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**
 
 ## Text
 

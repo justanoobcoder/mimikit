@@ -305,7 +305,10 @@ The key is the character it types, "F1" to "F12", or the name of another one, su
 see `Shortcut`. A `Dialog` has `shortcuts` of its own; those of the window
 rest while it is open.
 
-## Colors
+## Colors and motion
+
+For a user who asked the desktop for less motion, widgets and the wheel jump instead of sliding. The app has nothing to
+do for it.
 
 Widgets follow the light or dark scheme of the desktop. `AppOptions` can change this for the whole app:
 

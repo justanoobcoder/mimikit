@@ -148,7 +148,7 @@ class PlatformWindow {
 // What the user chose for all apps.
 struct SystemSettings {
   bool dark = false;            // Prefers dark colors.
-  bool reduced_motion = false;  // Prefers that nothing slides.
+  bool reduced_motion = false;  // Prefers that things jump rather than slide.
 
   bool operator==(const SystemSettings&) const = default;
 };

@@ -123,7 +123,8 @@ as the clipboard, it asks of its `RootHost`.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
 - What lies outside of the clip is not painted.
 - Animations ask for the next frame while they paint. Out of view or in a hidden window they stop by themselves.
-- What slides goes through `Widget::Slide`, which jumps if the user wants less motion (`reduced-motion` of the portal).
+- A widget moves what slides with `Widget::Slide`, which jumps if the user wants less motion. The `Root` does the same
+  for the wheel. What fades, the bar of an unknown progress and the momentum of a touchpad stay as they are.
 
 ### Events and focus
 
@@ -273,10 +274,11 @@ as frames in flight still read the old one.
 
 ## Desktop services
 
-All of these speak D-Bus through sd-bus and never block. The first two go through the desktop portal.
+All of these speak D-Bus through sd-bus and never block. The first three go through the desktop portal.
 
 - **Light or dark**: the first frame waits at most 100 ms for the answer, so that a window does not start light and then
   turn dark.
+- **Less motion**: the `reduced-motion` setting, from the same connection. Nothing waits for it.
 - **File dialogs**: each has a connection of its own to the bus. Closing that makes the portal close the dialog.
   One for a directory first asks for the version of the portal, as an old one would let the user choose a file.
 - **Accessibility**: AT-SPI, for screen readers and the like, see below.

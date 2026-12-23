@@ -21,6 +21,7 @@ class BoxWidget : public Widget {
       : Widget(Role::kGroup),
         radius_(options.radius),
         corners_(options.corners),
+        fill_across_(options.fill_direction == GradientDirection::kRight),
         padding_(options.padding),
         width_(options.width),
         height_(options.height) {
@@ -41,6 +42,7 @@ class BoxWidget : public Widget {
       }
       if (fill_end_) {
         rect.fill_end = Resolve(theme, *fill_end_);
+        rect.fill_across = fill_across_;
       }
       if (border_) {
         rect.border_width = style::kBoxBorderWidth;
@@ -101,6 +103,7 @@ class BoxWidget : public Widget {
 
   const float radius_;
   const std::optional<Corners> corners_;
+  const bool fill_across_;
   const Insets padding_;
   const std::optional<float> width_;
   const std::optional<float> height_;

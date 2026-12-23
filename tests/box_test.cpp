@@ -128,6 +128,14 @@ TEST_CASE("a box with an end color hands both on, and follows them and the theme
   CHECK(Rects(window.Paint())[0].fill_end == kDarkTheme.accent);
 }
 
+TEST_CASE("the end color of a box is at the bottom, or at the right if asked") {
+  TestWindow down(Box({.fill = kRed, .fill_end = Color{}}, Text("a")));
+  CHECK(!Rects(down.Paint()).at(0).fill_across);
+  TestWindow right(Box(
+    {.fill = kRed, .fill_end = Color{}, .fill_direction = GradientDirection::kRight}, Text("a")));
+  CHECK(Rects(right.Paint()).at(0).fill_across);
+}
+
 TEST_CASE("an end color without a fill does nothing") {
   TestWindow alone(Box({.fill_end = kRed}, Text("a")));
   CHECK(Rects(alone.Paint()).empty());

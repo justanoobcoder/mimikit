@@ -5,8 +5,9 @@ layout(location = 1) flat in vec2 in_half_size;
 layout(location = 2) flat in vec4 in_fill;
 layout(location = 3) flat in vec4 in_border;
 layout(location = 4) flat in vec4 in_radii;  // top left, top right, bottom right, bottom left
-layout(location = 5) flat in vec4 in_fill_end;  // at the bottom; in_fill is at the top
+layout(location = 5) flat in vec4 in_fill_end;  // at the bottom or the right
 layout(location = 6) flat in float in_border_width;
+layout(location = 7) flat in float in_fill_across;  // 1 to the right, 0 down
 
 layout(location = 0) out vec4 out_color;
 
@@ -27,9 +28,10 @@ void main() {
   float widest = min(2.0 * min(in_half_size.x, in_half_size.y), 1.0);
   float outer_coverage = clamp(0.5 - outer, 0.0, widest);
   float inner_coverage = min(clamp(0.5 - inner, 0.0, 1.0), outer_coverage);
-  float down = clamp(in_position.y / (2.0 * in_half_size.y) + 0.5, 0.0, 1.0);
+  vec2 part = clamp(in_position / (2.0 * in_half_size) + 0.5, 0.0, 1.0);
+  float way = in_fill_across > 0.5 ? part.x : part.y;
   // Not mix(), so that two equal colors give exactly that color.
-  vec4 fill = in_fill + (in_fill_end - in_fill) * down;
+  vec4 fill = in_fill + (in_fill_end - in_fill) * way;
   vec4 border_over_fill = in_border + fill * (1.0 - in_border.a);
   out_color = fill * inner_coverage + border_over_fill * (outer_coverage - inner_coverage);
 }

@@ -21,8 +21,10 @@ struct RoundedRect {
   Color fill{.alpha = 0};
   float border_width = 0;
   Color border_color{};
-  // With it, the fill goes evenly from `fill` at the top of `rect` to this color at the bottom.
+  // With it, the fill goes evenly from `fill` at the top of `rect` to this color at the bottom, or
+  // from the left to the right.
   std::optional<Color> fill_end{};
+  bool fill_across = false;  // From the left to the right.
   // A radius for each corner, in place of `radius`, clamped likewise.
   std::optional<Corners> corners{};
 };

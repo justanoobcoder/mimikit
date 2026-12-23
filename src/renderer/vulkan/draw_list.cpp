@@ -89,6 +89,7 @@ void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scis
               radius(corners.bottom_left)},
     .fill_end = Premultiply(source.fill_end.value_or(source.fill)),
     .border_width = std::max(source.border_width * frame.scale, 0.0F),
+    .fill_across = source.fill_across ? 1.0F : 0.0F,
   });
   AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
 }

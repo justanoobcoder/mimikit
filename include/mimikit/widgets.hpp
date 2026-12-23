@@ -667,14 +667,20 @@ Element Row(FlexOptions options, Children... children) {
 // element.
 Element Grow(Element element, float factor = 1);
 
+enum class GradientDirection : uint8_t {
+  kDown,   // From the top to the bottom.
+  kRight,  // From the left to the right.
+};
+
 struct BoxOptions {
   // The color behind the child, and that of a thin line around the box, drawn over the padding. A
   // Color or a ThemeColor, or what gives one, as for a Text. Without them, nothing is drawn.
   std::optional<Prop<ThemedColor>> fill{};
   std::optional<Prop<ThemedColor>> border{};
-  // With `fill`, the color goes evenly from `fill` at the top of the box to this one at the bottom.
-  // Without `fill` it does nothing.
+  // With `fill`, the color goes evenly from `fill` at the top of the box to this one at the bottom,
+  // or from the left to the right. Without `fill` it does nothing.
   std::optional<Prop<ThemedColor>> fill_end{};
+  GradientDirection fill_direction = GradientDirection::kDown;
   // Of the corners. The child is not cut off at them, so give it some padding.
   float radius = 0;
   // A radius for each corner, in place of `radius`, such as for a sidebar that fills one side of a

@@ -158,6 +158,19 @@ TEST_CASE("a fill with an end color goes evenly from the top to the bottom") {
   }
 }
 
+TEST_CASE("a fill with an end color can go from the left to the right") {
+  const ValidatedRenderer renderer;
+  // 20x40 pixels at (10, 4).
+  const Snapshot image = renderer.Draw(
+    MakeFrame(40, 48, kWhite,
+              {{.rect = {10, 4, 20, 40}, .fill = kRed, .fill_end = kBlue, .fill_across = true}}));
+  for (const uint32_t column : {0U, 7U, 19U}) {
+    const int way = static_cast<int>(std::lround((static_cast<float>(column) + 0.5F) * 255 / 20));
+    CheckPixel(image, 10 + column, 5, {255 - way, 0, way, 255});
+    CheckPixel(image, 10 + column, 42, {255 - way, 0, way, 255});
+  }
+}
+
 TEST_CASE("a gradient is between premultiplied colors, under the border") {
   const ValidatedRenderer renderer;
   const Snapshot image = renderer.Draw(MakeFrame(32, 16, kClear,

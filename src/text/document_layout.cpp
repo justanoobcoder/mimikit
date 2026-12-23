@@ -94,7 +94,12 @@ std::expected<size_t, Error> DocumentLayout::Update(std::string_view text, const
       }
     }
   }
-  paragraphs_.insert(paragraphs_.erase(from, to), std::make_move_iterator(fresh.begin()),
+  // In place as far as possible: most edits replace one paragraph by one, and then those after it
+  // do not move.
+  const auto common = std::min(to - from, static_cast<ptrdiff_t>(fresh.size()));
+  const auto added = fresh.begin() + common;
+  std::move(fresh.begin(), added, from);
+  paragraphs_.insert(paragraphs_.erase(from + common, to), std::make_move_iterator(added),
                      std::make_move_iterator(fresh.end()));
   text_ = text;
   style_ = style;

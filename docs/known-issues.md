@@ -174,8 +174,15 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Text areas
 
 - **A paragraph is laid out again as a whole on each edit**, so a very long text without line breaks costs what it
-  would in a `TextField`. Elsewhere, an inserted letter costs 0.05 ms in 10 KB and 0.25 ms in 1 MiB (release build),
-  and the text is copied a few times on each keystroke. A new width wraps every paragraph, which takes 45 ms for 1 MiB.
+  would in a `TextField`. Elsewhere, laying out after an inserted letter takes under 0.1 ms in 10 KB, and in 1 MiB 0.2 to
+  0.45 ms, the more the shorter the paragraphs are (release build). A new width wraps every paragraph, which takes 45 ms
+  for 1 MiB.
+- **A long text takes much memory**: its layout is about 80 times as large as the text, so 82 MiB for 1 MiB, as each
+  paragraph keeps what it needs to wrap again.
+- **Moving the caret copies the whole text**, as an edit does a few times: 0.15 ms with 1 MiB. A counter of the changes
+  would avoid it, but has to be kept right.
+- **The code that scrolls an area repeats that of a `Scroll`**, about 25 lines. An area first has to lay out its text, so
+  sharing them would save little.
 - **A Tab cannot be typed**, as Tab moves the focus. Pasted ones become spaces.
 - **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.
 - **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.

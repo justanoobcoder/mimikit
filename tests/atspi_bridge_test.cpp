@@ -224,7 +224,9 @@ struct App {
     }
   }
   void Settle() {
-    for (int i = 0; i < 20; ++i) {
+    // Longer than changes wait to be read.
+    const auto end = std::chrono::steady_clock::now() + milliseconds(80);
+    while (std::chrono::steady_clock::now() < end) {
       Turn();
     }
   }
@@ -535,6 +537,31 @@ TEST_CASE("changes are read once for each turn, and told") {
   // Nothing new, nothing told.
   app.Change();
   CHECK(app.registry->events.empty());
+}
+
+TEST_CASE("what changes all the time is read now and then, and the last change is not lost") {
+  App app;
+  app.Show();
+  app.registry->events.clear();
+  const int before = app.source.reads;
+  const auto start = std::chrono::steady_clock::now();
+  int changes = 0;
+  while (std::chrono::steady_clock::now() - start < milliseconds(300)) {
+    app.source.tree.nodes[2].value->now = ++changes;
+    app.window->AccessibleChanged();
+    app.Turn();
+    if (changes == 1) {
+      CHECK(app.source.reads == before + 1);  // Nothing came just before, so this does not wait.
+    }
+  }
+  CHECK(app.source.reads - before >= 2);
+  CHECK(app.source.reads - before <= 7);
+  CHECK(changes > 20);
+  app.source.tree.nodes[2].value->now = 1000;
+  app.window->AccessibleChanged();
+  // Wakes up by itself.
+  RunFor(*app.platform, milliseconds(80));
+  CHECK(app.Get<double>("1_8_0", "org.a11y.atspi.Value", "CurrentValue", "d") == 1000);
 }
 
 TEST_CASE("a request sees what has just changed") {

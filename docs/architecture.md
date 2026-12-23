@@ -283,7 +283,8 @@ Linux:
 
 `AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
 each marked window once, compares it with the tree before by `AccessibleId`, and sends the events. The focus is told
-last, and only of the active window.
+last, and only of the active window. The windows are read at most every 50 ms, as an animation changes one in every
+frame.
 
 A request such as a click may change or close anything. So nothing keeps a pointer into a tree, or to a window, over
 `AccessibleSource::Perform`.

@@ -6,6 +6,7 @@
 #include <array>
 #include <cerrno>
 #include <charconv>
+#include <chrono>
 #include <clocale>
 #include <cmath>
 #include <cstddef>
@@ -40,6 +41,9 @@ constexpr const char* kApplication = "org.a11y.atspi.Application";
 constexpr uint32_t kApplicationRole = 75;
 // ATSPI_MAX_CHILDREN, the most that GetChildren may return.
 constexpr size_t kMaxChildren = 65536;
+
+// The least time between two readings of the windows: short enough for the focus not to feel late.
+constexpr std::chrono::milliseconds kReadInterval{50};
 
 // AtspiCoordType. Wayland does not tell where a window is on the screen, so for the screen the
 // answer is the same as for the window.
@@ -442,7 +446,8 @@ struct AtspiBridge::Handlers {
   }
 
   static int GrabFocus(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
-    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kFocus}));
+    return ReplyBool(
+      call, Bridge(data).Perform(Of(data, call), {.kind = AccessibleAction::Kind::kFocus}));
   }
 
   static int ScrollTo(sd_bus_message* call, void* data, sd_bus_error* error) {
@@ -451,7 +456,8 @@ struct AtspiBridge::Handlers {
     if (sd_bus_message_read(call, "u", &type) <= 0 || type > kLastType) {
       return Fail(error, "there is no such scroll type");
     }
-    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kScrollTo}));
+    return ReplyBool(
+      call, Bridge(data).Perform(Of(data, call), {.kind = AccessibleAction::Kind::kScrollTo}));
   }
 
   // For what mimikit cannot do.
@@ -485,7 +491,8 @@ struct AtspiBridge::Handlers {
     if (!ReadIndex(call, 1)) {
       return Fail(error, "there is no such action");
     }
-    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kClick}));
+    return ReplyBool(
+      call, Bridge(data).Perform(Of(data, call), {.kind = AccessibleAction::Kind::kClick}));
   }
 
   // org.a11y.atspi.Value
@@ -515,7 +522,8 @@ struct AtspiBridge::Handlers {
     if (sd_bus_message_read(value, "d", &number) <= 0 || !std::isfinite(number)) {
       return Fail(error, "this is no value");
     }
-    if (!Perform(Of(data, path), {.kind = AccessibleAction::Kind::kSetValue, .value = number})) {
+    if (!Bridge(data).Perform(Of(data, path),
+                              {.kind = AccessibleAction::Kind::kSetValue, .value = number})) {
       return sd_bus_error_set(error, SD_BUS_ERROR_FAILED, "the value cannot be set now");
     }
     return 0;
@@ -553,7 +561,8 @@ struct AtspiBridge::Handlers {
 
   static int SelectChild(sd_bus_message* call, void* data, sd_bus_error* error) {
     const std::optional<Target> child = ReadChild(call, data);
-    return child ? ReplyBool(call, Perform(*child, {.kind = AccessibleAction::Kind::kSelect}))
+    return child ? ReplyBool(
+                     call, Bridge(data).Perform(*child, {.kind = AccessibleAction::Kind::kSelect}))
                  : Fail(error, "there is no such child");
   }
 
@@ -801,6 +810,8 @@ std::optional<AtspiBridge::Target> AtspiBridge::Resolve(const char* path) const 
 bool AtspiBridge::Perform(const Target& target, const AccessibleAction& action) {
   // A copy, as the tree may go away meanwhile.
   const AccessibleId id = target.window->tree->nodes()[target.node].id;
+  // The answers to the next requests should know what this did.
+  next_read_ = {};
   return target.window->source->Perform(id, action);
 }
 
@@ -864,9 +875,11 @@ void AtspiBridge::Remove(size_t index) {
 }
 
 void AtspiBridge::Flush() {
-  if (!embedded_) {
+  const auto now = SessionBus::Clock::now();
+  if (!embedded_ || now < next_read_ || std::ranges::none_of(windows_, &Window::changed)) {
     return;
   }
+  next_read_ = now + kReadInterval;
   struct Update {
     size_t window = 0;
     bool active = false;
@@ -909,8 +922,10 @@ std::array<pollfd, 2> AtspiBridge::poll_fds() const {
 }
 
 std::optional<SessionBus::Clock::time_point> AtspiBridge::deadline() const {
-  return Earlier(status_ ? status_->deadline() : std::nullopt,
-                 bus_ ? bus_->deadline() : std::nullopt);
+  const auto buses =
+    Earlier(status_ ? status_->deadline() : std::nullopt, bus_ ? bus_->deadline() : std::nullopt);
+  const bool waiting = embedded_ && std::ranges::any_of(windows_, &Window::changed);
+  return waiting ? Earlier(buses, next_read_) : buses;
 }
 
 void AtspiBridge::HandlePoll(std::span<const pollfd> fds) {

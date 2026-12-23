@@ -17,10 +17,8 @@
 namespace mimikit {
 namespace {
 
-// Around the knob, for the focus ring.
-constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
 // The knob with that room.
-constexpr float kSlot = style::kSliderKnobSize + (2 * kRingSpace);
+constexpr float kSlot = style::kSliderKnobSize + (2 * style::kToggleRingSpace);
 // Of a step: less than this is rounding.
 constexpr double kStepSlack = 1e-9;
 // Without a step, the keys move by this part of the range.
@@ -45,6 +43,7 @@ class SliderWidget final : public Pressable {
   void OnPointer(const PointerEvent& event) override {
     Pressable::OnPointer(event);
     const bool primary = event.button == PointerButton::kPrimary;
+    const bool dragged = dragging_;
     if (event.action == PointerAction::kPress && primary) {
       dragging_ = look().state != State::kDisabled;
     }
@@ -58,7 +57,10 @@ class SliderWidget final : public Pressable {
         (event.action == PointerAction::kRelease && primary)) {
       dragging_ = false;
     }
-    RequestPaint();
+    // A moved knob asks for itself.
+    if (dragging_ != dragged) {
+      RequestPaint();
+    }
   }
 
   bool OnKey(const KeyEvent& event) override {
@@ -101,17 +103,17 @@ class SliderWidget final : public Pressable {
   void Paint(Painter& painter) override {
     const Theme& theme = painter.theme();
     const float travel = std::max(bounds().width - kSlot, 0.0F);
-    const Rect knob =
-      painter.Snapped({.x = bounds().x + kRingSpace + (way_ * travel),
-                       .y = bounds().y + std::max((bounds().height - kSlot) / 2, 0.0F) + kRingSpace,
-                       .width = style::kSliderKnobSize,
-                       .height = style::kSliderKnobSize});
+    const Rect knob = painter.Snapped(
+      {.x = bounds().x + style::kToggleRingSpace + (way_ * travel),
+       .y = bounds().y + std::max((bounds().height - kSlot) / 2, 0.0F) + style::kToggleRingSpace,
+       .width = style::kSliderKnobSize,
+       .height = style::kSliderKnobSize});
     // The same number of pixels above and below the track.
     const float inset =
       painter.Snapped({.height = (style::kSliderKnobSize - style::kTrackHeight) / 2}).height;
-    Rect track{.x = bounds().x + kRingSpace,
+    Rect track{.x = bounds().x + style::kToggleRingSpace,
                .y = knob.y + inset,
-               .width = std::max(bounds().width - (2 * kRingSpace), 0.0F),
+               .width = std::max(bounds().width - (2 * style::kToggleRingSpace), 0.0F),
                .height = knob.height - (2 * inset)};
     const bool disabled = look().state == State::kDisabled;
     painter.DrawRect({.rect = track,
@@ -123,13 +125,7 @@ class SliderWidget final : public Pressable {
                       .fill = disabled ? theme.disabled_text : theme.accent});
     painter.DrawRect({.rect = knob, .radius = knob.width / 2, .fill = KnobColor(theme)});
     if (look().ring) {
-      painter.DrawRect({.rect = {.x = knob.x - kRingSpace,
-                                 .y = knob.y - kRingSpace,
-                                 .width = knob.width + (2 * kRingSpace),
-                                 .height = knob.height + (2 * kRingSpace)},
-                        .radius = (knob.width / 2) + kRingSpace,
-                        .border_width = style::kRingWidth,
-                        .border_color = theme.ring});
+      painter.DrawRingAround(knob, knob.width / 2);
     }
   }
 

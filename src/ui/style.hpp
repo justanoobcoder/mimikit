@@ -36,8 +36,9 @@ inline constexpr float kTickWidth = 2;
 inline constexpr float kSwitchWidth = 32;
 inline constexpr float kSwitchHeight = 16;
 inline constexpr float kSwitchKnobInset = 2;
-inline constexpr float kToggleRingGap = 2;   // Between them and their focus ring.
-inline constexpr float kToggleLabelGap = 4;  // After the focus ring.
+inline constexpr float kToggleRingGap = 2;  // Between them and their focus ring.
+inline constexpr float kToggleRingSpace = kToggleRingGap + kRingWidth;  // Around them, for it.
+inline constexpr float kToggleLabelGap = 4;                             // After the focus ring.
 
 // A Slider. The knob and the space around it are multiples of 4, as for a Switch.
 inline constexpr float kSliderKnobSize = 16;

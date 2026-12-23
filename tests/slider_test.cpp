@@ -70,6 +70,22 @@ TEST_CASE("a press moves the knob there, and a drag moves it, also outside") {
   CHECK(value.Peek() == doctest::Approx(75));
 }
 
+TEST_CASE("a drag asks for a frame only when the knob moves") {
+  const Signal<double> value(0.0);
+  TestWindow window(Slider({.value = value, .max = 2, .step = 1}));
+  window.Paint();
+  Press(window, 100, 10);
+  CHECK(value.get() == 1);
+  window.Paint();
+  window.host.invalidations = 0;
+  Send(window, PointerAction::kMove, 101, 10);
+  Send(window, PointerAction::kMove, 102, 10);
+  CHECK(window.host.invalidations == 0);
+  Send(window, PointerAction::kMove, 195, 10);
+  CHECK(value.get() == 2);
+  CHECK(window.host.invalidations == 1);
+}
+
 TEST_CASE("only the primary button moves the knob, and leaving the window ends the drag") {
   const Signal<double> value(0.5);
   SliderWindow slider({.value = value});

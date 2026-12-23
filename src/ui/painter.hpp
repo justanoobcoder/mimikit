@@ -55,6 +55,9 @@ class Painter {
   // Draws `bitmap` over `rect`, with its edges moved as by DrawRect: one of the size of
   // Snapped(rect) in physical pixels is drawn pixel by pixel. See Picture for `color`.
   void DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color = {});
+  // Draws the focus ring around the box, pill or knob `rect`, whose corners have `radius`. It takes
+  // style::kToggleRingSpace on each side.
+  void DrawRingAround(const Rect& rect, float radius);
   // Draws the arrow of a Select or a MenuButton, which points down to `tip`.
   void DrawDownArrow(Point tip, Color color);
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the

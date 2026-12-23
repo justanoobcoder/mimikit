@@ -19,9 +19,6 @@
 namespace mimikit {
 namespace {
 
-// Around the box or pill, for the focus ring.
-constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
-
 // How long the knob of a switch takes from one side to the other.
 constexpr std::chrono::milliseconds kSlideTime{120};
 
@@ -50,19 +47,13 @@ class ToggleWidget : public Pressable {
   void Paint(Painter& painter) override {
     const Theme& theme = painter.theme();
     // Snapped before anything is placed in it, as strokes are not moved to pixels.
-    const Rect indicator = painter.Snapped({.x = bounds().x + kRingSpace,
+    const Rect indicator = painter.Snapped({.x = bounds().x + style::kToggleRingSpace,
                                             .y = bounds().y + indicator_y_,
                                             .width = indicator_.width,
                                             .height = indicator_.height});
     PaintIndicator(painter, indicator);
     if (look().ring) {
-      painter.DrawRect({.rect = {.x = indicator.x - kRingSpace,
-                                 .y = indicator.y - kRingSpace,
-                                 .width = indicator.width + (2 * kRingSpace),
-                                 .height = indicator.height + (2 * kRingSpace)},
-                        .radius = Radius() + kRingSpace,
-                        .border_width = style::kRingWidth,
-                        .border_color = theme.ring});
+      painter.DrawRingAround(indicator, Radius());
     }
     const Color outer = painter.text_color();
     if (look().state == State::kDisabled) {
@@ -119,7 +110,7 @@ class ToggleWidget : public Pressable {
   // The box or pill and the longest word of the label.
   float OnMinWidth(LayoutContext& context) override {
     const float label = children()[0]->MinWidth(context);
-    return label > 0 ? LabelX() + label : indicator_.width + (2 * kRingSpace);
+    return label > 0 ? LabelX() + label : indicator_.width + (2 * style::kToggleRingSpace);
   }
 
   // Puts the box and the label in the middle of the height.
@@ -144,17 +135,19 @@ class ToggleWidget : public Pressable {
     float label_y = 0;
   };
 
-  float LabelX() const { return indicator_.width + (2 * kRingSpace) + style::kToggleLabelGap; }
+  float LabelX() const {
+    return indicator_.width + (2 * style::kToggleRingSpace) + style::kToggleLabelGap;
+  }
 
   Placement LayOut(Size max, LayoutContext& context) const {
     const Widget& text = *children()[0];
     const Size label = children()[0]->Measure(
       {.max = {.width = std::max(max.width - LabelX(), 0.0F), .height = max.height}}, context);
-    const Size slot{.width = indicator_.width + (2 * kRingSpace),
-                    .height = indicator_.height + (2 * kRingSpace)};
+    const Size slot{.width = indicator_.width + (2 * style::kToggleRingSpace),
+                    .height = indicator_.height + (2 * style::kToggleRingSpace)};
     // An empty label has no width.
     if (label.width <= 0) {
-      return {.size = slot, .indicator_y = kRingSpace};
+      return {.size = slot, .indicator_y = style::kToggleRingSpace};
     }
     // The box or pill is centred on the first line.
     const float line = text.line_height();
@@ -163,7 +156,7 @@ class ToggleWidget : public Pressable {
     return {.size = {.width = LabelX() + label.width,
                      .height = std::max(label.height + (2 * label_y), slot_y + slot.height)},
             .label = label,
-            .indicator_y = slot_y + kRingSpace,
+            .indicator_y = slot_y + style::kToggleRingSpace,
             .label_y = label_y};
   }
 

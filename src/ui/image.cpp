@@ -189,13 +189,14 @@ class ImageWidget final : public SourceWidget {
     if (wanted != wanted_) {
       wanted_ = wanted;
       changed_at_ = painter.now();
-      if (asked_ && wanted != asked_) {
-        RequestPaintAt(changed_at_ + kSettle);
-      }
     }
     // Until the new size is still, the old bitmap is stretched.
     if (!asked_ || painter.now() - changed_at_ >= kSettle) {
       asked_ = wanted;
+    } else if (wanted != asked_ && painter.now() >= wake_) {
+      // A timer cannot be taken back, so there is one at a time.
+      wake_ = changed_at_ + kSettle;
+      RequestPaintAt(wake_);
     }
     Request(state, {.size = asked_, .cover = fit_ != Fit::kContain});
   }
@@ -237,6 +238,7 @@ class ImageWidget final : public SourceWidget {
   std::optional<PixelSize> wanted_;                   // The size in the last Paint.
   std::optional<PixelSize> asked_;                    // What the source was last asked for.
   std::chrono::steady_clock::time_point changed_at_;  // When wanted_ last changed.
+  std::chrono::steady_clock::time_point wake_{};      // Of the latest RequestPaintAt.
   std::optional<PreparedText> prepared_;              // Of alt_.
   std::optional<TextLayout> layout_;
   // Last, so that it stops before what it writes to is destroyed.

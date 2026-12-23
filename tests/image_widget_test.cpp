@@ -199,8 +199,10 @@ TEST_CASE("a new size is asked for once it is still, with the old picture stretc
     CHECK(window.host.jobs.empty());
     window.host.now += 100ms;
   }
-  REQUIRE(window.host.wakeups.size() == 2);
+  // One timer at a time: the next is asked for once the first is due.
+  REQUIRE(window.host.wakeups.size() == 1);
   window.Paint(60);
+  REQUIRE(window.host.wakeups.size() == 2);
   CHECK(window.host.jobs.empty());
   window.host.now = window.host.wakeups.back();
   window.Paint(60);

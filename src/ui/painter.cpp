@@ -45,6 +45,17 @@ void Painter::DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect
     Picture{.bitmap = std::move(bitmap), .rect = Shown(rect), .color = color});
 }
 
+void Painter::DrawRingAround(const Rect& rect, float radius) {
+  constexpr float kSpace = style::kToggleRingSpace;
+  DrawRect({.rect = {.x = rect.x - kSpace,
+                     .y = rect.y - kSpace,
+                     .width = rect.width + (2 * kSpace),
+                     .height = rect.height + (2 * kSpace)},
+            .radius = radius + kSpace,
+            .border_width = style::kRingWidth,
+            .border_color = theme().ring});
+}
+
 void Painter::DrawDownArrow(Point tip, Color color) {
   for (const float side : {-style::kArrowSize, style::kArrowSize}) {
     DrawStroke({.from = {.x = tip.x + side, .y = tip.y - style::kArrowSize},

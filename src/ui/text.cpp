@@ -160,6 +160,26 @@ class SelectableText final : public TextBase<MenuOwner> {
   bool tab_stop() const override { return false; }
   CursorShape cursor(Point /*point*/) const override { return CursorShape::kText; }
 
+  // Where the cursor of the selection is, as high as its line. The text may be far higher than the
+  // view it is in.
+  Rect FocusArea() const override {
+    if (layout() == nullptr) {
+      return bounds();
+    }
+    const std::span<const TextLine> lines = layout()->lines();
+    const size_t cursor = editor_.selection().cursor;
+    size_t at = 0;
+    while (at + 1 < lines.size() && lines[at].end < cursor) {
+      ++at;
+    }
+    const TextLine& line = lines[at];
+    const float x = std::clamp(layout()->CaretX(cursor, at), 0.0F, bounds().width);
+    return {.x = bounds().x + x,
+            .y = bounds().y + line.baseline - line.ascent,
+            .width = 1,
+            .height = line.ascent + line.descent};
+  }
+
   void OnPointer(const PointerEvent& event) override {
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary) {
@@ -221,9 +241,6 @@ class SelectableText final : public TextBase<MenuOwner> {
         editor_.MoveTo(offset, false);
         RequestPaint();
       }
-    } else if (layout() != nullptr) {
-      // Not beside the whole text, which may be far higher than the view it is in.
-      request.anchor = PlaceInWindow(CursorArea());
     }
     OpenMenu(MenuItems(), request.anchor);
     return true;
@@ -287,23 +304,6 @@ class SelectableText final : public TextBase<MenuOwner> {
   size_t LetterAt(Point point) const {
     return layout() == nullptr ? editor_.selection().cursor
                                : layout()->ClusterAt(point.x - bounds().x, LineAt(point));
-  }
-
-  // Returns where the cursor of the selection is, as high as its line, in the coordinates of
-  // bounds(). Needs a layout.
-  Rect CursorArea() const {
-    const std::span<const TextLine> lines = layout()->lines();
-    const size_t cursor = editor_.selection().cursor;
-    size_t at = 0;
-    while (at + 1 < lines.size() && lines[at].end < cursor) {
-      ++at;
-    }
-    const TextLine& line = lines[at];
-    const float x = std::clamp(layout()->CaretX(cursor, at), 0.0F, bounds().width);
-    return {.x = bounds().x + x,
-            .y = bounds().y + line.baseline - line.ascent,
-            .width = 1,
-            .height = line.ascent + line.descent};
   }
 
   void StartDrag(const PointerEvent& press) {

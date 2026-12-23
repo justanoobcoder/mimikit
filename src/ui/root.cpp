@@ -123,8 +123,20 @@ Rect MenuAnchor(Widget& target, const Rect& window) {
   if (const TextInputClient* text = target.text_input()) {
     return text->GetCaretRect();
   }
-  if (!target.clips_children()) {
-    return target.PlaceInWindow(target.bounds());
+  const Rect& bounds = target.bounds();
+  const Rect focus = target.FocusArea();
+  if (focus != bounds) {
+    const Rect seen = SeenPart(target,
+                               Rect{.x = focus.x - bounds.x,
+                                    .y = focus.y - bounds.y,
+                                    .width = focus.width,
+                                    .height = focus.height},
+                               window);
+    if (!IsEmpty(seen)) {
+      return seen;
+    }
+  } else if (!target.clips_children()) {
+    return target.PlaceInWindow(bounds);
   }
   // It can be as large as the screen, with no room for a menu above or below it.
   Rect corner = SeenPart(target, std::nullopt, window);

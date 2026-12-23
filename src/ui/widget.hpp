@@ -50,8 +50,8 @@ struct ContextRequest {
   const Widget* target = nullptr;
   bool by_pointer = false;  // A press of the secondary button, and not a key.
   // Where the menu belongs, in window coordinates: a point for the pointer, or else the caret of a
-  // text field, the selected row of a list, a corner of any other widget that clips its children,
-  // as those can fill the window, or the whole target.
+  // text field, the selected row of a list, the FocusArea of a widget that has one, a corner of any
+  // other widget that clips its children, as those can fill the window, or the whole target.
   Rect anchor{};
 };
 
@@ -150,7 +150,8 @@ class Widget {
   // Returns where it is then shown, in those of this widget.
   virtual Rect Reveal(const Rect& area) { return area; }
   // What of this widget, in the coordinates of bounds(), must be seen where the whole of it does
-  // not fit a view that reveals it, such as the caret of a text that is higher than that.
+  // not fit a view that reveals it, such as the caret of a text that is higher than that. A menu
+  // that a key asks for belongs there too.
   virtual Rect FocusArea() const { return bounds_; }
 
   // Returns the widget at `point`, in the coordinates of bounds(): the deepest one whose bounds

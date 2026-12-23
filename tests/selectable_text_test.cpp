@@ -551,6 +551,19 @@ TEST_CASE("the Menu key opens the menu at the line of the cursor") {
   CHECK(anchor.height == doctest::Approx(LineHeight()));
 }
 
+TEST_CASE("the Menu key opens the menu in view when the cursor of the selection is not") {
+  Scrolled scrolled;
+  TestWindow& window = *scrolled.window;
+  Press(window, 1, Row(1));
+  Release(window, 1, Row(1));
+  Down(window, Key::kA, {.control = true});
+  Down(window, Key::kMenu);
+  REQUIRE(window.host.popups.size() == 1);
+  const Rect anchor = window.host.popups[0].anchor;
+  CHECK(anchor.y >= 0);
+  CHECK(anchor.y + anchor.height <= 100);
+}
+
 TEST_CASE("only the selected lines in view are highlighted") {
   Scrolled scrolled;
   TestWindow& window = *scrolled.window;

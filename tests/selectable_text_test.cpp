@@ -512,6 +512,20 @@ TEST_CASE("the highlight stays within the text, past which spaces hang") {
   }
 }
 
+TEST_CASE("the Menu key opens the menu at the line of the cursor") {
+  Scrolled scrolled;
+  TestWindow& window = *scrolled.window;
+  Press(window, 1, Row(1));
+  Send(window, PointerAction::kMove, Width("0"), Row(2));
+  Release(window, Width("0"), Row(2));
+  Down(window, Key::kMenu);
+  REQUIRE(window.host.popups.size() == 1);
+  const Rect anchor = window.host.popups[0].anchor;
+  CHECK(anchor.x == doctest::Approx(Width("0")).epsilon(0.05));
+  CHECK(anchor.y == doctest::Approx(2 * LineHeight()));
+  CHECK(anchor.height == doctest::Approx(LineHeight()));
+}
+
 TEST_CASE("only the selected lines in view are highlighted") {
   Scrolled scrolled;
   TestWindow& window = *scrolled.window;

@@ -131,6 +131,34 @@ TEST_CASE("a window gets the app's id and its own title, and its content is draw
   CHECK(f.errors.empty());
 }
 
+TEST_CASE("the title of a window follows a signal, without a frame, until the window closes") {
+  Fixture f;
+  const Signal<std::string> name{std::string("a")};
+  int opened = 0;
+  // An effect that opens a window does not follow its title.
+  const Effect opener([&f, &opened, name] {
+    ++opened;
+    f.app->OpenWindow({.title = [name] { return name.get() + ".txt"; }},
+                      [] { return Text("text"); });
+  });
+  CHECK(f.platform->windows().front().title == "a.txt");
+  f.Show(0);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  const size_t frames = f.Frames();
+  f.log.events.Take();
+  name.set("b");
+  CHECK(opened == 1);
+  CHECK(f.log.events.Take() == std::vector<std::string>{"title b.txt"});
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.Frames() == frames);
+
+  f.platform->delegate(0).OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  f.log.events.Take();
+  name.set("c");
+  CHECK(f.log.events.Take().empty());
+}
+
 TEST_CASE("a warning of the renderer reaches the app on the UI thread, and is no failure") {
   Fixture f;
   f.Open();

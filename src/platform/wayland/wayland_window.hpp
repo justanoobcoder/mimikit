@@ -84,6 +84,7 @@ class WaylandWindow final : public PlatformWindow {
   TextInputClient* text_input() const { return text_input_; }
 
   NativeSurface native_surface() const override;
+  void SetTitle(std::string title) override;
   void SetCursor(CursorShape shape) override;
   bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
@@ -130,7 +131,7 @@ class WaylandWindow final : public PlatformWindow {
   wl_display* const display_;
   WaylandSeat* const seat_;            // UI thread only.
   WaylandClipboard* const clipboard_;  // UI thread only.
-  std::string title_;                  // Empty for a popup.
+  std::string title_;                  // As the compositor was told. Empty for a popup.
   AtspiBridge* const accessibility_;   // UI thread only.
   ConfigureGate* const gate_;          // UI thread only.
   // Set while the window is made and constant afterwards, so both threads may use them. A window

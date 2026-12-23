@@ -85,6 +85,8 @@ class AppCore {
     std::unique_ptr<Root> root;      // Destroyed before the host, which it uses.
     std::unique_ptr<Window> window;  // Destroyed first: its callbacks use the root.
     bool closing = false;            // A task that closes it is waiting.
+    // Gives the window its title. Empty if that never changes. Destroyed before the window.
+    std::optional<Effect> title_effect{};
   };
 
   // Opens a popup of the window with this id.

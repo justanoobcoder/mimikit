@@ -841,6 +841,16 @@ TEST_CASE("a request sees what has just changed") {
   CHECK(app.GetString("1_7_0", kAccessible, "Name") == "Sent");
 }
 
+TEST_CASE("a new title is a new name of the window") {
+  App app;
+  app.Show();
+  app.registry->events.clear();
+  app.window->SetTitle("Drafts");
+  app.Settle();
+  CHECK(app.registry->events == Events{"1_0_0 PropertyChange:accessible-name:0=Drafts"});
+  CHECK(app.GetString("1_0_0", kAccessible, "Name") == "Drafts");
+}
+
 TEST_CASE("the focus goes from one window to another") {
   App app;
   app.source.tree.active = true;

@@ -71,6 +71,9 @@ class Window final : public WindowDelegate {
   // Asks for a new frame, because the content changed.
   void Invalidate();
 
+  // Not for a popup.
+  void SetTitle(std::string title);
+
   // Passes the shape of the pointer over this window on to the platform.
   void SetCursor(CursorShape shape);
 

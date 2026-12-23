@@ -101,6 +101,9 @@ class PlatformWindow {
   // client and the accessible source.
   virtual void DetachDelegate() = 0;
 
+  // Replaces the title the window was made with. Needs no frame. Not for a popup.
+  virtual void SetTitle(std::string title) = 0;
+
   // The shape of the pointer over this window, now if it is there and every time it comes back.
   // kDefault until told.
   virtual void SetCursor(CursorShape shape) = 0;

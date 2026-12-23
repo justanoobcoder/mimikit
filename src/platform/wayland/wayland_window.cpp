@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -25,12 +26,23 @@
 #include "platform/wayland/wayland_clipboard.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "renderer/renderer.hpp"
+#include "text/unicode.hpp"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
 namespace mimikit {
 namespace {
+
+// In bytes. A compositor may close the connection over a message of more than 4096.
+constexpr size_t kMaxTitle = 4000;
+
+std::string CutTitle(std::string title) {
+  if (title.size() > kMaxTitle) {
+    title.resize(FloorCodePoint(title, kMaxTitle));
+  }
+  return title;
+}
 
 struct Span {
   int32_t start = 0;
@@ -150,7 +162,7 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   }
   xdg_toplevel_add_listener(toplevel_.get(), &kToplevelListener, this);
   xdg_toplevel_set_app_id(toplevel_.get(), options.app_id.c_str());
-  title_ = options.title;
+  title_ = CutTitle(options.title);
   xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
   if (options.min_size != Size{}) {
     const LogicalSize least = ToLogicalSize(options.min_size);
@@ -239,6 +251,16 @@ void WaylandWindow::Commit() {
 
 NativeSurface WaylandWindow::native_surface() const {
   return {.display = display_, .surface = surface_.get()};
+}
+
+void WaylandWindow::SetTitle(std::string title) {
+  title = CutTitle(std::move(title));
+  if (title == title_) {
+    return;
+  }
+  title_ = std::move(title);
+  xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
+  accessibility_->SetTitle(this, title_);
 }
 
 void WaylandWindow::SetCursor(CursorShape shape) {

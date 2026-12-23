@@ -127,7 +127,10 @@ struct AppOptions {
 };
 
 struct WindowOptions {
-  std::string title{};
+  // In UTF-8. A signal, a computed or a function changes it while the window is open:
+  //
+  //   {.title = [name, dirty] { return (dirty.get() ? "*" : "") + name.get(); }}
+  Prop<std::string> title{};
   // Used when the window system lets the window choose. A tiling compositor does not.
   Size size{.width = 640, .height = 480};
   // The window does not open smaller, and the user cannot make it so, as far as the window system

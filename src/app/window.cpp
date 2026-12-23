@@ -73,6 +73,8 @@ void Window::Invalidate() {
   DrawIfNeeded();
 }
 
+void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(title)); }
+
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 
 bool Window::Reposition(const Rect& anchor) { return platform_window_->Reposition(anchor); }

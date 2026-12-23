@@ -295,6 +295,22 @@ TEST_CASE("the initial commit has no buffer and describes the window") {
   CHECK(session.recorder->configures.empty());
 }
 
+TEST_CASE("the title changes while the window is open, and a long one is cut") {
+  Session session;
+  session.window->SetTitle("Ghi chú");
+  session.Sync();
+  CHECK(session.compositor.state().title == "Ghi chú");
+  // Of 3 bytes each, so that the limit is inside of one.
+  std::string title;
+  for (int i = 0; i < 2000; ++i) {
+    title += "ế";
+  }
+  session.window->SetTitle(title);
+  session.Sync();
+  CHECK(session.compositor.state().title == title.substr(0, 3999));
+  CHECK(session.compositor.state().commits == 1);
+}
+
 TEST_CASE("a configure is acked by the frame that follows it, and frame done comes back") {
   Session session;
   const uint32_t serial = session.Configure(0, 0);

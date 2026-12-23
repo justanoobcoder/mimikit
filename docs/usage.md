@@ -323,6 +323,12 @@ ui::Text("warning", {.color = [dark = app->dark()] {
 `OpenWindow` works before `Run` and from handlers. `Run` returns when the last window has closed, or after `Quit`. Open
 a window before `Run`, or it returns at once. `WindowOptions::min_size` keeps a window from getting too small.
 
+`WindowOptions::title` is a `Prop`, so it can change while the window is open:
+
+```cpp
+app->OpenWindow({.title = [name, dirty] { return (dirty.get() ? "*" : "") + name.get(); }}, build);
+```
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

@@ -1086,6 +1086,14 @@ void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool p
   }
 }
 
+void AtspiBridge::SetTitle(const void* window, std::string title) {
+  const auto known = std::ranges::find(windows_, window, &Window::key);
+  if (known != windows_.end()) {
+    known->title = std::move(title);
+    known->changed = true;
+  }
+}
+
 void AtspiBridge::Changed(const void* window) {
   const auto known = std::ranges::find(windows_, window, &Window::key);
   if (known != windows_.end()) {

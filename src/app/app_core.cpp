@@ -65,7 +65,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
   auto window = Window::Create(*platform_, *render_thread_,
                                {.app_id = options_.id,
-                                .title = std::move(options.title),
+                                .title = Untracked([&options] { return options.title.get(); }),
                                 .size = size,
                                 .min_size = options.min_size},
                                CallbacksFor(id));
@@ -77,8 +77,15 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   root->set_text_menu(options_.text_menu);
   root->set_shortcuts(std::move(options.shortcuts));
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
-  windows_.emplace(
-    id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
+  std::optional<Effect> title_effect;
+  if (!options.title.is_constant()) {
+    title_effect.emplace(
+      [title = std::move(options.title), shown = window->get()] { shown->SetTitle(title.get()); });
+  }
+  windows_.emplace(id, AppWindow{.host = std::move(host),
+                                 .root = std::move(root),
+                                 .window = std::move(*window),
+                                 .title_effect = std::move(title_effect)});
 }
 
 void AppCore::WindowHost::Invalidate() {

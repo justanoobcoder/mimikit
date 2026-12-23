@@ -21,6 +21,10 @@ namespace mimikit {
 // Returns the path of a file: URI, or empty if it is none.
 std::string PathOfUri(std::string_view uri);
 
+struct UnrefMessage {
+  void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
+};
+
 // One file dialog of the desktop portal. The owner drives it as it does a SessionBus, until there
 // is a result. It has a connection of its own, so destroying it also closes the dialog, and every
 // answer that arrives is its own. Belongs to one thread.
@@ -43,10 +47,13 @@ class PortalFileChooser {
 
  private:
   static int HandleOwner(sd_bus_message* message, void* data, sd_bus_error* error);
+  static int HandleVersion(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleResponse(sd_bus_message* message, void* data, sd_bus_error* error);
 
+  // Makes the request, and sends it unless the version of the portal has to be known first.
   bool Call(const FileDialogOptions& options, const std::string& parent);
+  bool Send();
   // Only the first result counts.
   void Finish(FilesResult result);
   void Fail(const std::string& reason) {
@@ -56,6 +63,8 @@ class PortalFileChooser {
   std::unique_ptr<SessionBus> bus_;  // Null if there is none.
   BusSlot owner_;
   BusSlot response_;
+  std::unique_ptr<sd_bus_message, UnrefMessage> request_;
+  BusSlot version_;
   BusSlot call_;
   std::optional<FilesResult> result_;
 };

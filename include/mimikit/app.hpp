@@ -144,8 +144,8 @@ struct WindowOptions {
   std::vector<WindowShortcut> shortcuts{};
 };
 
-// What the user chose in a file dialog: the absolute path of a file, std::nullopt if the dialog was
-// cancelled, or why there was none.
+// What the user chose in a file dialog: the absolute path of a file or directory, std::nullopt if
+// the dialog was cancelled, or why there was none.
 using FileResult = std::expected<std::optional<std::string>, Error>;
 
 // As FileResult, for a dialog that takes several files. Empty if it was cancelled.
@@ -171,6 +171,13 @@ struct OpenFileOptions {
   // The user picks one of them; the first one is set at the start. Without any, all files are
   // shown. They only help to find a file: the user may still choose another one, so check it.
   std::vector<FileFilter> filters{};
+};
+
+struct OpenDirectoryOptions {
+  // As for OpenFileOptions.
+  std::string title{};
+  // As for OpenFileOptions: where to start, not what is chosen.
+  std::string directory{};
 };
 
 struct SaveFileOptions {
@@ -269,6 +276,10 @@ class App {
 
   // As OpenFile, to choose one or more files.
   void OpenFiles(OpenFileOptions options, std::move_only_function<void(FilesResult)> done);
+
+  // As OpenFile, to choose a directory that exists. Fails if the file dialog of the system can only
+  // choose files, as that of old desktops.
+  void OpenDirectory(OpenDirectoryOptions options, std::move_only_function<void(FileResult)> done);
 
   // As OpenFile, to choose where to save a file. It creates none. It may name a file that exists,
   // which the dialog usually has asked about: writing replaces it.

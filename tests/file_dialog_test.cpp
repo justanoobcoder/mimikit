@@ -38,8 +38,8 @@ struct Answer {
 class FakePortal {
  public:
   // Answers each call with `answer`, if there is one, or refuses it.
-  explicit FakePortal(std::optional<Answer> answer, bool refuses = false)
-      : answer_(std::move(answer)), refuses_(refuses) {}
+  explicit FakePortal(std::optional<Answer> answer, bool refuses = false, uint32_t version = 4)
+      : answer_(std::move(answer)), refuses_(refuses), version_(version) {}
 
   // Each as "method parent title", followed by " option=value" for each option.
   std::vector<std::string> calls() {
@@ -58,7 +58,7 @@ class FakePortal {
     if (option == "current_name") {
       REQUIRE(sd_bus_message_read(call, "v", "s", &text) > 0);
       value = text;
-    } else if (option == "multiple") {
+    } else if (option == "multiple" || option == "directory") {
       int on = 0;
       REQUIRE(sd_bus_message_read(call, "v", "b", &on) > 0);
       value = std::to_string(on);
@@ -98,6 +98,9 @@ class FakePortal {
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
     static constexpr const char* kRequest = "/org/freedesktop/portal/desktop/request/1/a";
     auto* portal = static_cast<FakePortal*>(data);
+    if (sd_bus_message_is_method_call(call, "org.freedesktop.DBus.Properties", "Get") > 0) {
+      return sd_bus_reply_method_return(call, "v", "u", portal->version_);
+    }
     const char* parent = nullptr;
     const char* title = nullptr;
     REQUIRE(sd_bus_message_read(call, "ss", &parent, &title) > 0);
@@ -147,6 +150,7 @@ class FakePortal {
 
   const std::optional<Answer> answer_;
   const bool refuses_;
+  const uint32_t version_;
   std::mutex mutex_;
   std::vector<std::string> calls_;      // Guarded by `mutex_`.
   PortalThread thread_{&Handle, this};  // Last, as it uses the others.
@@ -258,6 +262,26 @@ TEST_CASE("several files come in the order of the portal") {
   CHECK(portal.calls() == std::vector<std::string>{"OpenFile  Open multiple=1"});
 }
 
+TEST_CASE("a directory is only asked of a portal that knows them") {
+  const PrivateBus bus;
+  uint32_t version = 3;
+  SUBCASE("new") {}
+  SUBCASE("old") { version = 2; }
+  FakePortal portal(Answer{.uris = {"file:///a"}}, false, version);
+  App app;
+  app.Show(app.window.get(), {.choose_directory = true, .title = "Open", .directory = "/b"});
+  const FilesResult result = app.Result();
+  if (version == 3) {
+    REQUIRE(result);
+    CHECK(*result == std::vector<std::string>{"/a"});
+    CHECK(portal.calls() ==
+          std::vector<std::string>{"OpenFile wayland:window0 Open directory=1 current_folder=/b"});
+  } else {
+    CHECK_FALSE(result);
+    CHECK(portal.calls().empty());
+  }
+}
+
 TEST_CASE("without xdg-foreign the dialog belongs to no window") {
   const PrivateBus bus;
   FakePortal portal(Answer{.uris = {"file:///a"}});
@@ -286,6 +310,10 @@ TEST_CASE("a dialog that cannot be shown is an error") {
   SUBCASE("a portal without file dialogs") {
     bus.emplace();
     portal.emplace(std::nullopt, true);
+  }
+  SUBCASE("no portal to ask for a directory") {
+    bus.emplace();
+    options.choose_directory = true;
   }
   SUBCASE("a portal that gives up") {
     bus.emplace();

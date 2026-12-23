@@ -11,7 +11,6 @@ In no order.
 |---|---|
 | Input | Dead keys and Compose without an input method, touch, pen |
 | Desktop | Accessibility (AT-SPI), a title bar of its own, drag and drop, a clipboard for more than text, icon themes, the setting for fewer animations |
-| File dialogs | Directories |
 | Menus | Submenus, menu bars, shortcuts beside the labels |
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Selecting the text of a `Text`, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |

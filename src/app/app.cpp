@@ -76,6 +76,14 @@ void App::OpenFiles(OpenFileOptions options, std::move_only_function<void(FilesR
                         std::move(done));
 }
 
+void App::OpenDirectory(OpenDirectoryOptions options,
+                        std::move_only_function<void(FileResult)> done) {
+  core_->ShowFileDialog({.choose_directory = true,
+                         .title = std::move(options.title),
+                         .directory = std::move(options.directory)},
+                        ForOne(std::move(done)));
+}
+
 void App::SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done) {
   core_->ShowFileDialog({.save = true,
                          .title = std::move(options.title),

@@ -22,9 +22,7 @@
 namespace mimikit {
 namespace {
 
-struct UnrefMessage {
-  void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
-};
+constexpr const char* kInterface = "org.freedesktop.portal.FileChooser";
 
 // Closes the innermost `count` containers of a message that is being written.
 bool CloseContainers(sd_bus_message* message, int count) {
@@ -155,25 +153,40 @@ PortalFileChooser::PortalFileChooser(const FileDialogOptions& options, const std
 
 bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string& parent) {
   sd_bus_message* made = nullptr;
-  if (sd_bus_message_new_method_call(bus_->get(), &made, kPortalName, kPortalPath,
-                                     "org.freedesktop.portal.FileChooser",
+  if (sd_bus_message_new_method_call(bus_->get(), &made, kPortalName, kPortalPath, kInterface,
                                      options.save ? "SaveFile" : "OpenFile") < 0) {
     return false;
   }
-  const std::unique_ptr<sd_bus_message, UnrefMessage> message(made);
+  request_.reset(made);
   // These fail for text that is not UTF-8.
   if (sd_bus_message_append(made, "ss", parent.c_str(), options.title.c_str()) < 0 ||
       sd_bus_message_open_container(made, SD_BUS_TYPE_ARRAY, "{sv}") < 0 ||
       (!options.name.empty() &&
        sd_bus_message_append(made, "{sv}", "current_name", "s", options.name.c_str()) < 0) ||
       (options.multiple && sd_bus_message_append(made, "{sv}", "multiple", "b", 1) < 0) ||
+      (options.choose_directory && sd_bus_message_append(made, "{sv}", "directory", "b", 1) < 0) ||
       (!options.directory.empty() && !AppendDirectory(made, options.directory)) ||
       (!options.filters.empty() && !AppendFilters(made, options.filters)) ||
       sd_bus_message_close_container(made) < 0) {
     return false;
   }
+  if (!options.choose_directory) {
+    return Send();
+  }
+  // An older portal ignores the option and would let the user choose a file.
+  sd_bus_slot* asked = nullptr;
+  if (sd_bus_call_method_async(bus_->get(), &asked, kPortalName, kPortalPath,
+                               "org.freedesktop.DBus.Properties", "Get", &HandleVersion, this, "ss",
+                               kInterface, "version") < 0) {
+    return false;
+  }
+  version_.reset(asked);
+  return true;
+}
+
+bool PortalFileChooser::Send() {
   sd_bus_slot* called = nullptr;
-  if (sd_bus_call_async(bus_->get(), &called, made, &HandleReply, this, 0) < 0) {
+  if (sd_bus_call_async(bus_->get(), &called, request_.get(), &HandleReply, this, 0) < 0) {
     return false;
   }
   call_.reset(called);
@@ -192,6 +205,21 @@ int PortalFileChooser::HandleOwner(sd_bus_message* message, void* data, sd_bus_e
   if (sd_bus_message_skip(message, "s") >= 0 && sd_bus_message_read(message, "s", &before) > 0 &&
       !std::string_view(before).empty()) {
     static_cast<PortalFileChooser*>(data)->Fail("the desktop portal has stopped");
+  }
+  return 0;
+}
+
+int PortalFileChooser::HandleVersion(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  constexpr uint32_t kFirstWithDirectories = 3;
+  auto* chooser = static_cast<PortalFileChooser*>(data);
+  uint32_t version = 0;
+  if (const sd_bus_error* error = sd_bus_message_get_error(message)) {
+    chooser->Fail(error->message != nullptr ? error->message : error->name);
+  } else if (sd_bus_message_read(message, "v", "u", &version) <= 0 ||
+             version < kFirstWithDirectories) {
+    chooser->Fail("the desktop portal is too old to choose a directory");
+  } else if (!chooser->Send()) {
+    chooser->Fail("the request cannot be made");
   }
   return 0;
 }

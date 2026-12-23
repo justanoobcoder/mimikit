@@ -33,8 +33,9 @@ struct PopupOptions {
 };
 
 struct FileDialogOptions {
-  bool save = false;      // For a new file, or one to replace, instead of one that exists.
-  bool multiple = false;  // Lets the user choose several files that exist.
+  bool save = false;              // For a new file, or one to replace, instead of one that exists.
+  bool multiple = false;          // Lets the user choose several files that exist.
+  bool choose_directory = false;  // One that exists, instead of a file.
   std::string title{};
   std::string name{};       // Suggested for a file to save.
   std::string directory{};  // Where to start; empty for wherever the system likes.

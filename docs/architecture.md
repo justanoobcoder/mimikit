@@ -554,17 +554,22 @@ after another onto the logical screen, which starts transparent, and clips each 
 end of the data, and an index beyond the color table is transparent. Of an image that is not interlaced only the rows
 down to the bottom of the screen are decompressed, as an image may be far larger than the screen.
 
+The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
+is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
+`ReadImageFile` reads only regular files.
+
 ### Animations
 
 `CreateAnimation` (`src/image/animation.hpp`) makes an `AnimationDecoder` for a GIF or a WebP, whose `Next` returns one
 frame and its duration at a time, in the size asked for at that call. It never holds all frames: beside the compressed
 bytes it keeps, for a GIF, the canvas, the color indices and the compressed data of an image, and the area that is to be
-restored, and for a WebP the two canvases of libwebpdemux. It has no lock: one thread at a time uses it, such as one worker job after another. The formats compose
-their canvas behind a `FrameSource` (`src/image/frame_source.hpp`): `GifReader`, which clears or restores the area of an
-image as it says, saving only that area and only while it must, and for WebP libwebpdemux. The decoder around it counts
-the passes, turns durations of 10 ms or less into 100 ms as browsers do, and reduces each frame as `DecodeImage` does. A
-GIF repeats its loop count of times after the first one, a WebP plays its count; 0 is for ever. An error in a frame ends
-the animation. `DecodedImage::animated` says whether there is more than one frame to show.
+restored, and for a WebP the two canvases of libwebpdemux. It has no lock: one thread at a time uses it, such as one
+worker job after another. The formats compose their canvas behind a `FrameSource` (`src/image/frame_source.hpp`):
+`GifReader`, which clears or restores the area of an image as it says, saving only that area and only while it must, and
+for WebP libwebpdemux. The decoder around it counts the passes, turns durations of 10 ms or less into 100 ms as browsers
+do, and reduces each frame as `DecodeImage` does. A GIF repeats its loop count of times after the first one, a WebP
+plays its count; 0 is for ever. An error in a frame ends the animation. `DecodedImage::animated` says whether there is
+more than one frame to show.
 
 `ImageState` keeps whether its image is animated. Each `Image` of such a source then has an `AnimationPlayer`
 (`src/image/animation_player.hpp`) of its own, which knows no widget: it is given the time, the request and a way to run
@@ -579,12 +584,9 @@ decoder. A job holds its player weakly, and does nothing once that is gone.
   only then does the job's end ask for a paint. So an animation that is scrolled out of view or in a hidden window
   starts no jobs, timers or frames.
 - Until the first frame is there, the widget shows the still image that it has, if any, and asks the `ImageState` for
-  none, unless the player gives up without a frame. Once there is one, it lets go of the still image. At the end of the animation, or at an error, the last frame stays and the decoder
-  is freed. An error is not one of the source, which is not `failed`.
-
-The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
-is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
-`ReadImageFile` reads only regular files.
+  none, unless the player gives up without a frame. Once there is one, it lets go of the still image. At the end of the
+  animation, or at an error, the last frame stays and the decoder is freed. An error is not one of the source, which is
+  not `failed`.
 
 ### Sources
 

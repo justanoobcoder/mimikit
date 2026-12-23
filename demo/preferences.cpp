@@ -2,6 +2,7 @@
 // shortcuts to record. Nothing is saved.
 
 #include <cctype>
+#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
@@ -223,12 +224,19 @@ ui::Element Replacements(const Preferences& preferences) {
 
 // The first letter of the program, for one without an icon.
 ui::Element Badge(const std::string& name) {
+  // With the bytes that continue it in UTF-8.
+  std::size_t end = 1;
+  while (end < name.size() && (static_cast<unsigned char>(name[end]) & 0xC0U) == 0x80U) {
+    ++end;
+  }
+  std::string letter = name.substr(0, end);
+  if (end == 1) {
+    letter[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(letter[0])));
+  }
   return ui::Box(
     {.fill = ui::ThemeColor::kAccent, .radius = 6, .width = 28, .height = 28},
-    ui::Row(
-      {.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
-      ui::Text(std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])))),
-               {.weight = 700, .color = ui::ThemeColor::kOnAccent})));
+    ui::Row({.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
+            ui::Text(std::move(letter), {.weight = 700, .color = ui::ThemeColor::kOnAccent})));
 }
 
 ui::Element ShortcutSetting(std::string title, std::string note, const ui::Signal<Shortcut>& value,

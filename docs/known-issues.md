@@ -16,7 +16,6 @@ In no order.
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
-| Widgets | A checkbox with a mixed state |
 
 ## Windows and desktop
 

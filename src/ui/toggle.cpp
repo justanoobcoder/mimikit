@@ -174,29 +174,54 @@ class CheckboxWidget final : public ToggleWidget {
       : ToggleWidget(Role::kCheckbox,
                      {.width = style::kCheckboxSize, .height = style::kCheckboxSize},
                      options.checked, std::move(options.label), std::move(options.disabled),
-                     std::move(options.accessible_name)) {}
+                     std::move(options.accessible_name)) {
+    Follow(mixed_effect_, std::move(options.mixed), [this](bool mixed) {
+      if (mixed != mixed_) {
+        mixed_ = mixed;
+        RequestPaint();
+      }
+    });
+  }
+
+  void Describe(AccessibleNode& node) const override {
+    ToggleWidget::Describe(node);
+    node.states.mixed = mixed_;
+    node.states.checked = node.states.checked && !mixed_;
+  }
 
  protected:
   float Radius() const override { return style::kCheckboxRadius; }
 
   void PaintIndicator(Painter& painter, const Rect& rect) override {
     const Theme& theme = painter.theme();
-    if (!on()) {
+    if (!on() && !mixed_) {
       painter.DrawRect(OffRect(theme, rect));
       return;
     }
     painter.DrawRect({.rect = rect, .radius = Radius(), .fill = OnFill(theme)});
     const Color mark = look().state == State::kDisabled ? theme.button_disabled : theme.on_accent;
-    // The tick, in parts of the box.
+    // The tick or the dash, in parts of the box.
     const auto at = [&rect](float x, float y) {
       return Point{.x = rect.x + (rect.width * x), .y = rect.y + (rect.height * y)};
     };
+    if (mixed_) {
+      painter.DrawStroke({.from = at(0.25F, 0.50F),
+                          .to = at(0.75F, 0.50F),
+                          .width = style::kTickWidth,
+                          .color = mark});
+      return;
+    }
     const Point corner = at(0.42F, 0.70F);
     painter.DrawStroke(
       {.from = at(0.22F, 0.50F), .to = corner, .width = style::kTickWidth, .color = mark});
     painter.DrawStroke(
       {.from = corner, .to = at(0.78F, 0.32F), .width = style::kTickWidth, .color = mark});
   }
+
+ private:
+  bool mixed_ = false;
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> mixed_effect_;
 };
 
 class SwitchWidget final : public ToggleWidget {

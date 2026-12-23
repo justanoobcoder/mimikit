@@ -128,6 +128,16 @@ TEST_CASE("the states of controls") {
   CHECK(!Get(window, Role::kButton, "c").states.selectable);
 }
 
+TEST_CASE("a mixed checkbox is told as neither checked nor not") {
+  const Signal<bool> mixed(true);
+  TestWindow window(Checkbox({.checked = Signal<bool>(true), .mixed = mixed, .label = "a"}));
+  CHECK(Get(window, Role::kCheckbox).states.mixed);
+  CHECK(!Get(window, Role::kCheckbox).states.checked);
+  mixed.set(false);
+  CHECK(!Get(window, Role::kCheckbox).states.mixed);
+  CHECK(Get(window, Role::kCheckbox).states.checked);
+}
+
 TEST_CASE("the focus is told, with a frame also where nothing shows it") {
   TestWindow window(
     Column({}, Slider({}), Button({.label = "a"}), Text("b", {.selectable = true})));

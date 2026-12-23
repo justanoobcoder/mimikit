@@ -67,6 +67,7 @@ struct AccessibleStates {
   bool focused = false;  // Also while the window does not have the focus.
   bool checkable = false;
   bool checked = false;
+  bool mixed = false;  // Neither checked nor not, as some of what it stands for is.
   bool selectable = false;
   bool selected = false;
   bool expandable = false;  // It opens a popup.

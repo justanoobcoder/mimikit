@@ -292,7 +292,7 @@ uint64_t AtspiTree::states(size_t node) const {
     set(kSingleLine, !has.multiline);
     set(kReadOnly, !has.editable);
   }
-  set(kIndeterminate, what.role == Role::kProgressBar && !what.value);
+  set(kIndeterminate, has.mixed || (what.role == Role::kProgressBar && !what.value));
   return bits;
 }
 

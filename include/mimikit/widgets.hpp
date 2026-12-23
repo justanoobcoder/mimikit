@@ -239,6 +239,10 @@ Element TextArea(TextAreaOptions options);
 struct CheckboxOptions {
   // Whether there is a tick: every click of the user sets it, and setting it moves the tick.
   Signal<bool> checked{false};
+  // Shows a dash in place of the tick or its absence, for a box that stands for several others of
+  // which only some are checked. A click still changes `checked` alone: what follows from it, and
+  // when this ends, is up to the app.
+  Prop<bool> mixed{false};
   // Beside the box; without one only the box is shown.
   Prop<std::string> label{};
   // A disabled checkbox is greyed out, ignores input and cannot have the focus. It still follows
@@ -248,8 +252,8 @@ struct CheckboxOptions {
   Prop<std::string> accessible_name{};
 };
 
-// A box with a tick or without, and a label that wraps. A click on the box or the label, or Space,
-// changes `checked`, as for a Button; Enter does not, and goes to the widgets around it.
+// A box with a tick, a dash or nothing, and a label that wraps. A click on the box or the label, or
+// Space, changes `checked`, as for a Button; Enter does not, and goes to the widgets around it.
 //
 //   const ui::Signal<bool> agreed(false);
 //   ui::Checkbox({.checked = agreed, .label = "I agree"})

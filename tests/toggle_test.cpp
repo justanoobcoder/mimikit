@@ -81,6 +81,23 @@ TEST_CASE("a click on the box or the label of a toggle changes its signal") {
   }
 }
 
+TEST_CASE("a mixed checkbox shows a dash until the app ends that, and a click still changes it") {
+  const Signal<bool> checked(false);
+  const Signal<bool> mixed(true);
+  TestWindow window(Corner(Checkbox({.checked = checked, .mixed = mixed})));
+  const std::vector<Stroke> dash = Strokes(window.Paint());
+  REQUIRE(dash.size() == 1);
+  CHECK(dash[0].from.y == dash[0].to.y);
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  CHECK(checked.Peek());
+  CHECK(Strokes(window.Paint()).size() == 1);
+  mixed.set(false);
+  CHECK(Strokes(window.Paint()).size() == 2);  // The tick.
+  checked.set(false);
+  CHECK(Strokes(window.Paint()).empty());
+}
+
 TEST_CASE("a press on a toggle that leaves it does not change it") {
   for (const Kind kind : kKinds) {
     const Signal<bool> value(false);

@@ -128,6 +128,8 @@ ui::Slider({.value = volume, .max = 100, .step = 1});
 ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size});
 ```
 
+A `Checkbox` with `mixed` shows a dash, for one that stands for several others of which only some are checked.
+
 A button can be `kPrimary`, for the most important one, or `kFlat`, for toolbars. `selected` marks the one of several
 that is shown now.
 

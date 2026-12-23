@@ -282,6 +282,9 @@ its widget or one above it.
   keys go to the focused widget and then up its ancestors until one handles them.
   An app moves the focus with a `FocusHandle`, a signal that counts the requests. The widget follows it in an effect and
   calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.
+- **Shortcuts.** A press that no widget used is looked up in the shortcuts of the window, unless a layer is open. A
+  popup is a window of its own, without any. The repetition of a key that ran one is dropped until the next press, or it
+  would be typed into the field that the shortcut focused. A composition ends before the shortcut runs.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were

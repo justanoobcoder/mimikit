@@ -540,6 +540,17 @@ TEST_CASE("a background of the app is followed, in place of that of the scheme")
   CHECK(f.Background(0) == kDarkTheme.background);
 }
 
+TEST_CASE("a window runs its shortcuts") {
+  const Fixture f;
+  int pressed = 0;
+  f.app->OpenWindow(
+    {.title = "test", .shortcuts = {{.keys = {.key = "/"}, .on_press = [&pressed] { ++pressed; }}}},
+    [] { return Text("text"); });
+  f.Show(0);
+  f.platform->delegate(0).OnKey({.text = "/", .symbol = "/"});
+  CHECK(pressed == 1);
+}
+
 TEST_CASE("an accent of the app is followed, in both color schemes") {
   const Signal<ColorScheme> scheme(ColorScheme::kLight);
   const Signal<std::optional<Color>> accent(Color{.red = 1});

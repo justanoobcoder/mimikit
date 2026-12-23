@@ -31,6 +31,7 @@ unit_tests = executable(
   'shelf_packer_test.cpp',
   'signal_test.cpp',
   'shortcut_field_test.cpp',
+  'shortcut_test.cpp',
   'slider_test.cpp',
   'structure_test.cpp',
   'task_queue_test.cpp',

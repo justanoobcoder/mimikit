@@ -10,6 +10,7 @@
 #include "mimikit/geometry.hpp"
 #include "mimikit/image.hpp"
 #include "mimikit/prop.hpp"
+#include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 

@@ -60,6 +60,8 @@ class Root {
   // Of the menus of text fields that open from now on.
   void set_text_menu(TextMenuLabels labels) { text_menu_ = std::move(labels); }
   const TextMenuLabels& text_menu() const { return text_menu_; }
+  // What the keys do that no widget uses.
+  void set_shortcuts(std::vector<WindowShortcut> shortcuts) { shortcuts_ = std::move(shortcuts); }
   // Makes this the inside of a popup: what is behind shows where nothing is drawn, the first widget
   // gets the focus, and without one the keys go to the top widget.
   void set_popup() { popup_ = true; }
@@ -155,6 +157,8 @@ class Root {
   // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);
+  // Runs the shortcut of a key press that no widget used, if there is one.
+  void RunShortcut(const KeyEvent& event);
   // Gives `widget` the focus as Tab does.
   void FocusByTab(Widget& widget, bool ring);
   void CancelPress();
@@ -178,6 +182,8 @@ class Root {
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.
   CursorShape cursor_ = CursorShape::kDefault;  // What the host was last told.
+  std::vector<WindowShortcut> shortcuts_;
+  bool shortcut_held_ = false;  // The key pressed last ran a shortcut.
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;

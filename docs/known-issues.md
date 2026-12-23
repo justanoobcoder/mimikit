@@ -165,7 +165,7 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Ctrl+Alt+F1 to F12 cannot be recorded** in the usual layouts, which give these keys the meaning of switching the
   virtual terminal.
 - **A shortcut recorded in a Cyrillic layout has the Cyrillic letter**, not the Latin one of another layout.
-- **There are no shortcuts of the app**: a field records one, for a program that acts on it elsewhere.
+- **The shortcuts of a window cannot change while it is open**, so a recorded one only takes effect in the next window.
 - **The code that sizes and centers the text repeats that of a `Select`**, about 10 lines. The two differ in the room for
   the arrow, so sharing them would save little.
 

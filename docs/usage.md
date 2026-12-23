@@ -251,6 +251,16 @@ Enter.
 
 ## Shortcuts
 
+A window has shortcuts, for the keys that nothing in it uses itself. So `/` below goes to the search field from
+anywhere, and is a letter like any other once that has the focus:
+
+```cpp
+app->OpenWindow({.title = "Notes",
+                 .shortcuts = {{.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }},
+                               {.keys = {.control = true, .key = "n"}, .on_press = AddNote}}},
+                build);
+```
+
 `ShortcutField` shows a key combination and records another one after a click. It does not act on it: that is up to the
 app.
 

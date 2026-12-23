@@ -12,12 +12,14 @@
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "mimikit/color.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "mimikit/prop.hpp"
+#include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 
 namespace mimikit {
@@ -124,6 +126,13 @@ struct AppOptions {
   TextMenuLabels text_menu{};
 };
 
+// What a key does anywhere in a window.
+struct WindowShortcut {
+  Shortcut keys{};
+  // Called once for each press, however long the keys are held, on the UI thread.
+  std::function<void()> on_press{};
+};
+
 struct WindowOptions {
   std::string title{};
   // Used when the window system lets the window choose. A tiling compositor does not.
@@ -131,6 +140,12 @@ struct WindowOptions {
   // The window does not open smaller, and the user cannot make it so, as far as the window system
   // allows. 0 for no limit. A tiling compositor may still do so.
   Size min_size{};
+  // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
+  // goes into a focused text field, or to the rows of a focused list that has texts. Not while a
+  // dialog, a menu or the list of a Select is open. Of two with the same keys the first one counts.
+  //
+  //   {.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }}
+  std::vector<WindowShortcut> shortcuts{};
 };
 
 // An application and its windows. The thread that creates it is the UI thread: it must be the main

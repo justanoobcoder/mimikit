@@ -21,6 +21,7 @@
 #include "mimikit/geometry.hpp"
 #include "mimikit/image.hpp"
 #include "mimikit/prop.hpp"
+#include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 
 namespace mimikit {
@@ -179,20 +180,6 @@ struct SwitchOptions {
 //
 //   ui::Switch({.on = wifi, .label = "Wi-Fi"})
 Element Switch(SwitchOptions options);
-
-// A key with the modifiers that are held with it, all others not.
-struct Shortcut {
-  bool control = false;
-  bool alt = false;
-  bool shift = false;
-  bool super = false;
-  // The character that the key types, in UTF-8, or "F1" to "F12". Letters are in lower case, and
-  // other characters as Shift makes them: Ctrl+Shift+K has "k", and Ctrl+Shift+= has "+" on a US
-  // keyboard.
-  std::string key{};
-
-  bool operator==(const Shortcut&) const = default;
-};
 
 struct ShortcutFieldOptions {
   // The shortcut, shown and written; std::nullopt for none.

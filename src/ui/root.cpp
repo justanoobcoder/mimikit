@@ -151,6 +151,14 @@ void Root::OnScroll(const ScrollEvent& event) {
 
 void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
+  if (event.repeated && shortcut_held_) {
+    // It would go to what the shortcut has focused, which then types the key.
+    return;
+  }
+  // A modifier does not end the repetition of the key held with it.
+  if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
+    shortcut_held_ = false;
+  }
   if (event.pressed) {
     keyboard_ = true;
     SetTooltip({.owner = TooltipOwner()});
@@ -178,6 +186,28 @@ void Root::OnKey(const KeyEvent& event) {
       return;
     }
   }
+  RunShortcut(event);
+}
+
+void Root::RunShortcut(const KeyEvent& event) {
+  if (!event.pressed || event.repeated || event.symbol.empty() || !layers_.empty()) {
+    return;
+  }
+  const Shortcut pressed{.control = event.modifiers.control,
+                         .alt = event.modifiers.alt,
+                         .shift = event.modifiers.shift,
+                         .super = event.modifiers.super,
+                         .key = event.symbol};
+  const auto found = std::ranges::find(shortcuts_, pressed, &WindowShortcut::keys);
+  if (found == shortcuts_.end() || !found->on_press) {
+    return;
+  }
+  shortcut_held_ = true;
+  if (focused_ != nullptr) {
+    // So that the value of a field has all that is seen, as for Enter.
+    focused_->OnTextInputLost();
+  }
+  found->on_press();
 }
 
 void Root::OnFocusChange(bool focused) {

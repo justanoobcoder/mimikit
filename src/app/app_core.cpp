@@ -75,6 +75,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   }
   root->set_theme(theme_.Peek());
   root->set_text_menu(options_.text_menu);
+  root->set_shortcuts(std::move(options.shortcuts));
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
 }

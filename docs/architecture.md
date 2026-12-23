@@ -137,7 +137,7 @@ the top left part of its bounds. Its smallest width is the fixed one too.
 A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can do
 with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of lines
 the ellipsis; a column the widest of its children, a row all of them side by side; a text field, a `Select`, a slider
-and a progress bar a constant; a list and an image nothing. The row measures each child that does not grow without a
+and a progress bar a constant, and the field the room of its icon too; a list and an image nothing. The row measures each child that does not grow without a
 limit too, and takes what is missing from them in proportion to their natural width less their smallest one, so none
 goes below the latter. A growing child is never narrower than its smallest width: one that would be is given that, and
 the others share what is left. A row that shrinks reports all of its width, so that arranging it in that width gives the
@@ -186,7 +186,9 @@ cluster of both. It turns offsets of the document, while there is no preedit, an
 text and back, so that the rest of the field need not know which it is. A click ends the composition before it looks for
 the offset under the pointer, which changes nothing that is seen.
 
-It draws the focus ring whenever it has the focus, however it got it.
+It draws the focus ring whenever it has the focus, however it got it. The icon is a child, which `HitTest` hides from the
+pointer, and moves `ContentBox`, from which the caret, clicks and the text take their place. The hint is only painted,
+while nothing is typed, and takes its room from the placeholder.
 
 Its [context menu](#context-menus) acts through the same functions as the keys. Before it opens, the field ends a
 composition in the same event dispatch, as a loss of the focus does, and does not wait for the popup to take the focus of
@@ -243,15 +245,16 @@ So it does not jump when the drag starts, reaches both ends exactly, and builds 
 many there are.
 
 `ListRows::enabled` tells the headings of a list, and the disabled items of a menu, from the rows that can be selected.
-The keys look for the nearest one that can. As none leads to a heading above the first of those, the list shows it with
-that row.
+The keys look for the nearest one that can. As none leads to a heading above the first of those, the layout that reveals
+this row reveals the start of the list before it.
 
 As in a `Scroll`, the offset is applied when painting. Scrolling asks for a layout only when it comes to a row that is
 the last one made. A `Reveal` can do so too, so `Root::Paint` arranges once more after it.
 
 Typing in a list whose rows can be selected, and have a text, or in a `Select`, goes through `TypeAhead`
 (`src/ui/type_ahead.hpp`), which keeps what was typed and finds the item. Each key asks for the texts from the start of
-the search until one matches, and folds them with `FoldForSearch` (`src/text/unicode.hpp`): nothing is kept per item.
+the search until one matches, and folds them with `FoldForSearch` (`src/text/unicode.hpp`): nothing is kept per item. A
+first letter without a match is forgotten and left to the shortcuts of the window.
 
 `For` and `ListView` share `detail::KeyedItems`, which finds out which item is which after a change. This reads the
 whole list, so a change costs time in proportion to its length; scrolling does not.
@@ -282,15 +285,18 @@ its widget or one above it.
   keys go to the focused widget and then up its ancestors until one handles them.
   An app moves the focus with a `FocusHandle`, a signal that counts the requests. The widget follows it in an effect and
   calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.
+  A request from behind a layer waits until the next `Paint` for the layer to close: a handler may do both, and which
+  effect runs first depends on which widget was made first.
 - **Shortcuts.** A press that no widget used is looked up in the shortcuts of the window, unless a layer is open. A
   popup is a window of its own, without any. The repetition of a key that ran one is dropped until the next press, or it
-  would be typed into the field that the shortcut focused. A composition ends before the shortcut runs.
+  would be typed into the field that the shortcut focused. `Widget::FinishEdit` ends a
+  composition before the shortcut runs, and makes what the app then sets an undo step of its own, as for Enter.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were
   removed meanwhile. A press forgets the place.
-- **Focus ring.** A widget is told to show it only after Tab moved the focus, until the next press; for dialogs see
-  [layers](#layers). While the window has
+- **Focus ring.** A widget is told to show it after Tab moved the focus, or a `FocusHandle` did and a key came last, until
+  the next press; for dialogs see [layers](#layers). While the window has
   no focus, the focused widget is kept and told that it is not focused.
 - **Detaching.** `Widget::Remove` and `Widget::SetChildren` are the only ways out of a tree that stays. They call
   `Root::Detach`, which closes the [layers](#layers) that go with it and forgets the

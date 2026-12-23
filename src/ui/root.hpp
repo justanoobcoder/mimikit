@@ -134,6 +134,8 @@ class Root {
   Place PlaceOf(const Widget& widget) const;
   // Closes the layers that `removed`, which is about to leave, takes with it.
   void CloseLayers(const Widget& removed);
+  // Returns the widget with this id in the top tree, or null.
+  Widget* Find(uint64_t id) const;
   // Gives the focus back after the top layer has gone.
   void Restore(const Below& below, const Widget& removed);
   // Focuses the first widget of a popup or a layer that is new. Without one, tries again the next
@@ -182,6 +184,7 @@ class Root {
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.
   CursorShape cursor_ = CursorShape::kDefault;  // What the host was last told.
+  std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;
   bool shortcut_held_ = false;  // The key pressed last ran a shortcut.
   Widget* hovered_ = nullptr;

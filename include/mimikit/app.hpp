@@ -117,10 +117,10 @@ struct AppOptions {
   // by App::dark. Without it, the accent is blue.
   Prop<std::optional<Color>> accent{};
   // The background of all windows, ThemeColor::kBackground, in both schemes. The colors that lie on
-  // it, such as those of buttons, fields, cards and lines, keep their distance to it, and the text
-  // stays as it is: so choose a dark one for the dark scheme and a pale one for the light one, by a
-  // signal as for `accent`, or force the scheme. Its alpha is ignored. Without it, the background
-  // is that of the scheme.
+  // it, such as those of buttons, fields, cards and lines, keep their distance to it, up to white
+  // and black, and the text stays as it is: so choose a dark one for the dark scheme and a pale one
+  // for the light one, by a signal as for `accent`, or force the scheme. Its alpha is ignored.
+  // Without it, the background is that of the scheme.
   Prop<std::optional<Color>> background{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
@@ -141,8 +141,10 @@ struct WindowOptions {
   // allows. 0 for no limit. A tiling compositor may still do so.
   Size min_size{};
   // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
-  // goes into a focused text field, or to the rows of a focused list that has texts. Not while a
-  // dialog, a menu or the list of a Select is open. Of two with the same keys the first one counts.
+  // goes into a focused text field, and in a focused list or Select to the item that starts with
+  // it, if there is one. Not while a dialog, a menu or the list of a Select is open. Of two with
+  // the same keys the first one counts. For a digit or a sign, `shift` is ignored, as it depends on
+  // the keyboard layout which of them need it.
   //
   //   {.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }}
   std::vector<WindowShortcut> shortcuts{};

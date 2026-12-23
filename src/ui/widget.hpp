@@ -189,6 +189,9 @@ class Widget {
   virtual void OnTextInput(const TextInputEdit& /*edit*/) {}
   // The input method went away: what is being composed stays as text.
   virtual void OnTextInputLost() {}
+  // The app is about to act on a key: what is being composed becomes text, and what the app then
+  // changes is no answer to an edit.
+  virtual void FinishEdit() {}
   // The answer to RequestPaste, unless the focus moved meanwhile.
   virtual void OnPaste(std::string_view /*text*/) {}
 

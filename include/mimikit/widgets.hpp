@@ -86,7 +86,7 @@ struct ClickableOptions {
 // Makes all of `child` one thing to click, for what a Button cannot show, such as a heading that
 // folds what is below it. It is clicked like a Button, and has a background only while the pointer
 // is on it. It adds no space around the child: use a Box for that. What is in the child gets no
-// clicks of its own.
+// clicks of its own, so it must have no buttons or other controls.
 //
 //   ui::Clickable({.on_click = [open] { open.set(!open.Peek()); }},
 //                 ui::Text("Folders", {.size = 11}))
@@ -101,7 +101,8 @@ Element Clickable(ClickableOptions options, Element child);
 class FocusHandle {
  public:
   // Gives the widget the focus as Tab does: scrolled into view, with its text selected. Does
-  // nothing while the widget is disabled, not in a window yet, or behind a dialog.
+  // nothing while the widget is disabled, not in a window yet, or behind a dialog, unless the same
+  // handler closes that.
   void Focus() const { requests_.set(requests_.Peek() + 1); }
 
   // For the library: changes with each call of Focus.

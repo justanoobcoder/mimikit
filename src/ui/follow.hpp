@@ -9,6 +9,12 @@
 
 namespace mimikit {
 
+// Whether `prop` has or may get another value than the default one.
+template <typename T>
+bool IsGiven(const Prop<T>& prop) {
+  return !prop.is_constant() || prop.get() != T();
+}
+
 // Gives `apply` the value of `prop` now and, unless it is constant, again whenever it changes, for
 // as long as `effect` lives.
 template <typename T, typename Apply>

@@ -983,5 +983,44 @@ TEST_CASE("the app cannot give the focus to a field behind a dialog") {
   CHECK(window.host.text_input != nullptr);
 }
 
+TEST_CASE("the handler that closes a dialog can give the focus to a field behind it") {
+  for (const bool field_first : {true, false}) {
+    CAPTURE(field_first);
+    const FocusHandle focus;
+    const Signal<bool> open{false};
+    const auto field = [&] { return TextField({.placeholder = "a", .focus = focus}); };
+    const auto dialog = [&] {
+      return Dialog({.open = open}, [open, focus] {
+        return Button({.label = "ok", .on_click = [open, focus] {
+                         open.set(false);
+                         focus.Focus();
+                       }});
+      });
+    };
+    // Effects run in the order they were made.
+    std::optional<Element> first(field_first ? field() : dialog());
+    std::optional<Element> second(field_first ? dialog() : field());
+    TestWindow window(
+      Column({}, Button({.label = "before"}), *std::move(first), *std::move(second)));
+    window.root.OnFocusChange(true);
+    window.Paint();
+    Down(window, Key::kTab);
+    open.set(true);
+    window.Paint();
+    Down(window, Key::kEnter);
+    CHECK_FALSE(open.Peek());
+    CHECK(window.host.text_input != nullptr);
+
+    // A request while the dialog stays open is forgotten.
+    Down(window, Key::kTab, {.shift = true});
+    open.set(true);
+    window.Paint();
+    focus.Focus();
+    window.Paint();
+    open.set(false);
+    CHECK(window.host.text_input == nullptr);
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 7 are done: how it works is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 9 are done: how it works is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms

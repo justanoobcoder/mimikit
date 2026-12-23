@@ -252,8 +252,8 @@ Enter.
 
 ## Shortcuts
 
-A window has shortcuts, for the keys that nothing in it uses itself. So `/` below goes to the search field from
-anywhere, and is a letter like any other once that has the focus:
+A window has shortcuts, for the keys that nothing in it uses itself. So `/` below goes to the search field, also from a
+list in which no text starts with it, and is a letter like any other once the field has the focus:
 
 ```cpp
 app->OpenWindow({.title = "Notes",

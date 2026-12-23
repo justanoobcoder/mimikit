@@ -14,7 +14,7 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
       on_click_(std::move(options.on_click)),
       kind_(options.kind) {
   Append(Text(std::move(options.label)).Take());
-  if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
+  if (IsGiven(options.icon)) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
   }
   Follow(selected_effect_, std::move(options.selected), [this](bool selected) {

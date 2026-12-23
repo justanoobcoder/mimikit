@@ -106,7 +106,7 @@ Try `demo/gallery` on a directory with large photos, SVGs and a broken file: scr
 the scrollbar, change the size of the thumbnails, resize the window, rest the pointer on the buttons, and open the menu
 while a tooltip shows. Once everything is decoded it must be idle.
 
-Try `demo/inbox` at scale 1 and 1.25: `/` goes to the search from anywhere, also held down, and is a letter once there;
+Try `demo/inbox` at scale 1 and 1.25: `/` goes to the search from anywhere, a list too, also held down, and is a letter once there;
 Ctrl+N opens a dialog; the arrow keys pass over the headings; the pointer is a hand over buttons and rows, and an arrow
 over headings, the scrollbar and disabled buttons.
 

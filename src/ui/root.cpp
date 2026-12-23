@@ -78,6 +78,14 @@ Rect MenuAnchor(Widget& target, const Rect& window) {
   return corner;
 }
 
+// Whether a shortcut with `key` is another one with Shift. A digit or a sign is not: which of them
+// need Shift depends on the layout.
+bool ShiftCounts(const std::string& key) {
+  const bool sign =
+    key.size() == 1 && key[0] > ' ' && key[0] <= '~' && (key[0] < 'a' || key[0] > 'z');
+  return !sign;
+}
+
 }  // namespace
 
 Root::Root(Shaper& shaper, RootHost& host, Element content)
@@ -193,19 +201,18 @@ void Root::RunShortcut(const KeyEvent& event) {
   if (!event.pressed || event.repeated || event.symbol.empty() || !layers_.empty()) {
     return;
   }
-  const Shortcut pressed{.control = event.modifiers.control,
-                         .alt = event.modifiers.alt,
-                         .shift = event.modifiers.shift,
-                         .super = event.modifiers.super,
-                         .key = event.symbol};
-  const auto found = std::ranges::find(shortcuts_, pressed, &WindowShortcut::keys);
+  const KeyModifiers& held = event.modifiers;
+  const auto found = std::ranges::find_if(shortcuts_, [&](const WindowShortcut& shortcut) {
+    const Shortcut& keys = shortcut.keys;
+    return keys.key == event.symbol && keys.control == held.control && keys.alt == held.alt &&
+           keys.super == held.super && (keys.shift == held.shift || !ShiftCounts(keys.key));
+  });
   if (found == shortcuts_.end() || !found->on_press) {
     return;
   }
   shortcut_held_ = true;
   if (focused_ != nullptr) {
-    // So that the value of a field has all that is seen, as for Enter.
-    focused_->OnTextInputLost();
+    focused_->FinishEdit();
   }
   found->on_press();
 }
@@ -252,6 +259,7 @@ void Root::OnPopupClosed() {
 
 void Root::Paint(Size size, Frame& frame) {
   const Batch batch;
+  focus_request_.reset();  // The layer above it stays.
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
   LayoutContext context{.shaper = shaper_};
@@ -324,9 +332,15 @@ void Root::TextInputChanged(const Widget& widget, TextChangeCause cause) {
 }
 
 void Root::TakeFocus(Widget& widget) {
-  if (widget.focusable() && IsWithin(&widget, TopTree())) {
-    FocusByTab(widget, keyboard_);
+  if (IsWithin(&widget, TopTree())) {
+    if (widget.focusable()) {
+      FocusByTab(widget, keyboard_);
+    }
+    return;
   }
+  // The same handler may have closed the dialog, whose effect then runs after this one.
+  focus_request_ = widget.id();
+  Invalidate();
 }
 
 void Root::RevealFocus(const Widget& widget) {
@@ -476,8 +490,21 @@ void Root::CloseLayers(const Widget& removed) {
   layers_ = std::move(kept);
   if (below) {
     Restore(*below, removed);
+    if (const std::optional<uint64_t> id = std::exchange(focus_request_, std::nullopt)) {
+      Widget* const widget = Find(*id);
+      if (widget != nullptr && !IsWithin(widget, removed)) {
+        TakeFocus(*widget);
+      }
+    }
   }
   Invalidate();
+}
+
+Widget* Root::Find(uint64_t id) const {
+  std::vector<Widget*> tree;
+  CollectTree(TopTree(), tree);
+  const auto found = std::ranges::find(tree, id, &Widget::id);
+  return found != tree.end() ? *found : nullptr;
 }
 
 void Root::Restore(const Below& below, const Widget& removed) {
@@ -485,11 +512,9 @@ void Root::Restore(const Below& below, const Widget& removed) {
     return;
   }
   if (below.focused) {
-    std::vector<Widget*> tree;
-    CollectTree(TopTree(), tree);
-    const auto found = std::ranges::find(tree, below.place->id, &Widget::id);
-    if (found != tree.end() && (*found)->focusable() && !IsWithin(*found, removed)) {
-      SetFocus(*found, keyboard_);
+    Widget* const widget = Find(below.place->id);
+    if (widget != nullptr && widget->focusable() && !IsWithin(widget, removed)) {
+      SetFocus(widget, keyboard_);
       return;
     }
   }

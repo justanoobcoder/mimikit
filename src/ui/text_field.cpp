@@ -36,7 +36,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
         password_(options.password),
         on_submit_(std::move(options.on_submit)),
         editor_(value_.Peek()) {
-    if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
+    if (IsGiven(options.icon)) {
       Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
     }
     Follow(placeholder_effect_, std::move(options.placeholder),
@@ -144,8 +144,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
           return false;
         }
         if (!event.repeated) {
-          FinishPreedit();     // So that `value` has all that is seen.
-          answering_ = false;  // What the app sets now is no correction of the text.
+          FinishEdit();
           // May destroy the field through signals, though only after the handler returned.
           on_submit_();
         }
@@ -176,6 +175,11 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   }
 
   void OnTextInputLost() override { FinishPreedit(); }
+
+  void FinishEdit() override {
+    FinishPreedit();     // So that `value` has all that is seen.
+    answering_ = false;  // What the app sets now is no correction of the text.
+  }
 
   void OnPaste(std::string_view text) override {
     Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });

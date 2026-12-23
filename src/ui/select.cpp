@@ -64,7 +64,7 @@ class SelectWidget : public Pressable {
     // A Space that is typed does not reach Pressable, so that its release does not click either.
     if (event.pressed && type_ahead_.Takes(event.text, now)) {
       Type(event.text, now);
-      return true;
+      return type_ahead_.typing();
     }
     if ((event.key != Key::kUp && event.key != Key::kDown) || HasCommandModifier(event.modifiers)) {
       return Pressable::OnKey(event);

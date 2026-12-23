@@ -38,6 +38,7 @@ std::optional<size_t> TypeAhead::Type(std::string_view text, TimePoint now, size
   // Folded as a whole, as a mark typed on its own belongs to the letter before it.
   const std::u32string prefix = FoldForSearch(typed_);
   if (prefix.empty()) {
+    typed_.clear();
     return std::nullopt;
   }
   const auto find = [&](std::u32string_view wanted, size_t start) -> std::optional<size_t> {
@@ -55,7 +56,11 @@ std::optional<size_t> TypeAhead::Type(std::string_view text, TimePoint now, size
     return find(prefix, here);
   }
   if (first) {
-    return find(letter_, next);
+    const std::optional<size_t> found = find(letter_, next);
+    if (!found) {
+      typed_.clear();
+    }
+    return found;
   }
   const std::optional<size_t> whole = find(prefix, here);
   return whole ? whole : find(letter_, next);

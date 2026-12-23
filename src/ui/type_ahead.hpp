@@ -25,10 +25,14 @@ class TypeAhead {
   bool Takes(std::string_view text, TimePoint now) const;
 
   // Adds `text` and returns the item to go to, if any matches, of `count` items whose texts
-  // `text_of` gives. `current` is the item that the user is at.
+  // `text_of` gives. `current` is the item that the user is at. A first letter that matches none is
+  // forgotten, for the key to have another use.
   std::optional<size_t> Type(std::string_view text, TimePoint now, size_t count,
                              const std::function<std::string(size_t)>& text_of,
                              std::optional<size_t> current);
+
+  // Whether anything was typed that was not forgotten by Type.
+  bool typing() const { return !typed_.empty(); }
 
  private:
   bool Expired(TimePoint now) const;

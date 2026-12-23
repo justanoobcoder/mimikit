@@ -816,18 +816,52 @@ TEST_CASE("a request for a menu on a heading leaves the selection") {
   CHECK(list.asked == Ints{2, 1});
 }
 
-TEST_CASE("the keys show the heading above the first row again") {
-  Headed list(30);
-  const auto first_text = [&list] { return Runs(list.window.Paint()).front().origin.y; };
-  const float top = first_text();
-  CHECK(list.After(Key::kEnd) == 29);
-  CHECK(list.After(Key::kHome) == 1);
-  CHECK(first_text() == top);
-  // Also if the first row was selected and in view.
-  list.window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 10}});
-  CHECK(first_text() < top);
-  CHECK(list.After(Key::kUp) == 1);
-  CHECK(first_text() == top);
+TEST_CASE("the keys show the headings above the first row again") {
+  // One heading or two.
+  for (const int headings : {1, 2}) {
+    CAPTURE(headings);
+    const Selection selected{std::nullopt};
+    std::map<int, RowProbe*> rows;
+    TestWindow window(ListView(
+      Range(30), std::identity(),
+      [&rows](const Signal<int>& item) {
+        return Element(std::make_unique<RowProbe>(&rows, item.Peek(), 30));
+      },
+      {.selected = selected, .selectable = [headings](int item) { return item >= headings; }}));
+    window.root.OnFocusChange(true);
+    Down(window, Key::kTab);
+    window.Paint();
+    const auto top = [&](int item) {
+      REQUIRE(rows.contains(item));
+      return rows.at(item)->PlaceInWindow(rows.at(item)->bounds()).y;
+    };
+    const auto press = [&](Key key) {
+      Down(window, key);
+      window.Paint();
+    };
+    press(Key::kEnd);
+    press(Key::kHome);
+    CHECK(selected.Peek() == headings);
+    CHECK(top(0) == 0);
+    // Step by step, and then again from the first row.
+    selected.set(headings + 1);
+    window.Paint();
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 100}});
+    window.Paint();
+    press(Key::kUp);
+    CHECK(top(0) == 0);
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 10}});
+    window.Paint();
+    press(Key::kUp);
+    CHECK(top(0) == 0);
+    // Without room for both, the selected row comes first.
+    window.Paint(200, 25);
+    press(Key::kEnd);
+    window.Paint(200, 25);
+    Down(window, Key::kHome);
+    window.Paint(200, 25);
+    CHECK(top(headings) == 0);
+  }
 }
 
 }  // namespace

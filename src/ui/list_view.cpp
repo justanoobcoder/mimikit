@@ -223,7 +223,12 @@ class ListWidget : public Widget {
       MoveAnchorTo(*row, layout);
     }
     if (const std::optional<size_t> index = std::exchange(reveal_, std::nullopt)) {
-      MoveAnchorToShow(std::min(*index, count - 1), layout);
+      const size_t shown = std::min(*index, count - 1);
+      // No key goes to a heading above the first row that can be selected, so it is shown with it.
+      if (IsFirstEnabled(shown)) {
+        MoveAnchorToShow(0, layout);
+      }
+      MoveAnchorToShow(shown, layout);
     }
 
     const float view = bounds().height;
@@ -454,6 +459,14 @@ class ListWidget : public Widget {
     return down ? after().or_else(before) : before().or_else(after);
   }
 
+  // Whether no row above that at `index` can be selected.
+  bool IsFirstEnabled(size_t index) const {
+    while (index > 0 && !rows_->enabled(index - 1)) {
+      --index;
+    }
+    return index == 0;
+  }
+
   // Makes the first row in view the anchor again, after the view or a height has changed. A view
   // above the first row is moved to it.
   void FindAnchor(Layout& layout) {
@@ -656,7 +669,7 @@ class ListWidget : public Widget {
     const auto now = std::chrono::steady_clock::now();
     if (rows_->has_text() && type_ahead_.Takes(event.text, now)) {
       Type(event.text, now);
-      return true;
+      return type_ahead_.typing();
     }
     const size_t last = rows_->count() - 1;
     const auto page =
@@ -695,9 +708,8 @@ class ListWidget : public Widget {
     }
     if (const std::optional<size_t> next = Nearest(wanted, down)) {
       rows_->Select(*next);
-      // Also if it was selected, but out of view. No key goes to a heading above the first one, so
-      // it is shown with it.
-      GoTo(*next == 1 && !rows_->enabled(0) ? 0 : *next);
+      // Also if it was selected, but out of view.
+      GoTo(*next);
     }
     return true;
   }

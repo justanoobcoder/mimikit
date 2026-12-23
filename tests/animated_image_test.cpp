@@ -245,6 +245,28 @@ TEST_CASE("an animated image out of view costs nothing, and resumes where it sto
   CHECK(window.host.wakeups.size() == wakeups + 1);
 }
 
+TEST_CASE("an animated image back in view before its time sets no second timer, and keeps it") {
+  TestWindow window(Scroll(
+    Column({}, Image(Rgb(), {.size = Size{.width = 4, .height = 4}}), Probed(10, 300).element)));
+  const auto start = window.host.now;
+  Start(window);
+  const auto scroll = [&window](float delta) {
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = delta}});
+  };
+  window.host.now = start + 20ms;
+  scroll(250);
+  CHECK(Paint(window) == '-');
+  window.host.now = start + 50ms;
+  scroll(-250);
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups == std::vector{start + 100ms});
+
+  window.host.now = start + 100ms;
+  CHECK(Paint(window) == 'g');
+  CHECK(window.host.wakeups.back() == start + 300ms);
+}
+
 TEST_CASE("a frame that arrives for an image that was waiting out of view starts nothing") {
   TestWindow window(Scroll(
     Column({}, Image(Rgb(), {.size = Size{.width = 4, .height = 4}}), Probed(10, 300).element)));

@@ -88,6 +88,17 @@ void PutImage(Bytes& out, const GifImage& image, const GifFile& file) {
 
 }  // namespace
 
+std::vector<uint8_t> GifPixels(std::string_view letters) {
+  std::vector<uint8_t> pixels;
+  for (const char letter : letters) {
+    for (const char channel : std::string_view("rgb")) {
+      pixels.push_back(letter == 'w' || letter == channel ? 255 : 0);
+    }
+    pixels.push_back(letter == '.' ? 0 : 255);
+  }
+  return pixels;
+}
+
 std::vector<uint8_t> PackCodes(const std::vector<std::pair<int, int>>& codes) {
   std::vector<uint8_t> packed;
   uint32_t bits = 0;

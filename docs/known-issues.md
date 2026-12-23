@@ -117,7 +117,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.
 - **Only PNG, JPEG, GIF, WebP and SVG.** No AVIF or other formats.
-- **No animation.** An animated GIF or WebP shows its first frame, an animated PNG its still image.
+- **No animation yet.** An animated GIF or WebP shows its first frame, although `src/image` can decode all its frames.
+- **No APNG.** An animated PNG shows its still image; its frames would need a patched libpng and `setjmp`.
+- **A GIF or WebP with a canvas of more than 4096 x 4096 pixels is not animated**, only its first frame is decoded.
 - **Some broken GIFs that other viewers show are refused**: an image whose data has fewer pixels than its size, and a
   logical screen of size 0. An image beyond the screen may have at most 8192 x 8192 pixels.
 - **Color profiles are ignored**, so an image in a wide gamut looks pale. libpng does apply the gamma and primaries of

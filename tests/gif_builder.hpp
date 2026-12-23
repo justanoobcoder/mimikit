@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,13 @@ namespace mimikit {
 
 using GifColor = std::array<uint8_t, 3>;
 using GifPalette = std::vector<GifColor>;
+
+// Red, green, blue and white.
+inline constexpr std::array<GifColor, 4> kGifColors{
+  {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}}};
+
+// The RGBA pixels of letters: r, g, b, w, and . for a transparent one.
+std::vector<uint8_t> GifPixels(std::string_view letters);
 
 struct GifImage {
   int left = 0;

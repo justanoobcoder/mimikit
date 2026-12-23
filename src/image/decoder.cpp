@@ -250,14 +250,10 @@ std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
   if (StartsWith(data, kJpeg)) {
     return DecodeJpeg(data, request);
   }
-  constexpr std::array<uint8_t, 6> kGif87{'G', 'I', 'F', '8', '7', 'a'};
-  constexpr std::array<uint8_t, 6> kGif89{'G', 'I', 'F', '8', '9', 'a'};
-  if (StartsWith(data, kGif87) || StartsWith(data, kGif89)) {
+  if (IsGif(data)) {
     return DecodeGif(data, request);
   }
-  constexpr std::array<uint8_t, 4> kRiff{'R', 'I', 'F', 'F'};
-  constexpr std::array<uint8_t, 4> kWebp{'W', 'E', 'B', 'P'};
-  if (StartsWith(data, kRiff) && data.size() >= 12 && StartsWith(data.subspan(8), kWebp)) {
+  if (IsWebp(data)) {
     return DecodeWebp(data, request);
   }
   const std::string_view text(reinterpret_cast<const char*>(data.data()), data.size());

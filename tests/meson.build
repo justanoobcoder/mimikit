@@ -6,6 +6,7 @@ doctest_dep = declare_dependency(
 
 unit_tests = executable(
   'unit_tests',
+  'animation_test.cpp',
   'app_test.cpp',
   'box_test.cpp',
   'clickable_test.cpp',
@@ -50,6 +51,7 @@ unit_tests = executable(
   'tooltip_test.cpp',
   'type_ahead_test.cpp',
   'unicode_test.cpp',
+  'webp_builder.cpp',
   'window_test.cpp',
   dependencies: [
     mimikit_dep,

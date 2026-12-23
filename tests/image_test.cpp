@@ -23,7 +23,6 @@
 #include <png.h>
 #include <turbojpeg.h>
 #include <webp/encode.h>
-#include <webp/mux.h>
 
 #include "core/pixel_size.hpp"
 #include "image/decoder.hpp"
@@ -31,6 +30,7 @@
 #include "mimikit/app.hpp"
 #include "mimikit/signal.hpp"
 #include "scene/bitmap.hpp"
+#include "webp_builder.hpp"
 
 namespace mimikit {
 namespace {
@@ -190,38 +190,6 @@ Bytes MakeLossyWebp(int width, int height, const Pixels& pixels) {
   const auto bytes = std::as_bytes(std::span(data, size));
   Bytes webp(bytes.begin(), bytes.end());
   WebPFree(data);
-  return webp;
-}
-
-// An animated lossless WebP of frames of the whole canvas, each shown for 100 ms.
-Bytes MakeAnimatedWebp(int width, int height, const std::vector<Pixels>& frames) {
-  WebPAnimEncoderOptions options;
-  WebPConfig config;
-  REQUIRE(WebPAnimEncoderOptionsInit(&options) != 0);
-  REQUIRE(WebPConfigInit(&config) != 0);
-  config.lossless = 1;
-  config.exact = 1;
-  const std::unique_ptr<WebPAnimEncoder, decltype(&WebPAnimEncoderDelete)> encoder(
-    WebPAnimEncoderNew(width, height, &options), &WebPAnimEncoderDelete);
-  int time = 0;
-  for (const Pixels& frame : frames) {
-    WebPPicture picture;
-    REQUIRE(WebPPictureInit(&picture) != 0);
-    picture.use_argb = 1;
-    picture.width = width;
-    picture.height = height;
-    REQUIRE(WebPPictureImportRGBA(&picture, frame.data(), width * 4) != 0);
-    REQUIRE(WebPAnimEncoderAdd(encoder.get(), &picture, time, &config) != 0);
-    WebPPictureFree(&picture);
-    time += 100;
-  }
-  REQUIRE(WebPAnimEncoderAdd(encoder.get(), nullptr, time, nullptr) != 0);
-  WebPData data;
-  WebPDataInit(&data);
-  REQUIRE(WebPAnimEncoderAssemble(encoder.get(), &data) != 0);
-  const auto bytes = std::as_bytes(std::span(data.bytes, data.size));
-  Bytes webp(bytes.begin(), bytes.end());
-  WebPDataClear(&data);
   return webp;
 }
 
@@ -461,7 +429,7 @@ Bytes TwoFrameWebp() {
     first.insert(first.end(), {200, 100, 50, static_cast<uint8_t>(i < 4 ? 255 : 0)});
     second.insert(second.end(), {1, 2, 3, 255});
   }
-  return MakeAnimatedWebp(4, 2, {first, second});
+  return MakeAnimatedWebp(4, 2, {{.pixels = first}, {.pixels = second}});
 }
 
 TEST_CASE("an animated WebP gives its first frame") {

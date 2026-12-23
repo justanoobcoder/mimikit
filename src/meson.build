@@ -6,6 +6,7 @@ mimikit_sources = files(
   'app/worker_pool.cpp',
   'core/font_face.cpp',
   'core/geometry.cpp',
+  'image/animation.cpp',
   'image/decoder.cpp',
   'image/gif_decoder.cpp',
   'image/image_state.cpp',

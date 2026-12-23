@@ -10,7 +10,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once. `Bitmap`: a decoded image, shared between threads | |
-| `src/image` | [Decoding images](#images), and what an `ImageSource` holds | libpng, libturbojpeg, libwebp and lunasvg |
+| `src/image` | [Decoding images](#images) and [animations](#animations), and what an `ImageSource` holds | libpng, libturbojpeg, libwebp and lunasvg |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -545,11 +545,24 @@ A request names a box in physical pixels, and whether the image is to fit into i
 that into the size of the bitmap. A PNG, JPEG or WebP is not kept larger than needed: it is halved, rounding up, for as
 long as both sides stay at least as long as shown, and never enlarged. Halving averages premultiplied pixels. libjpeg
 does up to three halvings while it decodes. A JPEG is turned as its EXIF orientation says. An animated WebP is drawn as
-its first frame on the canvas, by libwebpdemux. What the decoders share is in `src/image/raster.hpp`.
+its first frame on the canvas. What the decoders share is in `src/image/raster.hpp`.
 
 GIF is decoded by mimikit itself (`src/image/gif_decoder.hpp`), its blocks and its LZW. `GifReader` draws one image
 after another onto the logical screen, which starts transparent, and clips each to it. Every read is checked against the
 end of the data, and an index beyond the color table is transparent.
+
+### Animations
+
+`CreateAnimation` (`src/image/animation.hpp`) makes an `AnimationDecoder` for a GIF or a WebP, whose `Next` returns one
+frame and its duration at a time, in the size asked for at that call. It keeps the compressed bytes and one canvas, never
+all frames, and has no lock: one thread at a time uses it, such as one worker job after another. The formats compose
+their canvas behind a `FrameSource` (`src/image/frame_source.hpp`): `GifReader`, which clears or restores the area of an
+image as it says, saving only that area and only while it must, and for WebP libwebpdemux. The decoder around it counts
+the passes, turns durations of 10 ms or less into 100 ms as browsers do, and reduces each frame as `DecodeImage` does. A
+GIF repeats its loop count of times after the first one, a WebP plays its count; 0 is for ever. An error in a frame ends
+the animation. `DecodedImage::animated` says whether there is more than one frame to show.
+
+The widgets do not play animations yet: they show the first frame.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and

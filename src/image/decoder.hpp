@@ -23,6 +23,8 @@ namespace mimikit {
 inline constexpr uint32_t kMaxImageSide = 16384;
 inline constexpr uint64_t kMaxImagePixels = uint64_t{8192} * 8192;
 inline constexpr size_t kMaxImageBytes = size_t{64} << 20;
+// A GIF or WebP with a larger canvas is not animated, only its first frame is shown.
+inline constexpr uint64_t kMaxAnimationPixels = uint64_t{4096} * 4096;
 
 struct DecodeRequest {
   // The size wanted, in physical pixels; without one, the natural size.
@@ -41,6 +43,9 @@ struct DecodedImage {
   PixelSize natural_size{};
   // An SVG, which is drawn at any size, see DecodedSize.
   bool scalable = false;
+  // A GIF or WebP with more than one frame and a canvas of at most kMaxAnimationPixels, for
+  // CreateAnimation. Also known when only the size was wanted.
+  bool animated = false;
 };
 
 // The size that an image of `natural` size that is not an SVG is reduced to for `wanted`: halved,

@@ -1,8 +1,9 @@
 #include "image/webp_decoder.hpp"
 
-#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdint>
-#include <memory>
+#include <optional>
 #include <utility>
 
 #include <webp/decode.h>
@@ -16,27 +17,82 @@ namespace {
 
 constexpr const char* kBroken = "WebP: the file is broken";
 
-// Draws the first frame of an animation onto its canvas, `into`.
-std::expected<void, Error> DecodeFirstFrame(std::span<const std::byte> data, Raster& into) {
-  const WebPData bytes{.bytes = reinterpret_cast<const uint8_t*>(data.data()), .size = data.size()};
+using Decoder = std::unique_ptr<WebPAnimDecoder, decltype(&WebPAnimDecoderDelete)>;
+
+WebPData ToWebpData(std::span<const std::byte> data) {
+  return {.bytes = reinterpret_cast<const uint8_t*>(data.data()), .size = data.size()};
+}
+
+// libwebpdemux composes the frames, as their blending and disposal say.
+class WebpFrames final : public FrameSource {
+ public:
+  WebpFrames(Decoder decoder, const WebPAnimInfo& info)
+      : decoder_(std::move(decoder)), info_(info) {}
+
+  PixelSize size() const override {
+    return {.width = info_.canvas_width, .height = info_.canvas_height};
+  }
+  std::span<const uint8_t> canvas() const override { return canvas_; }
+  int plays() const override { return static_cast<int>(info_.loop_count); }
+
+  std::expected<std::optional<std::chrono::milliseconds>, Error> Next() override {
+    if (WebPAnimDecoderHasMoreFrames(decoder_.get()) == 0) {
+      return std::nullopt;
+    }
+    uint8_t* pixels = nullptr;
+    int timestamp = 0;  // Of the end of the frame.
+    if (WebPAnimDecoderGetNext(decoder_.get(), &pixels, &timestamp) == 0) {
+      return Fail(kBroken);
+    }
+    canvas_ = {pixels, size_t{info_.canvas_width} * info_.canvas_height * 4};
+    const std::chrono::milliseconds duration(int64_t{timestamp} - int64_t{shown_until_});
+    shown_until_ = timestamp;
+    return duration;
+  }
+
+  void Rewind() override {
+    WebPAnimDecoderReset(decoder_.get());
+    canvas_ = {};
+    shown_until_ = 0;
+  }
+
+ private:
+  Decoder decoder_;
+  WebPAnimInfo info_;
+  std::span<const uint8_t> canvas_;  // Owned by decoder_.
+  int shown_until_ = 0;
+};
+
+// Whether there is more than one frame, which takes no decoding.
+bool HasSeveralFrames(std::span<const std::byte> data) {
+  const WebPData bytes = ToWebpData(data);
+  const std::unique_ptr<WebPDemuxer, decltype(&WebPDemuxDelete)> demuxer(WebPDemux(&bytes),
+                                                                         &WebPDemuxDelete);
+  return demuxer && WebPDemuxGetI(demuxer.get(), WEBP_FF_FRAME_COUNT) > 1;
+}
+
+}  // namespace
+
+bool IsWebp(std::span<const std::byte> data) {
+  constexpr std::array<uint8_t, 4> kRiff{'R', 'I', 'F', 'F'};
+  constexpr std::array<uint8_t, 4> kWebp{'W', 'E', 'B', 'P'};
+  return data.size() >= 12 && StartsWith(data, kRiff) && StartsWith(data.subspan(8), kWebp);
+}
+
+std::expected<std::unique_ptr<FrameSource>, Error> OpenWebp(std::span<const std::byte> data) {
   WebPAnimDecoderOptions options;
   if (WebPAnimDecoderOptionsInit(&options) == 0) {
     return Fail("WebP: cannot start the decoder");
   }
   options.color_mode = MODE_RGBA;
-  const std::unique_ptr<WebPAnimDecoder, decltype(&WebPAnimDecoderDelete)> decoder(
-    WebPAnimDecoderNew(&bytes, &options), &WebPAnimDecoderDelete);
-  uint8_t* canvas = nullptr;
-  int timestamp = 0;
-  // The canvas has the size in the header, or the demuxer has refused the file.
-  if (!decoder || WebPAnimDecoderGetNext(decoder.get(), &canvas, &timestamp) == 0) {
+  const WebPData bytes = ToWebpData(data);
+  Decoder decoder(WebPAnimDecoderNew(&bytes, &options), &WebPAnimDecoderDelete);
+  WebPAnimInfo info;
+  if (!decoder || WebPAnimDecoderGetInfo(decoder.get(), &info) == 0) {
     return Fail(kBroken);
   }
-  std::copy_n(canvas, into.pixels.size(), into.pixels.data());
-  return {};
+  return std::make_unique<WebpFrames>(std::move(decoder), info);
 }
-
-}  // namespace
 
 std::expected<DecodedImage, Error> DecodeWebp(std::span<const std::byte> data,
                                               const DecodeRequest& request) {
@@ -50,21 +106,34 @@ std::expected<DecodedImage, Error> DecodeWebp(std::span<const std::byte> data,
   if (const auto checked = CheckSize(natural.width, natural.height); !checked) {
     return std::unexpected(checked.error());
   }
+  const bool animated = features.has_animation != 0 &&
+                        uint64_t{natural.width} * natural.height <= kMaxAnimationPixels &&
+                        HasSeveralFrames(data);
   if (request.measure) {
-    return DecodedImage{.natural_size = natural};
+    return DecodedImage{.natural_size = natural, .animated = animated};
   }
-  Raster raster{.pixels = std::vector<uint8_t>(size_t{natural.width} * natural.height * 4),
-                .size = natural};
+  Raster raster{.size = natural};
   if (features.has_animation != 0) {
-    if (const auto decoded = DecodeFirstFrame(data, raster); !decoded) {
-      return std::unexpected(decoded.error());
+    auto frames = OpenWebp(data);
+    if (!frames) {
+      return std::unexpected(frames.error());
     }
-  } else if (WebPDecodeRGBAInto(bytes, data.size(), raster.pixels.data(), raster.pixels.size(),
-                                static_cast<int>(natural.width * 4)) == nullptr) {
-    return Fail(kBroken);
+    // The canvas has the size in the header, or the demuxer has refused the file.
+    if (const auto first = (*frames)->Next(); !first || !*first) {
+      return Fail(kBroken);
+    }
+    const std::span<const uint8_t> canvas = (*frames)->canvas();
+    raster.pixels.assign(canvas.begin(), canvas.end());
+  } else {
+    raster.pixels.resize(size_t{natural.width} * natural.height * 4);
+    if (WebPDecodeRGBAInto(bytes, data.size(), raster.pixels.data(), raster.pixels.size(),
+                           static_cast<int>(natural.width * 4)) == nullptr) {
+      return Fail(kBroken);
+    }
   }
   return DecodedImage{.bitmap = ToReducedBitmap(std::move(raster), request),
-                      .natural_size = natural};
+                      .natural_size = natural,
+                      .animated = animated};
 }
 
 }  // namespace mimikit

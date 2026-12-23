@@ -18,22 +18,7 @@ namespace {
 using Bytes = std::vector<std::byte>;
 using Pixels = std::vector<uint8_t>;
 
-// Red, green, blue and white.
-const GifPalette kColors{{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 255}};
-
-// The pixels of letters: r, g, b, w, and . for a transparent one.
-Pixels Rgba(std::string_view letters) {
-  Pixels pixels;
-  for (const char letter : letters) {
-    const uint8_t alpha = letter == '.' ? 0 : 255;
-    const bool white = letter == 'w';
-    for (const char channel : std::string_view("rgb")) {
-      pixels.push_back(white || letter == channel ? 255 : 0);
-    }
-    pixels.push_back(alpha);
-  }
-  return pixels;
-}
+const GifPalette kColors(kGifColors.begin(), kGifColors.end());
 
 Pixels Decode(const Bytes& data, const DecodeRequest& request = {}) {
   const auto decoded = DecodeImage(data, request);
@@ -67,7 +52,7 @@ TEST_CASE("a GIF of either version is decoded") {
     GifFile file = Simple(2, 2, {0, 1, 2, 3});
     file.version = version;
     const Bytes gif = MakeGif(file);
-    CHECK(Decode(gif) == Rgba("rgbw"));
+    CHECK(Decode(gif) == GifPixels("rgbw"));
     const auto decoded = DecodeImage(gif, {});
     CHECK(decoded->natural_size == PixelSize{2, 2});
     CHECK_FALSE(decoded->scalable);
@@ -91,9 +76,9 @@ TEST_CASE("a GIF is reduced, measured and made a mask") {
 TEST_CASE("a local color table comes before the global one") {
   GifFile file = Simple(2, 1, {0, 1});
   file.images[0].palette = {{0, 0, 255}, {255, 255, 255}};
-  CHECK(Decode(MakeGif(file)) == Rgba("bw"));
+  CHECK(Decode(MakeGif(file)) == GifPixels("bw"));
   file.palette.clear();
-  CHECK(Decode(MakeGif(file)) == Rgba("bw"));
+  CHECK(Decode(MakeGif(file)) == GifPixels("bw"));
 }
 
 TEST_CASE("an image without a color table is an error") {
@@ -105,25 +90,25 @@ TEST_CASE("an image without a color table is an error") {
 TEST_CASE("the transparent index, and one beyond the table, leave the screen transparent") {
   GifFile file = Simple(3, 1, {0, 1, 2});
   file.images[0].transparent = 1;
-  CHECK(Decode(MakeGif(file)) == Rgba("r.b"));
+  CHECK(Decode(MakeGif(file)) == GifPixels("r.b"));
 
   // Two colors, and indices up to 255.
   file.images[0] = {.width = 3, .height = 1};
   file.images[0].data = {8, LiteralCodes({1, 2, 255}, 8)};
   file.palette = {{255, 0, 0}, {0, 255, 0}};
-  CHECK(Decode(MakeGif(file)) == Rgba("g.."));
+  CHECK(Decode(MakeGif(file)) == GifPixels("g.."));
 }
 
 TEST_CASE("an interlaced image has its rows in four passes") {
   // The rows of the screen in the order of the file: 0, 8, 4, 2, 6, 1, 3, 5, 7, 9.
   GifFile file = Simple(1, 10, {0, 1, 2, 3, 0, 1, 2, 3, 0, 1});
   file.images[0].interlaced = true;
-  CHECK(Decode(MakeGif(file)) == Rgba("rgwbbwrrgg"));
+  CHECK(Decode(MakeGif(file)) == GifPixels("rgwbbwrrgg"));
 
   // Lower than the passes are apart.
   GifFile low = Simple(1, 3, {0, 1, 2});
   low.images[0].interlaced = true;
-  CHECK(Decode(MakeGif(low)) == Rgba("rbg"));
+  CHECK(Decode(MakeGif(low)) == GifPixels("rbg"));
 }
 
 TEST_CASE("an image is placed on the screen, and clipped to it") {
@@ -135,29 +120,29 @@ TEST_CASE("an image is placed on the screen, and clipped to it") {
     }
     return Decode(MakeGif(file));
   };
-  CHECK(place(1, 1, 2, 1) == Rgba("....rg"));
-  CHECK(place(2, 1, 4, 3) == Rgba(".....r"));
-  CHECK(place(0, 0, 4, 3) == Rgba("rgbrgb"));
-  CHECK(place(3, 0, 2, 2) == Rgba("......"));
-  CHECK(place(0, 2, 2, 2) == Rgba("......"));
-  CHECK(place(65535, 65535, 2, 2) == Rgba("......"));
-  CHECK(place(0, 0, 0, 0) == Rgba("......"));
+  CHECK(place(1, 1, 2, 1) == GifPixels("....rg"));
+  CHECK(place(2, 1, 4, 3) == GifPixels(".....r"));
+  CHECK(place(0, 0, 4, 3) == GifPixels("rgbrgb"));
+  CHECK(place(3, 0, 2, 2) == GifPixels("......"));
+  CHECK(place(0, 2, 2, 2) == GifPixels("......"));
+  CHECK(place(65535, 65535, 2, 2) == GifPixels("......"));
+  CHECK(place(0, 0, 0, 0) == GifPixels("......"));
 }
 
 TEST_CASE("LZW codes grow with the table") {
   // After 0, 1 and 2 the table has 8 strings, and the codes take 4 bits.
   const Bytes gif = FromCodes(4, {{4, 3}, {0, 3}, {1, 3}, {2, 3}, {3, 4}, {5, 4}});
-  CHECK(Decode(gif) == Rgba("rgbw"));
+  CHECK(Decode(gif) == GifPixels("rgbw"));
 }
 
 TEST_CASE("an LZW code may name the string that it adds") {
   const Bytes gif = FromCodes(6, {{4, 3}, {1, 3}, {6, 3}, {7, 3}, {5, 4}});
-  CHECK(Decode(gif) == Rgba("gggggg"));
+  CHECK(Decode(gif) == GifPixels("gggggg"));
 }
 
 TEST_CASE("the rest of a string beyond the image is dropped") {
-  CHECK(Decode(FromCodes(2, {{4, 3}, {1, 3}, {6, 3}, {5, 3}})) == Rgba("gg"));
-  CHECK(Decode(FromCodes(1, {{4, 3}, {1, 3}, {2, 3}})) == Rgba("g"));
+  CHECK(Decode(FromCodes(2, {{4, 3}, {1, 3}, {6, 3}, {5, 3}})) == GifPixels("gg"));
+  CHECK(Decode(FromCodes(1, {{4, 3}, {1, 3}, {2, 3}})) == GifPixels("g"));
 }
 
 TEST_CASE("a full LZW table stays until it is cleared") {
@@ -238,10 +223,10 @@ TEST_CASE("other extensions are passed over, and only the trailer may be missing
   const Bytes text{std::byte{0x21}, std::byte{0x01}, std::byte{1}, std::byte{'a'}, std::byte{0}};
   gif.insert(gif.end() - 1, comment.begin(), comment.end());
   gif.insert(gif.end() - 1, text.begin(), text.end());
-  CHECK(Decode(gif) == Rgba("rg"));
+  CHECK(Decode(gif) == GifPixels("rg"));
 
   file.trailer = false;
-  CHECK(Decode(MakeGif(file)) == Rgba("rg"));
+  CHECK(Decode(MakeGif(file)) == GifPixels("rg"));
 }
 
 GifFile Mixed() {
@@ -277,7 +262,8 @@ TEST_CASE("corrupt GIFs do not crash") {
       check(broken);
     }
   }
-  std::mt19937 random(1);
+  // The same changes in every run, so that a failure repeats.
+  std::mt19937 random(1);  // NOLINT(bugprone-random-generator-seed)
   for (int round = 0; round < 3000; ++round) {
     Bytes broken = gif;
     for (int change = 0; change < 1 + (round % 8); ++change) {

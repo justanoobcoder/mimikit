@@ -4,43 +4,63 @@
 // The GIF decoder, written from the GIF89a specification. The input is untrusted.
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include "core/pixel_size.hpp"
 #include "image/decoder.hpp"
+#include "image/frame_source.hpp"
 #include "mimikit/error.hpp"
 
 namespace mimikit {
 
-// Draws the images of a GIF one after another onto its logical screen, which starts transparent; the
-// background color is ignored, as browsers do. Not thread-safe.
-class GifReader {
+// Whether the data starts as a GIF does.
+bool IsGif(std::span<const std::byte> data);
+
+// Draws the images of a GIF one after another onto its logical screen, which starts transparent;
+// the background color is ignored, as browsers do. Not thread-safe.
+class GifReader final : public FrameSource {
  public:
-  // Reads the header and the global color table, and refuses a screen beyond the limits of
-  // decoder.hpp. `data` must outlive the reader.
+  // Reads the header and the global color table of data that IsGif, and refuses a screen beyond the
+  // limits of decoder.hpp. `data` must outlive the reader.
   static std::expected<GifReader, Error> Open(std::span<const std::byte> data);
 
   // The size of the logical screen.
-  PixelSize size() const { return size_; }
-  // Straight RGBA of that size; empty before the first call of Next.
-  const std::vector<uint8_t>& canvas() const { return canvas_; }
+  PixelSize size() const override { return size_; }
+  // Empty before the first image.
+  std::span<const uint8_t> canvas() const override { return canvas_; }
+  // From the NETSCAPE2.0 or ANIMEXTS1.0 extension, whose count n is of repetitions after the first
+  // time, so that it makes n + 1 plays, as in Chromium and Firefox. Without it once.
+  int plays() const override;
+  // Disposes of the image before and draws the next one. Returns nullopt when no image is left: at
+  // the trailer, or where the data ends or turns into something else after a whole image.
+  std::expected<std::optional<std::chrono::milliseconds>, Error> Next() override;
+  void Rewind() override;
 
-  // Draws the next image onto the canvas. Returns false when no image is left: at the trailer, or
-  // where the data ends or turns into something else after a whole image. An image that is cut off
-  // or broken is an error, after which the reader must not be used again.
-  std::expected<bool, Error> Next();
+  // Whether more than one whole image is left to be read. Decompresses nothing.
+  bool HasSeveralImages();
 
  private:
   // RGBA; an alpha of 0 leaves the canvas as it is.
   using Palette = std::array<std::array<uint8_t, 4>, 256>;
 
+  // What becomes of an image before the next one, as the graphic control extension says.
+  enum class Disposal : uint8_t {
+    kKeep,
+    kClear,    // Its area becomes transparent.
+    kRestore,  // Its area becomes what it was before.
+  };
+
   // Of the image that follows.
   struct Control {
     int transparent = -1;  // The index in the palette, or -1.
+    Disposal disposal = Disposal::kKeep;
+    std::chrono::milliseconds duration{};
   };
 
   // An image descriptor.
@@ -50,6 +70,15 @@ class GifReader {
     uint32_t width = 0;
     uint32_t height = 0;
     bool interlaced = false;
+    bool has_palette = false;  // A local color table.
+  };
+
+  // The part of an image that is on the screen.
+  struct Area {
+    size_t left = 0;
+    size_t top = 0;
+    size_t width = 0;
+    size_t height = 0;
   };
 
   GifReader() = default;
@@ -58,20 +87,38 @@ class GifReader {
   bool ReadWord(uint32_t& value);
   // Reads a color table of 2 << `bits` colors.
   bool ReadPalette(int bits, Palette& into);
+  // Reads one data sub-block, empty for the terminator; nullopt if the data ends first.
+  std::optional<std::span<const std::byte>> ReadSubBlock();
   // Reads data sub-blocks up to their terminator, and appends them to `into` if it is not null.
   bool ReadSubBlocks(std::vector<uint8_t>* into);
   bool ReadExtension(Control& control);
+  // Reads an image after its introducer. A local color table goes into `palette`, the image data is
+  // appended to `data` if that is not null.
+  bool ReadImageBlocks(Frame& frame, Palette& palette, uint8_t& min_code_size,
+                       std::vector<uint8_t>* data);
   std::expected<void, Error> ReadImage(const Control& control);
+  Area Clip(const Frame& frame) const;
+  // Does to the last image what its disposal says.
+  void Dispose();
+  // Copies the area of the canvas to saved_, or back.
+  void Save(const Area& area);
+  void Restore(const Area& area);
   // Draws indices_ onto the canvas, clipped to it.
   void Draw(const Frame& frame, const Palette& palette);
 
   std::span<const std::byte> data_;
+  size_t first_block_ = 0;  // Where the header and the global color table end.
   size_t at_ = 0;
   PixelSize size_{};
   Palette global_{};
   bool has_global_ = false;
-  int frames_ = 0;  // Drawn so far.
+  std::optional<uint32_t> repetitions_;
+  int frames_ = 0;  // Drawn so far in this pass.
   std::vector<uint8_t> canvas_;
+  // Of the last image.
+  Area drawn_{};
+  Disposal disposal_ = Disposal::kKeep;
+  std::vector<uint8_t> saved_;  // The area under it, only for kRestore.
   // Kept between images, to allocate once.
   std::vector<uint8_t> compressed_;
   std::vector<uint8_t> indices_;

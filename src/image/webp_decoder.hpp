@@ -3,12 +3,22 @@
 
 #include <cstddef>
 #include <expected>
+#include <memory>
 #include <span>
 
 #include "image/decoder.hpp"
+#include "image/frame_source.hpp"
 #include "mimikit/error.hpp"
 
 namespace mimikit {
+
+// Whether the data starts as a WebP does.
+bool IsWebp(std::span<const std::byte> data);
+
+// The frames of a WebP, also of one that is not animated. Its count of loops is the number of
+// plays, as the format says and as Chromium reads it. Allocates two canvases at once, so the caller
+// checks the size first. `data` must outlive the source.
+std::expected<std::unique_ptr<FrameSource>, Error> OpenWebp(std::span<const std::byte> data);
 
 // Decodes a WebP, as DecodeImage says. Of an animated one, the first frame on its canvas.
 std::expected<DecodedImage, Error> DecodeWebp(std::span<const std::byte> data,

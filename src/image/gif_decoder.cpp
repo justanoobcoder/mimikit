@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 #include <utility>
 
 #include "image/fail.hpp"
@@ -15,6 +16,7 @@ constexpr uint8_t kImage = 0x2C;
 constexpr uint8_t kTrailer = 0x3B;
 constexpr uint8_t kGraphicControl = 0xF9;
 constexpr uint8_t kPlainText = 0x01;
+constexpr uint8_t kApplication = 0xFF;
 
 constexpr const char* kCutOff = "GIF: the file is cut off";
 constexpr const char* kBrokenData = "GIF: the image data is broken";
@@ -103,10 +105,16 @@ std::expected<size_t, Error> DecompressLzw(std::span<const uint8_t> data, int mi
 
 }  // namespace
 
+bool IsGif(std::span<const std::byte> data) {
+  constexpr std::array<uint8_t, 6> kGif87{'G', 'I', 'F', '8', '7', 'a'};
+  constexpr std::array<uint8_t, 6> kGif89{'G', 'I', 'F', '8', '9', 'a'};
+  return StartsWith(data, kGif87) || StartsWith(data, kGif89);
+}
+
 std::expected<GifReader, Error> GifReader::Open(std::span<const std::byte> data) {
   GifReader reader;
   reader.data_ = data;
-  reader.at_ = 6;  // The signature and version, which DecodeImage has checked.
+  reader.at_ = 6;  // The signature and version.
   uint32_t width = 0;
   uint32_t height = 0;
   uint8_t packed = 0;
@@ -124,6 +132,7 @@ std::expected<GifReader, Error> GifReader::Open(std::span<const std::byte> data)
   if (reader.has_global_ && !reader.ReadPalette(packed & 7, reader.global_)) {
     return Fail(kCutOff);
   }
+  reader.first_block_ = reader.at_;
   return reader;
 }
 
@@ -159,20 +168,25 @@ bool GifReader::ReadPalette(int bits, Palette& into) {
   return true;
 }
 
-bool GifReader::ReadSubBlocks(std::vector<uint8_t>* into) {
+std::optional<std::span<const std::byte>> GifReader::ReadSubBlock() {
   uint8_t length = 0;
-  while (ReadByte(length)) {
-    if (length == 0) {
+  if (!ReadByte(length) || data_.size() - at_ < length) {
+    return std::nullopt;
+  }
+  const std::span<const std::byte> block = data_.subspan(at_, length);
+  at_ += length;
+  return block;
+}
+
+bool GifReader::ReadSubBlocks(std::vector<uint8_t>* into) {
+  while (const auto block = ReadSubBlock()) {
+    if (block->empty()) {
       return true;
     }
-    if (data_.size() - at_ < length) {
-      return false;
-    }
     if (into != nullptr) {
-      const auto* bytes = reinterpret_cast<const uint8_t*>(data_.data()) + at_;
-      into->insert(into->end(), bytes, bytes + length);
+      const auto* bytes = reinterpret_cast<const uint8_t*>(block->data());
+      into->insert(into->end(), bytes, bytes + block->size());
     }
-    at_ += length;
   }
   return false;
 }
@@ -182,24 +196,72 @@ bool GifReader::ReadExtension(Control& control) {
   if (!ReadByte(label)) {
     return false;
   }
-  if (label == kGraphicControl) {
-    std::vector<uint8_t> block;
-    if (!ReadSubBlocks(&block)) {
-      return false;
-    }
-    if (block.size() >= 4) {
-      control = {.transparent = (block[0] & 1) != 0 ? block[3] : -1};
-    }
+  const auto first = ReadSubBlock();
+  if (!first) {
+    return false;
+  }
+  if (first->empty()) {
     return true;
   }
-  // Text is not drawn, and takes the control that was meant for it.
-  if (label == kPlainText) {
+  const auto byte = [](std::span<const std::byte> block, size_t at) {
+    return std::to_integer<uint32_t>(block[at]);
+  };
+  if (label == kGraphicControl && first->size() >= 4) {
+    const uint32_t packed = byte(*first, 0);
+    Disposal disposal = Disposal::kKeep;
+    switch ((packed >> 2) & 7) {
+      case 2:
+        disposal = Disposal::kClear;
+        break;
+      case 3:
+        disposal = Disposal::kRestore;
+        break;
+      default:
+        break;
+    }
+    control = {
+      .transparent = (packed & 1) != 0 ? static_cast<int>(byte(*first, 3)) : -1,
+      .disposal = disposal,
+      // In hundredths of a second.
+      .duration = std::chrono::milliseconds(10 * (byte(*first, 1) | (byte(*first, 2) << 8)))};
+  } else if (label == kApplication) {
+    const std::string_view name(reinterpret_cast<const char*>(first->data()), first->size());
+    if (name == "NETSCAPE2.0" || name == "ANIMEXTS1.0") {
+      const auto loop = ReadSubBlock();
+      if (!loop) {
+        return false;
+      }
+      if (loop->empty()) {
+        return true;
+      }
+      if (loop->size() >= 3 && byte(*loop, 0) == 1) {
+        repetitions_ = byte(*loop, 1) | (byte(*loop, 2) << 8);
+      }
+    }
+  } else if (label == kPlainText) {
+    // Text is not drawn, and takes the control that was meant for it.
     control = {};
   }
   return ReadSubBlocks(nullptr);
 }
 
-std::expected<bool, Error> GifReader::Next() {
+int GifReader::plays() const {
+  if (!repetitions_) {
+    return 1;
+  }
+  return *repetitions_ == 0 ? 0 : static_cast<int>(*repetitions_) + 1;
+}
+
+void GifReader::Rewind() {
+  at_ = first_block_;
+  frames_ = 0;
+  canvas_.clear();
+  drawn_ = {};
+  disposal_ = Disposal::kKeep;
+  saved_ = {};
+}
+
+std::expected<std::optional<std::chrono::milliseconds>, Error> GifReader::Next() {
   Control control;
   while (true) {
     const size_t start = at_;
@@ -213,7 +275,7 @@ std::expected<bool, Error> GifReader::Next() {
         return std::unexpected(read.error());
       }
       ++frames_;
-      return true;
+      return control.duration;
     }
     if (introducer != kExtension) {
       at_ = start;
@@ -226,32 +288,56 @@ std::expected<bool, Error> GifReader::Next() {
   if (frames_ == 0) {
     return Fail("GIF: there is no image");
   }
-  return false;
+  return std::nullopt;
+}
+
+bool GifReader::HasSeveralImages() {
+  const size_t start = at_;
+  Control control;
+  Frame frame;
+  Palette palette{};
+  uint8_t min_code_size = 0;
+  int images = 0;
+  uint8_t introducer = 0;
+  while (images < 2 && ReadByte(introducer)) {
+    if (introducer == kImage && ReadImageBlocks(frame, palette, min_code_size, nullptr)) {
+      ++images;
+    } else if (introducer != kExtension || !ReadExtension(control)) {
+      break;
+    }
+  }
+  at_ = start;
+  return images > 1;
+}
+
+bool GifReader::ReadImageBlocks(Frame& frame, Palette& palette, uint8_t& min_code_size,
+                                std::vector<uint8_t>* data) {
+  uint8_t packed = 0;
+  if (!ReadWord(frame.left) || !ReadWord(frame.top) || !ReadWord(frame.width) ||
+      !ReadWord(frame.height) || !ReadByte(packed)) {
+    return false;
+  }
+  frame.interlaced = (packed & 0x40) != 0;
+  frame.has_palette = (packed & 0x80) != 0;
+  if (frame.has_palette && !ReadPalette(packed & 7, palette)) {
+    return false;
+  }
+  return ReadByte(min_code_size) && ReadSubBlocks(data);
 }
 
 std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   Frame frame;
-  uint8_t packed = 0;
-  if (!ReadWord(frame.left) || !ReadWord(frame.top) || !ReadWord(frame.width) ||
-      !ReadWord(frame.height) || !ReadByte(packed)) {
-    return Fail(kCutOff);
-  }
-  frame.interlaced = (packed & 0x40) != 0;
-  const bool local = (packed & 0x80) != 0;
   Palette palette = global_;
-  if (local && !ReadPalette(packed & 7, palette)) {
+  uint8_t min_code_size = 0;
+  compressed_.clear();
+  if (!ReadImageBlocks(frame, palette, min_code_size, &compressed_)) {
     return Fail(kCutOff);
   }
-  if (!local && !has_global_) {
+  if (!frame.has_palette && !has_global_) {
     return Fail("GIF: an image has no color table");
   }
   if (control.transparent >= 0) {
     palette[static_cast<size_t>(control.transparent)][3] = 0;
-  }
-  uint8_t min_code_size = 0;
-  compressed_.clear();
-  if (!ReadByte(min_code_size) || !ReadSubBlocks(&compressed_)) {
-    return Fail(kCutOff);
   }
   if (min_code_size < 2 || min_code_size > 8) {
     return Fail(kBrokenData);
@@ -269,8 +355,53 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
     return Fail(kCutOff);
   }
   canvas_.resize(size_t{size_.width} * size_.height * 4);
+  Dispose();
+  drawn_ = Clip(frame);
+  disposal_ = control.disposal;
+  if (disposal_ == Disposal::kRestore) {
+    Save(drawn_);
+  } else {
+    saved_ = {};
+  }
   Draw(frame, palette);
   return {};
+}
+
+GifReader::Area GifReader::Clip(const Frame& frame) const {
+  // An empty area has no height either, so that Dispose, Save and Restore do not touch it.
+  if (frame.width == 0 || frame.left >= size_.width || frame.top >= size_.height) {
+    return {};
+  }
+  return {.left = frame.left,
+          .top = frame.top,
+          .width = std::min(frame.width, size_.width - frame.left),
+          .height = std::min(frame.height, size_.height - frame.top)};
+}
+
+void GifReader::Dispose() {
+  if (disposal_ == Disposal::kRestore) {
+    Restore(drawn_);
+  } else if (disposal_ == Disposal::kClear) {
+    for (size_t y = 0; y < drawn_.height; ++y) {
+      const size_t at = (((drawn_.top + y) * size_.width) + drawn_.left) * 4;
+      std::fill_n(&canvas_[at], drawn_.width * 4, 0);
+    }
+  }
+}
+
+void GifReader::Save(const Area& area) {
+  saved_.resize(area.width * area.height * 4);
+  for (size_t y = 0; y < area.height; ++y) {
+    const size_t at = (((area.top + y) * size_.width) + area.left) * 4;
+    std::copy_n(&canvas_[at], area.width * 4, &saved_[y * area.width * 4]);
+  }
+}
+
+void GifReader::Restore(const Area& area) {
+  for (size_t y = 0; y < area.height; ++y) {
+    const size_t at = (((area.top + y) * size_.width) + area.left) * 4;
+    std::copy_n(&saved_[y * area.width * 4], area.width * 4, &canvas_[at]);
+  }
 }
 
 void GifReader::Draw(const Frame& frame, const Palette& palette) {
@@ -312,16 +443,20 @@ std::expected<DecodedImage, Error> DecodeGif(std::span<const std::byte> data,
     return std::unexpected(reader.error());
   }
   const PixelSize natural = reader->size();
+  const bool animated =
+    uint64_t{natural.width} * natural.height <= kMaxAnimationPixels && reader->HasSeveralImages();
   if (request.measure) {
-    return DecodedImage{.natural_size = natural};
+    return DecodedImage{.natural_size = natural, .animated = animated};
   }
   // Without an image this is an error.
   if (const auto drawn = reader->Next(); !drawn) {
     return std::unexpected(drawn.error());
   }
+  const std::span<const uint8_t> canvas = reader->canvas();
   return DecodedImage{
-    .bitmap = ToReducedBitmap({.pixels = reader->canvas(), .size = natural}, request),
-    .natural_size = natural};
+    .bitmap = ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = natural}, request),
+    .natural_size = natural,
+    .animated = animated};
 }
 
 }  // namespace mimikit

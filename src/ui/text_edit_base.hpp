@@ -1,0 +1,158 @@
+#ifndef MIMIKIT_UI_TEXT_EDIT_BASE_HPP_
+#define MIMIKIT_UI_TEXT_EDIT_BASE_HPP_
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "core/input.hpp"
+#include "core/text_input.hpp"
+#include "mimikit/color.hpp"
+#include "mimikit/geometry.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "text/shaper.hpp"
+#include "text/text_editor.hpp"
+#include "text/text_layout.hpp"
+#include "ui/context_menu.hpp"
+#include "ui/painter.hpp"
+#include "ui/theme.hpp"
+
+namespace mimikit {
+
+// What a TextField and a TextArea share: the editing of the text in a TextEditor, the `value` of
+// the app, input methods, the clipboard, the common keys and the context menu. The widget itself
+// lays the text out, paints it and turns points into places in it.
+class TextEditBase : public MenuOwner, public TextInputClient {
+ public:
+  const std::string& text() const override { return editor_.text(); }
+  TextSelection selection() const override { return editor_.selection(); }
+
+  TextInputClient* text_input() override { return this; }
+  bool focusable() const override { return !disabled_; }
+  // What is in it does not take the pointer.
+  Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
+  CursorShape cursor(Point /*point*/) const override {
+    return disabled_ ? CursorShape::kDefault : CursorShape::kText;
+  }
+
+  bool OnContextMenu(ContextRequest& request) override;
+  void OnFocusChange(bool focused, bool ring) override;
+  void OnTextInput(const TextInputEdit& edit) override;
+  void OnTextInputLost() override { FinishPreedit(); }
+  void FinishEdit() override;
+  void OnPaste(std::string_view text) override;
+
+ protected:
+  // A text that the app gives, such as a placeholder, shaped when it is painted.
+  class Note {
+   public:
+    explicit Note(TextStyle style) : style_(std::move(style)) {}
+
+    void Set(Widget& widget, std::string text);
+    bool empty() const { return text_.empty(); }
+    // Wrapped to `max_width`, if one is given. Null if the text cannot be shaped.
+    const TextLayout* Layout(Shaper& shaper, std::optional<float> max_width = std::nullopt);
+
+   private:
+    const TextStyle style_;
+    std::string text_;
+    std::optional<float> width_;
+    std::optional<TextLayout> layout_;
+  };
+
+  TextEditBase(const Signal<std::string>& value, LineMode lines);
+
+  // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
+  // overrides.
+  void Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus);
+
+  TextEditor& editor() { return editor_; }
+  const TextEditor& editor() const { return editor_; }
+  bool disabled() const { return disabled_; }
+  bool focused() const { return focused_; }  // With the window.
+  // Whether a press on the text selects on while the pointer moves.
+  bool dragging() const { return dragging_; }
+  void set_dragging(bool dragging) { dragging_ = dragging; }
+
+  // Runs `edit`, which may change the editor, and tells about what it changed.
+  template <typename F>
+  void Apply(TextChangeCause cause, F edit) {
+    const Snapshot before = Observe();
+    edit();
+    Report(cause, before);
+  }
+  void Move(CaretMotion motion, bool extend);
+  void Delete(CaretMotion motion);
+  void FinishPreedit();
+  void SelectAll();
+  // Types `text` over the selection.
+  void Insert(std::string_view text);
+
+  // The keys that a field and an area have in common, without a command modifier but Ctrl:
+  // moving by letters and words, deleting, typing and the shortcuts. Returns whether one was used.
+  bool OnEditingKey(const KeyEvent& event);
+
+  // Whether the input method has a caret in its preedit, rather than a selection or nothing.
+  bool PreeditCaretShown() const;
+  // Draws the background and the border or focus ring. To be called by every Paint.
+  void PaintFrame(Painter& painter);
+  Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
+
+ private:
+  // What an edit may change.
+  struct Snapshot {
+    std::string text{};
+    TextSelection selection{};
+    std::string preedit{};
+    std::optional<TextRange> preedit_cursor{};
+  };
+
+  // Ends a composition, and returns the offset of the document that is nearest to `point`, in the
+  // coordinates of bounds().
+  virtual size_t OffsetAt(Point point) = 0;
+  // Moves the caret there, inside an Apply.
+  virtual void MoveToPoint(Point point, bool extend) = 0;
+  // The text, the selection or the preedit changed, so the layout is out of date.
+  virtual void MarkStale() = 0;
+  // Called after the edit of an Apply, which changed the editor or not, for what the subclass
+  // keeps beside the caret. Returns whether that changed.
+  virtual bool SettleCaret(bool /*changed*/) { return false; }
+
+  Snapshot Observe() const;
+  void Report(TextChangeCause cause, const Snapshot& before);
+  void Changed(TextChangeCause cause);
+  void FollowValue(const std::string& value);
+  void FollowFocus(int requests);
+  void SetDisabled(bool disabled);
+  // A key with Ctrl. Returns whether it is used.
+  bool OnShortcut(const KeyEvent& event);
+  // Returns whether there was a selection that may be copied, and is now.
+  bool Copy();
+  void Cut();
+  void Undo();
+  void Redo();
+  // Those of the menu, which the effect of the widget runs.
+  std::vector<MenuItem> MenuItems();
+
+  const Signal<std::string> value_;
+  TextEditor editor_;
+  int focus_requests_ = 0;
+  bool disabled_ = false;
+  bool focused_ = false;
+  bool dragging_ = false;
+  // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
+  bool answering_ = false;
+  // Last, so that they stop before what they write to is destroyed.
+  std::optional<Effect> disabled_effect_;
+  std::optional<Effect> value_effect_;
+  std::optional<Effect> focus_effect_;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_UI_TEXT_EDIT_BASE_HPP_

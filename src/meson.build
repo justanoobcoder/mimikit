@@ -52,6 +52,7 @@ mimikit_sources = files(
   'ui/shortcut_field.cpp',
   'ui/slider.cpp',
   'ui/text.cpp',
+  'ui/text_edit_base.cpp',
   'ui/text_field.cpp',
   'ui/theme.cpp',
   'ui/toggle.cpp',

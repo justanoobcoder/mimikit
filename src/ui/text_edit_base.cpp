@@ -1,0 +1,305 @@
+#include "ui/text_edit_base.hpp"
+
+#include <utility>
+
+#include "ui/follow.hpp"
+#include "ui/root.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+
+void TextEditBase::Note::Set(Widget& widget, std::string text) {
+  if (text != text_) {
+    text_ = std::move(text);
+    layout_.reset();
+    widget.RequestPaint();
+  }
+}
+
+const TextLayout* TextEditBase::Note::Layout(Shaper& shaper, std::optional<float> max_width) {
+  if (!layout_ || max_width != width_) {
+    width_ = max_width;
+    layout_.reset();
+    if (auto layout = TextLayout::Create(shaper, text_, style_, max_width)) {
+      layout_ = *std::move(layout);
+    }
+  }
+  return layout_ ? &*layout_ : nullptr;
+}
+
+TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines)
+    : MenuOwner(Role::kTextField), value_(value), editor_(value_.Peek(), lines) {}
+
+void TextEditBase::Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus) {
+  Follow(disabled_effect_, std::move(disabled), [this](bool is) { SetDisabled(is); });
+  value_effect_.emplace([this] { FollowValue(value_.get()); });
+  if (focus) {
+    focus_requests_ = focus->requests().Peek();
+    focus_effect_.emplace([this, requests = focus->requests()] { FollowFocus(requests.get()); });
+  }
+}
+
+bool TextEditBase::OnContextMenu(ContextRequest& request) {
+  if (disabled_) {
+    return false;
+  }
+  // The composition ends now, and not only when the popup takes the focus of the window.
+  Apply(TextChangeCause::kOther, [this, &request] {
+    if (request.by_pointer) {
+      const Point point = FromWindow({.x = request.anchor.x, .y = request.anchor.y});
+      const size_t offset = OffsetAt(point);
+      const TextRange selected = editor_.selected_range();
+      if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
+        MoveToPoint(point, false);
+      }
+    }
+    editor_.FinishPreedit();
+  });
+  OpenMenu(MenuItems(), request.anchor);
+  return true;
+}
+
+void TextEditBase::OnFocusChange(bool focused, bool /*ring*/) {
+  if (focused != focused_) {
+    focused_ = focused;
+    RequestPaint();
+  }
+  if (!focused) {
+    FinishPreedit();
+  }
+}
+
+void TextEditBase::OnTextInput(const TextInputEdit& edit) {
+  Apply(TextChangeCause::kInputMethod, [this, &edit] { editor_.ApplyEdit(edit); });
+}
+
+void TextEditBase::FinishEdit() {
+  FinishPreedit();     // So that `value` has all that is seen.
+  answering_ = false;  // What the app sets now is no correction of the text.
+}
+
+void TextEditBase::OnPaste(std::string_view text) {
+  Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
+}
+
+void TextEditBase::Move(CaretMotion motion, bool extend) {
+  Apply(TextChangeCause::kOther, [this, motion, extend] { editor_.Move(motion, extend); });
+}
+
+void TextEditBase::Delete(CaretMotion motion) {
+  Apply(TextChangeCause::kOther, [this, motion] { editor_.Delete(motion); });
+}
+
+void TextEditBase::FinishPreedit() {
+  Apply(TextChangeCause::kOther, [this] { editor_.FinishPreedit(); });
+}
+
+void TextEditBase::SelectAll() {
+  Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+}
+
+void TextEditBase::Insert(std::string_view text) {
+  Apply(TextChangeCause::kOther, [this, text] { editor_.Insert(text); });
+}
+
+bool TextEditBase::OnEditingKey(const KeyEvent& event) {
+  if (event.modifiers.control) {
+    return OnShortcut(event);
+  }
+  switch (event.key) {
+    case Key::kLeft:
+      Move(CaretMotion::kPrevious, event.modifiers.shift);
+      return true;
+    case Key::kRight:
+      Move(CaretMotion::kNext, event.modifiers.shift);
+      return true;
+    case Key::kBackspace:
+      Delete(CaretMotion::kPrevious);
+      return true;
+    case Key::kDelete:
+      Delete(CaretMotion::kNext);
+      return true;
+    default:
+      if (event.text.empty()) {
+        return false;
+      }
+      Insert(event.text);
+      return true;
+  }
+}
+
+bool TextEditBase::PreeditCaretShown() const {
+  const auto& cursor = editor_.preedit_cursor();
+  return cursor && cursor->begin == cursor->end;
+}
+
+void TextEditBase::PaintFrame(Painter& painter) {
+  answering_ = false;
+  const Theme& theme = painter.theme();
+  painter.DrawRect({.rect = bounds(),
+                    .radius = style::kFieldRadius,
+                    .fill = disabled_ ? theme.button_disabled : theme.field,
+                    .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
+                    .border_color = focused_ ? theme.ring : theme.field_border});
+}
+
+TextEditBase::Snapshot TextEditBase::Observe() const {
+  return {.text = editor_.text(),
+          .selection = editor_.selection(),
+          .preedit = editor_.preedit(),
+          .preedit_cursor = editor_.preedit_cursor()};
+}
+
+void TextEditBase::Report(TextChangeCause cause, const Snapshot& before) {
+  const bool typed = editor_.text() != before.text;
+  const bool changed = typed || editor_.selection() != before.selection ||
+                       editor_.preedit() != before.preedit ||
+                       editor_.preedit_cursor() != before.preedit_cursor;
+  if (!SettleCaret(changed) && !changed) {
+    return;
+  }
+  Changed(cause);
+  if (focused_) {
+    RevealFocus();
+  }
+  answering_ = typed;
+  if (typed) {
+    // Last, as effects of the app may follow.
+    value_.set(editor_.text());
+  }
+}
+
+void TextEditBase::Changed(TextChangeCause cause) {
+  MarkStale();
+  TextInputChanged(cause);
+  RequestPaint();
+}
+
+// The widget's own changes of the value come back here as the text it already has.
+void TextEditBase::FollowValue(const std::string& value) {
+  if (!(answering_ ? editor_.AmendText(value) : editor_.SetText(value))) {
+    return;
+  }
+  if (password()) {
+    // Undo must not bring back what the app has cleared.
+    editor_.ForgetHistory();
+  }
+  Changed(TextChangeCause::kOther);
+}
+
+// Not for the requests made before the widget was.
+void TextEditBase::FollowFocus(int requests) {
+  const detail::UntrackedScope untracked;
+  if (std::exchange(focus_requests_, requests) != requests) {
+    TakeFocus();
+  }
+}
+
+void TextEditBase::SetDisabled(bool disabled) {
+  if (disabled == disabled_) {
+    return;
+  }
+  disabled_ = disabled;
+  if (disabled_) {
+    dragging_ = false;
+    DropInput();
+  }
+  RequestPaint();
+}
+
+bool TextEditBase::OnShortcut(const KeyEvent& event) {
+  const bool shift = event.modifiers.shift;
+  // The words of a password are not to be found out.
+  const CaretMotion previous = password() ? CaretMotion::kStart : CaretMotion::kPreviousWord;
+  const CaretMotion next = password() ? CaretMotion::kEnd : CaretMotion::kNextWord;
+  switch (event.key) {
+    case Key::kLeft:
+      Move(previous, shift);
+      return true;
+    case Key::kRight:
+      Move(next, shift);
+      return true;
+    case Key::kBackspace:
+      Delete(previous);
+      return true;
+    case Key::kDelete:
+      Delete(next);
+      return true;
+    case Key::kZ:
+      shift ? Redo() : Undo();
+      return true;
+    default:
+      break;
+  }
+  if (shift) {
+    return false;
+  }
+  switch (event.key) {
+    case Key::kA:
+      SelectAll();
+      return true;
+    case Key::kC:
+      Copy();
+      return true;
+    case Key::kX:
+      Cut();
+      return true;
+    case Key::kV:
+      RequestPaste();
+      return true;
+    case Key::kY:
+      Redo();
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool TextEditBase::Copy() {
+  if (password() || editor_.selected_text().empty()) {
+    return false;
+  }
+  SetClipboard(std::string(editor_.selected_text()));
+  return true;
+}
+
+void TextEditBase::Cut() {
+  if (Copy()) {
+    Delete(CaretMotion::kNext);
+  }
+}
+
+void TextEditBase::Undo() {
+  Apply(TextChangeCause::kOther, [this] { editor_.Undo(); });
+}
+
+void TextEditBase::Redo() {
+  Apply(TextChangeCause::kOther, [this] { editor_.Redo(); });
+}
+
+std::vector<MenuItem> TextEditBase::MenuItems() {
+  const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
+  const bool none = editor_.selected_text().empty();
+  std::vector<MenuItem> items{
+    {.label = labels.undo, .on_click = [this] { Undo(); }, .disabled = !editor_.CanUndo()},
+    {.label = labels.redo, .on_click = [this] { Redo(); }, .disabled = !editor_.CanRedo()}};
+  if (!password()) {
+    items.push_back({.label = labels.cut,
+                     .on_click = [this] { Cut(); },
+                     .disabled = none,
+                     .separator_before = true});
+    items.push_back({.label = labels.copy, .on_click = [this] { Copy(); }, .disabled = none});
+  }
+  // Always enabled: whether there is text is not known.
+  items.push_back({.label = labels.paste,
+                   .on_click = [this] { RequestPaste(); },
+                   .separator_before = password()});
+  items.push_back({.label = labels.select_all,
+                   .on_click = [this] { SelectAll(); },
+                   .disabled = editor_.selected_text().size() == editor_.text().size(),
+                   .separator_before = true});
+  return items;
+}
+
+}  // namespace mimikit

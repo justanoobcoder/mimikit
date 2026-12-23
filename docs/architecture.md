@@ -172,7 +172,9 @@ wraps again only for another width.
 ### Text fields
 
 A `TextField` is a widget that is its own `TextInputClient`, around a [`TextEditor`](#editing-text), which does all the
-editing. Every handler that may change the editor compares it before and after. Only a change marks the layout stale,
+editing. What it shares with a [`TextArea`](#text-areas) is its base class `TextEditBase`: the editor, `value`, input
+methods, the clipboard, the common keys and the menu. The widget itself lays the text out, paints it and says which
+offset is at a point. Every handler that may change the editor compares it before and after. Only a change marks the layout stale,
 is told to the input method and asks for a repaint, and only a change of the text sets `value`, last, as effects of the
 app may follow. An effect of the field gives the editor what `value` holds; for the field's own change that is the text
 it already has, so nothing comes back. A text that the app sets while the input method composes ends the composition,

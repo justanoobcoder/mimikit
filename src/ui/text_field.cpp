@@ -4,22 +4,17 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
-#include <vector>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
-#include "mimikit/app.hpp"
-#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
-#include "ui/context_menu.hpp"
 #include "ui/display_text.hpp"
 #include "ui/follow.hpp"
-#include "ui/root.hpp"
 #include "ui/style.hpp"
+#include "ui/text_edit_base.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -28,14 +23,12 @@ namespace {
 constexpr TextStyle kStyle{.size = style::kTextSize};
 constexpr TextStyle kHintStyle{.size = style::kFieldHintSize};
 
-class TextFieldWidget : public MenuOwner, public TextInputClient {
+class TextFieldWidget : public TextEditBase {
  public:
   explicit TextFieldWidget(TextFieldOptions options)
-      : MenuOwner(Role::kTextField),
-        value_(std::move(options.value)),
+      : TextEditBase(options.value, LineMode::kOne),
         password_(options.password),
-        on_submit_(std::move(options.on_submit)),
-        editor_(value_.Peek()) {
+        on_submit_(std::move(options.on_submit)) {
     if (IsGiven(options.icon)) {
       Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
     }
@@ -43,18 +36,9 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
            [this](std::string text) { placeholder_.Set(*this, std::move(text)); });
     Follow(hint_effect_, std::move(options.hint),
            [this](std::string text) { hint_.Set(*this, std::move(text)); });
-    Follow(disabled_effect_, std::move(options.disabled),
-           [this](bool disabled) { SetDisabled(disabled); });
-    value_effect_.emplace([this] { FollowValue(value_.get()); });
-    if (options.focus) {
-      focus_requests_ = options.focus->requests().Peek();
-      focus_effect_.emplace(
-        [this, requests = options.focus->requests()] { FollowFocus(requests.get()); });
-    }
+    Start(std::move(options.disabled), options.focus);
   }
 
-  const std::string& text() const override { return editor_.text(); }
-  TextSelection selection() const override { return editor_.selection(); }
   bool password() const override { return password_; }
 
   Rect GetCaretRect() const override {
@@ -69,75 +53,34 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     return PlaceInWindow(rect);
   }
 
-  TextInputClient* text_input() override { return this; }
-  bool focusable() const override { return !disabled_; }
-  // The icon does not take the pointer.
-  Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
-  CursorShape cursor(Point /*point*/) const override {
-    return disabled_ ? CursorShape::kDefault : CursorShape::kText;
-  }
-
   void OnPointer(const PointerEvent& event) override {
     const bool primary = event.button == PointerButton::kPrimary;
-    if (event.action == PointerAction::kPress && primary && !disabled_) {
+    if (event.action == PointerAction::kPress && primary && !disabled()) {
       // After a double or triple click, a drag would only shrink what they selected.
-      dragging_ = event.clicks <= 1;
+      set_dragging(event.clicks <= 1);
       Apply(TextChangeCause::kOther, [this, &event] { Click(event); });
-    } else if (event.action == PointerAction::kMove && dragging_) {
-      Apply(TextChangeCause::kOther,
-            [this, &event] { editor_.MoveTo(OffsetAt(event.position.x), true); });
+    } else if (event.action == PointerAction::kMove && dragging()) {
+      Apply(TextChangeCause::kOther, [this, &event] { MoveToPoint(event.position, true); });
     } else if ((event.action == PointerAction::kRelease && primary) ||
                event.action == PointerAction::kLeave) {
-      dragging_ = false;
+      set_dragging(false);
     }
-  }
-
-  bool OnContextMenu(ContextRequest& request) override {
-    if (disabled_) {
-      return false;
-    }
-    // The composition ends now, and not only when the popup takes the focus of the window.
-    Apply(TextChangeCause::kOther, [this, &request] {
-      if (request.by_pointer) {
-        const size_t offset =
-          OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}).x);
-        const TextRange selected = editor_.selected_range();
-        if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
-          editor_.MoveTo(offset, false);
-        }
-      }
-      editor_.FinishPreedit();
-    });
-    OpenMenu(MenuItems(), request.anchor);
-    return true;
   }
 
   bool OnKey(const KeyEvent& event) override {
     const KeyModifiers& held = event.modifiers;
-    if (!event.pressed || disabled_ || held.alt || held.super) {
+    if (!event.pressed || disabled() || held.alt || held.super) {
       return false;
     }
     if (held.control) {
-      return OnShortcut(event);
+      return OnEditingKey(event);
     }
     switch (event.key) {
-      case Key::kLeft:
-        Move(CaretMotion::kPrevious, held.shift);
-        return true;
-      case Key::kRight:
-        Move(CaretMotion::kNext, held.shift);
-        return true;
       case Key::kHome:
         Move(CaretMotion::kStart, held.shift);
         return true;
       case Key::kEnd:
         Move(CaretMotion::kEnd, held.shift);
-        return true;
-      case Key::kBackspace:
-        Delete(CaretMotion::kPrevious);
-        return true;
-      case Key::kDelete:
-        Delete(CaretMotion::kNext);
         return true;
       case Key::kEnter:
         if (!on_submit_) {
@@ -150,51 +93,17 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
         }
         return true;
       default:
-        if (event.text.empty()) {
-          return false;
-        }
-        Apply(TextChangeCause::kOther, [this, &event] { editor_.Insert(event.text); });
-        return true;
-    }
-  }
-
-  void OnFocusChange(bool focused, bool /*ring*/) override {
-    if (focused != focused_) {
-      focused_ = focused;
-      RequestPaint();
-    }
-    if (!focused) {
-      FinishPreedit();
+        return OnEditingKey(event);
     }
   }
 
   void OnTabFocus() override { SelectAll(); }
 
-  void OnTextInput(const TextInputEdit& edit) override {
-    Apply(TextChangeCause::kInputMethod, [this, &edit] { editor_.ApplyEdit(edit); });
-  }
-
-  void OnTextInputLost() override { FinishPreedit(); }
-
-  void FinishEdit() override {
-    FinishPreedit();     // So that `value` has all that is seen.
-    answering_ = false;  // What the app sets now is no correction of the text.
-  }
-
-  void OnPaste(std::string_view text) override {
-    Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
-  }
-
   void Paint(Painter& painter) override {
-    answering_ = false;
+    PaintFrame(painter);
     const Theme& theme = painter.theme();
-    painter.DrawRect({.rect = bounds(),
-                      .radius = style::kFieldRadius,
-                      .fill = disabled_ ? theme.button_disabled : theme.field,
-                      .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
-                      .border_color = focused_ ? theme.ring : theme.field_border});
     const Color outer = painter.text_color();
-    painter.set_text_color(disabled_ ? theme.disabled_text : theme.placeholder);
+    painter.set_text_color(disabled() ? theme.disabled_text : theme.placeholder);
     Widget::Paint(painter);  // The icon.
     painter.set_text_color(outer);
     Update();
@@ -203,7 +112,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     }
     Rect box = ContentBox();
     const bool empty = display_->text().empty();
-    if (empty && !focused_ && !menu_open()) {
+    if (empty && !focused() && !menu_open()) {
       box.width = std::max(box.width - PaintHint(painter, box), 0.0F);
     }
     // Not clipped above and below, where a fallback font may reach past the line.
@@ -214,7 +123,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     } else {
       PaintText(painter, box);
     }
-    if (focused_ && (editor_.preedit().empty() || PreeditCaretShown())) {
+    if (focused() && (editor().preedit().empty() || PreeditCaretShown())) {
       painter.DrawRect({.rect = {.x = box.x + caret_x_ - scroll_,
                                  .y = box.y,
                                  .width = std::max(style::kCaretWidth, 1 / painter.scale()),
@@ -248,35 +157,6 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   }
 
  private:
-  // A line of text that the app gives, shaped when it is painted.
-  class Line {
-   public:
-    explicit Line(TextStyle style) : style_(std::move(style)) {}
-
-    void Set(TextFieldWidget& field, std::string text) {
-      if (text != text_) {
-        text_ = std::move(text);
-        layout_.reset();
-        field.RequestPaint();
-      }
-    }
-    bool empty() const { return text_.empty(); }
-    // Null if the text cannot be shaped.
-    const TextLayout* Layout(Shaper& shaper) {
-      if (!layout_) {
-        if (auto layout = TextLayout::Create(shaper, text_, style_)) {
-          layout_ = *std::move(layout);
-        }
-      }
-      return layout_ ? &*layout_ : nullptr;
-    }
-
-   private:
-    const TextStyle style_;
-    std::string text_;
-    std::optional<TextLayout> layout_;
-  };
-
   // The width of the icon with the space after it.
   float IconRoom() const { return children().empty() ? 0 : style::kIconSize + style::kIconGap; }
 
@@ -314,7 +194,8 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     }
     stale_ = false;
     width_ = width;
-    DisplayText display(editor_.text(), editor_.selection().cursor, editor_.preedit(), password_);
+    DisplayText display(editor().text(), editor().selection().cursor, editor().preedit(),
+                        password_);
     if (!layout_ || display.text() != display_->text()) {
       layout_.reset();
       // A font that cannot be matched was reported by the layout.
@@ -328,12 +209,12 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     }
     const TextLine& line = layout_->lines().front();
     size_t caret = 0;
-    if (editor_.preedit().empty()) {
-      caret = display_->FromDocument(editor_.selection().cursor);
+    if (editor().preedit().empty()) {
+      caret = display_->FromDocument(editor().selection().cursor);
     } else {
       // Without a cursor, the end of what is being composed stays in view.
-      const auto& cursor = editor_.preedit_cursor();
-      caret = display_->FromPreedit(cursor ? cursor->begin : editor_.preedit().size());
+      const auto& cursor = editor().preedit_cursor();
+      caret = display_->FromPreedit(cursor ? cursor->begin : editor().preedit().size());
     }
     caret_x_ = layout_->CaretX(caret) - line.runs_x;
     scroll_ = std::max(std::min(scroll_, caret_x_), caret_x_ + style::kCaretWidth - width);
@@ -344,196 +225,30 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   // Where the left edge of the layout of the text is.
   float TextLeft() const { return ContentBox().x - layout_->lines().front().runs_x - scroll_; }
 
-  // Returns the offset of the document that is nearest to `x`. Ends a composition, which looks the
-  // same as text.
-  size_t OffsetAt(float x) {
-    if (editor_.FinishPreedit()) {
+  size_t OffsetAt(Point point) override {
+    if (editor().FinishPreedit()) {
       stale_ = true;
     }
     Update();
     if (!layout_) {
-      return editor_.selection().cursor;
+      return editor().selection().cursor;
     }
-    return display_->ToDocument(layout_->OffsetAt(x - TextLeft()));
+    return display_->ToDocument(layout_->OffsetAt(point.x - TextLeft()));
   }
+
+  void MoveToPoint(Point point, bool extend) override { editor().MoveTo(OffsetAt(point), extend); }
+
+  void MarkStale() override { stale_ = true; }
 
   void Click(const PointerEvent& event) {
-    const size_t offset = OffsetAt(event.position.x);
+    const size_t offset = OffsetAt(event.position);
     if (event.clicks >= 3 || (event.clicks == 2 && password_)) {
-      editor_.SelectAll();
+      editor().SelectAll();
     } else if (event.clicks == 2) {
-      editor_.SelectWord(offset);
+      editor().SelectWord(offset);
     } else {
-      editor_.MoveTo(offset, event.modifiers.shift);
+      editor().MoveTo(offset, event.modifiers.shift);
     }
-  }
-
-  // A key with Ctrl. Returns whether the field uses it.
-  bool OnShortcut(const KeyEvent& event) {
-    const bool shift = event.modifiers.shift;
-    // The words of a password are not to be found out.
-    const CaretMotion previous = password_ ? CaretMotion::kStart : CaretMotion::kPreviousWord;
-    const CaretMotion next = password_ ? CaretMotion::kEnd : CaretMotion::kNextWord;
-    switch (event.key) {
-      case Key::kLeft:
-        Move(previous, shift);
-        return true;
-      case Key::kRight:
-        Move(next, shift);
-        return true;
-      case Key::kBackspace:
-        Delete(previous);
-        return true;
-      case Key::kDelete:
-        Delete(next);
-        return true;
-      case Key::kZ:
-        shift ? Redo() : Undo();
-        return true;
-      default:
-        break;
-    }
-    if (shift) {
-      return false;
-    }
-    switch (event.key) {
-      case Key::kA:
-        SelectAll();
-        return true;
-      case Key::kC:
-        Copy();
-        return true;
-      case Key::kX:
-        Cut();
-        return true;
-      case Key::kV:
-        RequestPaste();
-        return true;
-      case Key::kY:
-        Redo();
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  // Returns whether there was a selection that may be copied, and is now.
-  bool Copy() {
-    if (password_ || editor_.selected_text().empty()) {
-      return false;
-    }
-    SetClipboard(std::string(editor_.selected_text()));
-    return true;
-  }
-
-  void Cut() {
-    if (Copy()) {
-      Delete(CaretMotion::kNext);
-    }
-  }
-
-  void Undo() {
-    Apply(TextChangeCause::kOther, [this] { editor_.Undo(); });
-  }
-
-  void Redo() {
-    Apply(TextChangeCause::kOther, [this] { editor_.Redo(); });
-  }
-
-  void SelectAll() {
-    Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
-  }
-
-  // Those of the menu, which the effect of the field runs.
-  std::vector<MenuItem> MenuItems() {
-    const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
-    const bool none = editor_.selected_text().empty();
-    std::vector<MenuItem> items{
-      {.label = labels.undo, .on_click = [this] { Undo(); }, .disabled = !editor_.CanUndo()},
-      {.label = labels.redo, .on_click = [this] { Redo(); }, .disabled = !editor_.CanRedo()}};
-    if (!password_) {
-      items.push_back({.label = labels.cut,
-                       .on_click = [this] { Cut(); },
-                       .disabled = none,
-                       .separator_before = true});
-      items.push_back({.label = labels.copy, .on_click = [this] { Copy(); }, .disabled = none});
-    }
-    // Always enabled: whether there is text is not known.
-    items.push_back({.label = labels.paste,
-                     .on_click = [this] { RequestPaste(); },
-                     .separator_before = password_});
-    items.push_back({.label = labels.select_all,
-                     .on_click = [this] { SelectAll(); },
-                     .disabled = editor_.selected_text().size() == editor_.text().size(),
-                     .separator_before = true});
-    return items;
-  }
-
-  void Move(CaretMotion motion, bool extend) {
-    Apply(TextChangeCause::kOther, [this, motion, extend] { editor_.Move(motion, extend); });
-  }
-
-  void Delete(CaretMotion motion) {
-    Apply(TextChangeCause::kOther, [this, motion] { editor_.Delete(motion); });
-  }
-
-  void FinishPreedit() {
-    Apply(TextChangeCause::kOther, [this] { editor_.FinishPreedit(); });
-  }
-
-  // Runs `edit`, which may change the editor, and tells about what it changed.
-  template <typename F>
-  void Apply(TextChangeCause cause, F edit) {
-    const std::string text = editor_.text();
-    const TextSelection selection = editor_.selection();
-    const std::string preedit = editor_.preedit();
-    const std::optional<TextRange> preedit_cursor = editor_.preedit_cursor();
-    edit();
-    const bool typed = editor_.text() != text;
-    if (!typed && editor_.selection() == selection && editor_.preedit() == preedit &&
-        editor_.preedit_cursor() == preedit_cursor) {
-      return;
-    }
-    Changed(cause);
-    if (focused_) {
-      RevealFocus();
-    }
-    answering_ = typed;
-    if (typed) {
-      // Last, as effects of the app may follow.
-      value_.set(editor_.text());
-    }
-  }
-
-  // The field's own changes of the value come back here as the text it already has.
-  void FollowValue(const std::string& value) {
-    if (!(answering_ ? editor_.AmendText(value) : editor_.SetText(value))) {
-      return;
-    }
-    if (password_) {
-      // Undo must not bring back what the app has cleared.
-      editor_.ForgetHistory();
-    }
-    Changed(TextChangeCause::kOther);
-  }
-
-  // Not for the requests made before the field was.
-  void FollowFocus(int requests) {
-    const detail::UntrackedScope untracked;
-    if (std::exchange(focus_requests_, requests) != requests) {
-      TakeFocus();
-    }
-  }
-
-  void Changed(TextChangeCause cause) {
-    stale_ = true;
-    TextInputChanged(cause);
-    RequestPaint();
-  }
-
-  bool PreeditCaretShown() const {
-    const auto& cursor = editor_.preedit_cursor();
-    return cursor && cursor->begin == cursor->end;
   }
 
   // Draws what covers the shown text from `begin` to `end`, `height` high with its top at `y`.
@@ -549,25 +264,26 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   }
 
   void PaintText(Painter& painter, const Rect& box) const {
-    const TextRange selected = editor_.selected_range();
+    const TextRange selected = editor().selected_range();
     // The open menu has the focus of the window, and acts on the selection.
-    if ((focused_ || menu_open()) && selected.begin != selected.end) {
+    if ((focused() || menu_open()) && selected.begin != selected.end) {
       PaintSpans(painter, display_->FromDocument(selected.begin),
                  display_->FromDocument(selected.end), box.y, box.height,
                  painter.theme().selection);
     }
-    const auto& cursor = editor_.preedit_cursor();
+    const auto& cursor = editor().preedit_cursor();
     if (cursor && cursor->begin != cursor->end) {
       PaintSpans(painter, display_->FromPreedit(cursor->begin), display_->FromPreedit(cursor->end),
                  box.y, box.height, painter.theme().selection);
     }
-    const Color color = disabled_ ? painter.theme().disabled_text : painter.theme().text;
+    const Color color = TextColor(painter.theme());
     // The baseline stays where the font of the style has it, also below taller ones.
     painter.DrawText(
       *layout_, {.x = TextLeft(), .y = box.y + ascent_ - layout_->lines().front().baseline}, color);
-    if (!editor_.preedit().empty()) {
-      PaintSpans(painter, display_->FromPreedit(0), display_->FromPreedit(editor_.preedit().size()),
-                 box.y + ascent_ + 1, style::kUnderlineWidth, color);
+    if (!editor().preedit().empty()) {
+      PaintSpans(painter, display_->FromPreedit(0),
+                 display_->FromPreedit(editor().preedit().size()), box.y + ascent_ + 1,
+                 style::kUnderlineWidth, color);
     }
   }
 
@@ -604,34 +320,14 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     painter.DrawText(
       *layout,
       {.x = frame.x + ((width - text.width) / 2), .y = frame.y + style::kFieldHintPaddingY},
-      disabled_ ? painter.theme().disabled_text : painter.theme().placeholder);
+      disabled() ? painter.theme().disabled_text : painter.theme().placeholder);
     return width + style::kIconGap;
   }
 
-  void SetDisabled(bool disabled) {
-    if (disabled == disabled_) {
-      return;
-    }
-    disabled_ = disabled;
-    if (disabled_) {
-      dragging_ = false;
-      DropInput();
-    }
-    RequestPaint();
-  }
-
-  const Signal<std::string> value_;
   const bool password_;
   const std::function<void()> on_submit_;
-  TextEditor editor_;
-  Line placeholder_{kStyle};
-  Line hint_{kHintStyle};
-  int focus_requests_ = 0;
-  bool disabled_ = false;
-  bool focused_ = false;  // With the window.
-  bool dragging_ = false;
-  // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
-  bool answering_ = false;
+  Note placeholder_{kStyle};
+  Note hint_{kHintStyle};
   bool measured_ = false;
   float ascent_ = 0;  // Of the font of the style.
   float descent_ = 0;
@@ -645,9 +341,6 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> placeholder_effect_;
   std::optional<Effect> hint_effect_;
-  std::optional<Effect> disabled_effect_;
-  std::optional<Effect> value_effect_;
-  std::optional<Effect> focus_effect_;
 };
 
 }  // namespace

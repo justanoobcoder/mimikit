@@ -19,15 +19,15 @@ concept Getter = std::invocable<F&> && std::convertible_to<std::invoke_result_t<
 
 // A property of a widget: a constant, or a value that follows a signal, a computed or a function.
 // The constructors are implicit, so that options read as `{.label = "Clear"}`.
-//
-// The members that do not depend on what a Prop is made from are defined below the class, so that
-// the library can hold them for the usual types: see the end of widgets.hpp.
 template <typename T>
 class Prop {
  public:
-  Prop()
-    requires std::default_initializable<T>
-      : Prop(Constant(), T()) {}
+  // A template, so that apps compile it themselves: GCC and clang give a constructor with a
+  // constraint different names, so an app built with one would not find it in a library built with
+  // the other.
+  template <typename U = T>
+    requires std::default_initializable<U>
+  Prop() : Prop(Constant(), U()) {}
   Prop(const Prop& other);
   Prop(Prop&& other) noexcept;
   Prop& operator=(const Prop& other);
@@ -79,6 +79,9 @@ class Prop {
   std::optional<T> value_;       // A constant.
   std::function<T()> function_;  // Used without a constant.
 };
+
+// Not in the class, so that the library can hold these for the usual types: see the end of
+// widgets.hpp.
 
 template <typename T>
 Prop<T>::Prop(const Prop& other) = default;

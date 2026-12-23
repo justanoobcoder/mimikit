@@ -113,6 +113,7 @@ class HandleWidget final : public OneChild<Pressable> {
   void End(const HandleEvent& event) {
     press_.reset();
     if (std::exchange(dragging_, false)) {
+      RequestPaint();  // It no longer looks pressed, also if the list gave the drag up before.
       Tell(event);
     }
   }

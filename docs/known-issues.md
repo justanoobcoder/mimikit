@@ -237,6 +237,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A dragged row is not drawn while its list is scrolled wholly out of view**, as the list is then not painted. It is
   back once some of the list is seen.
 - **All rows are built and laid out**, as in a `For`: there is no reordering in a `ListView`.
+- **A drag that starts in the moment between a change of the rows and the next frame does nothing**, as it is not known
+  yet where the rows are. The user has to press again.
 - **A row cannot be dragged to another list, or out of the window.**
 - **A row that slides is hit where it will stand**, for the 0.16 seconds that this takes.
 

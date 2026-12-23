@@ -386,15 +386,25 @@ TEST_CASE("a key lifts a row only if the app moves it") {
   }
 }
 
-TEST_CASE("a handle looks pressed for the whole drag") {
+bool LooksPressed(const Frame& frame) {
+  return std::ranges::any_of(frame.items, [](const FrameItem& item) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    return rect != nullptr && rect->fill == kLightTheme.button_pressed;
+  });
+}
+
+TEST_CASE("a handle looks pressed until the drag ends, also one that the list has given up") {
   ListWindow list({"a", "b"});
   Press(list.window, 10, 10);
   list.Drag(100, 80);
-  const Frame frame = list.window.Paint();
-  CHECK(std::ranges::any_of(frame.items, [](const FrameItem& item) {
-    const auto* rect = std::get_if<RoundedRect>(&item);
-    return rect != nullptr && rect->fill == kLightTheme.button_pressed;
-  }));
+  CHECK(LooksPressed(list.window.Paint()));
+  list.names.set({"a", "b", "c"});
+  list.AtRest("a");
+  list.window.host.invalidations = 0;
+  SUBCASE("by a release") { Release(list.window, 100, 80); }
+  SUBCASE("by Escape") { Down(list.window, Key::kEscape); }
+  CHECK(list.window.host.invalidations == 1);
+  CHECK_FALSE(LooksPressed(list.window.Paint()));
 }
 
 TEST_CASE("lines between rows that are out of view are left out") {

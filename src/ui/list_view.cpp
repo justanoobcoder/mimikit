@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -41,13 +42,17 @@ constexpr float kRebaseStep = 120;
 class ListWidget : public Widget {
  public:
   ListWidget(std::unique_ptr<detail::ListRows> rows, bool popup, Role role, RowStyle style,
-             ScrollOptions scroll, Prop<std::string> accessible_name)
+             ScrollOptions scroll, Prop<std::string> accessible_name,
+             std::function<void()> on_near_end)
       : Widget(role),
         rows_(std::move(rows)),
         popup_(popup),
         style_(style),
         bar_(*this, std::move(scroll)) {
     name_.Start(*this, std::move(accessible_name));
+    if (on_near_end) {
+      on_near_end_ = std::make_shared<const std::function<void()>>(std::move(on_near_end));
+    }
     if (rows_->is_constant()) {
       rows_->Update();
     } else {
@@ -201,6 +206,7 @@ class ListWidget : public Widget {
     Widget::Paint(painter);
     painter.PopClip();
     PaintIndicator(painter);
+    TellNearEnd();
     if (ring_) {
       PaintFocusRing(painter, bounds());
     }
@@ -577,6 +583,11 @@ class ListWidget : public Widget {
     const size_t old_count = rows_->count();
     const std::vector<size_t> from = rows_->Update();
     const detail::UntrackedScope untracked;
+    const bool same_end =
+      from.empty() ? old_count == 0 : old_count > 0 && from.back() == old_count - 1;
+    if (!same_end) {
+      told_near_end_ = false;
+    }
     std::vector<size_t> to(old_count, detail::kNewRow);
     for (size_t i = 0; i < from.size(); ++i) {
       if (from[i] != detail::kNewRow) {
@@ -808,9 +819,34 @@ class ListWidget : public Widget {
     }
     const float average = AverageHeight();
     const float before = (static_cast<float>(indices_[front_]) * average) + offset_ - Top(front_);
-    const float after = (static_cast<float>(rows_->count() - 1 - indices_[back_]) * average) +
-                        std::max(End(back_) - offset_ - bounds().height, 0.0F);
-    bar_.Paint(painter, before + bounds().height + after, before);
+    bar_.Paint(painter, before + bounds().height + LeftBelow(average), before);
+  }
+
+  // Returns the height of what is below the view, if the rows that do not exist are `average` high.
+  // There must be rows.
+  float LeftBelow(float average) const {
+    return (static_cast<float>(rows_->count() - 1 - indices_[back_]) * average) +
+           std::max(End(back_) - offset_ - bounds().height, 0.0F);
+  }
+
+  // Tells the app once when the end comes near. Called by Paint, which follows whatever moves the
+  // view or changes the items.
+  void TellNearEnd() {
+    if (on_near_end_ == nullptr) {
+      return;
+    }
+    const bool near = indices_.empty() || LeftBelow(AverageHeight()) < bounds().height;
+    if (std::exchange(told_near_end_, near) || !near) {
+      return;
+    }
+    if (Root* root = FindRoot()) {
+      // Later, as the app may change anything. The list may be gone by then.
+      root->Post([told = std::weak_ptr(on_near_end_)] {
+        if (const auto on_near_end = told.lock()) {
+          (*on_near_end)();
+        }
+      });
+    }
   }
 
   const std::unique_ptr<detail::ListRows> rows_;
@@ -832,6 +868,9 @@ class ListWidget : public Widget {
   Scrollbar bar_;
   bool clicked_ = false;  // The selection is about to change because of a click.
   bool ring_ = false;
+  // Null if the app does not ask. Shared only with the task that calls it.
+  std::shared_ptr<const std::function<void()>> on_near_end_;
+  bool told_near_end_ = false;  // Since the end came near, or another item became the last one.
   TypeAhead type_ahead_;
   AccessibleName name_;
   // Last, so that they stop before what they use is destroyed.
@@ -844,16 +883,17 @@ class ListWidget : public Widget {
 namespace detail {
 
 Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll,
-                     Prop<std::string> accessible_name) {
+                     Prop<std::string> accessible_name, std::function<void()> on_near_end) {
   return Element(std::make_unique<ListWidget>(std::move(rows), false, Role::kList, row_style,
-                                              std::move(scroll), std::move(accessible_name)));
+                                              std::move(scroll), std::move(accessible_name),
+                                              std::move(on_near_end)));
 }
 
 }  // namespace detail
 
 Element MakePopupList(std::unique_ptr<detail::ListRows> rows, Role role) {
   return Element(std::make_unique<ListWidget>(std::move(rows), true, role, RowStyle::kPlain,
-                                              ScrollOptions{}, std::string()));
+                                              ScrollOptions{}, std::string(), nullptr));
 }
 
 }  // namespace mimikit

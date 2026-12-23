@@ -104,7 +104,8 @@ A function such as `Button(...)` returns an `Element`, which owns one `Widget`. 
 effects that follow its props, so destroying a tree unsubscribes it. Building a tree needs no window.
 
 `Root` connects a tree to its window: it lays it out, paints it and hands out events. What it needs from outside, such
-as the clipboard, it asks of its `RootHost`.
+as the clipboard, it asks of its `RootHost`. Painting must not run handlers of the app, so what it finds out, such as
+that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 
 ### Layout
 

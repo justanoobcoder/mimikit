@@ -208,6 +208,37 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 - `selectable` leaves out rows such as headings.
 - `row_style` changes how the selected row looks, such as `kSidebar` for a list of pages.
 
+### Loading more items
+
+`on_near_end` is called when the end of a `ListView` comes near, and for an empty one. Load the next page there:
+
+```cpp
+const ui::Signal<std::vector<File>> files({});
+const ui::Signal<bool> loading{false};
+const ui::Signal<bool> complete{false};
+
+const auto load_more = [&app, files, loading, complete] {
+  if (loading.Peek() || complete.Peek()) {
+    return;
+  }
+  loading.set(true);
+  app.Spawn([offset = files.Peek().size()] { return FetchPage(offset); },
+            [files, loading, complete](std::vector<File> page) {
+              loading.set(false);
+              complete.set(page.empty());
+              std::vector<File> all = files.Peek();
+              all.insert(all.end(), page.begin(), page.end());
+              files.set(std::move(all));
+            });
+};
+// In the options of the ListView: {.on_near_end = load_more}
+```
+
+- **Ignore the call while a page is loading, and after the last one**: it comes again when the user scrolls away and
+  back.
+- After a failure it also comes again only then. Offer a button that calls `load_more` too.
+- To show that a page is loading, put an `If` with a text below the list.
+
 ### Rows to sort by dragging
 
 `Reorderable` is a `For` whose rows have a `DragHandle`. It does not change the list itself: `on_move` does.

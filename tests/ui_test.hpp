@@ -191,6 +191,7 @@ class TestHost final : public RootHost {
   }
   void ClosePopup() override { ++popups_closed; }
   void RunJob(std::unique_ptr<detail::Job> job) override { jobs.push_back(std::move(job)); }
+  void Post(std::move_only_function<void()> task) override { tasks.push_back(std::move(task)); }
   void OnError(const Error& error) override { errors.push_back(error.message); }
 
   // Runs and finishes the jobs, as the workers and the event loop do. Returns how many.
@@ -204,7 +205,18 @@ class TestHost final : public RootHost {
     return running.size();
   }
 
+  // Runs the tasks, as the event loop does. Returns how many.
+  size_t RunTasks() {
+    std::vector<std::move_only_function<void()>> running = std::exchange(tasks, {});
+    for (std::move_only_function<void()>& task : running) {
+      const Batch batch;
+      task();
+    }
+    return running.size();
+  }
+
   std::vector<std::unique_ptr<detail::Job>> jobs;
+  std::vector<std::move_only_function<void()>> tasks;
 
   int invalidations = 0;
   int accessible_changes = 0;                   // Without a paint.

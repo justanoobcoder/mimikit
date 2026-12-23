@@ -701,7 +701,7 @@ class ListRows {
 };
 
 Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll,
-                     Prop<std::string> accessible_name);
+                     Prop<std::string> accessible_name, std::function<void()> on_near_end);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -965,6 +965,12 @@ struct ListOptions {
   // can. The keys pass over the others, such as the headings between groups of rows. It is called
   // often, so keep it cheap.
   std::function<bool(const T&)> selectable{};
+  // Called when less than the height of the list is left below the view, to load more items before
+  // the user gets there. Also for a list that is too short to scroll, or empty, so it can load the
+  // first ones too. It is called again once another item is the last one and the end is still near,
+  // or after the user scrolled away from the end and back: so ignore it while items are loading and
+  // when there are no more. Not called while the list is not seen.
+  std::function<void()> on_near_end{};
   RowStyle row_style = RowStyle::kPlain;
   // As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
@@ -1088,10 +1094,11 @@ Element ListView(Items&& items, KeyFunction key, Builder builder,
   const RowStyle row_style = options.row_style;
   Prop<std::string> accessible_name = options.accessible_name;
   ScrollOptions scroll{.scrollbar = options.scrollbar, .scrollbar_color = options.scrollbar_color};
+  std::function<void()> on_near_end = std::move(options.on_near_end);
   return detail::MakeListView(
     std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
       std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),
-    row_style, std::move(scroll), std::move(accessible_name));
+    row_style, std::move(scroll), std::move(accessible_name), std::move(on_near_end));
 }
 
 // One choice of a context menu.

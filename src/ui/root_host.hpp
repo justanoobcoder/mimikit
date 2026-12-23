@@ -2,6 +2,7 @@
 #define MIMIKIT_UI_ROOT_HOST_HPP_
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -65,6 +66,10 @@ class RootHost {
 
   // Runs `job` on a worker, and its Finish back on the UI thread, in a Batch.
   virtual void RunJob(std::unique_ptr<detail::Job> job) = 0;
+
+  // Runs `task` on the UI thread soon, in a Batch, but not right away: it is for code of the app
+  // that a Paint must not run into. It may run after the Root is gone.
+  virtual void Post(std::move_only_function<void()> task) = 0;
 
   // The first thing that goes wrong in a widget, told during Paint.
   virtual void OnError(const Error& error) = 0;

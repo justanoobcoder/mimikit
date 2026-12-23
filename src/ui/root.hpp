@@ -4,6 +4,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -94,6 +95,8 @@ class Root final : public AccessibleSource {
   void StopGlide(const Widget& view);
   void SetClipboard(ClipboardKind kind, std::string text);
   void RunJob(std::unique_ptr<detail::Job> job) { host_.RunJob(std::move(job)); }
+  // For the widgets: see RootHost::Post.
+  void Post(std::move_only_function<void()> task) { host_.Post(std::move(task)); }
   void RequestPaste(const Widget& widget, ClipboardKind kind);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);

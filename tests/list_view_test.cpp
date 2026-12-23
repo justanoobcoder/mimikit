@@ -57,7 +57,14 @@ class RowProbe : public Probe {
 // A window of 200 by 100 with a list of numbers, whose rows are 30 high unless `height` says.
 struct Numbers {
   explicit Numbers(Ints items, bool selectable = true) : items(std::move(items)) {
-    ListOptions<int, int> options{.on_activate = [this](int item) { activated.push_back(item); }};
+    ListOptions<int, int> options{.on_activate = [this](int item) { activated.push_back(item); },
+                                  .on_near_end =
+                                    [this] {
+                                      ++near_ends;
+                                      if (on_near_end) {
+                                        on_near_end();
+                                      }
+                                    }};
     if (selectable) {
       options.selected = selected;
     }
@@ -106,6 +113,8 @@ struct Numbers {
   std::function<float(int)> height = [](int) { return 30.0F; };
   std::function<Element(int)> content;
   Ints activated;
+  std::function<void()> on_near_end;
+  int near_ends = 0;
   std::map<int, RowProbe*> rows;
   int builds = 0;
   Widget* list = nullptr;
@@ -207,6 +216,79 @@ TEST_CASE("the rows in view stay in place when items change around them") {
   numbers.items.set(next);
   numbers.Paint();
   CHECK(numbers.Y(shown[1]) == doctest::Approx(first));
+}
+
+TEST_CASE("a ListView tells once when its end comes near") {
+  Numbers numbers(Range(20));
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  numbers.Scroll(390);  // 110 are left below, and the list is 100 high.
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  numbers.Scroll(20);
+  numbers.Paint();
+  CHECK(numbers.near_ends == 0);  // Not while it paints.
+  CHECK(numbers.window->host.RunTasks() == 1);
+  CHECK(numbers.near_ends == 1);
+  numbers.Scroll(40);
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  // Changes above the last item are no reason to load more, but new items after it are.
+  Ints items = Range(20);
+  items.erase(items.begin());
+  numbers.items.set(items);
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  items.push_back(20);
+  numbers.items.set(items);
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 1);
+  numbers.items.set(Range(40));
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  // Away and back.
+  numbers.Scroll(10000);
+  numbers.Paint();
+  numbers.Scroll(-300);
+  numbers.Paint();
+  numbers.Scroll(300);
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 2);
+}
+
+TEST_CASE("a ListView asks for items until they fill it, and no longer if none come") {
+  Numbers numbers({});
+  numbers.on_near_end = [&numbers] {
+    numbers.items.set(Range(static_cast<int>(numbers.items.Peek().size()) + 2));
+  };
+  int rounds = 0;
+  do {
+    REQUIRE(++rounds < 20);
+    numbers.Paint();
+  } while (numbers.window->host.RunTasks() > 0);
+  CHECK(numbers.items.Peek().size() == 8);  // 240 high: 140 are left below.
+
+  Numbers empty({});
+  empty.Paint();
+  CHECK(empty.window->host.RunTasks() == 1);
+  empty.items.set({});
+  empty.Paint();
+  CHECK(empty.window->host.RunTasks() == 0);
+}
+
+TEST_CASE("a ListView that is gone does not tell that its end is near") {
+  const Signal<bool> shown(true);
+  int calls = 0;
+  TestWindow window(If([shown] { return shown.get(); },
+                       [&calls] {
+                         return ListView(Ints{1}, std::identity(),
+                                         [](const Signal<int>&) { return Text("row"); },
+                                         {.on_near_end = [&calls] { ++calls; }});
+                       }));
+  window.Paint();
+  shown.set(false);
+  CHECK(window.host.RunTasks() == 1);
+  CHECK(calls == 0);
 }
 
 TEST_CASE("a ListView at the top shows items that come first") {

@@ -152,7 +152,8 @@ struct TextFieldOptions {
 // A field for one line of text, that input methods can compose in. It is edited with the usual keys
 // (Left, Right, Home, End, with Shift to select and Ctrl to go by word; Backspace, Delete; Ctrl+A,
 // C, X, V, Z, and Ctrl+Y or Ctrl+Shift+Z to redo) and with the pointer (a click, a drag, a double
-// click for a word, a triple one for everything). Tab moves the focus to it and selects all.
+// click for a word, which a drag then selects by, a triple one for everything). Tab moves the focus
+// to it and selects all.
 //
 // A press of the secondary button, the Menu key or Shift+F10 open a menu with Undo, Redo, Cut,
 // Copy, Paste and Select all, whose labels AppOptions::text_menu has. A press outside of the
@@ -197,7 +198,8 @@ struct TextAreaOptions {
 // is around the area, such as a shortcut. Tab moves the focus, unless `tab_indents` is set. It is
 // edited with the keys of a TextField, but Home and End go to the ends of the line as it is
 // wrapped, with Ctrl to those of the text, and Up, Down, Page Up and Page Down move by such lines.
-// A double click selects a word, a triple one a paragraph.
+// A double click selects a word, a triple one a paragraph, up to the next line break, and a drag
+// that starts with it goes on by words or paragraphs.
 //
 // Edits and moves by keys bring the caret into view. A click, a context menu and Ctrl+A scroll
 // nothing, neither the area nor what is around it, and a value that the app sets does not either.

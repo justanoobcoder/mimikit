@@ -92,6 +92,34 @@ void TextEditBase::OnPaste(std::string_view text) {
   Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
 }
 
+void TextEditBase::StartDrag(const PointerEvent& press) {
+  dragging_ = true;
+  // The words of a password are not to be found out.
+  const bool whole = press.clicks >= 3 || (press.clicks == 2 && password());
+  if (press.clicks <= 1) {
+    drag_unit_ = DragUnit::kLetter;
+    MoveToPoint(press.position, press.modifiers.shift);
+    return;
+  }
+  drag_unit_ = whole ? DragUnit::kParagraph : DragUnit::kWord;
+  drag_start_ = whole ? OffsetAt(press.position) : LetterAt(press.position);
+  whole ? editor_.SelectParagraph(drag_start_) : editor_.SelectWord(drag_start_);
+}
+
+void TextEditBase::DragTo(Point point) {
+  switch (drag_unit_) {
+    case DragUnit::kLetter:
+      MoveToPoint(point, true);
+      return;
+    case DragUnit::kWord:
+      editor_.SelectWords(drag_start_, OffsetAt(point));
+      return;
+    case DragUnit::kParagraph:
+      editor_.SelectParagraphs(drag_start_, OffsetAt(point));
+      return;
+  }
+}
+
 void TextEditBase::Move(CaretMotion motion, bool extend) {
   Apply(TextChangeCause::kOther, [this, motion, extend] { editor_.Move(motion, extend); });
 }
@@ -215,7 +243,7 @@ void TextEditBase::SetDisabled(bool disabled) {
   }
   disabled_ = disabled;
   if (disabled_) {
-    dragging_ = false;
+    EndDrag();
     DropInput();
   }
   RequestPaint();

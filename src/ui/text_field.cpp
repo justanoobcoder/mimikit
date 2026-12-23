@@ -57,14 +57,12 @@ class TextFieldWidget : public TextEditBase {
   void OnPointer(const PointerEvent& event) override {
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary && !disabled()) {
-      // After a double or triple click, a drag would only shrink what they selected.
-      set_dragging(event.clicks <= 1);
-      ApplyInView([this, &event] { Click(event); });
+      ApplyInView([this, &event] { StartDrag(event); });
     } else if (event.action == PointerAction::kMove && dragging()) {
-      Apply(TextChangeCause::kOther, [this, &event] { MoveToPoint(event.position, true); });
+      Apply(TextChangeCause::kOther, [this, &event] { DragTo(event.position); });
     } else if ((event.action == PointerAction::kRelease && primary) ||
                event.action == PointerAction::kLeave) {
-      set_dragging(false);
+      EndDrag();
     }
   }
 
@@ -244,17 +242,6 @@ class TextFieldWidget : public TextEditBase {
   void MoveToPoint(Point point, bool extend) override { editor().MoveTo(OffsetAt(point), extend); }
 
   void MarkStale() override { stale_ = true; }
-
-  void Click(const PointerEvent& event) {
-    const size_t offset = OffsetAt(event.position);
-    if (event.clicks >= 3 || (event.clicks == 2 && password_)) {
-      editor().SelectAll();
-    } else if (event.clicks == 2) {
-      editor().SelectWord(offset);
-    } else {
-      editor().MoveTo(offset, event.modifiers.shift);
-    }
-  }
 
   // Draws what covers the shown text from `begin` to `end`, `height` high with its top at `y`.
   void PaintSpans(Painter& painter, size_t begin, size_t end, float y, float height,

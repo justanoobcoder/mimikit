@@ -166,7 +166,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The caret moves in the order of the text**, so in right-to-left text Left moves it to the right.
 - **Enter during a composition costs one undo that does nothing**, if the app also rewrites the text, for example to
   capitals: the rewrite becomes a step of its own, as it cannot be told from what `on_submit` sets.
-- **A drag after a double or triple click does nothing**, instead of extending by words or lines.
 - **The whole text is laid out again on each edit**, on the UI thread. A keystroke and its frame take about 40
   microseconds with 100 bytes and 2 milliseconds with 10000 (release build). A paste may bring up to 1 MiB, after which
   every keystroke takes about 0.2 s. Nobody edits that much in one line, and a lower limit would cut texts silently.
@@ -189,7 +188,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **There are no tab characters.** With `tab_indents` Tab types spaces, and pasted tabs become one space each, as layout
   has no tab stops. Spaces line up at the start of lines, but not after letters of different widths.
 - **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.
-- **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.
 - **Without a frame, the strip that takes the pointer for the scrollbar is wider than the room left for it**, so a
   click on the last 4 pixels of the text goes to the scrollbar while the text does not fit.
 - **No signal or callback for Ctrl+Enter.** It goes to the widgets around the area and the shortcuts of the window or

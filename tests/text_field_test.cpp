@@ -414,6 +414,43 @@ TEST_CASE("A drag past an edge selects further and scrolls") {
   CHECK(Runs(field.window.Paint())[0].origin.x < 0);
 }
 
+TEST_CASE("A drag after a double click selects by words") {
+  const Signal<std::string> value("one two three");
+  bool password = false;
+  SUBCASE("a text") {}
+  SUBCASE("a password, which is selected as a whole") { password = true; }
+  FieldWindow field({.value = value, .password = password});
+  const float y = FieldHeight() / 2;
+  const float left = style::kFieldPaddingX;
+  const auto press = [&](int clicks) {
+    field.window.root.OnPointer({.action = PointerAction::kPress,
+                                 .position = {.x = left + Width("one t"), .y = y},
+                                 .button = PointerButton::kPrimary,
+                                 .clicks = clicks});
+  };
+  press(2);
+  Send(field.window, PointerAction::kMove, left + Width("one two th"), y);
+  if (password) {
+    CHECK(field.selection() == TextSelection{.cursor = 13, .anchor = 0});
+    return;
+  }
+  CHECK(field.selection() == TextSelection{.cursor = 13, .anchor = 4});
+  Send(field.window, PointerAction::kMove, left + Width("o"), y);
+  CHECK(field.selection() == TextSelection{.cursor = 0, .anchor = 7});
+  Send(field.window, PointerAction::kMove, left + Width("one tw"), y);
+  CHECK(field.selection() == TextSelection{.cursor = 7, .anchor = 4});
+  Release(field.window, left + Width("one tw"), y);
+  Send(field.window, PointerAction::kMove, left, y);
+  CHECK(field.selection() == TextSelection{.cursor = 7, .anchor = 4});
+  press(3);
+  Send(field.window, PointerAction::kMove, left, y);
+  CHECK(field.selection() == TextSelection{.cursor = 13, .anchor = 0});
+  // A simple press goes by letters again.
+  press(1);
+  Send(field.window, PointerAction::kMove, left + Width("one"), y);
+  CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 5});
+}
+
 TEST_CASE("Tab selects all, a click does not, and the window coming back changes nothing") {
   FieldWindow field({.value = Signal<std::string>("abc")});
   field.Click(kLeft);

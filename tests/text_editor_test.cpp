@@ -111,6 +111,46 @@ TEST_CASE("MoveTo never lands inside a letter, SelectWord takes a whole word") {
   CHECK(editor.selected_text() == "chào");
 }
 
+TEST_CASE("SelectWords selects on by whole words, to both sides of the first one") {
+  TextEditor editor = With("một hai  ba bốn");
+  const size_t hai = editor.text().find("hai");
+  editor.SelectWords(hai + 1, hai + 2);
+  CHECK(editor.selected_text() == "hai");
+  // The end of the word is not yet the space after it.
+  editor.SelectWords(hai + 1, hai + 3);
+  CHECK(editor.selected_text() == "hai");
+  editor.SelectWords(hai + 1, editor.text().find("ba") + 1);
+  CHECK(editor.selected_text() == "hai  ba");
+  CHECK(editor.selection().anchor == hai);
+  editor.SelectWords(hai + 1, 1);
+  CHECK(editor.selected_text() == "một hai");
+  CHECK(editor.selection() == TextSelection{.cursor = 0, .anchor = hai + 3});
+  editor.SelectWords(hai + 1, 1000);
+  CHECK(editor.selected_text() == "hai  ba bốn");
+  // The text may have become shorter during a drag.
+  editor.SelectWords(1000, 1000);
+  CHECK(editor.selected_text() == "bốn");
+}
+
+TEST_CASE("SelectWords and SelectParagraphs go on over line breaks") {
+  TextEditor editor("one two\n\nthree four\nfive", LineMode::kSeveral);
+  const size_t three = editor.text().find("three");
+  editor.SelectWords(5, three + 1);
+  CHECK(editor.selected_text() == "two\n\nthree");
+  editor.SelectWords(three, 5);
+  CHECK(editor.selected_text() == "two\n\nthree");
+  editor.SelectParagraphs(5, 8);  // The empty one.
+  CHECK(editor.selected_text() == "one two\n");
+  // The start of a paragraph is on it.
+  editor.SelectParagraphs(5, three);
+  CHECK(editor.selected_text() == "one two\n\nthree four");
+  editor.SelectParagraphs(three, 1);
+  CHECK(editor.selected_text() == "one two\n\nthree four");
+  CHECK(editor.selection().cursor == 0);
+  editor.SelectParagraphs(5, 5);
+  CHECK(editor.selected_text() == "one two");
+}
+
 TEST_CASE("SetText keeps the caret where it can") {
   TextEditor editor = With("abc");
   CHECK(editor.selection().cursor == 3);

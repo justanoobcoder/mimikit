@@ -230,6 +230,10 @@ also while another window has the focus.
 context menu and Select all. Neither the area nor a `Scroll` around it moves. A drag keeps the area still too, but what
 is around it follows the caret. A field of one line scrolls its own text to the caret after all of these.
 
+`TextEditBase::StartDrag` keeps the offset of the press and whether it was a single, double or triple click. The drag then
+selects by letters, words or paragraphs, always with all of the word or paragraph that was pressed: `SelectWords` and
+`SelectParagraphs` of the editor take both ends each time, so nothing else has to be remembered.
+
 A drag past the top or bottom edge scrolls by the time between frames, faster the further the pointer is, and asks for
 the next frame only while there is more to show. A resting pointer needs no events for it.
 

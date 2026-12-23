@@ -87,9 +87,13 @@ class TextEditor {
   // Moves the caret to the grapheme boundary at or before `offset`.
   void MoveTo(size_t offset, bool extend);
   // Selects the word, or what is between two words, that contains `offset`.
-  void SelectWord(size_t offset);
+  void SelectWord(size_t offset) { SelectWords(offset, offset); }
   // Selects the paragraph that contains `offset`, without the '\n' that ends it.
-  void SelectParagraph(size_t offset);
+  void SelectParagraph(size_t offset) { SelectParagraphs(offset, offset); }
+  // Select from the word or paragraph that contains `from` on, all of it, to the caret position
+  // `to`, before or after it, and up to the end of what is there. The caret goes to that side.
+  void SelectWords(size_t from, size_t to);
+  void SelectParagraphs(size_t from, size_t to);
   void SelectAll();
 
   bool CanUndo() const { return !undo_.empty(); }
@@ -131,6 +135,8 @@ class TextEditor {
   // Drops the preedit and returns the selection for when the document becomes `text`.
   TextSelection PrepareSetText(std::string_view text);
 
+  // Selects all from `first` to `last`, which is before or after it, with the caret there.
+  void SelectAcross(TextRange first, TextRange last);
   // Indents the lines of the selection, or takes that back.
   void ShiftLines(bool back);
   size_t Destination(CaretMotion motion) const;

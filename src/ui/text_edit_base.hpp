@@ -82,7 +82,12 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool focused() const { return focused_; }  // With the window.
   // Whether a press on the text selects on while the pointer moves.
   bool dragging() const { return dragging_; }
-  void set_dragging(bool dragging) { dragging_ = dragging; }
+  // Selects as a press of the primary button does, inside an Apply: moves the caret there, or
+  // selects a word after two clicks or a paragraph after three. Starts a drag.
+  void StartDrag(const PointerEvent& press);
+  // Selects on to `point`, inside an Apply: by letters, words or paragraphs, as the press did.
+  void DragTo(Point point);
+  void EndDrag() { dragging_ = false; }
 
   // Runs `edit`, which may change the editor, and tells about what it changed.
   template <typename F>
@@ -121,6 +126,9 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 
  private:
+  // What a drag selects by.
+  enum class DragUnit : uint8_t { kLetter, kWord, kParagraph };
+
   // What an edit may change.
   struct Snapshot {
     std::string text{};
@@ -132,6 +140,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   // Ends a composition, and returns the offset of the document that is nearest to `point`, in the
   // coordinates of bounds().
   virtual size_t OffsetAt(Point point) = 0;
+  // Ends a composition, and returns the offset where the letter at `point` starts.
+  virtual size_t LetterAt(Point point) { return OffsetAt(point); }
   // Moves the caret there, inside an Apply.
   virtual void MoveToPoint(Point point, bool extend) = 0;
   // The text, the selection or the preedit changed, so the layout is out of date.
@@ -166,6 +176,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool disabled_ = false;
   bool focused_ = false;
   bool dragging_ = false;
+  DragUnit drag_unit_ = DragUnit::kLetter;
+  size_t drag_start_ = 0;   // The offset of the press, for words and paragraphs.
   bool keep_view_ = false;  // See keeps_view().
   // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
   bool answering_ = false;

@@ -918,6 +918,39 @@ void Click(TestWindow& window, float x, float y, int clicks,
     {.action = PointerAction::kRelease, .position = {.x = x, .y = y}, .button = button});
 }
 
+TEST_CASE("A drag after a triple click selects by paragraphs, after a double one by words") {
+  const Signal<std::string> value("one two\nthree four\nfive six\nseven");
+  AreaWindow area({.value = value});
+  const auto y = [](int line) {
+    return style::kFieldPaddingY + (LineHeight() * (static_cast<float>(line) + 0.5F));
+  };
+  const auto press = [&](int clicks) {
+    area.window.root.OnPointer({.action = PointerAction::kPress,
+                                .position = {.x = style::kFieldPaddingX + 3, .y = y(1)},
+                                .button = PointerButton::kPrimary,
+                                .clicks = clicks});
+  };
+  const auto selected = [&] {
+    const auto [cursor, anchor] = area.selection();
+    return value.Peek().substr(std::min(cursor, anchor),
+                               std::max(cursor, anchor) - std::min(cursor, anchor));
+  };
+  press(3);
+  CHECK(selected() == "three four");
+  Send(area.window, PointerAction::kMove, style::kFieldPaddingX, y(2));
+  CHECK(selected() == "three four\nfive six");
+  Send(area.window, PointerAction::kMove, style::kFieldPaddingX + 100, y(0));
+  CHECK(selected() == "one two\nthree four");
+  CHECK(area.cursor() == 0);
+  Send(area.window, PointerAction::kMove, style::kFieldPaddingX + 100, y(1));
+  CHECK(selected() == "three four");
+  Release(area.window, style::kFieldPaddingX, y(1));
+  press(2);
+  CHECK(selected() == "three");
+  Send(area.window, PointerAction::kMove, style::kFieldPaddingX + 10, y(2));
+  CHECK(selected() == "three four\nfive");
+}
+
 TEST_CASE("Neither a click, a menu nor Select all scrolls what is around an area") {
   std::string paragraph;
   for (int i = 0; i < 120; ++i) {

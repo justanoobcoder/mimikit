@@ -85,10 +85,9 @@ class TextAreaWidget : public TextEditBase {
     }
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary && !disabled()) {
-      // After a double or triple click, a drag would only shrink what they selected.
-      set_dragging(event.clicks <= 1);
       drag_point_ = event.position;
-      Click(event);
+      goal_x_.reset();
+      ApplyInView([this, &event] { StartDrag(event); });
     } else if (event.action == PointerAction::kMove && dragging()) {
       drag_point_ = event.position;
       DragOn();
@@ -97,7 +96,7 @@ class TextAreaWidget : public TextEditBase {
       }
     } else if ((event.action == PointerAction::kRelease && primary) ||
                event.action == PointerAction::kLeave) {
-      set_dragging(false);
+      EndDrag();
     }
   }
 
@@ -429,6 +428,12 @@ class TextAreaWidget : public TextEditBase {
 
   size_t OffsetAt(Point point) override { return PositionAt(point).offset; }
 
+  size_t LetterAt(Point point) override {
+    // Right of a wrapped line, the offset is that where the next one starts.
+    const DocumentPosition position = PositionAt(point);
+    return position.offset - (position.affinity == Affinity::kUpstream ? 1 : 0);
+  }
+
   void MoveToPoint(Point point, bool extend) override {
     const DocumentPosition position = PositionAt(point);
     editor().MoveTo(position.offset, extend);
@@ -457,21 +462,6 @@ class TextAreaWidget : public TextEditBase {
       reveal_ = true;
     }
     return moved;
-  }
-
-  void Click(const PointerEvent& event) {
-    goal_x_.reset();
-    ApplyInView([this, &event] {
-      if (event.clicks >= 3) {
-        editor().SelectParagraph(PositionAt(event.position).offset);
-      } else if (event.clicks == 2) {
-        // Right of a wrapped line, the offset is that where the next one starts.
-        const DocumentPosition position = PositionAt(event.position);
-        editor().SelectWord(position.offset - (position.affinity == Affinity::kUpstream ? 1 : 0));
-      } else {
-        MoveToPoint(event.position, event.modifiers.shift);
-      }
-    });
   }
 
   // Home and End, by the lines as they are wrapped.
@@ -533,7 +523,7 @@ class TextAreaWidget : public TextEditBase {
   // further, but what is around the area follows the caret.
   void DragOn() {
     const TextSelection before = editor().selection();
-    ApplyInView([this] { MoveToPoint(InView(drag_point_), true); });
+    ApplyInView([this] { DragTo(InView(drag_point_)); });
     if (editor().selection() != before) {
       RevealFocus();
     }

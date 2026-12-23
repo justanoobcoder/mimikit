@@ -57,6 +57,20 @@ size_t FloorGrapheme(std::string_view text, size_t offset) {
          *std::prev(std::ranges::upper_bound(boundaries, offset - paragraph.begin));
 }
 
+// The word, or what is between two words, that contains `offset`: the last one of the paragraph
+// past its end, and nothing in an empty paragraph.
+TextRange WordAt(std::string_view text, size_t offset) {
+  const TextRange paragraph = ParagraphAt(text, offset);
+  TextRange word{.begin = paragraph.begin, .end = paragraph.begin};
+  for (const WordSegment& segment : WordSegments(Part(text, paragraph))) {
+    word = {.begin = paragraph.begin + segment.begin, .end = paragraph.begin + segment.end};
+    if (offset < word.end) {
+      break;
+    }
+  }
+  return word;
+}
+
 // The start of the last word of `text` that starts before `caret`, or 0.
 size_t PreviousWordStart(std::string_view text, size_t caret) {
   for (;;) {
@@ -338,26 +352,26 @@ void TextEditor::MoveTo(size_t offset, bool extend) {
   joinable_ = false;
 }
 
-void TextEditor::SelectWord(size_t offset) {
+void TextEditor::SelectWords(size_t from, size_t to) {
   FinishPreedit();
-  joinable_ = false;
-  const TextRange paragraph = ParagraphAt(text_, offset);
-  // An empty paragraph has no segment to select.
-  selection_ = {.cursor = paragraph.begin, .anchor = paragraph.begin};
-  // Past the end of the paragraph, its last segment.
-  for (const WordSegment& segment : WordSegments(Part(text_, paragraph))) {
-    selection_ = {.cursor = paragraph.begin + segment.end,
-                  .anchor = paragraph.begin + segment.begin};
-    if (offset < paragraph.begin + segment.end) {
-      break;
-    }
-  }
+  const TextRange first = WordAt(text_, from);
+  to = std::min(to, text_.size());
+  // After the first word, `to` is the end of what is covered, not the start of what follows.
+  const bool inside = to >= first.begin && to <= first.end;
+  SelectAcross(first, inside ? first : WordAt(text_, to > first.end ? to - 1 : to));
 }
 
-void TextEditor::SelectParagraph(size_t offset) {
+void TextEditor::SelectParagraphs(size_t from, size_t to) {
   FinishPreedit();
-  const TextRange paragraph = ParagraphAt(text_, offset);
-  selection_ = {.cursor = paragraph.end, .anchor = paragraph.begin};
+  SelectAcross(ParagraphAt(text_, from), ParagraphAt(text_, to));
+}
+
+void TextEditor::SelectAcross(TextRange first, TextRange last) {
+  if (last.begin < first.begin) {
+    selection_ = {.cursor = last.begin, .anchor = first.end};
+  } else {
+    selection_ = {.cursor = std::max(first.end, last.end), .anchor = first.begin};
+  }
   joinable_ = false;
 }
 

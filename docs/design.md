@@ -123,7 +123,7 @@ Measured on the development machine (RTX 4050), with a debug build unless it say
 
 | What | Limit | Last measured |
 |---|---|---|
-| Clean build of the library | 30 s | 20 s |
+| Clean build of the library | 30 s | 22 s |
 | Rebuild of a small app, with linking | 2 s | `demo/form` 1.5 s, `demo/hello` 1.8 s |
 | CPU and frames of an idle window | none | none |
 
@@ -136,6 +136,7 @@ Without a limit:
 | Peak memory | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
 | Video memory of a window without images | 11 MiB |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
+| Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |
 | A letter typed into a `TextArea` (release) | under 0.1 ms with 10 KB of text, up to 0.45 ms with 1 MiB |
 
 **Tried and dropped**, as the gain was too small:

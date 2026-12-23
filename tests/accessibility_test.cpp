@@ -724,6 +724,15 @@ TEST_CASE("assistive technology copies, cuts and pastes") {
   CHECK(value.get() == "ba một");
   CHECK(!use(tree.nodes[3], Kind::kCopyText, {.begin = 0, .end = 6}));
   CHECK(window.host.clipboard == " hai");
+
+  // The window system would refuse it, and the text would be lost.
+  window.root.OnFocusChange(false);
+  for (const Kind kind : {Kind::kCopyText, Kind::kCutText, Kind::kPasteText}) {
+    CHECK(!use(field, kind, {.begin = 0, .end = 2}));
+  }
+  CHECK(value.get() == "ba một");
+  CHECK(window.host.clipboard == " hai");
+  CHECK(window.host.paste_requests == 1);
 }
 
 TEST_CASE("the app may correct what assistive technology wrote, as part of the edit") {

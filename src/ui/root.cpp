@@ -1189,6 +1189,12 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     case Kind::kCutText:
     case Kind::kPasteText:
       edits_text = node.has_text && (action.kind == Kind::kSetSelection || node.states.editable);
+      // The window system gives the clipboard only to the window with the focus. A text that is cut
+      // would be lost.
+      if (!window_focused_ && (action.kind == Kind::kCopyText || action.kind == Kind::kCutText ||
+                               action.kind == Kind::kPasteText)) {
+        return false;
+      }
       if (!edits_text) {
         return false;
       }

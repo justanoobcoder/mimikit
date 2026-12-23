@@ -6,10 +6,11 @@ settings, dialogs.
 
 Docs, each the source of truth for its topic. Read the relevant one before a change:
 
-- `docs/architecture.md`: how the code works: modules, threads, the life of a frame, lifetimes
-- `docs/design.md`: goals, decisions with their reasons, missing features, input-method rules, budgets
+- `docs/usage.md`: writing an app
+- `docs/architecture.md`: how the code works: modules, threads, the life of a frame, widgets, text, rendering
+- `docs/design.md`: goals, decisions with their reasons, layers, input-method rules, budgets
 - `docs/development.md`: building, testing, sanitizers, trying things in a private compositor
-- `docs/known-issues.md`: what is missing, and why
+- `docs/known-issues.md`: missing features, and limits that users notice
 
 ## Commands
 
@@ -39,11 +40,13 @@ When two goals conflict, the earlier one wins:
 
 - **One commit per small task**, as soon as its checks pass (format, lint, tests). Conventional Commits in English,
   scope = module: `feat(wayland): ...`, `fix(text): ...`, `perf(renderer): ...`. No unrelated changes in a commit.
-- **Docs are part of the task, in the same commit as the code**: how it works in `docs/architecture.md`, decisions and
-  plans in `docs/design.md`, gaps in `docs/known-issues.md`, working rules in this file. Public headers document every
-  type and function for app authors. When a topic has enough real content, give it its own file without asking, for
-  example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the others link
-  to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
+- **Docs are part of the task, in the same commit as the code**: how it works in `docs/architecture.md`, decisions in
+  `docs/design.md`, missing features and gaps in `docs/known-issues.md`, working rules in this file. Public headers
+  document every type and function for app authors. When a topic has enough real content, give it its own file without
+  asking, for example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the
+  others link to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
+- **Docs are for people to read**: short, the big picture and the rules that are easy to break. Details of one function
+  or class go in a comment beside the code. Check every statement against the code.
 - **After every large task** (a feature branch, or several tasks that belong together), before proposing a merge:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
   2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.

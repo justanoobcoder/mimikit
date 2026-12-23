@@ -91,9 +91,9 @@ struct AccessibleNode {
   AccessibleStates states{};
   // Of a slider or a progress bar; none while the progress is unknown.
   std::optional<AccessibleValue> value{};
-  Rect bounds{};            // In window coordinates, also where it is scrolled out of view.
-  bool clickable = false;   // It takes AccessibleAction::kClick.
-  bool has_text = false;    // AccessibleSource::GetText answers for it.
+  Rect bounds{};               // In window coordinates, also where it is scrolled out of view.
+  bool clickable = false;      // It takes AccessibleAction::kClick.
+  bool has_text = false;       // AccessibleSource::GetText answers for it.
   uint64_t text_revision = 0;  // Changes with the text, its selection or its cursor.
   // For a row of a list, of which only some may be in the tree: its place among all, and how many
   // there are. -1 where that means nothing.

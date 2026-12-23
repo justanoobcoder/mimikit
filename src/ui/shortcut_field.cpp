@@ -43,6 +43,7 @@ class ShortcutFieldWidget : public Pressable {
  public:
   explicit ShortcutFieldWidget(ShortcutFieldOptions options)
       : Pressable(Role::kButton, std::move(options.disabled)), value_(std::move(options.value)) {
+    FollowName(std::move(options.accessible_name));
     Append(Text(
              [value = value_, recording = recording_, prompt = std::move(options.prompt),
               placeholder = std::move(options.placeholder)] {
@@ -89,6 +90,14 @@ class ShortcutFieldWidget : public Pressable {
 
   // Tab came back to the only widget that can have the focus.
   void OnTabFocus() override { SetRecording(false); }
+
+  // A name from the app hides what is shown, which else is the name.
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    if (!node.name.empty()) {
+      node.description = children()[0]->accessible_text()->text();
+    }
+  }
 
   // Only a field with the focus records.
   bool OnAction(const AccessibleAction& action) override {

@@ -535,6 +535,24 @@ TEST_CASE("the app names a widget, before anything else does") {
   CHECK(Get(window, Role::kSelect).description == "Small");
 }
 
+TEST_CASE("the app names a checkbox, a switch, a menu button and a shortcut, over their labels") {
+  const Signal<std::optional<Shortcut>> keys(Shortcut{.control = true, .key = "k"});
+  TestWindow window(
+    Column({}, Checkbox({.label = "x", .accessible_name = "Read mail"}),
+           Switch({.accessible_name = "Wi-Fi"}), Switch({.label = "Dark"}),
+           MenuButton({.label = "...", .accessible_name = "More"}),
+           ShortcutField({.value = keys, .placeholder = "None", .accessible_name = "Search"}),
+           Tooltip(ShortcutField({.value = keys}), "Opens the window")));
+  CHECK(Outline(window) == Log{"checkbox Read mail", "switch Wi-Fi", "switch Dark", "button More",
+                               "button Search", "button Ctrl + K"});
+  CHECK(Get(window, Role::kButton, "Search").description == "Ctrl + K");
+  CHECK(Get(window, Role::kButton, "Ctrl + K").description == "Opens the window");
+  window.host.invalidations = 0;
+  keys.set(std::nullopt);
+  CHECK(window.host.invalidations > 0);
+  CHECK(Get(window, Role::kButton, "Search").description == "None");
+}
+
 TEST_CASE("another name asks for a frame, and lays nothing out") {
   const Signal<std::string> name("Play");
   Probed probed(Button({.icon = kIcon, .accessible_name = name}));

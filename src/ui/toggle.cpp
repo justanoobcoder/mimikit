@@ -26,8 +26,9 @@ constexpr std::chrono::milliseconds kSlideTime{120};
 class ToggleWidget : public Pressable {
  public:
   ToggleWidget(Role role, Size indicator, const Signal<bool>& value, Prop<std::string> label,
-               Prop<bool> disabled)
+               Prop<bool> disabled, Prop<std::string> accessible_name)
       : Pressable(role, std::move(disabled)), indicator_(indicator), value_(value) {
+    FollowName(std::move(accessible_name));
     Append(Text(std::move(label)).Take());
     Follow(value_effect_, Prop<bool>(value_), [this](bool on) {
       if (on != on_) {
@@ -172,7 +173,8 @@ class CheckboxWidget final : public ToggleWidget {
   explicit CheckboxWidget(CheckboxOptions options)
       : ToggleWidget(Role::kCheckbox,
                      {.width = style::kCheckboxSize, .height = style::kCheckboxSize},
-                     options.checked, std::move(options.label), std::move(options.disabled)) {}
+                     options.checked, std::move(options.label), std::move(options.disabled),
+                     std::move(options.accessible_name)) {}
 
  protected:
   float Radius() const override { return style::kCheckboxRadius; }
@@ -201,7 +203,8 @@ class SwitchWidget final : public ToggleWidget {
  public:
   explicit SwitchWidget(SwitchOptions options)
       : ToggleWidget(Role::kSwitch, {.width = style::kSwitchWidth, .height = style::kSwitchHeight},
-                     options.on, std::move(options.label), std::move(options.disabled)) {
+                     options.on, std::move(options.label), std::move(options.disabled),
+                     std::move(options.accessible_name)) {
     // From the change on, not from the next paint: a switch out of view is then where it belongs
     // once it is seen.
     Follow(knob_effect_, Prop<bool>(options.on),

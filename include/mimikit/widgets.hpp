@@ -244,6 +244,8 @@ struct CheckboxOptions {
   // A disabled checkbox is greyed out, ignores input and cannot have the focus. It still follows
   // `checked`.
   Prop<bool> disabled{false};
+  // As for a Button. Without it, the label, or else the text of a Tooltip.
+  Prop<std::string> accessible_name{};
 };
 
 // A box with a tick or without, and a label that wraps. A click on the box or the label, or Space,
@@ -261,6 +263,8 @@ struct SwitchOptions {
   Prop<std::string> label{};
   // As for a Checkbox.
   Prop<bool> disabled{false};
+  // As for a Checkbox.
+  Prop<std::string> accessible_name{};
 };
 
 // A switch for a setting that applies at once. It is used like a Checkbox.
@@ -277,6 +281,8 @@ struct ShortcutFieldOptions {
   Prop<std::string> placeholder{};
   // As for a Button.
   Prop<bool> disabled{};
+  // As for a Button. What the field shows is then the description, and without it the name.
+  Prop<std::string> accessible_name{};
 };
 
 // A field that shows a shortcut, such as "Ctrl + Alt + K", and records another one: after a click,
@@ -1125,6 +1131,8 @@ struct MenuButtonOptions {
   // A disabled button is greyed out, ignores input, cannot have the focus and closes its menu.
   Prop<bool> disabled{};
   ButtonKind kind = ButtonKind::kNormal;
+  // As for a Button.
+  Prop<std::string> accessible_name{};
 };
 
 // A button with a small arrow after its label, which opens a menu below itself. It looks and is

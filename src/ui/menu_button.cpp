@@ -48,7 +48,8 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
         : ButtonWidget({.label = options.label,
                         .icon = options.icon,
                         .disabled = options.disabled,
-                        .kind = options.kind}),
+                        .kind = options.kind,
+                        .accessible_name = options.accessible_name}),
           owner_(owner) {}
 
     void Paint(Painter& painter) override {

@@ -53,8 +53,7 @@ bool TextEditBase::OnContextMenu(ContextRequest& request) {
     if (request.by_pointer) {
       const Point point = FromWindow({.x = request.anchor.x, .y = request.anchor.y});
       const size_t offset = OffsetAt(point);
-      const TextRange selected = editor_.selected_range();
-      if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
+      if (!editor_.SelectionHolds(offset)) {
         MoveToPoint(point, false);
       }
     }

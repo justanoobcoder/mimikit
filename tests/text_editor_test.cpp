@@ -553,6 +553,17 @@ TEST_CASE("A word or a paragraph is selected within its paragraph") {
   CHECK(editor.selected_text() == "tạm");
 }
 
+TEST_CASE("A selection holds the offsets in it and at its ends") {
+  TextEditor editor = With("abcd");
+  editor.MoveTo(1, false);
+  CHECK(!editor.SelectionHolds(1));
+  editor.MoveTo(3, true);
+  CHECK(!editor.SelectionHolds(0));
+  CHECK(editor.SelectionHolds(1));
+  CHECK(editor.SelectionHolds(3));
+  CHECK(!editor.SelectionHolds(4));
+}
+
 TEST_CASE("Typing after a line break starts an undo step") {
   TextEditor editor(LineMode::kSeveral);
   Type(editor, "one");

@@ -217,8 +217,7 @@ class SelectableText final : public TextBase<MenuOwner> {
   bool OnContextMenu(ContextRequest& request) override {
     if (request.by_pointer) {
       const size_t offset = OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
-      const TextRange selected = editor_.selected_range();
-      if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
+      if (!editor_.SelectionHolds(offset)) {
         editor_.MoveTo(offset, false);
         RequestPaint();
       }

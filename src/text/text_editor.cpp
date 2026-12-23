@@ -126,6 +126,11 @@ std::string_view TextEditor::selected_text() const {
   return std::string_view(text_).substr(range.begin, range.end - range.begin);
 }
 
+bool TextEditor::SelectionHolds(size_t offset) const {
+  const TextRange range = selected_range();
+  return range.begin != range.end && offset >= range.begin && offset <= range.end;
+}
+
 bool TextEditor::SetText(std::string_view text) {
   // The document is clean, so what equals it is too. That is how every edit comes back.
   if (text == text_) {

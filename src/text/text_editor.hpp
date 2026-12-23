@@ -50,6 +50,8 @@ class TextEditor {
   // The selected bytes, with begin <= end.
   TextRange selected_range() const;
   std::string_view selected_text() const;
+  // Whether something is selected and `offset` is in it or at one of its ends.
+  bool SelectionHolds(size_t offset) const;
 
   // What an input method is composing, shown at the cursor. While there is one, nothing is
   // selected.

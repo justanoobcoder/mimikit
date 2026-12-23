@@ -26,6 +26,7 @@ namespace mimikit {
 namespace {
 
 constexpr TextStyle kStyle{.size = style::kTextSize};
+constexpr TextStyle kHintStyle{.size = style::kFieldHintSize};
 
 class TextFieldWidget : public MenuOwner, public TextInputClient {
  public:
@@ -35,8 +36,13 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
         password_(options.password),
         on_submit_(std::move(options.on_submit)),
         editor_(value_.Peek()) {
+    if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
+      Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
+    }
     Follow(placeholder_effect_, std::move(options.placeholder),
-           [this](std::string text) { SetPlaceholder(std::move(text)); });
+           [this](std::string text) { placeholder_.Set(*this, std::move(text)); });
+    Follow(hint_effect_, std::move(options.hint),
+           [this](std::string text) { hint_.Set(*this, std::move(text)); });
     Follow(disabled_effect_, std::move(options.disabled),
            [this](bool disabled) { SetDisabled(disabled); });
     value_effect_.emplace([this] { FollowValue(value_.get()); });
@@ -60,6 +66,8 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
 
   TextInputClient* text_input() override { return this; }
   bool focusable() const override { return !disabled_; }
+  // The icon does not take the pointer.
+  Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
   CursorShape cursor(Point /*point*/) const override {
     return disabled_ ? CursorShape::kDefault : CursorShape::kText;
   }
@@ -176,15 +184,23 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
                       .fill = disabled_ ? theme.button_disabled : theme.field,
                       .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
                       .border_color = focused_ ? theme.ring : theme.field_border});
+    const Color outer = painter.text_color();
+    painter.set_text_color(disabled_ ? theme.disabled_text : theme.placeholder);
+    Widget::Paint(painter);  // The icon.
+    painter.set_text_color(outer);
     Update();
     if (!layout_) {
       return;
     }
-    const Rect box = ContentBox();
+    Rect box = ContentBox();
+    const bool empty = display_->text().empty();
+    if (empty && !focused_ && !menu_open()) {
+      box.width = std::max(box.width - PaintHint(painter, box), 0.0F);
+    }
     // Not clipped above and below, where a fallback font may reach past the line.
     painter.PushClip({.x = box.x, .y = bounds().y, .width = box.width, .height = bounds().height},
                      {});
-    if (display_->text().empty()) {
+    if (empty) {
       PaintPlaceholder(painter, box);
     } else {
       PaintText(painter, box);
@@ -206,12 +222,55 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
             .height = ascent_ + descent_ + (2 * style::kFieldPaddingY)};
   }
 
-  float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
+  float OnMinWidth(LayoutContext& /*context*/) override {
+    return style::kFieldMinWidth + IconRoom();
+  }
 
   // The content of a window is arranged without being measured.
-  void OnArrange(LayoutContext& context) override { MeasureLine(context); }
+  void OnArrange(LayoutContext& context) override {
+    MeasureLine(context);
+    if (!children().empty()) {
+      children()[0]->Arrange({.x = bounds().x + style::kFieldPaddingX,
+                              .y = bounds().y + ((bounds().height - style::kIconSize) / 2),
+                              .width = style::kIconSize,
+                              .height = style::kIconSize},
+                             context);
+    }
+  }
 
  private:
+  // A line of text that the app gives, shaped when it is painted.
+  class Line {
+   public:
+    explicit Line(TextStyle style) : style_(std::move(style)) {}
+
+    void Set(TextFieldWidget& field, std::string text) {
+      if (text != text_) {
+        text_ = std::move(text);
+        layout_.reset();
+        field.RequestPaint();
+      }
+    }
+    bool empty() const { return text_.empty(); }
+    // Null if the text cannot be shaped.
+    const TextLayout* Layout(Shaper& shaper) {
+      if (!layout_) {
+        if (auto layout = TextLayout::Create(shaper, text_, style_)) {
+          layout_ = *std::move(layout);
+        }
+      }
+      return layout_ ? &*layout_ : nullptr;
+    }
+
+   private:
+    const TextStyle style_;
+    std::string text_;
+    std::optional<TextLayout> layout_;
+  };
+
+  // The width of the icon with the space after it.
+  float IconRoom() const { return children().empty() ? 0 : style::kIconSize + style::kIconGap; }
+
   // Takes the height of the line from the font of the style, whatever the text needs.
   void MeasureLine(LayoutContext& context) {
     if (measured_) {
@@ -227,12 +286,12 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     measured_ = true;
   }
 
-  // Where the line of text is: inside the padding, in the middle of the height.
+  // Where the line of text is: inside the padding, after the icon, in the middle of the height.
   Rect ContentBox() const {
     const float height = ascent_ + descent_;
-    return {.x = bounds().x + style::kFieldPaddingX,
+    return {.x = bounds().x + style::kFieldPaddingX + IconRoom(),
             .y = bounds().y + ((bounds().height - height) / 2),
-            .width = std::max(bounds().width - (2 * style::kFieldPaddingX), 0.0F),
+            .width = std::max(bounds().width - (2 * style::kFieldPaddingX) - IconRoom(), 0.0F),
             .height = height};
   }
 
@@ -496,25 +555,40 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   }
 
   void PaintPlaceholder(Painter& painter, const Rect& box) {
-    if (!placeholder_layout_) {
-      if (auto layout = TextLayout::Create(*shaper(), placeholder_, kStyle)) {
-        placeholder_layout_ = *std::move(layout);
-      } else {
-        return;
-      }
+    if (const TextLayout* layout = placeholder_.Layout(*shaper())) {
+      painter.DrawText(*layout,
+                       {.x = box.x, .y = box.y + ascent_ - layout->lines().front().baseline},
+                       painter.theme().placeholder);
     }
-    painter.DrawText(
-      *placeholder_layout_,
-      {.x = box.x, .y = box.y + ascent_ - placeholder_layout_->lines().front().baseline},
-      painter.theme().placeholder);
   }
 
-  void SetPlaceholder(std::string text) {
-    if (text != placeholder_) {
-      placeholder_ = std::move(text);
-      placeholder_layout_.reset();
-      RequestPaint();
+  // Draws the hint at the right end of `box`. Returns how much of the width it takes, which is none
+  // without a hint or without room for it.
+  float PaintHint(Painter& painter, const Rect& box) {
+    const TextLayout* layout = hint_.empty() ? nullptr : hint_.Layout(*shaper());
+    if (layout == nullptr) {
+      return 0;
     }
+    const Size text = layout->size();
+    const float height = text.height + (2 * style::kFieldHintPaddingY);
+    // A single letter gets a square.
+    const float width = std::max(text.width + (2 * style::kFieldHintPaddingX), height);
+    if (width > box.width) {
+      return 0;
+    }
+    const Rect frame{.x = box.x + box.width - width,
+                     .y = bounds().y + ((bounds().height - height) / 2),
+                     .width = width,
+                     .height = height};
+    painter.DrawRect({.rect = frame,
+                      .radius = style::kFieldHintRadius,
+                      .border_width = style::kFieldBorderWidth,
+                      .border_color = painter.theme().field_border});
+    painter.DrawText(
+      *layout,
+      {.x = frame.x + ((width - text.width) / 2), .y = frame.y + style::kFieldHintPaddingY},
+      disabled_ ? painter.theme().disabled_text : painter.theme().placeholder);
+    return width + style::kIconGap;
   }
 
   void SetDisabled(bool disabled) {
@@ -533,7 +607,8 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   const bool password_;
   const std::function<void()> on_submit_;
   TextEditor editor_;
-  std::string placeholder_;
+  Line placeholder_{kStyle};
+  Line hint_{kHintStyle};
   bool disabled_ = false;
   bool focused_ = false;  // With the window.
   bool dragging_ = false;
@@ -542,7 +617,6 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   bool measured_ = false;
   float ascent_ = 0;  // Of the font of the style.
   float descent_ = 0;
-  std::optional<TextLayout> placeholder_layout_;
   // What Update keeps, for the members of TextInputClient too, which are const.
   mutable bool stale_ = true;
   mutable float width_ = 0;
@@ -552,6 +626,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   mutable float scroll_ = 0;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> placeholder_effect_;
+  std::optional<Effect> hint_effect_;
   std::optional<Effect> disabled_effect_;
   std::optional<Effect> value_effect_;
 };

@@ -882,5 +882,53 @@ TEST_CASE("The labels of the menu of a field can be changed") {
   CHECK(field.window.host.popups.back().size.width == style::kMenuMaxWidth);
 }
 
+TEST_CASE("an icon moves the text, the caret and what a click hits to the right") {
+  constexpr float kMoved = kLeft + style::kIconSize + style::kIconGap;
+  const Signal<std::string> value{std::string("nguyễn")};
+  FieldWindow f({.value = value, .icon = ImageSource::Bytes("<svg/>")});
+  f.Click(kMoved);
+  CHECK(f.selection().cursor == 0);
+  // Where the input method puts its popup.
+  CHECK(f.client().GetCaretRect().x == doctest::Approx(kMoved));
+  f.Click(kMoved + Width("ngu") + 1);
+  CHECK(f.selection().cursor == 3);
+  CHECK(f.client().GetCaretRect().x == doctest::Approx(kMoved + Width("ngu")));
+  CHECK(Runs(f.window.Paint()).at(0).origin.x == doctest::Approx(kMoved));
+  // On the icon, which is part of the field.
+  f.Click(kLeft + 2);
+  CHECK(f.selection().cursor == 0);
+  Send(f.window, PointerAction::kMove, kLeft + 2, FieldHeight() / 2);
+  CHECK(f.window.host.cursors.back() == CursorShape::kText);
+}
+
+TEST_CASE("a long text stays inside the field after an icon") {
+  const Signal<std::string> value{std::string(100, 'm')};
+  FieldWindow f({.value = value, .icon = ImageSource::Bytes("<svg/>")});
+  f.Focus();
+  f.Key(Key::kEnd);
+  f.window.Paint();
+  const Rect caret = f.client().GetCaretRect();
+  CHECK(caret.x + caret.width <= 200 - style::kFieldPaddingX + 0.01F);
+  f.Key(Key::kHome);
+  f.window.Paint();
+  CHECK(f.client().GetCaretRect().x == doctest::Approx(kLeft + style::kIconSize + style::kIconGap));
+}
+
+TEST_CASE("a hint is shown at the right while the field is empty and has no focus") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow f({.value = value, .placeholder = "Search", .hint = "/"});
+  const auto runs = [&f] { return Runs(f.window.Paint()); };
+  REQUIRE(runs().size() == 2);
+  CHECK(runs()[0].size == style::kFieldHintSize);
+  CHECK(runs()[0].origin.x > 150);
+  CHECK(runs()[0].origin.x < 200 - style::kFieldPaddingX);
+  f.Focus();
+  CHECK(runs().size() == 1);
+  f.Key(Key::kTab);
+  CHECK(runs().size() == 2);
+  value.set("a");
+  CHECK(runs().size() == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

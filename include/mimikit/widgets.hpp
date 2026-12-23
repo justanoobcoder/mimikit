@@ -98,6 +98,12 @@ struct TextFieldOptions {
   Signal<std::string> value{std::string()};
   // Shown while the field is empty.
   Prop<std::string> placeholder{};
+  // Shown before the text like an Icon, in the color of the placeholder, such as a magnifier. As
+  // for a Button.
+  Prop<ImageSource> icon{};
+  // Shown in a small frame at the right while the field is empty and has no focus, such as the key
+  // that leads to it.
+  Prop<std::string> hint{};
   // Shows a dot for each letter. The text cannot be copied, and input methods are not told it.
   bool password = false;
   // A disabled field is greyed out, ignores input and cannot have the focus. It still follows

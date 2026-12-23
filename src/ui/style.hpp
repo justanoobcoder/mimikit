@@ -21,6 +21,11 @@ inline constexpr float kFieldBorderWidth = 1;
 // Around the text.
 inline constexpr float kFieldPaddingX = 8;
 inline constexpr float kFieldPaddingY = 6;
+// The hint of a field: its text, and the space between that and its frame.
+inline constexpr float kFieldHintSize = 11;
+inline constexpr float kFieldHintPaddingX = 5;
+inline constexpr float kFieldHintPaddingY = 1;
+inline constexpr float kFieldHintRadius = 4;
 inline constexpr float kFieldWidth = 200;    // Unless the layout says otherwise.
 inline constexpr float kFieldMinWidth = 80;  // In a Row that is short of room, also of a Select,
                                              // a Slider and a ProgressBar.

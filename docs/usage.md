@@ -235,6 +235,9 @@ ui::App::Create({.id = "dev.example.notes",
                                .copy = "Sao chép", .paste = "Dán", .select_all = "Chọn tất cả"}});
 ```
 
+A search field can have an `.icon` before the text, and a `.hint` at its right end, such as the key that leads to it. The
+hint is only shown while the field is empty and has no focus.
+
 `demo/form.cpp` is a whole form with a placeholder, a password, a field that is enabled by another, and a submit with
 Enter.
 

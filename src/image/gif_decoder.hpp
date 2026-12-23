@@ -44,6 +44,9 @@ class GifReader final : public FrameSource {
 
   // Whether more than one whole image is left to be read. Decompresses nothing.
   bool HasSeveralImages();
+  // Draws the next image, as Next does, and returns the canvas with it, without copying it or
+  // keeping anything else that the image needed. The reader must not be used again.
+  std::expected<std::vector<uint8_t>, Error> TakeFirstImage();
 
  private:
   // RGBA; an alpha of 0 leaves the canvas as it is.
@@ -119,6 +122,7 @@ class GifReader final : public FrameSource {
   Area drawn_{};
   Disposal disposal_ = Disposal::kKeep;
   std::vector<uint8_t> saved_;  // The area under it, only for kRestore.
+  bool still_ = false;          // Only one image is drawn, so nothing is restored.
   // Kept between images, to allocate once.
   std::vector<uint8_t> compressed_;
   std::vector<uint8_t> indices_;

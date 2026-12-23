@@ -310,6 +310,17 @@ bool GifReader::HasSeveralImages() {
   return images > 1;
 }
 
+std::expected<std::vector<uint8_t>, Error> GifReader::TakeFirstImage() {
+  still_ = true;
+  // Without an image this is an error.
+  if (const auto drawn = Next(); !drawn) {
+    return std::unexpected(drawn.error());
+  }
+  compressed_ = {};
+  indices_ = {};
+  return std::move(canvas_);
+}
+
 bool GifReader::ReadImageBlocks(Frame& frame, Palette& palette, uint8_t& min_code_size,
                                 std::vector<uint8_t>* data) {
   uint8_t packed = 0;
@@ -358,7 +369,7 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   Dispose();
   drawn_ = Clip(frame);
   disposal_ = control.disposal;
-  if (disposal_ == Disposal::kRestore) {
+  if (disposal_ == Disposal::kRestore && !still_) {
     Save(drawn_);
   } else {
     saved_ = {};
@@ -448,13 +459,12 @@ std::expected<DecodedImage, Error> DecodeGif(std::span<const std::byte> data,
   if (request.measure) {
     return DecodedImage{.natural_size = natural, .animated = animated};
   }
-  // Without an image this is an error.
-  if (const auto drawn = reader->Next(); !drawn) {
-    return std::unexpected(drawn.error());
+  auto canvas = reader->TakeFirstImage();
+  if (!canvas) {
+    return std::unexpected(canvas.error());
   }
-  const std::span<const uint8_t> canvas = reader->canvas();
   return DecodedImage{
-    .bitmap = ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = natural}, request),
+    .bitmap = ToReducedBitmap({.pixels = *std::move(canvas), .size = natural}, request),
     .natural_size = natural,
     .animated = animated};
 }

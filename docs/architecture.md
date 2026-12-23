@@ -130,7 +130,9 @@ as the clipboard, it asks of its `RootHost`.
   layout too, as widgets move under a resting pointer.
 - **Keys**: go to the focused widget, then up through the widgets around it, and at last to the shortcuts of the top
   dialog or the window.
-- **Tab**: moves the focus in tree order. If the focused widget goes away, the next Tab goes on from its place.
+- **Tab**: moves the focus in tree order, between the widgets whose `tab_stop()` is true. A widget that is
+  `focusable()` but no tab stop gets the focus only by a press or `TakeFocus`, and a new dialog passes it over. From
+  there, and after the focused widget went away, Tab goes on from its place.
 - **Wheel**: goes to the innermost widget that can still scroll that way. A wheel glides, a touchpad scrolls at once and
   the view goes on for a moment when the fingers leave.
 

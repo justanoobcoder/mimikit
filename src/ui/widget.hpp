@@ -172,6 +172,9 @@ class Widget {
 
   // Whether the widget can get the keyboard focus now.
   virtual bool focusable() const { return false; }
+  // Whether Tab and Shift+Tab stop here, and a new dialog or popup may focus it first. A widget
+  // that is focusable() but not this gets the focus only by a press, or from TakeFocus.
+  virtual bool tab_stop() const { return focusable(); }
   // Whether a press at `point`, in the coordinates of bounds(), on this widget moves the focus, or
   // takes it away. One that does not opens no context menu either. A scrollbar says no.
   virtual bool PressMovesFocus(Point /*point*/) const { return true; }

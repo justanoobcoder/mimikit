@@ -791,8 +791,8 @@ struct DialogOptions {
 // built each time the dialog opens and destroyed when it closes, and what `builder` reads is not
 // followed.
 //
-// Pointer, wheel and keys only reach the dialog. Opening it focuses its first widget that can have
-// the focus, and closing it gives the focus back. Escape closes it, unless a widget in it uses that
+// Pointer, wheel and keys only reach the dialog. Opening it focuses its first widget that Tab stops
+// at, and closing it gives the focus back. Escape closes it, unless a widget in it uses that
 // key; a click beside it does nothing. A dialog in the content of another is shown above it and
 // closes with it, and of two others the one opened last is above.
 //
@@ -881,7 +881,7 @@ Element Separator();
 // scrolled into view. A thin indicator at the right shows the position when the child does not fit.
 // It can be dragged, and a press beside it scrolls by a page, neither of which moves the focus; for
 // this it takes the pointer on a strip a little wider than itself. A Scroll that does not fit and
-// has nothing focusable in it can have the focus itself.
+// has nothing in it that Tab stops at can have the focus itself.
 //
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.

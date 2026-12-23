@@ -64,7 +64,7 @@ class ListWidget : public Widget {
       return rows_->count() > 0;
     }
     return can_scroll_ &&
-           !std::ranges::any_of(children(), [](const auto& row) { return HasFocusable(*row); });
+           !std::ranges::any_of(children(), [](const auto& row) { return HasTabStop(*row); });
   }
 
   // What cannot take the focus leaves the pointer to the list.

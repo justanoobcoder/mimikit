@@ -791,5 +791,88 @@ TEST_CASE("a button that its own click removes is forgotten") {
   CHECK(clicks == 1);
 }
 
+// Takes the focus from a press, but Tab does not stop at it.
+class PressOnly : public Control {
+ public:
+  using Control::Control;
+
+  bool tab_stop() const override { return false; }
+};
+
+// "a", "p" for presses only and "b", below each other.
+struct Trio {
+  explicit Trio(bool tab_stops = true) {
+    auto first = std::make_unique<Control>(&log, "a");
+    auto second = std::make_unique<PressOnly>(&log, "p");
+    auto third = std::make_unique<Control>(&log, "b");
+    first->can_focus = tab_stops;
+    third->can_focus = tab_stops;
+    window.emplace(
+      Column({}, Element(std::move(first)), Element(std::move(second)), Element(std::move(third))));
+    window->root.OnFocusChange(true);
+    window->Paint();
+  }
+
+  // Presses a key, and returns the name of the widget that got it.
+  std::string Focused() {
+    log.clear();
+    Down(*window, Key::kDown);
+    return log.empty() ? "" : log.front().substr(0, log.front().find(' '));
+  }
+
+  Log log;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("Tab passes over a widget that only a press gives the focus to") {
+  Trio trio;
+  TestWindow& window = *trio.window;
+  Tab(window);
+  CHECK(trio.Focused() == "a");
+  Tab(window);
+  CHECK(trio.Focused() == "b");
+  ShiftTab(window);
+  CHECK(trio.Focused() == "a");
+}
+
+TEST_CASE("Tab goes on from the place of a widget that a press gave the focus to") {
+  Trio trio;
+  TestWindow& window = *trio.window;
+  Press(window, 5, 25);
+  Release(window, 5, 25);
+  CHECK(trio.Focused() == "p");
+  Tab(window);
+  CHECK(trio.Focused() == "b");
+  Press(window, 5, 25);
+  Release(window, 5, 25);
+  ShiftTab(window);
+  CHECK(trio.Focused() == "a");
+}
+
+TEST_CASE("a new dialog passes over what only a press gives the focus to") {
+  Log log;
+  Signal<bool> open{false};
+  TestWindow window(Column({}, Dialog({.open = open}, [&log] {
+                             return Column({}, Element(std::make_unique<PressOnly>(&log, "p")),
+                                           Element(std::make_unique<Control>(&log, "x")));
+                           })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  open.set(true);
+  window.Paint();
+  log.clear();
+  Down(window, Key::kDown);
+  CHECK(log == Log{"x key"});
+}
+
+TEST_CASE("Tab leaves the focus where a press put it if there is no tab stop") {
+  Trio trio(false);
+  TestWindow& window = *trio.window;
+  Press(window, 5, 25);
+  Release(window, 5, 25);
+  Tab(window);
+  CHECK(trio.Focused() == "p");
+}
+
 }  // namespace
 }  // namespace mimikit

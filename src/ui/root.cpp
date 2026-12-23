@@ -767,7 +767,7 @@ void Root::FocusFirst(bool arranged) {
   }
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
-  const auto first = std::ranges::find_if(tree, &Widget::focusable);
+  const auto first = std::ranges::find_if(tree, &Widget::tab_stop);
   // A Scroll does not know before it is arranged.
   pending = !arranged && first == tree.end();
   if (first != tree.end()) {
@@ -937,13 +937,17 @@ void Root::MoveFocus(bool backwards) {
   }
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
-  std::vector<Widget*> list;  // The focusable ones.
-  size_t after = 0;           // How many of them are not after the place where the focus was lost.
+  // Where to go on from if the focus is not on a tab stop: the place where it was lost, or that of
+  // the widget which only a press gave it to.
+  const std::optional<Place> from =
+    focused_ != nullptr && !focused_->tab_stop() ? std::optional<Place>(PlaceOf(*focused_)) : lost_;
+  std::vector<Widget*> list;  // The tab stops.
+  size_t after = 0;           // How many of them are not after `from`.
   for (Widget* widget : tree) {
-    if (widget->focusable()) {
+    if (widget->tab_stop()) {
       list.push_back(widget);
     }
-    if (lost_ && std::ranges::binary_search(lost_->before, widget->id())) {
+    if (from && std::ranges::binary_search(from->before, widget->id())) {
       after = list.size();
     }
   }
@@ -957,7 +961,7 @@ void Root::MoveFocus(bool backwards) {
   if (current < count) {
     next = (current + step) % count;
   } else {
-    // Without a lost place, `after` is 0, and these are the two ends.
+    // Without a place to go on from, `after` is 0, and these are the two ends.
     next = (after + (backwards ? count - 1 : 0)) % count;
     // The widget that lost the focus may take it again, but is the last to be asked.
     if (lost_ && list[next]->id() == lost_->id) {

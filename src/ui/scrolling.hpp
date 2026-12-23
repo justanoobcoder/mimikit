@@ -21,8 +21,8 @@ namespace mimikit {
 // exactly.
 inline constexpr float kLeastScroll = 0.01F;
 
-// Whether `widget` or anything below it can get the keyboard focus.
-bool HasFocusable(const Widget& widget);
+// Whether Tab stops at `widget` or at anything below it.
+bool HasTabStop(const Widget& widget);
 
 // Returns how far to scroll a view of `height`, whose content is shown from `top` on, so that it
 // shows `area` of the content, or as much of it as fits. 0 if it already does.

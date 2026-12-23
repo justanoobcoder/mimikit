@@ -30,7 +30,7 @@ class ScrollWidget : public Widget {
   // For the keyboard to scroll what has nothing else to focus.
   bool focusable() const override {
     const Point most = MaxOffset();
-    return (most.x > 0 || most.y > 0) && !HasFocusable(*children()[0]);
+    return (most.x > 0 || most.y > 0) && !HasTabStop(*children()[0]);
   }
 
   Widget* HitTest(Point point) override {

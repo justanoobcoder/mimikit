@@ -20,10 +20,10 @@ constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
 
 }  // namespace
 
-bool HasFocusable(const Widget& widget) {
-  return widget.focusable() ||
+bool HasTabStop(const Widget& widget) {
+  return widget.tab_stop() ||
          std::ranges::any_of(widget.children(), [](const std::unique_ptr<Widget>& child) {
-           return HasFocusable(*child);
+           return HasTabStop(*child);
          });
 }
 

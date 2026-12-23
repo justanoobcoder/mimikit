@@ -521,6 +521,26 @@ TEST_CASE("a Scroll can have the focus only if it does not fit and nothing in it
   CHECK(widgets[2]->focusable());
 }
 
+TEST_CASE("a Scroll around what only a press gives the focus to is still a tab stop") {
+  class PressOnly : public Control {
+   public:
+    using Control::Control;
+
+    bool tab_stop() const override { return false; }
+  };
+  Log log;
+  auto inside = std::make_unique<PressOnly>(&log, "p");
+  View view(Column({}, Element(std::move(inside)), Probed(10, 200).element));
+  Widget* const widget = view.widget;
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  CHECK(widget->focusable());
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  Down(window, Key::kEnd);
+  CHECK(widget->scroll_offset().y > 0);
+}
+
 TEST_CASE("a Scroll whose content fits again loses the focus, and Tab goes on from it") {
   std::string clicked;
   const auto button = [&clicked](const std::string& name) {

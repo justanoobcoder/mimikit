@@ -28,7 +28,8 @@ struct Theme {
   Color accent{};  // Fill of a checked checkbox or a switch that is on.
   Color accent_hovered{};
   Color accent_pressed{};
-  Color on_accent{};  // The tick and the knob on it.
+  Color on_accent{};  // Text and the tick on it.
+  Color knob{};       // Of a switch that is on.
   Color selected_row{};
   Color hovered_row{};
   Color scrim{};    // Translucent, dims what is below a dialog.
@@ -62,6 +63,7 @@ inline constexpr Theme kLightTheme{
   .accent_hovered = {.red = 0.25F, .green = 0.51F, .blue = 0.94F},
   .accent_pressed = {.red = 0.15F, .green = 0.37F, .blue = 0.78F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
+  .knob = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.8F, .green = 0.87F, .blue = 0.98F},
   .hovered_row = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
@@ -91,6 +93,7 @@ inline constexpr Theme kDarkTheme{
   .accent_hovered = {.red = 0.31F, .green = 0.56F, .blue = 0.95F},
   .accent_pressed = {.red = 0.2F, .green = 0.42F, .blue = 0.8F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
+  .knob = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.2F, .green = 0.31F, .blue = 0.5F},
   .hovered_row = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},

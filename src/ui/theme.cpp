@@ -53,14 +53,18 @@ Theme WithBackground(Theme theme, Color background) {
 Theme WithAccent(Theme theme, Color accent) {
   // Below this luminance, white has more contrast to a color than black.
   constexpr float kMiddle = 0.179F;
+  // Below this one, white has a contrast of at least 3, which is enough for a shape such as a knob.
+  constexpr float kWhiteShows = 0.3F;
 
   accent.alpha = 1;
-  const bool light = Luminance(accent) > kMiddle;
+  const float luminance = Luminance(accent);
+  const bool light = luminance > kMiddle;
   theme.accent = accent;
   // Away from the color on it, so that this one stays readable.
   theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, 0.12F);
   theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, 0.3F);
   theme.on_accent = light ? kBlack : kWhite;
+  theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.ring = accent;
   theme.selection = Mix(theme.field, accent, 0.3F);
   theme.selected_row = Mix(theme.background, accent, 0.25F);

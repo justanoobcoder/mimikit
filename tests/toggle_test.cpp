@@ -18,7 +18,8 @@ namespace {
 
 // The box or pill with the room for the focus ring around it.
 constexpr float kRingSpace = style::kToggleRingGap + style::kRingWidth;
-constexpr float kSlot = style::kCheckboxSize + (2 * kRingSpace);
+constexpr float kSlot = style::kCheckboxSize + (2 * kRingSpace);  // Of a checkbox.
+constexpr float kSwitchSlot = style::kSwitchHeight + (2 * kRingSpace);
 constexpr float kLabelX = kSlot + style::kToggleLabelGap;
 
 enum class Kind : uint8_t { kCheckbox, kSwitch };
@@ -226,19 +227,21 @@ TEST_CASE("the label of a toggle is beside it, with the box on its first line") 
     const float width =
       kind == Kind::kCheckbox ? style::kCheckboxSize : static_cast<float>(style::kSwitchWidth);
     const float slot_width = width + (2 * kRingSpace);
+    const float slot_height = kind == Kind::kCheckbox ? kSlot : kSwitchSlot;
     const float label_x = slot_width + style::kToggleLabelGap;
     Shaper shaper(TestFonts());
     LayoutContext context{.shaper = shaper};
     const Signal<bool> value(false);
     const Signal<std::string> label{std::string()};
     const std::unique_ptr<Widget> widget = Make(kind, value, label).Take();
-    CHECK(widget->Measure({}, context) == Size{.width = slot_width, .height = kSlot});
+    CHECK(widget->Measure({}, context) == Size{.width = slot_width, .height = slot_height});
     label.set("Ok");
-    CHECK(widget->Measure({}, context) == Size{.width = label_x + one_line.width, .height = kSlot});
+    CHECK(widget->Measure({}, context) ==
+          Size{.width = label_x + one_line.width, .height = slot_height});
     label.set(text);
     const Size wrapped = widget->Measure({.max = {.width = 130, .height = kUnbounded}}, context);
     CHECK(wrapped.width <= 130);
-    CHECK(wrapped.height > kSlot);
+    CHECK(wrapped.height > slot_height);
 
     for (const std::string& shown : {std::string("Ok"), text}) {
       std::unique_ptr<Widget> shown_widget = Make(kind, value, shown).Take();
@@ -272,7 +275,7 @@ TEST_CASE("the focus ring goes around the box, apart from it") {
     CHECK(ring.rect.x == 0);
     CHECK(ring.rect.y == 0);
     CHECK(rects[0].rect.x - ring.border_width > ring.rect.x);
-    CHECK(ring.rect.height == kSlot);
+    CHECK(ring.rect.height == (kind == Kind::kCheckbox ? kSlot : kSwitchSlot));
   }
 }
 
@@ -311,10 +314,10 @@ TEST_CASE("a disabled toggle looks disabled, on and off, in both themes") {
   }
 }
 
-// Where the knob of a switch at the top left corner is: 6 when off, 22 when on.
+// Where the knob of a switch at the top left corner is: 6 when off, 26 when on.
 float KnobX(const Frame& frame) {
   for (const RoundedRect& rect : Rects(frame)) {
-    if (rect.rect.width == 12) {
+    if (rect.rect.width == 16) {
       return rect.rect.x;
     }
   }
@@ -335,8 +338,8 @@ TEST_CASE("the knob of a switch slides over, and then no frame is asked for") {
   window.host.now += milliseconds(60);
   const Frame half = window.Paint();
   // More than half of the way, as it slows down.
-  CHECK(KnobX(half) > 14);
-  CHECK(KnobX(half) < 22);
+  CHECK(KnobX(half) > 16);
+  CHECK(KnobX(half) < 26);
   // Off below, and on fading in over it.
   CHECK(Rects(half)[0].fill == kLightTheme.field);
   CHECK(Rects(half)[1].fill.alpha < 1);
@@ -344,7 +347,7 @@ TEST_CASE("the knob of a switch slides over, and then no frame is asked for") {
   window.host.now += milliseconds(60);
   window.host.invalidations = 0;
   const Frame end = window.Paint();
-  CHECK(KnobX(end) == 22);
+  CHECK(KnobX(end) == 26);
   CHECK(Rects(end)[0].fill == kLightTheme.accent);
   CHECK(window.host.invalidations == 0);
   CHECK(window.host.wakeups.empty());
@@ -355,7 +358,7 @@ TEST_CASE("a switch shows its value at once when first painted, or painted long 
   TestWindow window(Corner(Switch({.on = value})));
   value.set(true);
   window.host.invalidations = 0;
-  CHECK(KnobX(window.Paint()) == 22);
+  CHECK(KnobX(window.Paint()) == 26);
   CHECK(window.host.invalidations == 0);
   value.set(false);
   window.host.now += std::chrono::seconds(5);
@@ -374,7 +377,7 @@ TEST_CASE("a switch turned back on its way goes from where it is, and takes inpu
   window.host.now += milliseconds(40);
   const float there = KnobX(window.Paint());
   CHECK(there > 6);
-  CHECK(there < 22);
+  CHECK(there < 26);
   Down(window, Key::kSpace);
   Up(window, Key::kSpace);
   CHECK_FALSE(value.Peek());

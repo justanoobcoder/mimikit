@@ -225,7 +225,7 @@ class SwitchWidget final : public ToggleWidget {
       painter.DrawRect({.rect = rect, .radius = Radius(), .fill = fill});
     }
     const Color off_knob = disabled ? theme.disabled_text : theme.placeholder;
-    const Color on_knob = disabled ? theme.button_disabled : theme.on_accent;
+    const Color on_knob = disabled ? theme.button_disabled : theme.knob;
     // The same number of pixels on every side of the knob, so that it stays in the middle.
     const Rect inset =
       painter.Snapped({.width = style::kSwitchKnobInset, .height = style::kSwitchKnobInset});

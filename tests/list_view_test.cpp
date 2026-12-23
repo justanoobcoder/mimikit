@@ -739,5 +739,87 @@ TEST_CASE("the menu of a row closes when its row is scrolled away") {
   CHECK(f.numbers.window->host.popups_closed == 1);
 }
 
+// A window of 200 by 100 with rows of 30, of which the multiples of 3 are headings.
+struct Headed {
+  explicit Headed(int count)
+      : window(ContextMenu(ListView(
+                             Range(count), [](int item) { return item; },
+                             [](const Signal<int>& item) {
+                               return Box({.height = 30}, Text(std::to_string(item.Peek())));
+                             },
+                             {.selected = selected,
+                              .on_activate = [this](int item) { activated.push_back(item); },
+                              .text = [](int item) { return std::to_string(item); },
+                              .selectable = [](int item) { return item % 3 != 0; }}),
+                           [this] {
+                             asked.push_back(selected.Peek().value_or(-1));
+                             return std::vector<MenuItem>{};
+                           })) {
+    window.root.OnFocusChange(true);
+    Down(window, Key::kTab);
+    window.Paint();
+  }
+
+  // Selects with the arrow, page and end keys.
+  std::optional<int> After(Key key) {
+    Down(window, key);
+    window.Paint();
+    return selected.Peek();
+  }
+
+  Selection selected{std::nullopt};
+  Ints activated;
+  Ints asked;
+  TestWindow window;
+};
+
+TEST_CASE("rows that cannot be selected are passed over by the pointer, the keys and typing") {
+  Headed list(9);
+  Send(list.window, PointerAction::kPress, 5, 5, PointerButton::kPrimary);
+  Release(list.window, 5, 5);
+  CHECK(list.selected.Peek() == std::nullopt);
+  CHECK(list.After(Key::kDown) == 1);
+  CHECK(list.After(Key::kDown) == 2);
+  CHECK(list.After(Key::kDown) == 4);
+  CHECK(list.After(Key::kUp) == 2);
+  CHECK(list.After(Key::kEnd) == 8);
+  CHECK(list.After(Key::kHome) == 1);
+  list.window.root.OnKey({.text = "3"});
+  CHECK(list.selected.Peek() == 1);
+
+  // The app may select one all the same, but it is not activated.
+  list.selected.set(3);
+  list.window.Paint();
+  Down(list.window, Key::kEnter);
+  CHECK(list.activated.empty());
+  CHECK(list.After(Key::kDown) == 4);
+  Down(list.window, Key::kEnter);
+  CHECK(list.activated == Ints{4});
+}
+
+TEST_CASE("a request for a menu on a heading leaves the selection") {
+  Headed list(9);
+  list.selected.set(2);
+  list.window.Paint();
+  Send(list.window, PointerAction::kPress, 5, 5, PointerButton::kSecondary);
+  CHECK(list.asked == Ints{2});
+  Send(list.window, PointerAction::kPress, 5, 35, PointerButton::kSecondary);
+  CHECK(list.asked == Ints{2, 1});
+}
+
+TEST_CASE("the keys show the heading above the first row again") {
+  Headed list(30);
+  const auto first_text = [&list] { return Runs(list.window.Paint()).front().origin.y; };
+  const float top = first_text();
+  CHECK(list.After(Key::kEnd) == 29);
+  CHECK(list.After(Key::kHome) == 1);
+  CHECK(first_text() == top);
+  // Also if the first row was selected and in view.
+  list.window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 10}});
+  CHECK(first_text() < top);
+  CHECK(list.After(Key::kUp) == 1);
+  CHECK(first_text() == top);
+}
+
 }  // namespace
 }  // namespace mimikit

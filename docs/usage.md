@@ -301,6 +301,13 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 
 A row is destroyed when it leaves the view, so what it must remember belongs in a signal of the app.
 
+For headings between groups of rows, make them items too and say with `.selectable` which rows can be selected. A click
+does not select the others, and the keys pass over them:
+
+```cpp
+.selectable = [](const Entry& entry) { return !entry.heading; }
+```
+
 For a list of pages beside the content, `.row_style = ui::RowStyle::kSidebar` marks the selected row with round corners
 and a bar. Put the list in a `Box` with the fill `ui::ThemeColor::kSidebar`.
 

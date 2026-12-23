@@ -464,7 +464,8 @@ class ListRows {
   virtual std::optional<std::size_t> Selected() const = 0;
   virtual void Select(std::size_t index) = 0;
   virtual void Activate(std::size_t index) = 0;
-  // Whether the item at `index` can be selected and activated: not every row of a menu can.
+  // Whether the item at `index` can be selected and activated: not every row of a menu can, nor a
+  // heading in a list.
   virtual bool enabled(std::size_t /*index*/) const { return true; }
 
   // Whether typing goes to the items, whose texts Text then returns.
@@ -633,6 +634,10 @@ struct ListOptions {
   // what is typed is selected. Without it, or without `selected`, typing does nothing. It is called
   // for one item after another on each key, so keep it cheap.
   std::function<std::string(const T&)> text{};
+  // Returns whether the row of an item can be selected and activated, by the user; without it, all
+  // can. The keys pass over the others, such as the headings between groups of rows. It is called
+  // often, so keep it cheap.
+  std::function<bool(const T&)> selectable{};
   RowStyle row_style = RowStyle::kPlain;
 };
 
@@ -682,6 +687,10 @@ class LazyRows final : public ListRows {
     if (options_.on_activate) {
       options_.on_activate(items_.KeyFor(list_[index]));
     }
+  }
+
+  bool enabled(std::size_t index) const override {
+    return !options_.selectable || options_.selectable(list_[index]);
   }
 
   bool has_text() const override { return options_.text != nullptr; }

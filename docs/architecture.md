@@ -242,6 +242,10 @@ height, taken in proportion from where it was when grabbed to the start of the l
 So it does not jump when the drag starts, reaches both ends exactly, and builds only the rows that it shows, however
 many there are.
 
+`ListRows::enabled` tells the headings of a list, and the disabled items of a menu, from the rows that can be selected.
+The keys look for the nearest one that can. As none leads to a heading above the first of those, the list shows it with
+that row.
+
 As in a `Scroll`, the offset is applied when painting. Scrolling asks for a layout only when it comes to a row that is
 the last one made. A `Reveal` can do so too, so `Root::Paint` arranges once more after it.
 

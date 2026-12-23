@@ -388,7 +388,9 @@ class ListWidget : public Widget {
     if (!child) {
       return false;
     }
-    SelectInPlace(indices_[*child]);
+    if (rows_->enabled(indices_[*child])) {
+      SelectInPlace(indices_[*child]);
+    }
     Widget& row = *children()[*child];
     Widget* from = row.HitTest({.x = point.x, .y = point.y + offset_});
     if (from == nullptr) {
@@ -684,7 +686,7 @@ class ListWidget : public Widget {
         wanted = last;
         break;
       case Key::kEnter:
-        if (selected_ && !event.repeated) {
+        if (selected_ && !event.repeated && rows_->enabled(*selected_)) {
           rows_->Activate(*selected_);
         }
         return selected_.has_value();
@@ -693,8 +695,9 @@ class ListWidget : public Widget {
     }
     if (const std::optional<size_t> next = Nearest(wanted, down)) {
       rows_->Select(*next);
-      // Also if it was selected, but out of view.
-      GoTo(*next);
+      // Also if it was selected, but out of view. No key goes to a heading above the first one, so
+      // it is shown with it.
+      GoTo(*next == 1 && !rows_->enabled(0) ? 0 : *next);
     }
     return true;
   }

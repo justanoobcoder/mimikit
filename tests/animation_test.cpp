@@ -251,12 +251,13 @@ TEST_CASE("an image is animated if it has several frames and is not too large") 
   CHECK_FALSE(animated(MakeGif(Screen(1, {Dot(0, 0)}))));
   CHECK_FALSE(animated(MakeAnimatedWebp(1, 1, {{.pixels = GifPixels("r")}})));
 
+  // Only measured, as decoding 16 million pixels takes long under ThreadSanitizer.
   GifFile large = Screen(4097, {Dot(0, 0), Dot(1, 1)});
   large.height = 4096;
-  CHECK_FALSE(animated(MakeGif(large)));
+  CHECK_FALSE(DecodeImage(MakeGif(large), {.measure = true})->animated);
   CHECK_FALSE(CreateAnimation(std::make_shared<const Bytes>(MakeGif(large))).has_value());
   large.width = 4096;
-  CHECK(animated(MakeGif(large)));
+  CHECK(DecodeImage(MakeGif(large), {.measure = true})->animated);
 }
 
 TEST_CASE("only a GIF or a WebP with a whole header can be animated") {

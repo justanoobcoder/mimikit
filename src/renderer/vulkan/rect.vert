@@ -11,12 +11,14 @@ layout(location = 0) in vec4 in_rect;  // x, y, width, height
 layout(location = 1) in vec4 in_fill;  // premultiplied
 layout(location = 2) in vec4 in_border;  // premultiplied
 layout(location = 3) in vec2 in_shape;  // radius, border width
+layout(location = 4) in vec4 in_fill_end;  // premultiplied
 
 layout(location = 0) out vec2 out_position;  // relative to the center of the rectangle
 layout(location = 1) flat out vec2 out_half_size;
 layout(location = 2) flat out vec4 out_fill;
 layout(location = 3) flat out vec4 out_border;
 layout(location = 4) flat out vec2 out_shape;
+layout(location = 5) flat out vec4 out_fill_end;
 
 void main() {
   // The corners of a triangle strip: (0,0), (1,0), (0,1), (1,1).
@@ -27,6 +29,7 @@ void main() {
   out_fill = in_fill;
   out_border = in_border;
   out_shape = in_shape;
+  out_fill_end = in_fill_end;
   vec2 pixel = in_rect.xy + out_half_size + out_position;
   gl_Position = vec4(pixel / constants.viewport * 2.0 - 1.0, 0.0, 1.0);
 }

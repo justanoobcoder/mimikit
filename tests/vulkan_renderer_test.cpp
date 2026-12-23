@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -132,6 +133,43 @@ TEST_CASE("the border is inside the rectangle, over the fill") {
     32, 32, kClear,
     {{.rect = {0, 0, 32, 32}, .fill = kRed, .border_width = 4, .border_color = {0, 0, 1, 0.5F}}}));
   CheckPixel(translucent, 1, 16, {127, 0, 128, 255});
+}
+
+TEST_CASE("a fill with an end color goes evenly from the top to the bottom") {
+  const ValidatedRenderer renderer;
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    // 40x20 pixels at (10, 10).
+    Frame frame = MakeFrame(64, 48, kWhite,
+                            {{.rect = {10 / scale, 10 / scale, 40 / scale, 20 / scale},
+                              .radius = 8 / scale,
+                              .fill = kRed,
+                              .fill_end = kBlue}});
+    frame.scale = scale;
+    const Snapshot image = renderer.Draw(frame);
+    for (const uint32_t row : {0U, 7U, 19U}) {
+      const int down = static_cast<int>(std::lround((static_cast<float>(row) + 0.5F) * 255 / 20));
+      CheckPixel(image, 30, 10 + row, {255 - down, 0, down, 255});
+      CheckPixel(image, 40, 10 + row, {255 - down, 0, down, 255});
+    }
+    CheckPixel(image, 30, 9, kWhitePixel);
+    CheckPixel(image, 30, 30, kWhitePixel);
+    CheckPixel(image, 10, 10, kWhitePixel);
+  }
+}
+
+TEST_CASE("a gradient is between premultiplied colors, under the border") {
+  const ValidatedRenderer renderer;
+  const Snapshot image = renderer.Draw(MakeFrame(32, 16, kClear,
+                                                 {{.rect = {0, 0, 32, 16},
+                                                   .fill = kRed,
+                                                   .border_width = 2,
+                                                   .border_color = kGreen,
+                                                   .fill_end = Color{0, 0, 1, 0}}}));
+  CheckPixel(image, 16, 0, kGreenPixel);
+  CheckPixel(image, 16, 15, kGreenPixel);
+  // 7.5 of 16 down: the clear end adds no blue.
+  CheckPixel(image, 16, 7, {135, 0, 0, 135});
 }
 
 TEST_CASE("rectangles are painted in order and blended with their alpha") {

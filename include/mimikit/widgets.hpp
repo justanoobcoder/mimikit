@@ -592,6 +592,9 @@ struct BoxOptions {
   // Color or a ThemeColor, or what gives one, as for a Text. Without them, nothing is drawn.
   std::optional<Prop<ThemedColor>> fill{};
   std::optional<Prop<ThemedColor>> border{};
+  // With `fill`, the color goes evenly from `fill` at the top of the box to this one at the bottom.
+  // Without `fill` it does nothing.
+  std::optional<Prop<ThemedColor>> fill_end{};
   // Of the corners. The child is not cut off at them, so give it some padding.
   float radius = 0;
   // The space around the child.

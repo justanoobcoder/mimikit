@@ -26,6 +26,9 @@ class BoxWidget : public Widget {
     Append(std::move(child).Take());
     FollowColor(fill_effect_, std::move(options.fill), fill_);
     FollowColor(border_effect_, std::move(options.border), border_);
+    if (fill_) {
+      FollowColor(fill_end_effect_, std::move(options.fill_end), fill_end_);
+    }
   }
 
   void Paint(Painter& painter) override {
@@ -34,6 +37,9 @@ class BoxWidget : public Widget {
       RoundedRect rect{.rect = Area(), .radius = radius_};
       if (fill_) {
         rect.fill = Resolve(theme, *fill_);
+      }
+      if (fill_end_) {
+        rect.fill_end = Resolve(theme, *fill_end_);
       }
       if (border_) {
         rect.border_width = style::kBoxBorderWidth;
@@ -98,9 +104,11 @@ class BoxWidget : public Widget {
   const std::optional<float> height_;
   std::optional<ThemedColor> fill_;
   std::optional<ThemedColor> border_;
+  std::optional<ThemedColor> fill_end_;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> fill_effect_;
   std::optional<Effect> border_effect_;
+  std::optional<Effect> fill_end_effect_;
 };
 
 class SeparatorWidget : public Widget {

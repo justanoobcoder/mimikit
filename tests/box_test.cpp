@@ -101,6 +101,29 @@ TEST_CASE("a box draws its colors, and another one only paints") {
   CHECK(inner->measures() == measures);
 }
 
+TEST_CASE("a box with an end color hands both on, and follows them and the theme") {
+  const Signal<bool> chosen{false};
+  TestWindow window(Box({.fill = ThemeColor::kCard,
+                         .fill_end = [chosen] -> ThemedColor {
+                           return chosen.get() ? ThemeColor::kAccent : ThemeColor::kSidebar;
+                         }},
+                        Text("a")));
+  CHECK(Rects(window.Paint())[0].fill == kLightTheme.card);
+  CHECK(Rects(window.Paint())[0].fill_end == kLightTheme.sidebar);
+  chosen.set(true);
+  CHECK(window.host.invalidations == 1);
+  CHECK(Rects(window.Paint())[0].fill_end == kLightTheme.accent);
+  window.root.set_theme(kDarkTheme);
+  CHECK(Rects(window.Paint())[0].fill_end == kDarkTheme.accent);
+}
+
+TEST_CASE("an end color without a fill does nothing") {
+  TestWindow alone(Box({.fill_end = kRed}, Text("a")));
+  CHECK(Rects(alone.Paint()).empty());
+  TestWindow bordered(Box({.border = kRed, .fill_end = kRed}, Text("a")));
+  CHECK(!Rects(bordered.Paint()).at(0).fill_end);
+}
+
 TEST_CASE("a box without colors draws nothing itself") {
   TestWindow window(Box({.padding = Insets::All(4)}, Text("a")));
   CHECK(Rects(window.Paint()).empty());

@@ -1,6 +1,7 @@
 // A mail window in three columns: a sidebar with folders, a list with headings between its rows,
 // and the message beside it. "/" goes to the search. The messages are made up, and nothing is sent.
 
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
@@ -167,6 +168,64 @@ std::vector<Entry> Examples() {
                  .subject = "The reading room closes early on Saturday",
                  .text = "We are moving the shelves. Come and help, there will be cake."}},
   };
+}
+
+// Adds two messages for each day of ten months, for a list that is worth scrolling. Every fifth one
+// is long enough to scroll too.
+void AddOlder(std::vector<Entry>& entries) {
+  struct Topic {
+    std::string_view subject;
+    std::string_view text;
+  };
+  constexpr std::array<std::string_view, 10> kMonths{"November", "October", "September", "August",
+                                                     "July",     "June",    "May",       "April",
+                                                     "March",    "February"};
+  constexpr std::array<Topic, 11> kTopics{{
+    {.subject = "The lighthouse is open again", .text = "Mind the stairs, there are 212 of them."},
+    {.subject = "Chuyến phà sáng đổi giờ", .text = "Phà rời bến lúc 6 giờ 40, sớm hơn 20 phút."},
+    {.subject = "A kite was found on the roof", .text = "Red, with a long tail. Is it yours?"},
+    {.subject = "Notes from the bridge club", .text = "Nobody remembers who won, so we all did."},
+    {.subject = "Công thức mứt gừng",
+     .text = "Gừng thái mỏng, ngâm nước muối một đêm rồi rửa sạch."},
+    {.subject = "Your umbrella is repaired", .text = "It opens again, and now also closes."},
+    {.subject = "Sổ tay quan sát chim", .text = "Hôm nay có ba con chim sẻ và một con rất lạ."},
+    {.subject = "The piano has to move", .text = "We need six people and one good idea."},
+    {.subject = "Spare chairs for the picnic", .text = "Eleven so far, two of them wobble."},
+    {.subject = "Đêm nhạc ngoài hiên",
+     .text = "Ai có đàn thì mang đàn, ai không có thì mang bánh."},
+    {.subject = "The map was upside down", .text = "That explains the lake. We start again."},
+  }};
+  const std::vector<Entry> examples = entries;
+  int id = static_cast<int>(entries.size());
+  for (size_t month = 0; month < kMonths.size(); ++month) {
+    std::string heading(kMonths[month]);
+    for (char& letter : heading) {
+      letter = letter >= 'a' ? static_cast<char>(letter - 'a' + 'A') : letter;
+    }
+    entries.push_back({.id = -10 - static_cast<int>(month), .heading = std::move(heading)});
+    for (int left = 56; left > 0; --left) {
+      const auto number = static_cast<size_t>(++id);
+      const Topic& topic = kTopics[number % kTopics.size()];
+      // Its sender and avatar. A heading in its place gives way to the message after it.
+      const size_t sender = number % examples.size();
+      Message message = examples[examples[sender].id < 0 ? sender + 1 : sender].message;
+      message.date =
+        std::string(kMonths[month].substr(0, 3)) + ' ' + std::to_string((left + 1) / 2);
+      message.subject = std::string(topic.subject) + " (" + std::to_string(id) + ")";
+      message.text = topic.text;
+      if (number % 5 == 0) {
+        for (const Topic& other : kTopics) {
+          for (int i = 0; i < 3; ++i) {
+            message.text += "\n\n";
+            message.text += other.text;
+          }
+        }
+      }
+      message.unread = number % 7 == 0;
+      message.attachment = number % 9 == 0;
+      entries.push_back({.id = id, .message = std::move(message)});
+    }
+  }
 }
 
 // Returns the messages that the search and the filter leave, with the headings that still have
@@ -439,7 +498,8 @@ ui::Element Writing(const State& state) {
 }
 
 ui::Element Content(const State& state) {
-  const std::vector<Entry> entries = Examples();
+  std::vector<Entry> entries = Examples();
+  AddOlder(entries);
   return ui::Row({}, Sidebar(state), VerticalLine(), Messages(state, entries), VerticalLine(),
                  ui::Grow(Reader(state, entries)), Writing(state));
 }

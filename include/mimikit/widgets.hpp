@@ -129,6 +129,41 @@ struct SwitchOptions {
 //   ui::Switch({.on = wifi, .label = "Wi-Fi"})
 Element Switch(SwitchOptions options);
 
+// A key with the modifiers that are held with it, all others not.
+struct Shortcut {
+  bool control = false;
+  bool alt = false;
+  bool shift = false;
+  bool super = false;
+  // The character that the key types, in UTF-8, or "F1" to "F12". Letters are in lower case, and
+  // other characters as Shift makes them: Ctrl+Shift+K has "k", and Ctrl+Shift+= has "+" on a US
+  // keyboard.
+  std::string key{};
+
+  bool operator==(const Shortcut&) const = default;
+};
+
+struct ShortcutFieldOptions {
+  // The shortcut, shown and written; std::nullopt for none.
+  Signal<std::optional<Shortcut>> value{std::nullopt};
+  // Shown while it waits for the keys.
+  Prop<std::string> prompt{std::string("Press a shortcut")};
+  // Shown while there is no shortcut.
+  Prop<std::string> placeholder{};
+  // As for a Button.
+  Prop<bool> disabled{};
+};
+
+// A field that shows a shortcut, such as "Ctrl + Alt + K", and records another one: after a click,
+// Space or Enter, it takes the next key pressed with Ctrl, Alt or Super, or F1 to F12. It waits on
+// after other keys. Escape, Tab, a click elsewhere or a window that loses the focus end that and
+// change nothing. It only records: acting on the shortcut is up to the app. Keys that the window
+// system uses itself never arrive.
+//
+//   const ui::Signal<std::optional<ui::Shortcut>> open{ui::Shortcut{.control = true, .key = "k"}};
+//   ui::ShortcutField({.value = open})
+Element ShortcutField(ShortcutFieldOptions options);
+
 struct SliderOptions {
   // Where the knob is. Every move by the user sets it, and setting it moves the knob. A value
   // outside of the range is shown at the nearer end and left as it is.

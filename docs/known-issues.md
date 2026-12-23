@@ -154,6 +154,14 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Without a grab, a click into another app leaves the popup open.** It has one after a click or a key, except on a
   compositor that refuses it.
 
+## Shortcut fields
+
+- **A shortcut that the compositor uses cannot be recorded**, as its keys never arrive. keyboard-shortcuts-inhibit would
+  ask for them, but the user could then not leave the field with those keys either.
+- **Enter, Backspace, Delete and the arrows cannot be part of a shortcut**, as they have no character to name them by.
+- **A shortcut recorded in a Cyrillic layout has the Cyrillic letter**, not the Latin one of another layout.
+- **There are no shortcuts of the app**: a field records one, for a program that acts on it elsewhere.
+
 ## Context menus
 
 - **No submenus, shortcuts shown beside the labels, or menu bars.**

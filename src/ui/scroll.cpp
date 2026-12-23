@@ -57,7 +57,7 @@ class ScrollWidget : public Widget {
 
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
 
-  bool OnScroll(Point delta) override { return CanScroll(delta.y) && ScrollTo(offset_ + delta.y); }
+  bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
 
   bool CanScroll(float delta) const override {
     return std::abs(std::clamp(offset_ + delta, 0.0F, MaxOffset()) - offset_) > kLeastScroll;

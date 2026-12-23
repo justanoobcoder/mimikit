@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <utility>
 #include <vector>
 
 #include "mimikit/signal.hpp"
 #include "ui/painter.hpp"
+#include "ui/scrolling.hpp"
 #include "ui/tooltip.hpp"
 
 namespace mimikit {
@@ -344,7 +346,11 @@ void Root::AdvanceGlide() {
     return;
   }
   const auto now = Now();
-  const float at = glide_->way.At(now);
+  float at = glide_->way.At(now);
+  // No rest is left that is too small for the view to use, as those of many notches would add up.
+  if (std::abs(glide_->target - at) < 2 * kLeastScroll) {
+    at = glide_->target;
+  }
   // A step too small to be used is left for the next one.
   if (glide_->view->OnScroll({.y = at - glide_->done})) {
     glide_->done = at;

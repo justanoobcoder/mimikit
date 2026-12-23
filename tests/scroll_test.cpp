@@ -714,7 +714,7 @@ TEST_CASE("a notch of the wheel glides there, slowing down, and then nothing is 
   Turn(window, 1);
   CHECK(offset() == 0);
   const std::vector<float> seen = Glide(window, offset);
-  CHECK(seen.size() == 15);
+  CHECK(seen.size() == 14);  // Of 10 ms each. The last bit is taken in one step.
   CHECK(std::ranges::is_sorted(seen));
   CHECK(seen[0] > 5);
   CHECK(seen[0] < 48);
@@ -853,6 +853,44 @@ TEST_CASE("a drag of the scrollbar ends a glide") {
   const float dragged = offset();
   REQUIRE(dragged > 0);
   CHECK(Glide(window, offset).back() == dragged);
+}
+
+TEST_CASE("many glides there and back end where they started, whenever their frames come") {
+  std::optional<View> view;
+  SUBCASE("in a Scroll") { view.emplace(Boxes(100)); }
+  SUBCASE("in a ListView") {
+    view.emplace(ListView(
+                   std::vector<int>(1, 0), [](int item) { return item; },
+                   [](const Signal<int>&) { return Boxes(100); })
+                   .Take());
+  }
+  TestWindow window(std::move(view->element));
+  window.Paint();
+  constexpr int kNotches = 10;
+  for (int run = 0; run < 50; ++run) {
+    for (int i = 0; i < 2 * kNotches; ++i) {
+      Turn(window, i < kNotches ? 1 : -1);
+      // The first frame comes at another time after each notch.
+      window.host.now += std::chrono::microseconds(((run * 1009) + (i * 2741)) % 16667);
+      window.Paint();
+      for (int frame = 0; frame < 10; ++frame) {
+        window.host.now += std::chrono::microseconds(16667);
+        window.Paint();
+      }
+    }
+    CAPTURE(run);
+    REQUIRE_FALSE(view->widget->CanScroll(-48));
+  }
+}
+
+TEST_CASE("the slowest movements of the fingers add up") {
+  View view(Boxes(20));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  for (int i = 0; i < 256; ++i) {
+    Wheel(window, 1.0F / 256);
+  }
+  CHECK(view.offset() == 1);
 }
 
 }  // namespace

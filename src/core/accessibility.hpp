@@ -125,6 +125,7 @@ struct AccessibleAction {
     kSelect,        // Chooses an item of a list or a radio group.
     kSetSelection,  // Of the text, to `selection`.
     kReplaceText,   // Puts `text` in the place of `range`, as an edit by the user.
+    kSetText,       // Likewise, in the place of the whole text.
   };
 
   Kind kind = Kind::kClick;

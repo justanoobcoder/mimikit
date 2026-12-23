@@ -37,7 +37,8 @@ enum class LineMode : uint8_t {
 // becomes '\n', or a space in a document of one line. A preedit is always one line.
 //
 // Every function but ApplyEdit, SetText and AmendText first ends a composition by making the
-// preedit part of the document, where the user sees it. ReplaceRange may drop it instead.
+// preedit part of the document, where the user sees it. ReplaceRange and ReplaceAll may drop it
+// instead.
 class TextEditor {
  public:
   TextEditor() = default;
@@ -78,6 +79,8 @@ class TextEditor {
   // selected, but a cursor in the range or at its end goes to the end of `text`. The range is cut
   // to the document and to code points.
   void ReplaceRange(TextRange range, std::string_view text);
+  // The same for the whole document, with the preedit.
+  void ReplaceAll(std::string_view text);
   // Deletes the selection or, without one, up to where `motion` leads.
   void Delete(CaretMotion motion);
 

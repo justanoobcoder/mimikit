@@ -157,6 +157,9 @@ class Source final : public AccessibleSource {
     } else if (action.kind == AccessibleAction::Kind::kReplaceText) {
       text.text.replace(action.range.begin, action.range.end - action.range.begin, action.text);
       const size_t cursor = action.range.begin + action.text.size();
+    if (action.kind == AccessibleAction::Kind::kSetText) {
+      text = {.text = action.text};
+    }
       text.selection = {.cursor = cursor, .anchor = cursor};
     }
     if (on_perform) {

@@ -913,3 +913,22 @@ TEST_CASE("a ShortcutField records after a click by assistive technology") {
 
 }  // namespace
 }  // namespace mimikit
+TEST_CASE("setting the whole text drops what is being composed, also in an empty field") {
+  const Signal<std::string> value("");
+  TestWindow window(TextField({.value = value}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Press(window, 150, 15);
+  Release(window, 150, 15);
+  const AccessibleNode field = Get(window, Role::kTextField);
+  const auto compose = [&window] {
+    window.root.OnTextInput({.preedit = "ch", .preedit_cursor = TextRange{.begin = 2, .end = 2}});
+  };
+  compose();
+  CHECK(window.root.Perform(field.id, {.kind = Kind::kSetText, .text = "new"}));
+  CHECK(value.get() == "new");
+  compose();
+  CHECK(window.root.Perform(field.id, {.kind = Kind::kSetText, .text = ""}));
+  CHECK(value.get().empty());
+}
+

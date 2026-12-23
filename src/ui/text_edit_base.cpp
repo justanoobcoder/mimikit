@@ -102,13 +102,20 @@ void TextEditBase::Describe(AccessibleNode& node) const {
 }
 
 bool TextEditBase::OnAction(const AccessibleAction& action) {
-  const bool replaces = action.kind == AccessibleAction::Kind::kReplaceText;
-  if (!replaces && action.kind != AccessibleAction::Kind::kSetSelection) {
+  using Kind = AccessibleAction::Kind;
+  if (action.kind != Kind::kSetSelection && action.kind != Kind::kReplaceText &&
+      action.kind != Kind::kSetText) {
     return false;
   }
   // The editor ends a composition itself, as it knows where the offsets are then.
-  Apply(TextChangeCause::kOther, [this, &action, replaces] {
-    replaces ? editor_.ReplaceRange(action.range, action.text) : editor_.Select(action.selection);
+  Apply(TextChangeCause::kOther, [this, &action] {
+    if (action.kind == Kind::kSetSelection) {
+      editor_.Select(action.selection);
+    } else if (action.kind == Kind::kReplaceText) {
+      editor_.ReplaceRange(action.range, action.text);
+    } else {
+      editor_.ReplaceAll(action.text);
+    }
   });
   return true;
 }

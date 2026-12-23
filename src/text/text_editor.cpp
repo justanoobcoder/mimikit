@@ -268,6 +268,12 @@ void TextEditor::ReplaceRange(TextRange range, std::string_view text) {
           Kind::kAlone);
 }
 
+void TextEditor::ReplaceAll(std::string_view text) {
+  preedit_.clear();
+  preedit_cursor_.reset();
+  ReplaceRange({.begin = 0, .end = text_.size()}, text);
+}
+
 void TextEditor::Delete(CaretMotion motion) {
   FinishPreedit();
   TextRange range = selected_range();

@@ -1136,6 +1136,7 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     focused_->FinishEdit();  // As for a shortcut: the app may read the text now.
   }
   return list != nullptr ? list->OnItemAction(child, action) : widget->OnAction(action);
+    case Kind::kSetText:
 }
 
 }  // namespace mimikit

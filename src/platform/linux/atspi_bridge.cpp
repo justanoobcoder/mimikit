@@ -866,8 +866,9 @@ struct AtspiBridge::Handlers {
     if (sd_bus_message_read(call, "s", &text) <= 0) {
       return NoSuchText(error);
     }
-    const Target target = Of(data, call);
-    return Replace(call, data, target, {.begin = 0, .end = TextOf(target).text.size()}, text);
+    return ReplyBool(
+      call, Bridge(data).Perform(Of(data, call),
+                                 {.kind = AccessibleAction::Kind::kSetText, .text = text}));
   }
 
   static int InsertText(sd_bus_message* call, void* data, sd_bus_error* error) {

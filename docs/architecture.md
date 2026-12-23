@@ -197,10 +197,11 @@ window and popup to the platform, and says after each paint and each change of t
 - **The text of a `TextField`, `TextArea` or `Text`** can be read letter by letter, by the `WidgetText` that the widget is.
   It is the document without a preedit, though its letters are where they are shown, after the preedit too. A node only
   has a `text_revision`, a count of the changes of the text and the selection, so that making the tree copies no
-  documents.
+  document of a field. The text of a `Text` is its name too, and copied.
 - **The content of a password field is never told**, and neither is its length or that it changed: `accessible_text` of
   one is null.
-- **What changes a node must ask for a paint**, even if it looks the same, because the platform is told after one.
+- **What changes a node must be told**: the platform looks again after each paint, and `Widget::AccessibleChanged` tells it
+  of a change that does not show.
 
 ## Text
 

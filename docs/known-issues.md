@@ -75,6 +75,8 @@ In no order.
 - **No event tells that something moved** (`BoundsChanged`). A client that asks gets the right place.
 - **An app is lost to screen readers if only the registry restarts** (`at-spi2-registryd`), until accessibility is
   turned off and on or the app starts again.
+- **A very long `Text` is copied each time the tree is read**, as it is a name too: 0.4 ms with 100 kB, 4 ms with 1 MB
+  (release), only while assistive technology runs.
 - **Clients read one object at a time**, as there is no `org.a11y.atspi.Cache`. libatspi and Orca do without it.
 
 ## Layout and drawing

@@ -516,7 +516,7 @@ class ListRows {
   virtual std::string Text(std::size_t index) const = 0;
 };
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style);
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, Prop<bool> scrollbar);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -655,6 +655,12 @@ Element Box(BoxOptions options, Element child);
 // A thin line across a Column that stretches its children, which is the default.
 Element Separator();
 
+struct ScrollOptions {
+  // Whether the indicator is shown while the content does not fit. Hidden, it also leaves its strip
+  // to the content, and all other ways to scroll still work.
+  Prop<bool> scrollbar{true};
+};
+
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator
@@ -665,7 +671,9 @@ Element Separator();
 //
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.
-Element Scroll(Element child);
+//
+//   ui::Scroll(ui::Text(license), {.scrollbar = false})
+Element Scroll(Element child, ScrollOptions options = {});
 
 template <typename T, typename Key>
 struct ListOptions {
@@ -685,6 +693,8 @@ struct ListOptions {
   // often, so keep it cheap.
   std::function<bool(const T&)> selectable{};
   RowStyle row_style = RowStyle::kPlain;
+  // As for a Scroll.
+  Prop<bool> scrollbar{true};
 };
 
 namespace detail {
@@ -780,10 +790,11 @@ template <typename Items, typename KeyFunction, typename Builder,
 Element ListView(Items&& items, KeyFunction key, Builder builder,
                  ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
   const RowStyle row_style = options.row_style;
+  Prop<bool> scrollbar = options.scrollbar;
   return detail::MakeListView(
     std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
       std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),
-    row_style);
+    row_style, std::move(scrollbar));
 }
 
 // One choice of a context menu.

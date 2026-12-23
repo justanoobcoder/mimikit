@@ -1,5 +1,6 @@
 // The scrollbar of a Scroll and a ListView.
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <numeric>
@@ -332,6 +333,42 @@ TEST_CASE("a list that is emptied during a drag starts at the top when it is fil
   items.set(many);
   window.Paint();
   CHECK(Indicator(window.Paint()).y == top.y);
+}
+
+TEST_CASE("a hidden scrollbar is not painted, and leaves its strip to the content") {
+  const Signal<bool> shown{false};
+  Log log;
+  const auto control = [&log](float height) {
+    return Box({.height = height}, Element(std::make_unique<Control>(&log, "a")));
+  };
+  std::optional<Element> view;
+  SUBCASE("of a Scroll") { view.emplace(Scroll(control(400), {.scrollbar = shown})); }
+  SUBCASE("of a ListView") {
+    view.emplace(ListView(
+      std::vector<int>(1, 0), [](int item) { return item; },
+      [&control](const Signal<int>&) { return control(400); }, {.scrollbar = shown}));
+  }
+  TestWindow window(*std::move(view));
+  const auto pressed = [&] {
+    log.clear();
+    Press(window, kBar, 50);
+    Release(window, kBar, 50);
+    return std::ranges::contains(log, "a press");
+  };
+  CHECK(Indicator(window.Paint()) == Rect{});
+  CHECK(pressed());
+
+  shown.set(true);
+  CHECK(Indicator(window.Paint()).height > 0);
+  CHECK_FALSE(pressed());
+
+  // Also in the middle of a drag, which then ends.
+  Press(window, kBar, 90);
+  shown.set(false);
+  CHECK(Indicator(window.Paint()) == Rect{});
+  Move(window, kBar, 20);
+  Release(window, kBar, 20);
+  CHECK(pressed());
 }
 
 }  // namespace

@@ -57,6 +57,16 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
     {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
+void Scrollbar::set_shown(bool shown) {
+  shown_ = shown;
+  if (!shown) {
+    length_ = 0;
+    over_ = false;
+    drag_.reset();
+  }
+  view_.RequestPaint();
+}
+
 bool Scrollbar::Contains(Point point) const {
   const Rect& bounds = view_.bounds();
   return length_ > 0 && mimikit::Contains({.x = bounds.x + bounds.width - style::kScrollbarHitWidth,
@@ -117,6 +127,9 @@ void Scrollbar::OnHover(bool hovered) {
 }
 
 void Scrollbar::Paint(Painter& painter, float height, float offset) {
+  if (!shown_) {
+    return;
+  }
   const Rect& bounds = view_.bounds();
   const float hidden = height - bounds.height;
   if (!drag_) {

@@ -91,6 +91,7 @@ struct State {
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
   ui::Signal<bool> writing{false};
+  ui::Signal<bool> scrollbars{true};
   ui::FocusHandle search;
   Icons icons{};
 };
@@ -359,7 +360,8 @@ ui::Element Sidebar(const State& state) {
                               .hint = "/",
                               .focus = state.search}),
                Section(state, "ACCOUNTS", accounts, [state] { return Accounts(state); }),
-               Section(state, "MAILBOX", folders, [state] { return Folders(state); })));
+               Section(state, "MAILBOX", folders, [state] { return Folders(state); }),
+               ui::Switch({.on = state.scrollbars, .label = "Scrollbars"})));
 }
 
 ui::Element Mark(const Message& message) {
@@ -432,7 +434,8 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                             {.selected = state.message,
                              .text = [](const Entry& entry) { return entry.message.from; },
                              .selectable = [](const Entry& entry) { return entry.id > 0; },
-                             .row_style = ui::RowStyle::kRounded}))));
+                             .row_style = ui::RowStyle::kRounded,
+                             .scrollbar = state.scrollbars}))));
 }
 
 // A button without a label, which its tooltip names.
@@ -477,13 +480,15 @@ ui::Element Reader(const State& state, const std::vector<Entry>& entries) {
                ui::Text("No conversation selected", {.color = ui::ThemeColor::kSecondaryText})));
            }),
     ui::If([none] { return !none.get(); },
-           [message] {
-             return ui::Grow(ui::Scroll(ui::Column(
-               {.gap = 12, .padding = 28},
-               ui::Text([message] { return message.get().subject; }, {.size = 22, .weight = 700}),
-               ui::Text([message] { return message.get().from; },
-                        {.color = ui::ThemeColor::kSecondaryText}),
-               ui::Text([message] { return message.get().text; }))));
+           [message, scrollbars = state.scrollbars] {
+             return ui::Grow(ui::Scroll(
+               ui::Column(
+                 {.gap = 12, .padding = 28},
+                 ui::Text([message] { return message.get().subject; }, {.size = 22, .weight = 700}),
+                 ui::Text([message] { return message.get().from; },
+                          {.color = ui::ThemeColor::kSecondaryText}),
+                 ui::Text([message] { return message.get().text; })),
+               {.scrollbar = scrollbars}));
            }));
 }
 

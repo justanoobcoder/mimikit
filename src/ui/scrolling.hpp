@@ -45,6 +45,8 @@ class Scrollbar {
   // `view` is the widget that has the scrollbar, whose bounds it is in.
   explicit Scrollbar(Widget& view) : view_(view) {}
 
+  // Whether to show it at all. A hidden one takes no pointer either; it is shown at first.
+  void set_shown(bool shown);
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
   // content fit when it was last painted.
   bool Contains(Point point) const;
@@ -70,6 +72,7 @@ class Scrollbar {
   void SetOver(bool over);
 
   Widget& view_;
+  bool shown_ = true;
   // Of the indicator, as painted or dragged.
   float way_ = 0;
   float length_ = 0;  // 0 if the content fits.

@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "core/input.hpp"
+#include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
@@ -38,7 +40,8 @@ constexpr float kRebaseStep = 120;
 // anchor, the first row in view. All else is placed from there.
 class ListWidget : public Widget {
  public:
-  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style)
+  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style,
+             Prop<bool> scrollbar)
       : Widget(Role::kList), rows_(std::move(rows)), menu_(menu), style_(style) {
     if (rows_->is_constant()) {
       rows_->Update();
@@ -48,6 +51,7 @@ class ListWidget : public Widget {
     if (rows_->selectable()) {
       selected_effect_.emplace([this] { FollowSelected(); });
     }
+    Follow(scrollbar_effect_, std::move(scrollbar), [this](bool shown) { bar_.set_shown(shown); });
   }
 
   Point scroll_offset() const override { return {.y = offset_}; }
@@ -785,20 +789,22 @@ class ListWidget : public Widget {
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> items_effect_;
   std::optional<Effect> selected_effect_;
+  std::optional<Effect> scrollbar_effect_;
 };
 
 }  // namespace
 
 namespace detail {
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style) {
-  return Element(std::make_unique<ListWidget>(std::move(rows), false, row_style));
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, Prop<bool> scrollbar) {
+  return Element(
+    std::make_unique<ListWidget>(std::move(rows), false, row_style, std::move(scrollbar)));
 }
 
 }  // namespace detail
 
 Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
-  return Element(std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain));
+  return Element(std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, true));
 }
 
 }  // namespace mimikit

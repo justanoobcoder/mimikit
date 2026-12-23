@@ -4,7 +4,9 @@
 #include <utility>
 
 #include "core/input.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/widget.hpp"
 
@@ -14,7 +16,11 @@ namespace {
 // Its child is arranged as if not scrolled; the offset is applied when painting and hit testing.
 class ScrollWidget : public Widget {
  public:
-  explicit ScrollWidget(Element child) : Widget(Role::kGroup) { Append(std::move(child).Take()); }
+  ScrollWidget(Element child, ScrollOptions options) : Widget(Role::kGroup) {
+    Append(std::move(child).Take());
+    Follow(scrollbar_effect_, std::move(options.scrollbar),
+           [this](bool shown) { bar_.set_shown(shown); });
+  }
 
   Point scroll_offset() const override { return {.y = offset_}; }
   bool clips_children() const override { return true; }
@@ -122,10 +128,14 @@ class ScrollWidget : public Widget {
   float content_height_ = 0;  // As last arranged.
   bool ring_ = false;
   Scrollbar bar_{*this};
+  // Last, so that it stops before what it uses is destroyed.
+  std::optional<Effect> scrollbar_effect_;
 };
 
 }  // namespace
 
-Element Scroll(Element child) { return Element(std::make_unique<ScrollWidget>(std::move(child))); }
+Element Scroll(Element child, ScrollOptions options) {
+  return Element(std::make_unique<ScrollWidget>(std::move(child), std::move(options)));
+}
 
 }  // namespace mimikit

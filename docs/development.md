@@ -110,7 +110,7 @@ Try `demo/inbox` at scale 1 and 1.25: `/` goes to the search from anywhere, a li
 once there; Ctrl+N opens a dialog; the arrow keys pass over the headings; the pointer is a hand over buttons and rows,
 and an arrow over headings, the scrollbar and disabled buttons. Scroll its 568 messages with the wheel, a touchpad, the
 scrollbar, Page Down and End; every fifth of the older ones is long enough to scroll beside the list too. The wheel must
-glide, and the touchpad follow the fingers.
+glide, and the touchpad follow the fingers. The switch at the left hides the scrollbars.
 
 ## Input methods
 

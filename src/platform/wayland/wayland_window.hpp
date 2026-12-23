@@ -130,6 +130,7 @@ class WaylandWindow final : public PlatformWindow {
   wl_display* const display_;
   WaylandSeat* const seat_;            // UI thread only.
   WaylandClipboard* const clipboard_;  // UI thread only.
+  std::string title_;                  // Empty for a popup.
   AtspiBridge* const accessibility_;   // UI thread only.
   ConfigureGate* const gate_;          // UI thread only.
   // Set while the window is made and constant afterwards, so both threads may use them. A window

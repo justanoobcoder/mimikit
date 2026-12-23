@@ -40,8 +40,9 @@ class AtspiBridge {
   void set_app_name(std::string name) { app_name_ = std::move(name); }
 
   // Has `source` tell what is in `window`, which is only a name for it here, or nobody if it is
-  // null. Not used within this call, nor after another one for the window.
-  void SetSource(const void* window, AccessibleSource* source, bool popup);
+  // null. Not used within this call, nor after another one for the window. `title` names the window
+  // if the source does not.
+  void SetSource(const void* window, AccessibleSource* source, bool popup, std::string title);
   // What the source of `window` tells may have changed.
   void Changed(const void* window);
   // Reads what changed and tells it. To be called at the end of events and tasks.
@@ -59,6 +60,7 @@ class AtspiBridge {
     const void* key = nullptr;
     AccessibleSource* source = nullptr;
     bool popup = false;
+    std::string title{};
     bool changed = true;
     // As it was last read and told. Empty until the first time.
     std::optional<AtspiTree> tree{};

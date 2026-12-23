@@ -677,7 +677,8 @@ std::string AtspiBridge::name() const {
   return app_name_.empty() ? program_invocation_short_name : app_name_;
 }
 
-void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool popup) {
+void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool popup,
+                            std::string title) {
   const auto known = std::ranges::find(windows_, window, &Window::key);
   if (known != windows_.end()) {
     if (known->source == source) {
@@ -688,7 +689,11 @@ void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool p
   if (source == nullptr) {
     return;
   }
-  windows_.push_back({.number = ++last_window_, .key = window, .source = source, .popup = popup});
+  windows_.push_back({.number = ++last_window_,
+                      .key = window,
+                      .source = source,
+                      .popup = popup,
+                      .title = std::move(title)});
   if (!std::exchange(started_, true)) {
     status_ = AccessibilityStatus::Open();
   }
@@ -873,7 +878,11 @@ void AtspiBridge::Flush() {
     if (!std::exchange(window.changed, false)) {
       continue;
     }
-    AtspiTree tree(window.source->GetAccessibleTree(), window.popup);
+    AccessibleTree content = window.source->GetAccessibleTree();
+    if (!content.nodes.empty() && content.nodes[0].name.empty()) {
+      content.nodes[0].name = window.title;
+    }
+    AtspiTree tree(std::move(content), window.popup);
     if (!window.tree) {
       const std::string& name = tree.nodes()[0].name;
       EmitRootChild("add", i, window.number);

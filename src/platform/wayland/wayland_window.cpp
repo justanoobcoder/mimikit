@@ -78,7 +78,7 @@ std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::CreatePopup(
 }
 
 WaylandWindow::~WaylandWindow() {
-  accessibility_->SetSource(this, nullptr, is_popup());
+  accessibility_->SetSource(this, nullptr, is_popup(), {});
   clipboard_->CancelPaste(this);
   seat_->RemoveWindow(this);
   std::erase(gate_->waiting, this);
@@ -150,7 +150,8 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   }
   xdg_toplevel_add_listener(toplevel_.get(), &kToplevelListener, this);
   xdg_toplevel_set_app_id(toplevel_.get(), options.app_id.c_str());
-  xdg_toplevel_set_title(toplevel_.get(), options.title.c_str());
+  title_ = options.title;
+  xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
   if (options.min_size != Size{}) {
     const LogicalSize least = ToLogicalSize(options.min_size);
     xdg_toplevel_set_min_size(toplevel_.get(), least.width, least.height);
@@ -255,7 +256,7 @@ void WaylandWindow::TextInputChanged(TextChangeCause cause) {
 }
 
 void WaylandWindow::SetAccessibleSource(AccessibleSource* source) {
-  accessibility_->SetSource(this, source, is_popup());
+  accessibility_->SetSource(this, source, is_popup(), title_);
 }
 
 void WaylandWindow::AccessibleChanged() { accessibility_->Changed(this); }

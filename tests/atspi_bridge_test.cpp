@@ -145,12 +145,13 @@ class Source final : public AccessibleSource {
   mutable int reads = 0;
 };
 
-// A window with a button, a slider, and a list of two rows, of which the second is selected.
+// A window without a name, as the platform has that, with a button, a slider, and a list of two
+// rows, of which the second is selected.
 AccessibleTree SampleTree() {
   const AccessibleStates shown{.visible = true};
   AccessibleTree tree;
   tree.nodes = {
-    {.role = Role::kWindow, .name = "Mail", .bounds = {0, 0, 300, 200}},
+    {.role = Role::kWindow, .bounds = {0, 0, 300, 200}},
     {.id = {.widget = 7},
      .parent = 0,
      .role = Role::kButton,
@@ -196,8 +197,8 @@ struct App {
     auto created = CreateWaylandPlatform();
     REQUIRE(created);
     platform = std::move(*created);
-    auto made =
-      platform->CreateWindow({.app_id = "dev.example.mail", .size = {300, 200}}, &delegate);
+    auto made = platform->CreateWindow(
+      {.app_id = "dev.example.mail", .title = "Mail", .size = {300, 200}}, &delegate);
     REQUIRE(made);
     window = std::move(*made);
     source.tree = SampleTree();
@@ -553,11 +554,11 @@ TEST_CASE("the focus goes from one window to another") {
   app.Show();
   Delegate delegate;
   Source other;
-  auto made = app.platform->CreateWindow({.size = {100, 100}}, &delegate);
+  auto made = app.platform->CreateWindow({.title = "Second", .size = {100, 100}}, &delegate);
   REQUIRE(made);
   const std::unique_ptr<PlatformWindow> second = std::move(*made);
   app.registry->events.clear();
-  other.tree = {.nodes = {{.role = Role::kWindow, .name = "Second"}}, .active = true};
+  other.tree = {.nodes = {{.role = Role::kWindow}}, .active = true};
   second->SetAccessibleSource(&other);
   app.source.tree.active = false;
   app.Change();

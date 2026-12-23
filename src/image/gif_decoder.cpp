@@ -258,7 +258,7 @@ void GifReader::Rewind() {
   canvas_.clear();
   drawn_ = {};
   disposal_ = Disposal::kKeep;
-  saved_ = {};
+  saved_ = std::vector<uint8_t>();  // Unlike `= {}`, frees it.
 }
 
 std::expected<std::optional<std::chrono::milliseconds>, Error> GifReader::Next() {
@@ -316,8 +316,8 @@ std::expected<std::vector<uint8_t>, Error> GifReader::TakeFirstImage() {
   if (const auto drawn = Next(); !drawn) {
     return std::unexpected(drawn.error());
   }
-  compressed_ = {};
-  indices_ = {};
+  compressed_ = std::vector<uint8_t>();  // Unlike `= {}`, frees it.
+  indices_ = std::vector<uint8_t>();     // Unlike `= {}`, frees it.
   return std::move(canvas_);
 }
 
@@ -372,7 +372,7 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   if (disposal_ == Disposal::kRestore && !still_) {
     Save(drawn_);
   } else {
-    saved_ = {};
+    saved_ = std::vector<uint8_t>();  // Unlike `= {}`, frees it.
   }
   Draw(frame, palette);
   return {};

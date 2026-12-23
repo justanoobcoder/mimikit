@@ -1,5 +1,6 @@
 #include "app/app_core.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -54,12 +55,14 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   // Ends after the window is in the list.
   const Batch batch;
   const uint64_t id = ++last_window_id_;
+  const Size size{.width = std::max(options.size.width, options.min_size.width),
+                  .height = std::max(options.size.height, options.min_size.height)};
   auto host = std::make_unique<WindowHost>(*this, id);
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
   auto window = Window::Create(*platform_, *render_thread_,
                                {.app_id = options_.id,
                                 .title = std::move(options.title),
-                                .size = options.size,
+                                .size = size,
                                 .min_size = options.min_size},
                                CallbacksFor(id));
   if (!window) {

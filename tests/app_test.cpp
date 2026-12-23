@@ -235,6 +235,12 @@ TEST_CASE("a text field reaches its window, and what the window sends reaches th
   CHECK(log.empty());
 }
 
+TEST_CASE("a window does not open smaller than its smallest size") {
+  const Fixture f;
+  f.app->OpenWindow({.size = {100, 500}, .min_size = {300, 200}}, [] { return Text("a"); });
+  CHECK(f.platform->windows().front().size == Size{300, 500});
+}
+
 TEST_CASE("Run ends when the last window has closed") {
   Fixture f;
   f.Open();

@@ -110,8 +110,9 @@ struct AppOptions {
   // Of all windows. A signal, computed or function is followed.
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
   // The color of what is on, selected, focused or most important, in both schemes: ThemeColor::
-  // kAccent. What is drawn on it becomes black or white. Its alpha is ignored. Without it, the
-  // accent is blue.
+  // kAccent. What is drawn on it becomes black or white. Its alpha is ignored. It should stand
+  // out from the light and the dark background; a function can give one for each scheme. Without
+  // it, the accent is blue.
   Prop<std::optional<Color>> accent{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
@@ -121,8 +122,8 @@ struct WindowOptions {
   std::string title{};
   // Used when the window system lets the window choose. A tiling compositor does not.
   Size size{.width = 640, .height = 480};
-  // The user cannot make the window smaller, as far as the window system allows. 0 for no limit. A
-  // tiling compositor may still do so.
+  // The window does not open smaller, and the user cannot make it so, as far as the window system
+  // allows. 0 for no limit. A tiling compositor may still do so.
   Size min_size{};
 };
 

@@ -42,7 +42,7 @@ class AnimationPlayer : public std::enable_shared_from_this<AnimationPlayer> {
   AnimationPlayer& operator=(const AnimationPlayer&) = delete;
 
   // Whether no frame has come and none will, so that the still image is all there is to show.
-  bool gave_up() const { return over_ && !current_ && !next_; }
+  bool gave_up() const { return over_ && !current_; }
 
   // Returns the frame for `now`, for a widget that is being painted. Once the current frame has
   // been shown for its duration, the next one takes its place, one at a time: after a pause the

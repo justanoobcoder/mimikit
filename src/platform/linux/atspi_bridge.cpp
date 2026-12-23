@@ -25,10 +25,13 @@
 #include <systemd/sd-bus.h>
 
 #include "core/accessibility.hpp"
+#include "core/text_input.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/linux/accessibility_status.hpp"
+#include "platform/linux/atspi_text.hpp"
 #include "platform/linux/atspi_tree.hpp"
 #include "platform/linux/session_bus.hpp"
+#include "text/unicode.hpp"
 
 namespace mimikit {
 namespace {
@@ -572,6 +575,327 @@ struct AtspiBridge::Handlers {
                  : Fail(error, "there is no such child");
   }
 
+  // org.a11y.atspi.Text and EditableText. All of it is about the text as it is now, which may be
+  // newer than the tree, so that no offset is wrong when it comes to the source.
+
+  static AccessibleId IdOf(const Target& target) {
+    return target.window->tree->nodes()[target.node].id;
+  }
+
+  // Returns the text of a node, empty if it is gone by now.
+  static AccessibleText TextOf(const Target& target) {
+    AccessibleText content =
+      target.window->source->GetAccessibleText(IdOf(target)).value_or(AccessibleText{});
+    for (size_t* offset : {&content.selection.cursor, &content.selection.anchor}) {
+      *offset = FloorCodePoint(content.text, std::min(*offset, content.text.size()));
+    }
+    return content;
+  }
+
+  static int32_t CharacterAt(std::string_view text, size_t offset) {
+    return static_cast<int32_t>(CountCharacters(text.substr(0, offset)));
+  }
+
+  // Reads the character of a call and returns its offset. Empty if there is no such character.
+  static std::optional<size_t> ReadOffset(sd_bus_message* call, std::string_view text) {
+    int32_t character = 0;
+    return sd_bus_message_read(call, "i", &character) > 0 ? OffsetOfCharacter(text, character)
+                                                          : std::nullopt;
+  }
+
+  // Reads two characters. -1 as the second is the end of the text, and so is what is past it, as
+  // the text may have become shorter meanwhile. Empty if they are negative or in the wrong order.
+  static std::optional<TextRange> ReadRange(sd_bus_message* call, std::string_view text) {
+    int32_t begin = 0;
+    int32_t end = 0;
+    if (sd_bus_message_read(call, "ii", &begin, &end) <= 0 || begin < 0 || end < -1 ||
+        (end >= 0 && end < begin)) {
+      return std::nullopt;
+    }
+    return TextRange{.begin = OffsetOfCharacter(text, begin).value_or(text.size()),
+                     .end = OffsetOfCharacter(text, end).value_or(text.size())};
+  }
+
+  static std::string CutOut(std::string_view text, TextRange range) {
+    std::string piece(text.substr(range.begin, range.end - range.begin));
+    MakeValid(piece);
+    return piece;
+  }
+
+  static int NoSuchText(sd_bus_error* error) { return Fail(error, "there is no such text"); }
+
+  static int CountText(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                       const char* /*property*/, sd_bus_message* reply, void* data,
+                       sd_bus_error* /*error*/) {
+    const AccessibleText content = TextOf(Of(data, path));
+    return sd_bus_message_append(reply, "i", CharacterAt(content.text, content.text.size()));
+  }
+
+  static int GetCaret(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                      const char* /*property*/, sd_bus_message* reply, void* data,
+                      sd_bus_error* /*error*/) {
+    const AccessibleText content = TextOf(Of(data, path));
+    return sd_bus_message_append(reply, "i", CharacterAt(content.text, content.selection.cursor));
+  }
+
+  static int GetSubstring(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::string text = TextOf(Of(data, call)).text;
+    const std::optional<TextRange> range = ReadRange(call, text);
+    return range ? sd_bus_reply_method_return(call, "s", CutOut(text, *range).c_str())
+                 : NoSuchText(error);
+  }
+
+  static int GetCharacter(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::string text = TextOf(Of(data, call)).text;
+    const std::optional<size_t> offset = ReadOffset(call, text);
+    if (!offset) {
+      return NoSuchText(error);
+    }
+    const DecodedText decoded = DecodeUtf8(std::string_view(text).substr(*offset, 4));
+    const char32_t code_point = decoded.code_points.empty() ? 0 : decoded.code_points[0];
+    return sd_bus_reply_method_return(call, "i", static_cast<int32_t>(code_point));
+  }
+
+  static TextRange PieceOf(const Target& target, std::string_view text, size_t offset,
+                           AtspiGranularity granularity) {
+    if (granularity != AtspiGranularity::kLine) {
+      return PieceAt(text, offset, granularity);
+    }
+    const TextRange line = target.window->source->GetAccessibleLine(IdOf(target), offset);
+    const bool good = line.begin <= offset && offset <= line.end && line.end <= text.size();
+    return good ? line : TextRange{.begin = offset, .end = offset};
+  }
+
+  static int ReplyPiece(sd_bus_message* call, std::string_view text, TextRange piece) {
+    return sd_bus_reply_method_return(call, "sii", CutOut(text, piece).c_str(),
+                                      CharacterAt(text, piece.begin), CharacterAt(text, piece.end));
+  }
+
+  static int GetStringAtOffset(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::string text = TextOf(target).text;
+    const std::optional<size_t> offset = ReadOffset(call, text);
+    uint32_t granularity = 0;
+    if (!offset || sd_bus_message_read(call, "u", &granularity) <= 0 ||
+        granularity > static_cast<uint32_t>(AtspiGranularity::kParagraph)) {
+      return NoSuchText(error);
+    }
+    return ReplyPiece(call, text,
+                      PieceOf(target, text, *offset, static_cast<AtspiGranularity>(granularity)));
+  }
+
+  // The deprecated GetTextBeforeOffset, GetTextAtOffset and GetTextAfterOffset, which Orca does not
+  // use. They take an AtspiTextBoundaryType, which tells whether a piece begins at a start or at an
+  // end. Here it always begins at a start.
+  static int GetTextNearOffset(sd_bus_message* call, void* data, sd_bus_error* error) {
+    constexpr std::array kGranularities{
+      AtspiGranularity::kCharacter, AtspiGranularity::kWord,     AtspiGranularity::kWord,
+      AtspiGranularity::kSentence,  AtspiGranularity::kSentence, AtspiGranularity::kLine,
+      AtspiGranularity::kLine,
+    };
+    const Target target = Of(data, call);
+    const std::string text = TextOf(target).text;
+    const std::optional<size_t> offset = ReadOffset(call, text);
+    uint32_t type = 0;
+    if (!offset || sd_bus_message_read(call, "u", &type) <= 0 || type >= kGranularities.size()) {
+      return NoSuchText(error);
+    }
+    TextRange piece = PieceOf(target, text, *offset, kGranularities[type]);
+    const std::string_view method = sd_bus_message_get_member(call);
+    if (method == "GetTextAfterOffset") {
+      piece = PieceOf(target, text, piece.end, kGranularities[type]);
+    } else if (method == "GetTextBeforeOffset") {
+      piece = piece.begin == 0 ? TextRange{}
+                               : PieceOf(target, text, FloorCodePoint(text, piece.begin - 1),
+                                         kGranularities[type]);
+    }
+    return ReplyPiece(call, text, piece);
+  }
+
+  // Nothing is told of colors and fonts: the whole text is one run without attributes.
+  static int GetTextAttributes(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::string text = TextOf(Of(data, call)).text;
+    return ReadOffset(call, text)
+             ? sd_bus_reply_method_return(call, "a{ss}ii", 0, 0, CharacterAt(text, text.size()))
+             : NoSuchText(error);
+  }
+
+  static int GetDefaultTextAttributes(sd_bus_message* call, void* /*data*/,
+                                      sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "a{ss}", 0);
+  }
+
+  static int GetTextAttribute(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "s", "");
+  }
+
+  // Replies with the place of `range`, relative to what the call says next.
+  static int ReplyTextBounds(sd_bus_message* call, const Target& target, TextRange range,
+                             sd_bus_error* error) {
+    const std::optional<Point> origin = ReadOrigin(call, target);
+    if (!origin) {
+      return Fail(error, "there is no such coordinate type");
+    }
+    const Rect bounds = target.window->source->GetAccessibleTextBounds(IdOf(target), range);
+    if (bounds == Rect{}) {
+      return sd_bus_reply_method_return(call, "iiii", 0, 0, 0, 0);
+    }
+    return sd_bus_reply_method_return(call, "iiii", ToInt(bounds.x - origin->x),
+                                      ToInt(bounds.y - origin->y), ToInt(bounds.width),
+                                      ToInt(bounds.height));
+  }
+
+  static int GetCharacterExtents(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::string text = TextOf(target).text;
+    const std::optional<size_t> offset = ReadOffset(call, text);
+    return offset ? ReplyTextBounds(call, target,
+                                    PieceAt(text, *offset, AtspiGranularity::kCharacter), error)
+                  : NoSuchText(error);
+  }
+
+  static int GetRangeExtents(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<TextRange> range = ReadRange(call, TextOf(target).text);
+    return range ? ReplyTextBounds(call, target, *range, error) : NoSuchText(error);
+  }
+
+  static int GetOffsetAtPoint(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<Point> point = ReadPoint(call, target);
+    if (!point) {
+      return Fail(error, "there is no such coordinate type");
+    }
+    const std::optional<size_t> offset =
+      target.window->source->GetAccessibleOffsetAt(IdOf(target), *point);
+    return sd_bus_reply_method_return(call, "i",
+                                      offset ? CharacterAt(TextOf(target).text, *offset) : -1);
+  }
+
+  // Nobody is known to ask for them.
+  static int GetBoundedRanges(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "a(iisv)", 0);
+  }
+
+  static TextRange SelectedIn(const AccessibleText& content) {
+    const auto [begin, end] = std::minmax(content.selection.cursor, content.selection.anchor);
+    return {.begin = begin, .end = end};
+  }
+
+  // Reads the number of a selection, of which there is one or none, and returns that.
+  static std::optional<TextRange> ReadSelection(sd_bus_message* call,
+                                                const AccessibleText& content) {
+    const TextRange selected = SelectedIn(content);
+    return ReadIndex(call, selected.begin != selected.end ? 1 : 0) ? std::optional(selected)
+                                                                   : std::nullopt;
+  }
+
+  static int CountSelections(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const TextRange selected = SelectedIn(TextOf(Of(data, call)));
+    return sd_bus_reply_method_return(call, "i", selected.begin != selected.end ? 1 : 0);
+  }
+
+  static int GetSelection(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const AccessibleText content = TextOf(Of(data, call));
+    const std::optional<TextRange> selected = ReadSelection(call, content);
+    return selected
+             ? sd_bus_reply_method_return(call, "ii", CharacterAt(content.text, selected->begin),
+                                          CharacterAt(content.text, selected->end))
+             : Fail(error, "there is no such selection");
+  }
+
+  static int Select(sd_bus_message* call, void* data, const Target& target, size_t anchor,
+                    size_t cursor) {
+    return ReplyBool(
+      call, Bridge(data).Perform(target, {.kind = AccessibleAction::Kind::kSetSelection,
+                                          .selection = {.cursor = cursor, .anchor = anchor}}));
+  }
+
+  static int SetCaret(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<size_t> offset = ReadOffset(call, TextOf(target).text);
+    return offset ? Select(call, data, target, *offset, *offset) : NoSuchText(error);
+  }
+
+  static int AddSelection(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const AccessibleText content = TextOf(target);
+    const std::optional<TextRange> range = ReadRange(call, content.text);
+    if (!range) {
+      return NoSuchText(error);
+    }
+    const TextRange selected = SelectedIn(content);
+    return selected.begin == selected.end ? Select(call, data, target, range->begin, range->end)
+                                          : ReplyBool(call, false);
+  }
+
+  static int RemoveSelection(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const AccessibleText content = TextOf(target);
+    const size_t cursor = content.selection.cursor;
+    return ReadSelection(call, content) ? Select(call, data, target, cursor, cursor)
+                                        : Fail(error, "there is no such selection");
+  }
+
+  static int SetSelection(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const AccessibleText content = TextOf(target);
+    if (!ReadSelection(call, content)) {
+      return Fail(error, "there is no such selection");
+    }
+    const std::optional<TextRange> range = ReadRange(call, content.text);
+    return range ? Select(call, data, target, range->begin, range->end) : NoSuchText(error);
+  }
+
+  // Shows the node, but does not scroll in it.
+  static int ScrollSubstringTo(sd_bus_message* call, void* data, sd_bus_error* error) {
+    return ReadRange(call, TextOf(Of(data, call)).text) ? ScrollTo(call, data, error)
+                                                        : NoSuchText(error);
+  }
+
+  static int Replace(sd_bus_message* call, void* data, const Target& target, TextRange range,
+                     std::string text) {
+    return ReplyBool(call,
+                     Bridge(data).Perform(target, {.kind = AccessibleAction::Kind::kReplaceText,
+                                                   .range = range,
+                                                   .text = std::move(text)}));
+  }
+
+  static int SetText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const char* text = nullptr;
+    if (sd_bus_message_read(call, "s", &text) <= 0) {
+      return NoSuchText(error);
+    }
+    const Target target = Of(data, call);
+    return Replace(call, data, target, {.begin = 0, .end = TextOf(target).text.size()}, text);
+  }
+
+  static int InsertText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<size_t> offset = ReadOffset(call, TextOf(target).text);
+    const char* added = nullptr;
+    int32_t length = 0;  // In bytes, unlike all else. Negative for the whole text.
+    if (!offset || sd_bus_message_read(call, "si", &added, &length) <= 0) {
+      return NoSuchText(error);
+    }
+    std::string_view text = added;
+    if (length >= 0) {
+      text = text.substr(0, FloorCodePoint(text, static_cast<size_t>(length)));
+    }
+    return Replace(call, data, target, {.begin = *offset, .end = *offset}, std::string(text));
+  }
+
+  static int DeleteText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<TextRange> range = ReadRange(call, TextOf(target).text);
+    return range ? Replace(call, data, target, *range, "") : NoSuchText(error);
+  }
+
+  // The only one that cannot answer that it did nothing.
+  static int CopyText(sd_bus_message* /*call*/, void* /*data*/, sd_bus_error* error) {
+    return sd_bus_error_set(error, SD_BUS_ERROR_NOT_SUPPORTED, "the clipboard cannot be used");
+  }
+
   // Clients ask every application for its cache, and do without one after this error only: another
   // one makes libatspi print a warning.
   static int RefuseCache(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
@@ -586,6 +910,8 @@ struct AtspiBridge::Handlers {
   static const sd_bus_vtable kActionTable[];
   static const sd_bus_vtable kValueTable[];
   static const sd_bus_vtable kSelectionTable[];
+  static const sd_bus_vtable kTextTable[];
+  static const sd_bus_vtable kEditableTextTable[];
 };
 
 const sd_bus_vtable AtspiBridge::Handlers::kAccessibleTable[] = {
@@ -682,6 +1008,49 @@ const sd_bus_vtable AtspiBridge::Handlers::kSelectionTable[] = {
   SD_BUS_VTABLE_END,
 };
 
+const sd_bus_vtable AtspiBridge::Handlers::kTextTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("CharacterCount", "i", &CountText, 0, 0),
+  SD_BUS_PROPERTY("CaretOffset", "i", &GetCaret, 0, 0),
+  SD_BUS_METHOD("GetStringAtOffset", "iu", "sii", &GetStringAtOffset, 0),
+  SD_BUS_METHOD("GetText", "ii", "s", &GetSubstring, 0),
+  SD_BUS_METHOD("SetCaretOffset", "i", "b", &SetCaret, 0),
+  SD_BUS_METHOD("GetTextBeforeOffset", "iu", "sii", &GetTextNearOffset, 0),
+  SD_BUS_METHOD("GetTextAtOffset", "iu", "sii", &GetTextNearOffset, 0),
+  SD_BUS_METHOD("GetTextAfterOffset", "iu", "sii", &GetTextNearOffset, 0),
+  SD_BUS_METHOD("GetCharacterAtOffset", "i", "i", &GetCharacter, 0),
+  SD_BUS_METHOD("GetAttributeValue", "is", "s", &GetTextAttribute, 0),
+  SD_BUS_METHOD("GetAttributes", "i", "a{ss}ii", &GetTextAttributes, 0),
+  SD_BUS_METHOD("GetDefaultAttributes", "", "a{ss}", &GetDefaultTextAttributes, 0),
+  SD_BUS_METHOD("GetCharacterExtents", "iu", "iiii", &GetCharacterExtents, 0),
+  SD_BUS_METHOD("GetOffsetAtPoint", "iiu", "i", &GetOffsetAtPoint, 0),
+  SD_BUS_METHOD("GetNSelections", "", "i", &CountSelections, 0),
+  SD_BUS_METHOD("GetSelection", "i", "ii", &GetSelection, 0),
+  SD_BUS_METHOD("AddSelection", "ii", "b", &AddSelection, 0),
+  SD_BUS_METHOD("RemoveSelection", "i", "b", &RemoveSelection, 0),
+  SD_BUS_METHOD("SetSelection", "iii", "b", &SetSelection, 0),
+  SD_BUS_METHOD("GetRangeExtents", "iiu", "iiii", &GetRangeExtents, 0),
+  SD_BUS_METHOD("GetBoundedRanges", "iiiiuuu", "a(iisv)", &GetBoundedRanges, 0),
+  SD_BUS_METHOD("GetAttributeRun", "ib", "a{ss}ii", &GetTextAttributes, 0),
+  SD_BUS_METHOD("GetDefaultAttributeSet", "", "a{ss}", &GetDefaultTextAttributes, 0),
+  SD_BUS_METHOD("ScrollSubstringTo", "iiu", "b", &ScrollSubstringTo, 0),
+  SD_BUS_METHOD("ScrollSubstringToPoint", "iiuii", "b", &Refuse, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kEditableTextTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_METHOD("SetTextContents", "s", "b", &SetText, 0),
+  SD_BUS_METHOD("InsertText", "isi", "b", &InsertText, 0),
+  SD_BUS_METHOD("CopyText", "ii", "", &CopyText, 0),
+  SD_BUS_METHOD("CutText", "ii", "b", &Refuse, 0),
+  SD_BUS_METHOD("DeleteText", "ii", "b", &DeleteText, 0),
+  SD_BUS_METHOD("PasteText", "i", "b", &Refuse, 0),
+  SD_BUS_VTABLE_END,
+};
+
 std::string AtspiBridge::name() const {
   return app_name_.empty() ? program_invocation_short_name : app_name_;
 }
@@ -729,6 +1098,8 @@ void AtspiBridge::Connect(const std::string& address) {
       !offer(kAtspiComponent, Handlers::kComponentTable) ||
       !offer(kAtspiAction, Handlers::kActionTable) || !offer(kAtspiValue, Handlers::kValueTable) ||
       !offer(kAtspiSelection, Handlers::kSelectionTable) ||
+      !offer(kAtspiText, Handlers::kTextTable) ||
+      !offer(kAtspiEditableText, Handlers::kEditableTextTable) ||
       sd_bus_add_object(bus_->get(), nullptr, kCachePath, &Handlers::RefuseCache, this) < 0) {
     bus_.reset();
   }

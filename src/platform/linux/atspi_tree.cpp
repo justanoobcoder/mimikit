@@ -12,7 +12,7 @@
 
 #include "core/accessibility.hpp"
 #include "mimikit/geometry.hpp"
-#include "text/unicode.hpp"
+#include "platform/linux/atspi_text.hpp"
 
 namespace mimikit {
 namespace {
@@ -51,25 +51,6 @@ constexpr std::array kAllStates{
 };
 
 constexpr uint64_t Bit(const State& state) { return uint64_t{1} << state.bit; }
-
-// Replaces what D-Bus refuses in a string: bytes that are not UTF-8, and noncharacters.
-void MakeValid(std::string& text) {
-  if (std::ranges::all_of(text, [](char c) { return static_cast<unsigned char>(c) < 0x80; })) {
-    return;
-  }
-  const DecodedText decoded = DecodeUtf8(text);
-  std::string valid;
-  valid.reserve(text.size());
-  for (size_t i = 0; i < decoded.code_points.size(); ++i) {
-    const char32_t c = decoded.code_points[i];
-    if (c == 0xFFFD || (c >= 0xFDD0 && c <= 0xFDEF) || (c & 0xFFFEU) == 0xFFFE) {
-      valid += "\uFFFD";
-    } else {
-      valid.append(text, decoded.offsets[i], decoded.offsets[i + 1] - decoded.offsets[i]);
-    }
-  }
-  text = std::move(valid);
-}
 
 AtspiEvent ObjectEvent(AccessibleId source, const char* member, const char* detail) {
   return {.source = source, .interface = kAtspiObjectEvent, .member = member, .detail = detail};
@@ -318,6 +299,12 @@ std::vector<const char*> AtspiTree::interfaces(size_t node) const {
   std::vector<const char*> names{kAtspiAccessible, kAtspiComponent};
   if (what.clickable) {
     names.push_back(kAtspiAction);
+  }
+  if (what.has_text && !what.states.password) {
+    names.push_back(kAtspiText);
+    if (what.states.editable && !what.states.disabled) {
+      names.push_back(kAtspiEditableText);
+    }
   }
   // By the role, as clients keep the interfaces of a node.
   if (what.role == Role::kList || what.role == Role::kRadioGroup) {

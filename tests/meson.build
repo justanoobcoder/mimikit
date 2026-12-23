@@ -10,6 +10,7 @@ unit_tests = executable(
   'animated_image_test.cpp',
   'animation_test.cpp',
   'app_test.cpp',
+  'atspi_text_test.cpp',
   'atspi_tree_test.cpp',
   'box_test.cpp',
   'clickable_test.cpp',

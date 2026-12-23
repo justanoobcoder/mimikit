@@ -280,12 +280,17 @@ Linux:
   tree that it read last, so a client sees the same content in calls and in events.
 - **`AtspiTree`** turns a tree into roles, states and interfaces of AT-SPI, and `CompareTrees` finds what to tell
   about a change. Both know no bus, so unit tests cover them.
+- **`atspi_text.hpp`** finds the characters, words and sentences of a text, also without a bus.
 
 `AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
 each marked window once, compares it with the tree before by `AccessibleId`, and sends the events. The focus is told
 last, and only of the active window. While a list, a menu or a `Segmented` has the focus, its chosen item is told as its
 active descendant, which Orca follows. The windows are read at most every 50 ms, as an animation changes one in every
 frame.
+
+Requests about a text do not use the last tree: they ask the source for the text as it is now, so that no offset is
+wrong. AT-SPI counts characters (code points), and the source bytes, so each request converts. A password field does not
+offer its text at all.
 
 A request such as a click may change or close anything. So nothing keeps a pointer into a tree, or to a window, over
 `AccessibleSource::Perform`.

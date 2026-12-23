@@ -17,6 +17,7 @@ mimikit_sources = files(
   'image/webp_decoder.cpp',
   'platform/linux/accessibility_status.cpp',
   'platform/linux/atspi_bridge.cpp',
+  'platform/linux/atspi_text.cpp',
   'platform/linux/atspi_tree.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'platform/linux/portal_file_chooser.cpp',

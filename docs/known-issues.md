@@ -63,8 +63,11 @@ In no order.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **`MenuButton`, `Checkbox`, `Switch` and `ShortcutField` have no `accessible_name`.** Without a label, a `Tooltip`
   names them.
-- **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter, as the `Text` and
-  `EditableText` interfaces of AT-SPI are missing.
+- **What is typed in a text field is not told.** A client that asks gets the text.
+- **Assistive technology cannot use the clipboard**: the `CopyText`, `CutText` and `PasteText` of AT-SPI do nothing. It
+  can still press the keys for it.
+- **No colors or fonts of a text are told**, and scrolling to a part of a text only shows its node.
+- **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
 - **Assistive technology cannot open a context menu**, other than with the keys, nor move the row of a `Reorderable`.
 - **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
   something, such as a magnifier, miss it unless the window is in the corner.

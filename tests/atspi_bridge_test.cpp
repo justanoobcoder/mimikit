@@ -119,24 +119,46 @@ class Delegate final : public WindowDelegate {
   bool configured = false;
 };
 
+constexpr uint64_t kField = 40;
+
 class Source final : public AccessibleSource {
  public:
   AccessibleTree GetAccessibleTree() const override {
     ++reads;
     return tree;
   }
-  std::optional<AccessibleText> GetAccessibleText(AccessibleId /*id*/) const override {
-    return std::nullopt;
+  std::optional<AccessibleText> GetAccessibleText(AccessibleId id) const override {
+    ++text_reads;
+    return id == text_id ? std::optional(text) : std::nullopt;
   }
-  TextRange GetAccessibleLine(AccessibleId /*id*/, size_t /*offset*/) const override { return {}; }
-  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId /*id*/, Point /*point*/) const override {
-    return std::nullopt;
+  // Each line has two words.
+  TextRange GetAccessibleLine(AccessibleId /*id*/, size_t offset) const override {
+    TextRange line;
+    while (line.end < text.text.size() && (line.end <= offset || line.end == 0)) {
+      line.begin = line.end;
+      const size_t space = text.text.find(' ', text.text.find(' ', line.begin) + 1);
+      line.end = space == std::string::npos ? text.text.size() : space + 1;
+    }
+    return line;
   }
-  Rect GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const override {
-    return {};
+  // Each byte is a pixel wide.
+  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId /*id*/, Point point) const override {
+    return point.x < static_cast<float>(text.text.size())
+             ? std::optional(static_cast<size_t>(point.x))
+             : std::nullopt;
+  }
+  Rect GetAccessibleTextBounds(AccessibleId /*id*/, TextRange range) const override {
+    return {static_cast<float>(range.begin), 50, static_cast<float>(range.end - range.begin), 10};
   }
   bool Perform(AccessibleId id, const AccessibleAction& action) override {
     performed.emplace_back(id, action);
+    if (action.kind == AccessibleAction::Kind::kSetSelection) {
+      text.selection = action.selection;
+    } else if (action.kind == AccessibleAction::Kind::kReplaceText) {
+      text.text.replace(action.range.begin, action.range.end - action.range.begin, action.text);
+      const size_t cursor = action.range.begin + action.text.size();
+      text.selection = {.cursor = cursor, .anchor = cursor};
+    }
     if (on_perform) {
       on_perform();
     }
@@ -144,9 +166,12 @@ class Source final : public AccessibleSource {
   }
 
   AccessibleTree tree;
+  AccessibleId text_id{.widget = kField};  // The only node with a text.
+  AccessibleText text;
   std::function<void()> on_perform;
   std::vector<std::pair<AccessibleId, AccessibleAction>> performed;
   mutable int reads = 0;
+  mutable int text_reads = 0;
 };
 
 // A window without a name, as the platform has that, with a button, a slider, and a list of two
@@ -466,6 +491,191 @@ TEST_CASE("what assistive technology asks for is performed") {
   CHECK(app.source.performed[3].second.value == 4.5);
   CHECK(app.source.performed[4].second.kind == Kind::kSelect);
   CHECK(app.source.performed[4].first == AccessibleId{.widget = 9, .part = 1});
+}
+
+// An app with a field in the place of the button.
+struct TextApp : App {
+  explicit TextApp(std::string text) {
+    AccessibleNode& field = source.tree.nodes[1];
+    field = {.id = {.widget = kField},
+             .parent = 0,
+             .role = Role::kTextField,
+             .states = {.focusable = true, .focused = true, .editable = true, .visible = true},
+             .bounds = {10, 20, 80, 30},
+             .has_text = true};
+    source.tree.active = true;
+    source.text = {.text = std::move(text)};
+    Show();
+  }
+
+  template <typename... Args>
+  Message Text(const char* method, const char* types = "", Args... args) {
+    return Call(kPath, kText, method, types, args...);
+  }
+  template <typename... Args>
+  Message Edit(const char* method, const char* types = "", Args... args) {
+    return Call(kPath, kEditableText, method, types, args...);
+  }
+
+  static constexpr const char* kPath = "/org/a11y/atspi/accessible/1_40_0";
+  static constexpr const char* kText = "org.a11y.atspi.Text";
+  static constexpr const char* kEditableText = "org.a11y.atspi.EditableText";
+};
+
+std::string ReadString(const Message& reply) {
+  const char* text = "";
+  CHECK(sd_bus_message_read(reply.get(), "s", &text) > 0);
+  return text;
+}
+
+// A piece as "TEXT BEGIN END".
+std::string ReadPiece(const Message& reply) {
+  const char* text = "";
+  int32_t begin = 0;
+  int32_t end = 0;
+  CHECK(sd_bus_message_read(reply.get(), "sii", &text, &begin, &end) > 0);
+  return std::string(text) + " " + std::to_string(begin) + " " + std::to_string(end);
+}
+
+std::vector<int32_t> ReadNumbers(const Message& reply, size_t count) {
+  std::vector<int32_t> numbers(count);
+  for (int32_t& number : numbers) {
+    CHECK(sd_bus_message_read(reply.get(), "i", &number) > 0);
+  }
+  return numbers;
+}
+
+using Numbers = std::vector<int32_t>;
+
+TEST_CASE("text is told in characters") {
+  // The last letter is an "a" with a combining dot, before a heart and a newline.
+  TextApp app("Tiếng Việt đẹp a\u0323😍\n");
+  app.source.text.selection = {.cursor = 14, .anchor = 8};  // "Việt", from its start.
+  CHECK(app.Get<int32_t>("1_40_0", TextApp::kText, "CharacterCount", "i") == 19);
+  CHECK(app.Get<int32_t>("1_40_0", TextApp::kText, "CaretOffset", "i") == 10);
+  CHECK(ReadString(app.Text("GetText", "ii", 0, -1)) == app.source.text.text);
+  CHECK(ReadString(app.Text("GetText", "ii", 6, 10)) == "Việt");
+  CHECK(ReadString(app.Text("GetText", "ii", 15, 500)) == "a\u0323😍\n");
+  CHECK(ReadString(app.Text("GetText", "ii", 500, 600)).empty());
+  CHECK(ReadNumbers(app.Text("GetCharacterAtOffset", "i", 8), 1) == Numbers{0x1EC7});
+  CHECK(ReadNumbers(app.Text("GetCharacterAtOffset", "i", 19), 1) == Numbers{0});
+
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 16, 0)) == "a\u0323 15 17");
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 8, 1)) == "Việt  6 11");
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 0, 2)) == app.source.text.text + " 0 19");
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 8, 3)) == "Tiếng Việt  0 11");
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 12, 3)) == "đẹp a\u0323😍\n 11 19");
+  CHECK(ReadPiece(app.Text("GetStringAtOffset", "iu", 19, 4)) == " 19 19");
+  CHECK(ReadPiece(app.Text("GetTextAtOffset", "iu", 8, 1)) == "Việt  6 11");
+  CHECK(ReadPiece(app.Text("GetTextBeforeOffset", "iu", 8, 1)) == "Tiếng  0 6");
+  CHECK(ReadPiece(app.Text("GetTextBeforeOffset", "iu", 1, 1)) == " 0 0");
+  CHECK(ReadPiece(app.Text("GetTextAfterOffset", "iu", 8, 1)) == "đẹp  11 15");
+  CHECK(ReadPiece(app.Text("GetTextAfterOffset", "iu", 19, 0)) == " 19 19");
+
+  CHECK(ReadNumbers(app.Text("GetNSelections"), 1) == Numbers{1});
+  CHECK(ReadNumbers(app.Text("GetSelection", "i", 0), 2) == Numbers{6, 10});
+  CHECK(ReadNumbers(app.Text("GetCharacterExtents", "iu", 16, 1), 4) == Numbers{22, 50, 3, 10});
+  CHECK(ReadNumbers(app.Text("GetRangeExtents", "iiu", 6, 10, 1), 4) == Numbers{8, 50, 6, 10});
+  CHECK(ReadNumbers(app.Text("GetOffsetAtPoint", "iiu", 8, 55, 1), 1) == Numbers{6});
+  CHECK(ReadNumbers(app.Text("GetOffsetAtPoint", "iiu", 1000, 55, 1), 1) == Numbers{-1});
+
+  int32_t begin = -1;
+  int32_t end = -1;
+  const Message attributes = app.Text("GetAttributeRun", "ib", 3, 1);
+  CHECK(sd_bus_message_read(attributes.get(), "a{ss}ii", 0, &begin, &end) > 0);
+  CHECK(Numbers{begin, end} == Numbers{0, 19});
+}
+
+TEST_CASE("the selection is changed in characters") {
+  TextApp app("Tiếng Việt");
+  CHECK(ReadNumbers(app.Text("GetNSelections"), 1) == Numbers{0});
+  CHECK(ReadBool(app.Text("SetCaretOffset", "i", 6)));
+  CHECK(app.source.text.selection == TextSelection{.cursor = 8, .anchor = 8});
+  CHECK(ReadBool(app.Text("AddSelection", "ii", 0, 5)));
+  CHECK(app.source.text.selection == TextSelection{.cursor = 7, .anchor = 0});
+  // There is only one.
+  CHECK_FALSE(ReadBool(app.Text("AddSelection", "ii", 6, 7)));
+  CHECK(ReadBool(app.Text("SetSelection", "iii", 0, 6, 10)));
+  CHECK(app.source.text.selection == TextSelection{.cursor = 14, .anchor = 8});
+  CHECK(ReadBool(app.Text("RemoveSelection", "i", 0)));
+  CHECK(app.source.text.selection == TextSelection{.cursor = 14, .anchor = 14});
+  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kText, "RemoveSelection", "i", 0) != "none");
+  CHECK(ReadBool(app.Text("ScrollSubstringTo", "iiu", 6, 10, 6)));
+  CHECK(app.source.performed.back().second.kind == AccessibleAction::Kind::kScrollTo);
+}
+
+TEST_CASE("text is edited in characters") {
+  TextApp app("Tiếng Việt");
+  CHECK(ReadBool(app.Edit("InsertText", "isi", 5, "ệx", 3)));  // The length is in bytes.
+  CHECK(app.source.text.text == "Tiếngệ Việt");
+  CHECK(ReadBool(app.Edit("InsertText", "isi", 0, "đi", 2)));
+  CHECK(app.source.text.text == "đTiếngệ Việt");
+  CHECK(ReadBool(app.Edit("DeleteText", "ii", 6, 7)));
+  CHECK(ReadBool(app.Edit("InsertText", "isi", 11, "!", std::numeric_limits<int32_t>::max())));
+  CHECK(app.source.text.text == "đTiếng Việt!");
+  CHECK(ReadBool(app.Edit("DeleteText", "ii", 6, -1)));
+  CHECK(app.source.text.text == "đTiếng");
+  CHECK(ReadBool(app.Edit("SetTextContents", "s", "Xin chào")));
+  CHECK(app.source.text.text == "Xin chào");
+  CHECK_FALSE(ReadBool(app.Edit("CutText", "ii", 0, 1)));
+  CHECK_FALSE(ReadBool(app.Edit("PasteText", "i", 0)));
+  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "CopyText", "ii", 0, 1) ==
+        "org.freedesktop.DBus.Error.NotSupported");
+}
+
+TEST_CASE("bad offsets get an error") {
+  TextApp app("Việt");
+  constexpr int32_t kMost = std::numeric_limits<int32_t>::max();
+  constexpr int32_t kLeast = std::numeric_limits<int32_t>::min();
+  const auto error_of = [&]<typename... Args>(const char* method, Args... args) {
+    return app.ErrorOf(TextApp::kPath, TextApp::kText, method, args...) != "none";
+  };
+  for (const int32_t offset : {-1, 5, kMost, kLeast}) {
+    CAPTURE(offset);
+    CHECK(error_of("GetStringAtOffset", "iu", offset, 0));
+    CHECK(error_of("GetTextAfterOffset", "iu", offset, 0));
+    CHECK(error_of("GetCharacterAtOffset", "i", offset));
+    CHECK(error_of("GetCharacterExtents", "iu", offset, 0));
+    CHECK(error_of("GetAttributes", "i", offset));
+    CHECK(error_of("SetCaretOffset", "i", offset));
+    CHECK(error_of("GetSelection", "i", offset));
+    CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "InsertText", "isi", offset, "a",
+                      1) != "none");
+  }
+  CHECK(error_of("GetStringAtOffset", "iu", 0, 5));
+  CHECK(error_of("GetTextAtOffset", "iu", 0, 7));
+  CHECK(error_of("GetText", "ii", -1, 2));
+  CHECK(error_of("GetText", "ii", 3, 2));
+  CHECK(error_of("GetText", "ii", 0, kLeast));
+  CHECK(error_of("AddSelection", "ii", kLeast, kMost));
+  CHECK(error_of("GetRangeExtents", "iiu", 0, 1, 9));
+  CHECK(error_of("ScrollSubstringTo", "iiu", 0, 1, 9));
+  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "DeleteText", "ii", 3, 2) != "none");
+  CHECK(app.source.performed.empty());
+  CHECK(app.source.text.text == "Việt");
+  // The source no longer knows the node, or tells what is not in its text.
+  app.source.text.selection = {.cursor = 900, .anchor = 3};
+  CHECK(app.Get<int32_t>("1_40_0", TextApp::kText, "CaretOffset", "i") == 4);
+  app.source.text_id = {};
+  CHECK(app.Get<int32_t>("1_40_0", TextApp::kText, "CharacterCount", "i") == 0);
+}
+
+TEST_CASE("a text that may not be edited or read is not offered") {
+  TextApp app("secret");
+  const auto offers = [&](const char* interface, const char* method) {
+    return app.ErrorOf(TextApp::kPath, interface, method, "ii", 0, 1) == "none";
+  };
+  CHECK(offers(TextApp::kEditableText, "DeleteText"));
+  app.source.tree.nodes[1].states.disabled = true;
+  app.Change();
+  CHECK(offers(TextApp::kText, "GetText"));
+  CHECK_FALSE(offers(TextApp::kEditableText, "DeleteText"));
+  app.source.tree.nodes[1].states = {.focusable = true, .editable = true, .password = true};
+  SUBCASE("as the source promises") { app.source.tree.nodes[1].has_text = false; }
+  SUBCASE("nor if the source forgets") {}
+  app.Change();
+  CHECK_FALSE(offers(TextApp::kText, "GetText"));
+  CHECK_FALSE(offers(TextApp::kEditableText, "DeleteText"));
 }
 
 TEST_CASE("an action may take the window away") {

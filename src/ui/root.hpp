@@ -42,7 +42,8 @@ class Root {
   void TrackPointer(Point position) { pointer_ = position; }
   // Goes to the widget under the pointer, and up until one uses it. A wheel has its view glide.
   void OnScroll(const ScrollEvent& event);
-  // Tab and Shift+Tab move the focus; other keys go to the focused widget.
+  // Tab and Shift+Tab move the focus, or with control from a widget that takes them itself; other
+  // keys go to the focused widget.
   void OnKey(const KeyEvent& event);
   // Whether the window has the keyboard focus; it does not until this says so.
   void OnFocusChange(bool focused);
@@ -213,6 +214,7 @@ class Root {
   std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;
   bool shortcut_held_ = false;  // The key pressed last ran a shortcut.
+  bool tab_held_ = false;       // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;

@@ -144,6 +144,20 @@ TEST_CASE("Tab indents in an area that asks for it, and moves the focus with Ctr
   CHECK(value.Peek() == "a\nb");
 }
 
+TEST_CASE("A held Tab that brings the focus to an area does not indent it") {
+  const Signal<std::string> value{std::string("a")};
+  AreaWindow area({.value = value, .tab_indents = true});
+  area.Focus();
+  const KeyEvent repeated{.key = Key::kTab, .repeated = true};
+  area.window.root.OnKey(repeated);
+  CHECK(value.Peek() == "a");
+  // The next press is one of its own, and repeats as such.
+  area.Key(Key::kTab);
+  CHECK(value.Peek() == "a   ");
+  area.window.root.OnKey(repeated);
+  CHECK(value.Peek() == "a       ");
+}
+
 TEST_CASE("Keys that the area does not use go to what is around it") {
   Log log;
   auto around = std::make_unique<Control>(&log, "around");

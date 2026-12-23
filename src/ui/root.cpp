@@ -189,6 +189,7 @@ void Root::OnKey(const KeyEvent& event) {
   // A modifier does not end the repetition of the key held with it.
   if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
     shortcut_held_ = false;
+    tab_held_ = tab_held_ && event.repeated;
     glide_.reset();  // It may scroll too.
   }
   if (event.pressed) {
@@ -203,7 +204,12 @@ void Root::OnKey(const KeyEvent& event) {
       !event.modifiers.super) {
     if (event.pressed) {
       MoveFocus(event.modifiers.shift);
+      tab_held_ = true;
     }
+    return;
+  }
+  if (event.repeated && tab_held_) {
+    // It has reached a widget that takes Tab, which would type it.
     return;
   }
   // Without a focus, a dialog or popup still has its Escape.

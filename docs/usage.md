@@ -226,9 +226,9 @@ const auto load_more = [&app, files, loading, complete] {
             [files, loading, complete](std::vector<File> page) {
               loading.set(false);
               complete.set(page.empty());
-              std::vector<File> all = files.Peek();
-              all.insert(all.end(), page.begin(), page.end());
-              files.set(std::move(all));
+              files.Update([&page](std::vector<File>& all) {
+                all.insert(all.end(), page.begin(), page.end());
+              });
             });
 };
 // In the options of the ListView: {.on_near_end = load_more}
@@ -236,7 +236,10 @@ const auto load_more = [&app, files, loading, complete] {
 
 - **Ignore the call while a page is loading, and after the last one**: it comes again when the user scrolls away and
   back.
-- After a failure it also comes again only then. Offer a button that calls `load_more` too.
+- After a failure it also comes again only then, and never for a list too short to scroll away. Offer a button that
+  calls `load_more` too.
+- It does not come again for a page that leaves the same item last, such as one that a filter hides or that is sorted in
+  above. Call `load_more` again yourself then.
 - To show that a page is loading, put an `If` with a text below the list.
 
 ### Rows to sort by dragging

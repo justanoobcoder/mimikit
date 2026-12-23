@@ -968,8 +968,10 @@ struct ListOptions {
   // Called when less than the height of the list is left below the view, to load more items before
   // the user gets there. Also for a list that is too short to scroll, or empty, so it can load the
   // first ones too. It is called again once another item is the last one and the end is still near,
-  // or after the user scrolled away from the end and back: so ignore it while items are loading and
-  // when there are no more. Not called while the list is not seen.
+  // or after the view was two heights of the list away from the end and came back: so ignore it
+  // while items are loading and when there are no more. New items that leave the last one in its
+  // place, or that a filter hides, do not count: then load more without waiting for a call. Not
+  // called while the list is not seen.
   std::function<void()> on_near_end{};
   RowStyle row_style = RowStyle::kPlain;
   // As for a Scroll.

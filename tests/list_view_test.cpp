@@ -276,6 +276,47 @@ TEST_CASE("a ListView asks for items until they fill it, and no longer if none c
   CHECK(empty.window->host.RunTasks() == 0);
 }
 
+// Such as when a text that says it is loading comes below the list and goes after a failure.
+TEST_CASE("a ListView that gets lower and higher again near its end does not tell again") {
+  Numbers numbers(Range(20));
+  numbers.Paint();
+  numbers.Scroll(410);  // 90 are left below.
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 1);
+  numbers.window->Paint(200, 80);
+  numbers.window->Paint(200, 100);
+  CHECK(numbers.window->host.RunTasks() == 0);
+}
+
+TEST_CASE("a ListView that gets higher tells that its end came near") {
+  Numbers numbers(Range(20));
+  numbers.Paint();
+  numbers.Scroll(390);  // 110 are left below.
+  numbers.Paint();
+  CHECK(numbers.window->host.RunTasks() == 0);
+  numbers.window->Paint(200, 110);
+  CHECK(numbers.window->host.RunTasks() == 1);
+}
+
+TEST_CASE("a ListView may be destroyed when it tells that its end is near") {
+  const Signal<bool> shown(true);
+  int calls = 0;
+  TestWindow window(If([shown] { return shown.get(); },
+                       [shown, &calls] {
+                         return ListView(Ints{1}, std::identity(),
+                                         [](const Signal<int>&) { return Text("row"); },
+                                         {.on_near_end = [shown, &calls] {
+                                           shown.set(false);
+                                           ++calls;
+                                         }});
+                       }));
+  window.Paint();
+  CHECK(window.host.RunTasks() == 1);
+  CHECK(calls == 1);
+  window.Paint();
+  CHECK(window.host.RunTasks() == 0);
+}
+
 TEST_CASE("a ListView that is gone does not tell that its end is near") {
   const Signal<bool> shown(true);
   int calls = 0;

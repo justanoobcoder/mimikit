@@ -835,10 +835,17 @@ class ListWidget : public Widget {
     if (on_near_end_ == nullptr) {
       return;
     }
-    const bool near = indices_.empty() || LeftBelow(AverageHeight()) < bounds().height;
-    if (std::exchange(told_near_end_, near) || !near) {
+    const float left = indices_.empty() ? 0 : LeftBelow(AverageHeight());
+    if (told_near_end_) {
+      // Well away only: a text below the list that says it is loading takes some of its height, and
+      // must not have the app asked again when it goes.
+      told_near_end_ = left < 2 * bounds().height;
       return;
     }
+    if (!indices_.empty() && left >= bounds().height) {
+      return;
+    }
+    told_near_end_ = true;
     if (Root* root = FindRoot()) {
       // Later, as the app may change anything. The list may be gone by then.
       root->Post([told = std::weak_ptr(on_near_end_)] {

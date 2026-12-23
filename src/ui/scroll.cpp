@@ -8,6 +8,7 @@
 #include "mimikit/widgets.hpp"
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
+#include "ui/style.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -16,61 +17,88 @@ namespace {
 // Its child is arranged as if not scrolled; the offset is applied when painting and hit testing.
 class ScrollWidget : public Widget {
  public:
-  ScrollWidget(Element child, ScrollOptions options)
-      : Widget(Role::kGroup), bar_(*this, std::move(options)) {
+  ScrollWidget(Element child, ScrollOptions options) : Widget(Role::kGroup), side_(*this, options) {
     Append(std::move(child).Take());
+    if (options.horizontal) {
+      bottom_.emplace(*this, std::move(options), Axis::kHorizontal);
+    }
   }
 
-  Point scroll_offset() const override { return {.y = offset_}; }
+  Point scroll_offset() const override { return offset_; }
   bool clips_children() const override { return true; }
 
   // For the keyboard to scroll what has nothing else to focus.
-  bool focusable() const override { return MaxOffset() > 0 && !HasFocusable(*children()[0]); }
+  bool focusable() const override {
+    const Point most = MaxOffset();
+    return (most.x > 0 || most.y > 0) && !HasFocusable(*children()[0]);
+  }
 
   Widget* HitTest(Point point) override {
     if (!Contains(bounds(), point)) {
       return nullptr;
     }
-    if (bar_.Contains(point)) {
+    if (OnBar(point)) {
       return this;
     }
-    Widget* hit = children()[0]->HitTest({.x = point.x, .y = point.y + offset_});
+    Widget* hit = children()[0]->HitTest({.x = point.x + offset_.x, .y = point.y + offset_.y});
     return hit != nullptr ? hit : this;
   }
 
-  bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
+  bool PressMovesFocus(Point point) const override { return !OnBar(point); }
 
   void OnPointer(const PointerEvent& event) override {
-    if (const auto request = bar_.OnPointer(event)) {
-      if (request->way) {
-        if (Root* root = FindRoot()) {
-          root->StopGlide(*this);
-        }
-        ScrollTo(*request->way * MaxOffset());
+    // A bar that is held has the pointer alone.
+    if (!bottom_ || !bottom_->held()) {
+      if (const auto request = side_.OnPointer(event)) {
+        OnRequest(Axis::kVertical, *request);
       }
-      ScrollTo(offset_ + request->scroll);
+    }
+    if (bottom_ && !side_.held()) {
+      if (const auto request = bottom_->OnPointer(event)) {
+        OnRequest(Axis::kHorizontal, *request);
+      }
     }
   }
 
-  void OnHover(bool hovered) override { bar_.OnHover(hovered); }
+  void OnHover(bool hovered) override {
+    side_.OnHover(hovered);
+    if (bottom_) {
+      bottom_->OnHover(hovered);
+    }
+  }
 
-  void OnUseChange() override { bar_.OnUseChange(); }
+  void OnUseChange() override {
+    side_.OnUseChange();
+    if (bottom_) {
+      bottom_->OnUseChange();
+    }
+  }
 
-  bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
+  bool OnScroll(Point delta) override { return ScrollBy(delta); }
 
-  bool CanScroll(float delta) const override {
-    return std::abs(std::clamp(offset_ + delta, 0.0F, MaxOffset()) - offset_) > kLeastScroll;
+  bool CanScroll(Point delta) const override {
+    const Point to = Limit({.x = offset_.x + delta.x, .y = offset_.y + delta.y});
+    return std::max(std::abs(to.x - offset_.x), std::abs(to.y - offset_.y)) > kLeastScroll;
   }
 
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || HasCommandModifier(event.modifiers)) {
       return false;
     }
-    if (event.key == Key::kHome || event.key == Key::kEnd) {
-      return ScrollTo(event.key == Key::kHome ? 0 : MaxOffset());
+    switch (event.key) {
+      case Key::kHome:
+        return ScrollBy({.y = -offset_.y});
+      case Key::kEnd:
+        return ScrollBy({.y = MaxOffset().y - offset_.y});
+      case Key::kLeft:
+        return ScrollBy({.x = -style::kScrollLine});
+      case Key::kRight:
+        return ScrollBy({.x = style::kScrollLine});
+      default:
+        break;
     }
     const std::optional<float> distance = KeyDistance(event.key, bounds().height);
-    return distance && ScrollTo(offset_ + *distance);
+    return distance && ScrollBy({.y = *distance});
   }
 
   void OnFocusChange(bool /*focused*/, bool ring) override {
@@ -81,16 +109,34 @@ class ScrollWidget : public Widget {
   }
 
   Rect Reveal(const Rect& area) override {
-    ScrollTo(offset_ + RevealDistance(area, bounds().y + offset_, bounds().height));
+    const Point from{.x = bounds().x + offset_.x, .y = bounds().y + offset_.y};
+    // Along the other axis, a rectangle is the same with its sides swapped.
+    const Rect turned{.y = area.x, .height = area.width};
+    ScrollBy({.x = bottom_ ? RevealDistance(turned, from.x, bounds().width) : 0,
+              .y = RevealDistance(area, from.y, bounds().height)});
     // Only the part in view is left for a Scroll around this one to show.
-    return PartInView(area, bounds(), offset_);
+    Rect seen = PartInView(area, bounds(), offset_.y);
+    if (bottom_) {
+      const float left = std::max(area.x - offset_.x, bounds().x);
+      const float right = std::min(area.x - offset_.x + area.width, bounds().x + bounds().width);
+      seen.x = left;
+      seen.width = std::max(right - left, 0.0F);
+    }
+    return seen;
   }
 
   void Paint(Painter& painter) override {
-    painter.PushClip(bounds(), scroll_offset());
+    painter.PushClip(bounds(), offset_);
     Widget::Paint(painter);
     painter.PopClip();
-    bar_.Paint(painter, content_height_, offset_);
+    if (bottom_) {
+      const Point most = MaxOffset();
+      const bool both = most.x > 0 && most.y > 0 && side_.mode() != ScrollbarMode::kHidden;
+      side_.set_crossed(both);
+      bottom_->set_crossed(both);
+      bottom_->Paint(painter, content_.width, offset_.x);
+    }
+    side_.Paint(painter, content_.height, offset_.y);
     if (ring_) {
       PaintFocusRing(painter, bounds());
     }
@@ -98,15 +144,24 @@ class ScrollWidget : public Widget {
 
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    return MeasureChild(constraints.max.width, context);
+    return MeasureChild(bottom_ ? kUnbounded : constraints.max.width, context);
   }
-  float OnMinWidth(LayoutContext& context) override { return children()[0]->MinWidth(context); }
+
+  float OnMinWidth(LayoutContext& context) override {
+    return bottom_ ? 0 : children()[0]->MinWidth(context);
+  }
 
   void OnArrange(LayoutContext& context) override {
-    content_height_ = MeasureChild(bounds().width, context).height;
-    offset_ = std::clamp(offset_, 0.0F, MaxOffset());
+    content_ = {.width = bounds().width};
+    if (bottom_) {
+      content_ = MeasureChild(kUnbounded, context);
+    }
+    if (content_.width <= bounds().width) {
+      content_ = {.width = bounds().width, .height = MeasureChild(bounds().width, context).height};
+    }
+    offset_ = Limit(offset_);
     children()[0]->Arrange(
-      {.x = bounds().x, .y = bounds().y, .width = bounds().width, .height = content_height_},
+      {.x = bounds().x, .y = bounds().y, .width = content_.width, .height = content_.height},
       context);
   }
 
@@ -115,24 +170,55 @@ class ScrollWidget : public Widget {
     return children()[0]->Measure({.max = {.width = width, .height = kUnbounded}}, context);
   }
 
-  float MaxOffset() const { return std::max(content_height_ - bounds().height, 0.0F); }
+  bool OnBar(Point point) const {
+    return side_.Contains(point) || (bottom_ && bottom_->Contains(point));
+  }
+
+  Point MaxOffset() const {
+    return {.x = std::max(content_.width - bounds().width, 0.0F),
+            .y = std::max(content_.height - bounds().height, 0.0F)};
+  }
+
+  Point Limit(Point offset) const {
+    const Point most = MaxOffset();
+    return {.x = std::clamp(offset.x, 0.0F, most.x), .y = std::clamp(offset.y, 0.0F, most.y)};
+  }
 
   // Returns whether there was anywhere to go.
-  bool ScrollTo(float offset) {
-    offset = std::clamp(offset, 0.0F, MaxOffset());
-    if (offset == offset_) {
+  bool ScrollBy(Point delta) {
+    const Point to = Limit({.x = offset_.x + delta.x, .y = offset_.y + delta.y});
+    if (to == offset_) {
       return false;
     }
-    offset_ = offset;
-    bar_.OnMove();
+    if (to.y != offset_.y) {
+      side_.OnMove();
+    }
+    if (to.x != offset_.x) {
+      bottom_->OnMove();
+    }
+    offset_ = to;
     RequestPaint();
     return true;
   }
 
-  float offset_ = 0;
-  float content_height_ = 0;  // As last arranged.
+  void OnRequest(Axis axis, const Scrollbar::Request& request) {
+    const bool vertical = axis == Axis::kVertical;
+    if (request.way) {
+      if (Root* root = FindRoot()) {
+        root->StopGlide(*this);
+      }
+      const Point most = MaxOffset();
+      ScrollBy(vertical ? Point{.y = (*request.way * most.y) - offset_.y}
+                        : Point{.x = (*request.way * most.x) - offset_.x});
+    }
+    ScrollBy(vertical ? Point{.y = request.scroll} : Point{.x = request.scroll});
+  }
+
+  Point offset_{};
+  Size content_{};  // As last arranged.
   bool ring_ = false;
-  Scrollbar bar_;
+  Scrollbar side_;
+  std::optional<Scrollbar> bottom_;  // Only if it scrolls to the side.
 };
 
 }  // namespace

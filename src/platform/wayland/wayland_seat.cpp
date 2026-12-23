@@ -259,12 +259,17 @@ void WaylandSeat::Flush() {
   const auto delta = [](const Axis& axis) {
     return axis.notches ? *axis.notches * kPixelsPerNotch : axis.value;
   };
-  const ScrollEvent event = {
+  ScrollEvent event = {
     .position = position_,
     .delta = {delta(axes_[WL_POINTER_AXIS_HORIZONTAL_SCROLL]),
               delta(axes_[WL_POINTER_AXIS_VERTICAL_SCROLL])},
-    .wheel = axes_[WL_POINTER_AXIS_VERTICAL_SCROLL].notches.has_value(),
+    .wheel = std::ranges::any_of(axes_, [](const Axis& axis) { return axis.notches.has_value(); }),
   };
+  // As other toolkits do on Wayland, where the compositor leaves it to the client. Modifiers are
+  // only known with the keyboard focus.
+  if (event.wheel && event.delta.x == 0 && keyboard_focus_ != nullptr && xkb_.modifiers().shift) {
+    std::swap(event.delta.x, event.delta.y);
+  }
   axes_ = {};
   if (WindowDelegate* delegate = window->input_delegate()) {
     delegate->OnScroll(event);

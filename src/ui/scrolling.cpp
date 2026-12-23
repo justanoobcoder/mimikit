@@ -76,7 +76,7 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
     {.rect = bounds, .border_width = style::kRingWidth, .border_color = painter.theme().ring});
 }
 
-Scrollbar::Scrollbar(Widget& view, ScrollOptions options) : view_(view) {
+Scrollbar::Scrollbar(Widget& view, ScrollOptions options, Axis axis) : view_(view), axis_(axis) {
   Follow(mode_effect_, std::move(options.scrollbar), [this](ScrollbarMode mode) { SetMode(mode); });
   if (options.scrollbar_color) {
     Follow(color_effect_, *std::move(options.scrollbar_color), [this](const ThemedColor& color) {
@@ -103,22 +103,43 @@ void Scrollbar::SetMode(ScrollbarMode mode) {
 }
 
 bool Scrollbar::Contains(Point point) const {
+  Rect strip = view_.bounds();
+  const float room = crossed_ ? style::kScrollbarHitWidth : 0;
+  if (axis_ == Axis::kVertical) {
+    strip.x += strip.width - style::kScrollbarHitWidth;
+    strip.width = style::kScrollbarHitWidth;
+    strip.height -= room;
+  } else {
+    strip.y += strip.height - style::kScrollbarHitWidth;
+    strip.height = style::kScrollbarHitWidth;
+    strip.width -= room;
+  }
+  return length_ > 0 && mimikit::Contains(strip, point);
+}
+
+float Scrollbar::Start() const {
   const Rect& bounds = view_.bounds();
-  return length_ > 0 && mimikit::Contains({.x = bounds.x + bounds.width - style::kScrollbarHitWidth,
-                                           .y = bounds.y,
-                                           .width = style::kScrollbarHitWidth,
-                                           .height = bounds.height},
-                                          point);
+  return axis_ == Axis::kVertical ? bounds.y : bounds.x;
+}
+
+float Scrollbar::Extent() const {
+  const Rect& bounds = view_.bounds();
+  return axis_ == Axis::kVertical ? bounds.height : bounds.width;
+}
+
+float Scrollbar::Track() const {
+  const float room = crossed_ ? style::kScrollbarHitWidth : 0;
+  return std::max(Extent() - room - (2 * style::kScrollbarMargin), 0.0F);
 }
 
 std::optional<Scrollbar::Request> Scrollbar::OnPointer(const PointerEvent& event) {
   const bool primary = event.button == PointerButton::kPrimary;
   const bool release = event.action == PointerAction::kRelease && primary;
-  const float y = event.position.y;
+  const float at = AlongAxis(event.position);
   Request request;
   if (held_) {
     if (drag_ && (event.action == PointerAction::kMove || release) && Travel() > 0) {
-      const float way = std::clamp(drag_->way + ((y - drag_->y) / Travel()), 0.0F, 1.0F);
+      const float way = std::clamp(drag_->way + ((at - drag_->at) / Travel()), 0.0F, 1.0F);
       if (way != way_) {
         way_ = way;
         request.way = way;
@@ -141,13 +162,12 @@ std::optional<Scrollbar::Request> Scrollbar::OnPointer(const PointerEvent& event
   }
   if (event.action == PointerAction::kPress && primary) {
     held_ = true;
-    const Rect& bounds = view_.bounds();
-    const float top = bounds.y + style::kScrollbarMargin + (Travel() * way_);
-    if (y >= top && y < top + length_) {
-      drag_ = Drag{.y = y, .way = way_};
+    const float start = Start() + style::kScrollbarMargin + (Travel() * way_);
+    if (at >= start && at < start + length_) {
+      drag_ = Drag{.at = at, .way = way_};
       request.grabbed = way_;
     } else {
-      request.scroll = *KeyDistance(y < top ? Key::kPageUp : Key::kPageDown, bounds.height);
+      request.scroll = *KeyDistance(at < start ? Key::kPageUp : Key::kPageDown, Extent());
     }
     view_.RequestPaint();
   }
@@ -161,18 +181,16 @@ void Scrollbar::OnHover(bool hovered) {
   }
 }
 
-void Scrollbar::Paint(Painter& painter, float height, float offset) {
+void Scrollbar::Paint(Painter& painter, float length, float offset) {
   if (mode_ == ScrollbarMode::kHidden) {
     return;
   }
-  const Rect& bounds = view_.bounds();
-  const float hidden = height - bounds.height;
+  const float hidden = length - Extent();
   if (!drag_) {
     length_ = 0;
     if (hidden > 0) {
-      const float track = std::max(bounds.height - (2 * style::kScrollbarMargin), 0.0F);
-      length_ =
-        std::min(std::max(track * bounds.height / height, style::kScrollbarMinLength), track);
+      const float track = Track();
+      length_ = std::min(std::max(track * Extent() / length, style::kScrollbarMinLength), track);
       way_ = std::clamp(offset / hidden, 0.0F, 1.0F);
     }
   }
@@ -194,10 +212,14 @@ void Scrollbar::Paint(Painter& painter, float height, float offset) {
     fill.alpha *= seen;
   }
   const float width = over_ || drag_ ? style::kScrollbarActiveWidth : style::kScrollbarWidth;
-  painter.DrawRect({.rect = {.x = bounds.x + bounds.width - style::kScrollbarMargin - width,
-                             .y = bounds.y + style::kScrollbarMargin + (Travel() * way_),
-                             .width = width,
-                             .height = length_},
+  const Rect& bounds = view_.bounds();
+  const float start = Start() + style::kScrollbarMargin + (Travel() * way_);
+  const bool vertical = axis_ == Axis::kVertical;
+  const float beside = style::kScrollbarMargin + width;
+  painter.DrawRect({.rect = {.x = vertical ? bounds.x + bounds.width - beside : start,
+                             .y = vertical ? start : bounds.y + bounds.height - beside,
+                             .width = vertical ? width : length_,
+                             .height = vertical ? length_ : width},
                     .radius = width / 2,
                     .fill = fill});
 }
@@ -233,9 +255,7 @@ float Scrollbar::Fade(Transition::TimePoint now, bool moved) {
   return fade_.At(now);
 }
 
-float Scrollbar::Travel() const {
-  return std::max(view_.bounds().height - (2 * style::kScrollbarMargin), 0.0F) - length_;
-}
+float Scrollbar::Travel() const { return Track() - length_; }
 
 void Scrollbar::SetOver(bool over) {
   if (over != over_) {

@@ -274,11 +274,20 @@ that moves the view and a dialog that opens end it. Keys bubble to a `Scroll` in
 focus, the next `Paint` asks every ancestor, from the inside out, to `Reveal` the focused widget. A press is kept while
 the content moves under it, so its button looks released until the content is scrolled back.
 
+The two axes of a scroll event are handed out one by one, each to the innermost widget that can use it, so a table that
+only moves to the side does not hold up the page around it; there is a glide for each axis. Of what a touchpad says, the
+smaller axis is left out while it is under half of the other, because fingers never move quite straight.
+
+A `Scroll` with `horizontal` measures its child without a width limit first, and with its own width if that came out
+narrower. It reports a least width of 0, as it can be any size. `bounds()` of the child then reach past the `Scroll` at
+the right just like at the bottom.
+
 A `Scroll` is focusable when its content does not fit and has nothing focusable, as in browsers.
 
 `Scroll` and `ListView` share `Scrollbar` (`src/ui/scrolling.hpp`), which each of them hands its pointer events, after
 letting it take the pointer on a strip at the right edge (`HitTest`). It goes by what was last painted: where the
-indicator is, and whether there is one. During a drag it paints the indicator where the pointer has it, so the grabbed
+indicator is, and whether there is one. It works along an `Axis`; a `Scroll` to the side has a second one, and both
+leave out the corner where they would cross. During a drag it paints the indicator where the pointer has it, so the grabbed
 point stays under the pointer whatever the content does.
 
 In the mode `kAuto` it is a `Transition` too. `Root` calls `OnUseChange` on every widget that the pointer, a press or
@@ -556,7 +565,8 @@ queue like all others, so the delegates get them in the order the compositor sen
   frames, and each is delivered at once. While a button is held, Wayland keeps sending the moves outside the window.
 - **Scrolling.** A frame makes one `ScrollEvent` with both axes. A wheel scrolls 48 logical pixels per notch, counted
   by `axis_value120` or, before version 8, `axis_discrete`; the axis value it sends as well is ignored. Without
-  notches, as from a touchpad, the axis value is the distance. `ScrollEvent::wheel` tells which it was.
+  notches, as from a touchpad, the axis value is the distance. `ScrollEvent::wheel` tells which it was. Shift turns a
+  wheel to the side.
 - **Cursor.** It is undefined on each entry until set, so every `wl_pointer.enter` asks cursor-shape-v1 for the shape of
   the window it enters. `PlatformWindow::SetCursor` is sent at once, with the serial of the latest entry, only for the
   window under the pointer; another window remembers it.

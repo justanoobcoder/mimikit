@@ -52,8 +52,7 @@ struct ScrollEvent {
   // How far to move the view over the content, in logical pixels: positive shows what is further
   // right or down.
   Point delta{};
-  // The vertical part comes from a wheel, in notches, and the view glides there. Else it follows
-  // the fingers.
+  // It comes from a wheel, in notches, and the view glides there. Else it follows the fingers.
   bool wheel = false;
 };
 

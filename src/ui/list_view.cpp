@@ -151,12 +151,7 @@ class ListWidget : public Widget {
 
   bool OnScroll(Point delta) override { return ScrollBy(delta.y); }
 
-  bool CanScroll(float delta) const override {
-    if (!placed_) {
-      return can_scroll_;  // Before the layout that is due, no more is known.
-    }
-    return !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeastScroll;
-  }
+  bool CanScroll(Point delta) const override { return CanScrollBy(delta.y); }
 
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || HasCommandModifier(event.modifiers) || rows_->count() == 0) {
@@ -275,7 +270,7 @@ class ListWidget : public Widget {
     }
     layout.Finish(first, last);
     PlaceRows(first, last, top, layout);
-    can_scroll_ = CanScroll(-1) || CanScroll(1);
+    can_scroll_ = CanScrollBy(-1) || CanScrollBy(1);
   }
 
  private:
@@ -622,6 +617,13 @@ class ListWidget : public Widget {
     return indices_[front_] == 0 ? std::max(offset, Top(front_)) : offset;
   }
 
+  bool CanScrollBy(float delta) const {
+    if (!placed_) {
+      return can_scroll_;  // Before the layout that is due, no more is known.
+    }
+    return !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeastScroll;
+  }
+
   // Returns whether there was anywhere to go.
   bool ScrollBy(float delta) {
     if (rows_->count() == 0 || delta == 0) {
@@ -632,7 +634,7 @@ class ListWidget : public Widget {
       bar_.OnMove();
       return true;
     }
-    if (!CanScroll(delta)) {
+    if (!CanScrollBy(delta)) {
       return false;
     }
     offset_ = Limit(offset_ + delta);
@@ -657,7 +659,7 @@ class ListWidget : public Widget {
 
   bool OnScrollKey(Key key) {
     if (key == Key::kHome || key == Key::kEnd) {
-      if (!CanScroll(key == Key::kHome ? -1 : 1)) {
+      if (!CanScrollBy(key == Key::kHome ? -1 : 1)) {
         return false;
       }
       GoTo(key == Key::kHome ? 0 : rows_->count() - 1);

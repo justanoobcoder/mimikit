@@ -44,10 +44,11 @@ float DragStep(std::optional<std::chrono::steady_clock::time_point>& last,
 // Draws the ring of the keyboard focus inside the edges of `bounds`.
 void PaintFocusRing(Painter& painter, const Rect& bounds);
 
-// The position indicator at the right edge of a Scroll, a ListView or a TextArea. While the content
-// does not fit, it takes the pointer on a strip there, wider than itself: the indicator can be
-// dragged, and a press beside it on the strip scrolls a page towards the pointer. It only turns
-// events into what the view is to do; where the content is stays the view's business.
+// The position indicator at the right edge of a Scroll, a ListView or a TextArea, or at the bottom
+// edge for scrolling to the side. While the content does not fit, it takes the pointer on a strip
+// there, wider than itself: the indicator can be dragged, and a press beside it on the strip
+// scrolls a page towards the pointer. It only turns events into what the view is to do; where the
+// content is stays the view's business.
 class Scrollbar {
  public:
   // What a pointer event asks of the view.
@@ -58,7 +59,7 @@ class Scrollbar {
   };
 
   // `view` is the widget that has the scrollbar, whose bounds it is in.
-  Scrollbar(Widget& view, ScrollOptions options);
+  Scrollbar(Widget& view, ScrollOptions options, Axis axis = Axis::kVertical);
 
   ScrollbarMode mode() const { return mode_; }
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
@@ -75,17 +76,27 @@ class Scrollbar {
   void OnUseChange();
   // The view has moved over the content, and is about to be painted.
   void OnMove() { moved_ = true; }
-  // Draws the indicator for content of `height`, scrolled down by `offset`. Draws nothing if the
-  // content fits. During a drag the indicator stays where it was dragged.
-  void Paint(Painter& painter, float height, float offset);
+  // Leaves room at the end of the strip for another one that crosses it there, or not. From the
+  // next Paint on.
+  void set_crossed(bool crossed) { crossed_ = crossed; }
+  // Draws the indicator for content that is `length` high, or wide, and scrolled by `offset`. Draws
+  // nothing if the content fits. During a drag the indicator stays where it was dragged.
+  void Paint(Painter& painter, float length, float offset);
 
  private:
   struct Drag {
-    float y = 0;    // Of the pointer when it started.
+    float at = 0;   // Where the pointer was along the axis when it started.
     float way = 0;  // Of the indicator then.
   };
 
   void SetMode(ScrollbarMode mode);
+  // The part of a point, and where the bounds of the view start and how long they are, along the
+  // axis.
+  float AlongAxis(Point point) const { return axis_ == Axis::kVertical ? point.y : point.x; }
+  float Start() const;
+  float Extent() const;
+  // How long the way is that the indicator lies on.
+  float Track() const;
   // How far the indicator can move.
   float Travel() const;
   void SetOver(bool over);
@@ -94,6 +105,8 @@ class Scrollbar {
   float Fade(Transition::TimePoint now, bool moved);
 
   Widget& view_;
+  const Axis axis_;
+  bool crossed_ = false;  // See set_crossed.
   ScrollbarMode mode_ = ScrollbarMode::kAlways;
   std::optional<ThemedColor> color_;  // Instead of that of the theme.
   // Of the indicator, as painted or dragged.

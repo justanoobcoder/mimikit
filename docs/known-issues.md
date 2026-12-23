@@ -297,7 +297,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   page keeps what it has moved so far. Moving the rest at once would show as a jump.
 - **The first frame of a glide hardly moves**, because it is painted right after the event that starts the clock. It is
   a delay of one frame, not tried on a real wheel yet.
-- **Only vertical.** Horizontal wheel and touchpad movements are ignored.
+- **Only a `Scroll` moves to the side**, and only with `horizontal`. A `ListView` and a `TextArea` ignore that option and
+  movements to the side.
+- **Shift turns the wheel to the side only while the window has the keyboard**, because a compositor says which
+  modifiers are held only to that window. Over a view that cannot go there, such a wheel does nothing.
+- **Home, End and the Page keys never go to the side.**
 - **A press on the track of a scrollbar scrolls one page**, and holding it does not go on.
 - **The strip of a scrollbar, 12 pixels, takes the pointer from the content under it.** Of nested ones whose strips are
   in the same place, only that of the outer one can be used.

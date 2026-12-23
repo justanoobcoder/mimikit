@@ -443,6 +443,9 @@ struct ScrollOptions {
   // Of the indicator, as for a Text. It lies over the content, so one with an alpha below 1 leaves
   // that readable. Without it, a translucent gray of the theme.
   std::optional<Prop<ThemedColor>> scrollbar_color{};
+  // Only for a Scroll: whether it scrolls to the side too. The child then gets the width it wants,
+  // but at least that of the Scroll, so its text wraps nowhere.
+  bool horizontal = false;
 };
 
 // How a ListView marks the selected row.
@@ -883,7 +886,11 @@ Element Separator();
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.
 //
+// With `horizontal` it also scrolls to the side, with a touchpad, the wheel while Shift is held, a
+// second indicator at the bottom, and Left and Right while the focus is in it.
+//
 //   ui::Scroll(ui::Text(license), {.scrollbar = ui::ScrollbarMode::kAuto})
+//   ui::Scroll(ui::Text(log), {.horizontal = true})
 Element Scroll(Element child, ScrollOptions options = {});
 
 template <typename T, typename Key>

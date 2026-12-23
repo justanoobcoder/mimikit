@@ -26,6 +26,14 @@ constexpr float kEdgeZone = 32;
 constexpr float kLeastEdgeSpeed = 30;
 constexpr float kEdgeSpeed = 900;
 
+// How many times as far fingers go along one axis for the other to be left out.
+constexpr float kStraight = 2;
+
+// Returns the way of `distance` along `axis`.
+Point Along(Axis axis, float distance) {
+  return axis == Axis::kHorizontal ? Point{.x = distance} : Point{.y = distance};
+}
+
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   list.push_back(&widget);
@@ -67,6 +75,10 @@ void ScrollIntoView(const Widget& widget) {
   for (Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
     if (above->clips_children() && area.height > above->bounds().height) {
       area = focus;
+    }
+    if (above->clips_children() && area.width > above->bounds().width) {
+      area.x = focus.x;
+      area.width = focus.width;
     }
     area = above->Reveal(area);
     // Where it is in the coordinates of `above`, which has scrolled by now.
@@ -126,7 +138,7 @@ void Root::OnPointer(const PointerEvent& event) {
   pointer_ = event.position;
   UpdateHover();
   if (event.action == PointerAction::kPress) {
-    glide_.reset();  // What is pressed stays under the pointer.
+    StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
     SetTooltip({.owner = TooltipOwner()});
   } else if (event.action == PointerAction::kMove && pressed_ == nullptr) {
@@ -172,14 +184,32 @@ void Root::OnPointer(const PointerEvent& event) {
 void Root::OnScroll(const ScrollEvent& event) {
   const Batch batch;
   SetTooltip({.owner = TooltipOwner()});
+  Point delta = event.delta;
+  if (!event.wheel) {
+    // Fingers never move quite straight.
+    if (std::abs(delta.x) * kStraight < std::abs(delta.y)) {
+      delta.x = 0;
+    } else if (std::abs(delta.y) * kStraight < std::abs(delta.x)) {
+      delta.y = 0;
+    }
+  }
+  ScrollAlong(Axis::kHorizontal, delta.x, event);
+  ScrollAlong(Axis::kVertical, delta.y, event);
+}
+
+void Root::ScrollAlong(Axis axis, float delta, const ScrollEvent& event) {
+  if (delta == 0) {
+    return;
+  }
   // Not the hovered widget, which is none while a press is elsewhere.
   for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
        widget = widget->parent()) {
-    if (event.wheel && (TurnsGlide(*widget, event.delta.y) || widget->CanScroll(event.delta.y))) {
-      GlideBy(*widget, event.delta.y);
+    if (event.wheel &&
+        (TurnsGlide(*widget, axis, delta) || widget->CanScroll(Along(axis, delta)))) {
+      GlideBy(*widget, axis, delta);
       return;
     }
-    if (!event.wheel && widget->OnScroll(event.delta)) {
+    if (!event.wheel && widget->OnScroll(Along(axis, delta))) {
       StopGlide(*widget);
       return;
     }
@@ -196,7 +226,7 @@ void Root::OnKey(const KeyEvent& event) {
   if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
     shortcut_held_ = false;
     tab_held_ = tab_held_ && event.repeated;
-    glide_.reset();  // It may scroll too.
+    StopGlides();  // It may scroll too.
   }
   if (event.pressed) {
     keyboard_ = true;
@@ -306,9 +336,9 @@ void Root::Paint(Size size, Frame& frame) {
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
   if (reveal_focus_) {
-    glide_.reset();
+    StopGlides();
   }
-  AdvanceGlide();
+  AdvanceGlides();
   ScrollAtEdge();
   LayoutContext context{.shaper = shaper_};
   Arrange(size, context);
@@ -341,7 +371,7 @@ void Root::Paint(Size size, Frame& frame) {
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
-  if (glide_ || edge_scroll_) {
+  if (glides_[0] || glides_[1] || edge_scroll_) {
     Invalidate();
   }
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
@@ -355,41 +385,47 @@ void Root::Paint(Size size, Frame& frame) {
   PaintTooltipLayer(painter, size);
 }
 
-bool Root::TurnsGlide(const Widget& view, float delta) const {
-  return glide_ && glide_->view == &view && delta * (glide_->target - glide_->done) < 0;
+bool Root::TurnsGlide(const Widget& view, Axis axis, float delta) const {
+  const std::optional<Glide>& glide = glides_[static_cast<size_t>(axis)];
+  return glide && glide->view == &view && delta * (glide->target - glide->done) < 0;
 }
 
-void Root::GlideBy(Widget& view, float delta) {
-  if (TurnsGlide(view, delta)) {
-    glide_.reset();
-    if (!view.CanScroll(delta)) {
+void Root::GlideBy(Widget& view, Axis axis, float delta) {
+  std::optional<Glide>& glide = glides_[static_cast<size_t>(axis)];
+  if (TurnsGlide(view, axis, delta)) {
+    glide.reset();
+    if (!view.CanScroll(Along(axis, delta))) {
       return;  // It has not left its end yet.
     }
   }
-  if (!glide_ || glide_->view != &view) {
-    glide_ = Glide{.view = &view, .way = Transition(kGlideTime)};
+  if (!glide || glide->view != &view) {
+    glide = Glide{.view = &view, .way = Transition(kGlideTime)};
   }
-  glide_->target += delta;
-  glide_->way.MoveTo(glide_->target, Now());
+  glide->target += delta;
+  glide->way.MoveTo(glide->target, Now());
   Invalidate();
 }
 
-void Root::AdvanceGlide() {
-  if (!glide_) {
-    return;
-  }
+void Root::AdvanceGlides() {
   const auto now = Now();
-  float at = glide_->way.At(now);
-  // No rest is left that is too small for the view to use, as those of many notches would add up.
-  if (std::abs(glide_->target - at) < 2 * kLeastScroll) {
-    at = glide_->target;
-  }
-  // A step too small to be used is left for the next one.
-  if (glide_->view->OnScroll({.y = at - glide_->done})) {
-    glide_->done = at;
-  }
-  if (!glide_->way.IsMoving(now) || !glide_->view->CanScroll(glide_->target - glide_->done)) {
-    glide_.reset();
+  for (const Axis axis : {Axis::kHorizontal, Axis::kVertical}) {
+    std::optional<Glide>& glide = glides_[static_cast<size_t>(axis)];
+    if (!glide) {
+      continue;
+    }
+    float at = glide->way.At(now);
+    // No rest is left that is too small for the view to use, as those of many notches would add up.
+    if (std::abs(glide->target - at) < 2 * kLeastScroll) {
+      at = glide->target;
+    }
+    // A step too small to be used is left for the next one.
+    if (glide->view->OnScroll(Along(axis, at - glide->done))) {
+      glide->done = at;
+    }
+    if (!glide->way.IsMoving(now) ||
+        !glide->view->CanScroll(Along(axis, glide->target - glide->done))) {
+      glide.reset();
+    }
   }
 }
 
@@ -418,7 +454,8 @@ void Root::ScrollAtEdge() {
     // How much of the dragged widget is still hidden there.
     const float hidden = down ? list.y + list.height - (seen.y + seen.height) : seen.y - list.y;
     const float way = down ? 1 : -1;
-    if (std::max(above, below) <= 0 || hidden <= kLeastScroll || !view->CanScroll(way * hidden)) {
+    if (std::max(above, below) <= 0 || hidden <= kLeastScroll ||
+        !view->CanScroll({.y = way * hidden})) {
       continue;
     }
     edge_scroll_ = last;
@@ -432,8 +469,10 @@ void Root::ScrollAtEdge() {
 }
 
 void Root::StopGlide(const Widget& view) {
-  if (glide_ && glide_->view == &view) {
-    glide_.reset();
+  for (std::optional<Glide>& glide : glides_) {
+    if (glide && glide->view == &view) {
+      glide.reset();
+    }
   }
 }
 
@@ -578,8 +617,10 @@ void Root::Detach(const Widget& top) {
   if (IsWithin(tooltip_.owner, top)) {
     SetTooltip({});
   }
-  if (glide_ && IsWithin(glide_->view, top)) {
-    glide_.reset();
+  for (std::optional<Glide>& glide : glides_) {
+    if (glide && IsWithin(glide->view, top)) {
+      glide.reset();
+    }
   }
   if (!layers_.empty()) {
     CloseLayers(top);
@@ -592,7 +633,7 @@ void Root::Detach(const Widget& top) {
 
 void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts) {
   CancelPress();
-  glide_.reset();
+  StopGlides();
   if (popup_owner_ != nullptr) {
     DismissPopup();  // It belongs to what the layer covers.
   }

@@ -879,8 +879,168 @@ TEST_CASE("many glides there and back end where they started, whenever their fra
       }
     }
     CAPTURE(run);
-    REQUIRE_FALSE(view->widget->CanScroll(-48));
+    REQUIRE_FALSE(view->widget->CanScroll({.y = -48}));
   }
+}
+
+// A Scroll of 200 by 100 that scrolls to the side too.
+View Wide(float width, float height, ScrollOptions options = {}) {
+  options.horizontal = true;
+  return View(Scroll(Probed(width, height).element, std::move(options)).Take());
+}
+
+void Swipe(TestWindow& window, Point delta) {
+  window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = delta});
+}
+
+TEST_CASE("a Scroll moves to the side only if told to") {
+  View view = Wide(500, 60);
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Swipe(window, {.x = -10});
+  CHECK(view.widget->scroll_offset() == Point{});
+  Swipe(window, {.x = 30});
+  CHECK(view.widget->scroll_offset() == Point{.x = 30});
+  CHECK(Rects(window.Paint()).at(0).rect == Rect{.x = -30, .width = 500, .height = 60});
+  Swipe(window, {.x = 1000});
+  CHECK(view.widget->scroll_offset() == Point{.x = 300});
+
+  View other(Probed(500, 60).element);
+  TestWindow vertical(std::move(other.element));
+  vertical.Paint();
+  Swipe(vertical, {.x = 30});
+  CHECK(other.widget->scroll_offset() == Point{});
+}
+
+TEST_CASE("content that is narrower than a Scroll to the side gets its width, and wraps there") {
+  View view = Wide(50, 60);
+  TestWindow window(std::move(view.element));
+  CHECK(Rects(window.Paint()).at(0).rect.width == 200);
+
+  // A line that does not fit is not wrapped, but is without `horizontal`.
+  const std::string line = "one two three four five six seven eight nine ten eleven twelve";
+  TestWindow wide(Scroll(Text(line), {.horizontal = true}));
+  CHECK(Runs(wide.Paint()).size() == 1);
+  TestWindow wrapped(Scroll(Text(line)));
+  CHECK(Runs(wrapped.Paint()).size() > 1);
+}
+
+TEST_CASE("fingers that go mostly one way scroll only that way") {
+  View view = Wide(500, 500);
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Swipe(window, {.x = 2, .y = 10});
+  CHECK(view.widget->scroll_offset() == Point{.y = 10});
+  Swipe(window, {.x = 10, .y = 2});
+  CHECK(view.widget->scroll_offset() == Point{.x = 10, .y = 10});
+  Swipe(window, {.x = 10, .y = 8});
+  CHECK(view.widget->scroll_offset() == Point{.x = 20, .y = 18});
+}
+
+TEST_CASE("each axis goes to the innermost view that can scroll along it") {
+  View inner = Wide(500, 40);
+  View outer(Column({}, std::move(inner.element), Boxes(10)));
+  TestWindow window(std::move(outer.element));
+  window.Paint();
+  Swipe(window, {.x = 10, .y = 10});
+  CHECK(inner.widget->scroll_offset() == Point{.x = 10});
+  CHECK(outer.widget->scroll_offset() == Point{.y = 10});
+  // The glides of a wheel too, at the same time.
+  window.root.OnScroll(
+    {.position = {.x = 10, .y = 10}, .delta = {.x = 48, .y = 48}, .wheel = true});
+  Glide(window, [&outer] { return outer.offset(); });
+  CHECK(inner.widget->scroll_offset().x == doctest::Approx(58).epsilon(0.001));
+  CHECK(outer.widget->scroll_offset().y == doctest::Approx(58).epsilon(0.001));
+}
+
+TEST_CASE("the indicator at the bottom shows and moves the view to the side") {
+  View view = Wide(400, 60);
+  TestWindow window(std::move(view.element));
+  RoundedRect bar = Rects(window.Paint()).back();
+  REQUIRE(HasIndicator(bar));
+  CHECK(bar.rect == Rect{.x = 2, .y = 94, .width = 98, .height = 4});
+  // Half of the way of the indicator is half of that of the content.
+  Press(window, 10, 95);
+  Send(window, PointerAction::kMove, 10 + 49, 95);
+  CHECK(view.widget->scroll_offset().x == doctest::Approx(100));
+  Release(window, 10 + 49, 95);
+  // A press beside it scrolls by a page.
+  window.Paint();
+  Press(window, 190, 95);
+  CHECK(view.widget->scroll_offset().x == 200);
+}
+
+TEST_CASE("the two indicators leave the corner to neither") {
+  View view = Wide(400, 200);
+  TestWindow window(std::move(view.element));
+  const std::vector<RoundedRect> rects = Rects(window.Paint());
+  REQUIRE(rects.size() == 3);
+  const Rect& bottom = rects[1].rect;
+  const Rect& side = rects[2].rect;
+  CHECK(bottom.width == doctest::Approx((200 - 12 - 4) * 0.5F));
+  CHECK(side.height == doctest::Approx((100 - 12 - 4) * 0.5F));
+  // The corner belongs to the content.
+  Press(window, 195, 95);
+  Send(window, PointerAction::kMove, 100, 50);
+  Release(window, 100, 50);
+  CHECK(view.widget->scroll_offset() == Point{});
+  // A drag of one that goes over the other moves only the first.
+  Press(window, 10, 95);
+  Send(window, PointerAction::kMove, 195, 40);
+  CHECK(view.widget->scroll_offset() == Point{.x = 200});
+}
+
+TEST_CASE("Left and Right scroll to the side while the focus is in the view") {
+  View view = Wide(500, 60);
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kRight);
+  Down(window, Key::kRight);
+  CHECK(view.widget->scroll_offset() == Point{.x = 2 * style::kScrollLine});
+  Down(window, Key::kLeft);
+  CHECK(view.widget->scroll_offset() == Point{.x = style::kScrollLine});
+  Down(window, Key::kLeft);
+  Down(window, Key::kLeft);
+  CHECK(view.widget->scroll_offset() == Point{});
+}
+
+TEST_CASE("Tab brings a widget to the side into view, and a click finds it there") {
+  std::string clicked;
+  std::vector<Element> row;
+  row.push_back(Button({.label = "a", .on_click = [&clicked] { clicked += 'a'; }}));
+  row.push_back(Probed(400, 10).element);
+  row.push_back(Button({.label = "b", .on_click = [&clicked] { clicked += 'b'; }}));
+  View view(Scroll(detail::MakeRow({}, std::move(row)), {.horizontal = true}).Take());
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.Paint();
+  CHECK(view.widget->scroll_offset().x == 0);
+  Down(window, Key::kTab);
+  window.Paint();
+  const float end = view.widget->scroll_offset().x;
+  CHECK(end > 200);
+  Press(window, 190, 10);
+  Release(window, 190, 10);
+  CHECK(clicked == "b");
+  Down(window, Key::kTab);
+  window.Paint();
+  CHECK(view.widget->scroll_offset().x == 0);
+}
+
+TEST_CASE("the offset to the side follows content that shrinks") {
+  const Signal<std::string> text(std::string(200, 'm'));
+  View view(Scroll(Text(text), {.horizontal = true}).Take());
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Swipe(window, {.x = 100000});
+  CHECK(view.widget->scroll_offset().x > 200);
+  text.set("m");
+  window.Paint();
+  CHECK(view.widget->scroll_offset() == Point{});
 }
 
 TEST_CASE("the slowest movements of the fingers add up") {

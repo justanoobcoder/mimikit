@@ -112,9 +112,9 @@ class TextAreaWidget : public TextEditBase {
     return ScrollTo(offset_ + delta.y);
   }
 
-  bool CanScroll(float delta) const override {
+  bool CanScroll(Point delta) const override {
     Update();
-    return std::abs(std::clamp(offset_ + delta, 0.0F, MaxOffset()) - offset_) > kLeastScroll;
+    return std::abs(std::clamp(offset_ + delta.y, 0.0F, MaxOffset()) - offset_) > kLeastScroll;
   }
 
   bool OnKey(const KeyEvent& event) override {

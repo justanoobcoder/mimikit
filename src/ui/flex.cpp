@@ -19,8 +19,6 @@
 namespace mimikit {
 namespace {
 
-enum class Axis : uint8_t { kHorizontal, kVertical };
-
 // How much longer than the room the children of a Row may be before they shrink, so that rounding
 // shrinks nothing that fits.
 constexpr float kTolerance = 1.0F / 64;

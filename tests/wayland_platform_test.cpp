@@ -627,6 +627,31 @@ TEST_CASE("a wheel scrolls by notches, not by the axis value") {
   }
 }
 
+TEST_CASE("Shift turns the wheel to the side, but not the fingers") {
+  constexpr uint32_t kShiftMask = 1;
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  session.compositor.Modifiers(kShiftMask);
+  session.compositor.PointerEnter(3, 4);
+  session.compositor.PointerAxisValue120(WL_POINTER_AXIS_VERTICAL_SCROLL, 120);
+  session.Frame();
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+  session.Frame();
+  // A wheel that goes to the side by itself stays there.
+  session.compositor.PointerAxisValue120(WL_POINTER_AXIS_HORIZONTAL_SCROLL, 120);
+  session.Frame();
+  // The other modifiers change nothing, nor does Shift once the keyboard is elsewhere.
+  session.compositor.KeyboardLeave();
+  session.compositor.PointerAxisValue120(WL_POINTER_AXIS_VERTICAL_SCROLL, 120);
+  session.Frame();
+  REQUIRE(session.scrolls().size() == 4);
+  CHECK(session.scrolls()[0].delta == Point{48, 0});
+  CHECK(session.scrolls()[0].wheel);
+  CHECK(session.scrolls()[1].delta == Point{0, 5});
+  CHECK(session.scrolls()[2].delta == Point{48, 0});
+  CHECK(session.scrolls()[3].delta == Point{0, 48});
+}
+
 TEST_CASE("continuous scrolling takes the axis values, both in one event") {
   InputSession session;
   session.compositor.PointerEnter(3, 4);

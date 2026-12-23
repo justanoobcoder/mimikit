@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_ROOT_HPP_
 #define MIMIKIT_UI_ROOT_HPP_
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -148,12 +149,15 @@ class Root {
   // a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
   void Arrange(Size size, LayoutContext& context);
-  // Whether `view` glides, and `delta` goes the other way.
-  bool TurnsGlide(const Widget& view, float delta) const;
+  // Has the view under the pointer that can go there scroll by `delta` along one axis.
+  void ScrollAlong(Axis axis, float delta, const ScrollEvent& event);
+  // Whether `view` glides along `axis`, and `delta` goes the other way.
+  bool TurnsGlide(const Widget& view, Axis axis, float delta) const;
   // Has `view` glide on by `delta`, or turn around at once.
-  void GlideBy(Widget& view, float delta);
-  // Scrolls the view that glides to where it is by now.
-  void AdvanceGlide();
+  void GlideBy(Widget& view, Axis axis, float delta);
+  // Scrolls the views that glide to where they are by now.
+  void AdvanceGlides();
+  void StopGlides() { glides_ = {}; }
   // Scrolls the innermost view that can, while something is dragged to an edge of it: see
   // Widget::scrolls_at_edges.
   void ScrollAtEdge();
@@ -221,8 +225,8 @@ class Root {
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
-  TextInputClient* text_input_ = nullptr;  // As the host was last told, see UpdateTextInput.
-  std::optional<Glide> glide_;
+  TextInputClient* text_input_ = nullptr;       // As the host was last told, see UpdateTextInput.
+  std::array<std::optional<Glide>, 2> glides_;  // By Axis.
   // When ScrollAtEdge last scrolled, or found that it is to start. None while it has nothing to do.
   std::optional<std::chrono::steady_clock::time_point> edge_scroll_;
   uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.

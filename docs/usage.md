@@ -377,6 +377,14 @@ then belongs to the content:
 ui::Scroll(std::move(content), {.scrollbar = ui::ScrollbarMode::kAuto})
 ```
 
+With `horizontal` a `Scroll` moves to the side too, for what cannot be made narrower, such as a table or lines that must
+not wrap. The content gets the width it wants, but at least that of the `Scroll`. A touchpad, the wheel with Shift, a
+second indicator at the bottom, and Left and Right move it:
+
+```cpp
+ui::Scroll(ui::Text(log), {.horizontal = true})
+```
+
 `scrollbar_color` is its color, a translucent gray without it: a `ThemeColor`, or a `Color`, whose `alpha` lets the
 content under it through.
 

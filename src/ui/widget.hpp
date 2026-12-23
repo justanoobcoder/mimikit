@@ -26,6 +26,8 @@ namespace mimikit {
 class Root;
 class Widget;
 
+enum class Axis : uint8_t { kHorizontal, kVertical };
+
 inline constexpr float kUnbounded = std::numeric_limits<float>::infinity();
 
 // The sizes a widget may take. `min` is finite and not above `max`.
@@ -185,9 +187,9 @@ class Widget {
   // so one that overrides this overrides that too. So does a drag held at an edge of this widget,
   // see scrolls_at_edges, with the pointer maybe outside of it.
   virtual bool OnScroll(Point /*delta*/) { return false; }
-  // Whether OnScroll would move the view of this widget down by `delta`, or up if it is negative,
-  // or a part of that.
-  virtual bool CanScroll(float /*delta*/) const { return false; }
+  // Whether OnScroll would move the view of this widget by `delta` or a part of that. Both are
+  // asked about one axis at a time: the other part of `delta` is 0.
+  virtual bool CanScroll(Point /*delta*/) const { return false; }
   // A key event for the focused widget or one below this one. Returns whether it was handled, or
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/app.hpp"
@@ -96,8 +97,8 @@ class PlatformWindow {
 
   virtual NativeSurface native_surface() const = 0;
 
-  // Stops calling the delegate, which may then be destroyed before the window, and the text input
-  // client.
+  // Stops calling the delegate, which may then be destroyed before the window, the text input
+  // client and the accessible source.
   virtual void DetachDelegate() = 0;
 
   // The shape of the pointer over this window, now if it is there and every time it comes back.
@@ -115,6 +116,12 @@ class PlatformWindow {
   virtual void SetTextInput(TextInputClient* client) = 0;
   // The text, selection or cursor of the client may have changed; told likewise.
   virtual void TextInputChanged(TextChangeCause cause) = 0;
+
+  // What assistive technology reads of this window, or null for nothing. Used until it is replaced
+  // or `DetachDelegate` is called, and in later events only, never within a call to this window.
+  virtual void SetAccessibleSource(AccessibleSource* source) = 0;
+  // What the source tells may have changed. Costs nothing while nobody reads it.
+  virtual void AccessibleChanged() = 0;
 
   // Puts `text` on the clipboard. Only works in response to input, where the window system says so.
   // Does nothing for a kind that the window system does not have.

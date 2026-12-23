@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "app/render_thread.hpp"
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/error.hpp"
@@ -65,6 +66,8 @@ class FakePlatformWindow final : public PlatformWindow {
     events_->Add(client != nullptr ? "text input" : "no text input");
   }
   void TextInputChanged(TextChangeCause /*cause*/) override { events_->Add("text changed"); }
+  void SetAccessibleSource(AccessibleSource* source) override { accessible = source; }
+  void AccessibleChanged() override { ++accessible_changes; }
   void SetClipboard(ClipboardKind kind, std::string text) override {
     events_->Add((kind == ClipboardKind::kPrimary ? "select " : "copy ") + text);
   }
@@ -74,6 +77,9 @@ class FakePlatformWindow final : public PlatformWindow {
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }
+
+  AccessibleSource* accessible = nullptr;
+  int accessible_changes = 0;
 
  private:
   int* commits_;

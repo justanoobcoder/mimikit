@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/app.hpp"
@@ -69,23 +70,6 @@ struct HandleEvent {
   HandleAction action = HandleAction::kMove;
   // In the window: where the button went down for kLift, where the pointer is for kMove and kDrop.
   Point position{};
-};
-
-// What a widget is to assistive technology.
-enum class Role : uint8_t {
-  kGroup,
-  kText,
-  kButton,
-  kTextField,
-  kList,
-  kDialog,
-  kCheckbox,
-  kSwitch,
-  kSelect,
-  kRadioGroup,
-  kSlider,
-  kProgressBar,
-  kImage,
 };
 
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.

@@ -79,6 +79,14 @@ inline constexpr float kTooltipPaddingX = 8;
 inline constexpr float kTooltipPaddingY = 4;
 inline constexpr float kTooltipGap = 4;
 
+// Of the selected row of a ListView with RowStyle::kSidebar: the space between two such rows, and
+// the bar at its left.
+inline constexpr float kSidebarRowRadius = 8;
+inline constexpr float kSidebarRowGap = 4;
+inline constexpr float kSidebarBarInset = 8;
+inline constexpr float kSidebarBarWidth = 3;
+inline constexpr float kSidebarBarHeight = 16;
+
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;
 inline constexpr float kListHeight = 240;

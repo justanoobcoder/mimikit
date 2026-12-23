@@ -594,6 +594,29 @@ TEST_CASE("typing selects a row of a ListView and scrolls to it") {
   CHECK(selected.Peek() == 88);
 }
 
+TEST_CASE("a sidebar marks its selected row with a round fill and a bar") {
+  const Selection selected{1};
+  TestWindow window(ListView(Ints{0, 1, 2}, std::identity(),
+                             [](const Signal<int>&) {
+                               return Element(
+                                 std::make_unique<Probe>(Size{.width = 10, .height = 40}));
+                             },
+                             {.selected = selected, .row_style = RowStyle::kSidebar}));
+  std::vector<RoundedRect> marks;
+  for (const FrameItem& item : window.Paint(200, 200).items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect != nullptr && rect->fill.alpha > 0) {
+      marks.push_back(*rect);
+    }
+  }
+  REQUIRE(marks.size() == 2);
+  CHECK(marks[0].rect == Rect{0, 42, 200, 36});
+  CHECK(marks[0].radius == style::kSidebarRowRadius);
+  CHECK(marks[0].fill == kLightTheme.selected_row);
+  CHECK(marks[1].rect == Rect{8, 52, 3, 16});
+  CHECK(marks[1].fill == kLightTheme.accent);
+}
+
 TEST_CASE("typing into a text field in a row does not select rows") {
   const Signal<std::string> text("");
   const Selection selected{std::nullopt};

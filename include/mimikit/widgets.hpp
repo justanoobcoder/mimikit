@@ -268,6 +268,13 @@ struct FlexOptions {
   Justify justify = Justify::kStart;
 };
 
+// How a ListView marks the selected row.
+enum class RowStyle : uint8_t {
+  kPlain,    // Fills it from side to side.
+  kSidebar,  // Fills it with round corners, a little apart from the rows beside it, and puts a bar
+             // in the accent color at its left. Give the rows 16 pixels or more of padding there.
+};
+
 namespace detail {
 
 Element MakeColumn(FlexOptions options, std::vector<Element> children);
@@ -429,7 +436,7 @@ class ListRows {
   virtual std::string Text(std::size_t index) const = 0;
 };
 
-Element MakeListView(std::unique_ptr<ListRows> rows);
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -590,6 +597,7 @@ struct ListOptions {
   // what is typed is selected. Without it, or without `selected`, typing does nothing. It is called
   // for one item after another on each key, so keep it cheap.
   std::function<std::string(const T&)> text{};
+  RowStyle row_style = RowStyle::kPlain;
 };
 
 namespace detail {
@@ -680,8 +688,11 @@ template <typename Items, typename KeyFunction, typename Builder,
            std::is_invocable_r_v<Element, Builder&, Signal<T>>
 Element ListView(Items&& items, KeyFunction key, Builder builder,
                  ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
-  return detail::MakeListView(std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
-    std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)));
+  const RowStyle row_style = options.row_style;
+  return detail::MakeListView(
+    std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
+      std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),
+    row_style);
 }
 
 // One choice of a context menu.

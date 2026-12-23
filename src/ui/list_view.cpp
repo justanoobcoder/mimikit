@@ -37,8 +37,8 @@ constexpr float kRebaseStep = 120;
 // anchor, the first row in view. All else is placed from there.
 class ListWidget : public Widget {
  public:
-  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu)
-      : Widget(Role::kList), rows_(std::move(rows)), menu_(menu) {
+  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style)
+      : Widget(Role::kList), rows_(std::move(rows)), menu_(menu), style_(style) {
     if (rows_->is_constant()) {
       rows_->Update();
     } else {
@@ -172,7 +172,7 @@ class ListWidget : public Widget {
     painter.PushClip(bounds(), scroll_offset());
     if (const auto row = std::ranges::find(indices_, selected_); row != indices_.end()) {
       const auto child = static_cast<size_t>(row - indices_.begin());
-      painter.DrawRect({.rect = children()[child]->bounds(), .fill = painter.theme().selected_row});
+      PaintSelected(painter, children()[child]->bounds());
     }
     Widget::Paint(painter);
     painter.PopClip();
@@ -697,6 +697,23 @@ class ListWidget : public Widget {
     return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
   }
 
+  void PaintSelected(Painter& painter, Rect row) const {
+    const Theme& theme = painter.theme();
+    if (style_ == RowStyle::kPlain) {
+      painter.DrawRect({.rect = row, .fill = theme.selected_row});
+      return;
+    }
+    row.y += style::kSidebarRowGap / 2;
+    row.height -= style::kSidebarRowGap;
+    painter.DrawRect({.rect = row, .radius = style::kSidebarRowRadius, .fill = theme.selected_row});
+    painter.DrawRect({.rect = {.x = row.x + style::kSidebarBarInset,
+                               .y = row.y + ((row.height - style::kSidebarBarHeight) / 2),
+                               .width = style::kSidebarBarWidth,
+                               .height = style::kSidebarBarHeight},
+                      .radius = style::kSidebarBarWidth / 2,
+                      .fill = theme.accent});
+  }
+
   // The rows that do not exist count as average ones. Exact at both ends.
   void PaintIndicator(Painter& painter) {
     if (indices_.empty()) {
@@ -711,7 +728,8 @@ class ListWidget : public Widget {
   }
 
   const std::unique_ptr<detail::ListRows> rows_;
-  const bool menu_;              // See MakeMenu.
+  const bool menu_;  // See MakeMenu.
+  const RowStyle style_;
   std::vector<size_t> indices_;  // Of the items that the children show, ascending.
   // The first and last child of those that follow each other; the others are kept for their focus.
   size_t front_ = 0;
@@ -738,14 +756,14 @@ class ListWidget : public Widget {
 
 namespace detail {
 
-Element MakeListView(std::unique_ptr<ListRows> rows) {
-  return Element(std::make_unique<ListWidget>(std::move(rows), false));
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style) {
+  return Element(std::make_unique<ListWidget>(std::move(rows), false, row_style));
 }
 
 }  // namespace detail
 
 Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
-  return Element(std::make_unique<ListWidget>(std::move(rows), true));
+  return Element(std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain));
 }
 
 }  // namespace mimikit

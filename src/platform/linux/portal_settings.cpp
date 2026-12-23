@@ -1,8 +1,5 @@
 #include "platform/linux/portal_settings.hpp"
 
-#include <poll.h>
-
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -10,11 +7,11 @@
 
 #include <systemd/sd-bus.h>
 
+#include "platform/linux/session_bus.hpp"
+
 namespace mimikit {
 namespace {
 
-constexpr const char* kPortal = "org.freedesktop.portal.Desktop";
-constexpr const char* kPath = "/org/freedesktop/portal/desktop";
 constexpr const char* kSettings = "org.freedesktop.portal.Settings";
 
 // The value of the color-scheme setting, which is a uint32 in one variant, or in two from `Read`.
@@ -37,11 +34,11 @@ std::optional<bool> ReadDark(sd_bus_message* message) {
 }  // namespace
 
 std::unique_ptr<PortalSettings> PortalSettings::Open() {
-  sd_bus* opened = nullptr;
-  if (sd_bus_open_user(&opened) < 0) {
+  auto bus = SessionBus::Open();
+  if (!bus) {
     return nullptr;
   }
-  std::unique_ptr<PortalSettings> portal(new PortalSettings(Bus(opened)));
+  std::unique_ptr<PortalSettings> portal(new PortalSettings(std::move(bus)));
   // Subscribed first, so that no change between the answer and the subscription is lost.
   if (!portal->Subscribe() || !portal->Ask("ReadOne", portal->read_one_)) {
     return nullptr;
@@ -56,17 +53,18 @@ bool PortalSettings::Subscribe() {
     "member='SettingChanged',arg0='org.freedesktop.appearance',arg1='color-scheme'";
   sd_bus_slot* slot = nullptr;
   // Without a handler for the answer, sd-bus closes the connection if the bus refuses the match.
-  if (sd_bus_add_match_async(bus_.get(), &slot, kMatch, &HandleChange, nullptr, this) < 0) {
+  if (sd_bus_add_match_async(bus_->get(), &slot, kMatch, &HandleChange, nullptr, this) < 0) {
     return false;
   }
   change_.reset(slot);
   return true;
 }
 
-bool PortalSettings::Ask(const char* method, Slot& slot) {
+bool PortalSettings::Ask(const char* method, BusSlot& slot) {
   sd_bus_slot* asked = nullptr;
-  if (sd_bus_call_method_async(bus_.get(), &asked, kPortal, kPath, kSettings, method, &HandleReply,
-                               this, "ss", "org.freedesktop.appearance", "color-scheme") < 0) {
+  if (sd_bus_call_method_async(bus_->get(), &asked, kPortalName, kPortalPath, kSettings, method,
+                               &HandleReply, this, "ss", "org.freedesktop.appearance",
+                               "color-scheme") < 0) {
     return false;
   }
   slot.reset(asked);
@@ -102,45 +100,11 @@ int PortalSettings::HandleReply(sd_bus_message* message, void* data, sd_bus_erro
   return 0;
 }
 
-pollfd PortalSettings::poll_fd() const {
-  if (bus_) {
-    const int fd = sd_bus_get_fd(bus_.get());
-    const int events = sd_bus_get_events(bus_.get());
-    if (fd >= 0 && events >= 0) {
-      return {.fd = fd, .events = static_cast<int16_t>(events), .revents = 0};
-    }
-  }
-  return {.fd = -1, .events = 0, .revents = 0};
-}
-
-std::optional<PortalSettings::Clock::time_point> PortalSettings::deadline() const {
-  if (more_) {
-    return Clock::time_point{};
-  }
-  uint64_t microseconds = 0;
-  if (!bus_ || sd_bus_get_timeout(bus_.get(), &microseconds) < 0 || microseconds == UINT64_MAX) {
-    return std::nullopt;
-  }
-  return Clock::time_point{std::chrono::microseconds(microseconds)};
-}
-
 void PortalSettings::Process() {
-  if (!bus_) {
-    return;
+  bus_->Process();
+  if (bus_->get() == nullptr) {
+    GiveUp();
   }
-  const int processed = sd_bus_process(bus_.get(), nullptr);
-  more_ = processed > 0;
-  if (processed < 0) {
-    Close();
-  }
-}
-
-void PortalSettings::Close() {
-  GiveUp();
-  change_.reset();
-  read_one_.reset();
-  read_.reset();
-  bus_.reset();
 }
 
 }  // namespace mimikit

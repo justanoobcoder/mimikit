@@ -3,20 +3,20 @@
 
 #include <poll.h>
 
-#include <chrono>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <systemd/sd-bus.h>
 
+#include "platform/linux/session_bus.hpp"
+
 namespace mimikit {
 
-// The system's color scheme, from the desktop portal over the session bus. Nothing here waits: the
-// owner polls `poll_fd` until `deadline`, then calls `Process`. Belongs to one thread.
+// The system's color scheme, from the desktop portal over the session bus. The owner drives it as
+// it does a SessionBus. Belongs to one thread.
 class PortalSettings {
  public:
-  using Clock = std::chrono::steady_clock;  // CLOCK_MONOTONIC, as sd-bus uses.
-
   // Connects, subscribes to changes and asks for the current value. Null without a session bus.
   static std::unique_ptr<PortalSettings> Open();
 
@@ -28,43 +28,29 @@ class PortalSettings {
   // Keeps the last value once the bus is lost.
   std::optional<bool> dark() const { return dark_; }
 
-  // What to poll for. The descriptor is -1, which `poll` skips, once the bus is lost.
-  pollfd poll_fd() const;
-  // When `Process` is due even without events; empty for never.
-  std::optional<Clock::time_point> deadline() const;
-  // Handles at most one message, so that a busy bus cannot hold up the caller.
+  // As for a SessionBus.
+  pollfd poll_fd() const { return bus_->poll_fd(); }
+  std::optional<SessionBus::Clock::time_point> deadline() const { return bus_->deadline(); }
   void Process();
 
  private:
-  struct CloseBus {
-    // Without flushing, which would block.
-    void operator()(sd_bus* bus) const { sd_bus_close_unref(bus); }
-  };
-  struct UnrefSlot {
-    void operator()(sd_bus_slot* slot) const { sd_bus_slot_unref(slot); }
-  };
-  using Bus = std::unique_ptr<sd_bus, CloseBus>;
-  using Slot = std::unique_ptr<sd_bus_slot, UnrefSlot>;
-
-  explicit PortalSettings(Bus bus) : bus_(std::move(bus)) {}
+  explicit PortalSettings(std::unique_ptr<SessionBus> bus) : bus_(std::move(bus)) {}
 
   static int HandleChange(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
 
   bool Subscribe();
   // Calls `method` of the portal's settings, which is ReadOne, or Read on old portals.
-  bool Ask(const char* method, Slot& slot);
+  bool Ask(const char* method, BusSlot& slot);
   // The portal cannot tell, unless it already has.
   void GiveUp() { dark_ = dark_.value_or(false); }
-  void Close();
 
   // The slots go first.
-  Bus bus_;
-  Slot change_;
-  Slot read_one_;
-  Slot read_;
+  std::unique_ptr<SessionBus> bus_;  // Never null.
+  BusSlot change_;
+  BusSlot read_one_;
+  BusSlot read_;
   std::optional<bool> dark_;
-  bool more_ = false;  // `Process` may have more to do at once.
 };
 
 }  // namespace mimikit

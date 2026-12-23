@@ -15,7 +15,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
-| `src/platform/linux` | `FontconfigProvider`, `PortalSettings` | fontconfig and sd-bus headers |
+| `src/platform/linux` | `FontconfigProvider`, `SessionBus`, `PortalSettings` | fontconfig and sd-bus headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces; `WorkerPool`; `App` and `AppCore` | |

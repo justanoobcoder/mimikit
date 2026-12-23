@@ -519,9 +519,9 @@ Element Column(FlexOptions options, Children... children) {
 // Places its children beside each other, from left to right. A child gets the width it needs,
 // unless it was made to grow, see Grow. If they are too wide together, those that can be narrower
 // shrink, each by its share of what they can give up: text to its longest word, or with max_lines
-// to the ellipsis; a TextField or Select to a small width; a ListView or Image to nothing; a Column
-// or Row to what its children need. Others, such as buttons, keep their width. What still does not
-// fit reaches past the right edge.
+// to the ellipsis; a TextField, Select, Slider or ProgressBar to a small width; a ListView or Image
+// to nothing; a Column or Row to what its children need. Others, such as buttons, keep their width.
+// What still does not fit reaches past the right edge.
 template <std::same_as<Element>... Children>
 Element Row(FlexOptions options, Children... children) {
   return detail::MakeRow(options, detail::Collect(std::move(children)...));

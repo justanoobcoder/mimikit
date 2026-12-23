@@ -217,8 +217,9 @@ ui::Text(file.path, {.max_lines = 1});
 start, center, end, stretch) and `justify` (along: start, center, end). `Grow(element, factor)` lets a child take the
 space that its siblings leave. All lengths are logical pixels.
 
-In a `Row` that is too narrow, text, text fields, `Select`s, images and lists become narrower, so that buttons keep
-their size: a text down to its longest word, or to the ellipsis if it has `max_lines`. A `Column` shrinks nothing.
+In a `Row` that is too narrow, text, text fields, `Select`s, sliders, progress bars, images and lists become narrower,
+so that buttons keep their size: a text down to its longest word, or to the ellipsis if it has `max_lines`. A `Column`
+shrinks nothing.
 
 ```cpp
 ui::Row({.gap = 8},

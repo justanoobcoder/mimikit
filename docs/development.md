@@ -29,9 +29,9 @@ point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it no
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, and checkboxes, switches, sliders, progress bars and
-scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new version of FreeType, HarfBuzz or a test font may change them. After looking
-at the new pictures, update them:
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, and checkboxes, switches, sliders, progress
+bars and scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new version of
+FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
 
 ```sh
 nix develop -c env MIMIKIT_UPDATE_GOLDEN=1 meson test -C build vulkan_renderer
@@ -49,8 +49,8 @@ nix develop -c meson setup build-tsan -Dwerror=true -Db_sanitize=thread -Db_lund
 Then `meson test -C <directory>`. Run both after touching threads, lifetimes or the Wayland or Vulkan backends.
 
 ThreadSanitizer does not see synchronization inside libraries built without it. That is why `tests/tsan.supp` names
-lavapipe and its LLVM, and why the code waits on condition variables instead of `std::latch`, whose last read can happen inside
-libstdc++.
+lavapipe and its LLVM, and why the code waits on condition variables instead of `std::latch`, whose last read can happen
+inside libstdc++.
 
 ## Validating an app
 

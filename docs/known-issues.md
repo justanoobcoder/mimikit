@@ -127,8 +127,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   most desktop GPUs, and bitmaps go to 16384. Halving it for the upload would show it.
 - **A picture left out is not reported**, one too large for the GPU or one for which memory ran out. The count is in
   `GetTextureStats`.
-- **The texture of a picture that is gone stays until a window draws again**, and so does the staging buffer of an upload,
-  which is as large as the picture: an app that goes idle right after keeps both.
+- **The texture of a picture that is gone stays until a window draws again**, and so does the staging buffer of an
+  upload, which is as large as the picture: an app that goes idle right after keeps both.
 - **A mask stays in the glyph atlas after its bitmap is gone**, until the coverage image is replaced, as glyphs do. Each
   change of scale adds the icons at their new size.
 - **Every picture that is not a mask in the atlas is its own draw call**, unless neighbours show the same bitmap.
@@ -146,8 +146,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Checkboxes and switches
 
 - **No mixed state** for a checkbox that stands for several.
-- **The reduced-motion setting of the desktop is not read**: the knob of a switch always slides, and
-  a `ProgressBar` of unknown progress always moves.
+- **The reduced-motion setting of the desktop is not read**: the knob of a switch always slides, and a `ProgressBar` of
+  unknown progress always moves.
 
 ## Select
 
@@ -184,6 +184,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Layout
 
+- **Rows that shrink inside each other are measured again and again**: each level doubles the work, from about 60
+  measurements with 4 levels to 15,000 with 12. Usual windows nest 2 or 3.
 - **A long word makes a row too wide.** A `Text` shrinks in a `Row` only to its longest word, also with `Grow`, so a
   path or a link without spaces pushes what follows it past the end. It still breaks where nothing has to shrink, such
   as when it is alone in its row. With `max_lines` it is cut with an ellipsis instead.

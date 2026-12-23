@@ -130,14 +130,14 @@ their own size. Without a bound on the length, the container reports one that gi
 size when shared by factor, because it is arranged in a bounded length afterwards. Children that do not fit reach past
 the end, and nothing clips them but a `Scroll` around them.
 
-A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can
-do with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of
-lines the ellipsis; a column the widest of its children, a row all of them side by side; a text field and a `Select` a
-constant; a list nothing. The row measures each child that does not grow without a limit too, and takes what is missing
-from them in proportion to their natural width less their smallest one, so none goes below the latter. A growing child
-is never narrower than its smallest width: one that would be is given that, and the others share what is left. A row
-that shrinks reports all of its width, so that arranging it in that width gives the same result. A row that fits asks
-for no smallest width but those of its growing children, and measures the others once.
+A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can do
+with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of lines
+the ellipsis; a column the widest of its children, a row all of them side by side; a text field, a `Select`, a slider
+and a progress bar a constant; a list and an image nothing. The row measures each child that does not grow without a
+limit too, and takes what is missing from them in proportion to their natural width less their smallest one, so none
+goes below the latter. A growing child is never narrower than its smallest width: one that would be is given that, and
+the others share what is left. A row that shrinks reports all of its width, so that arranging it in that width gives the
+same result. A row that fits asks for no smallest width but those of its growing children, and measures the others once.
 
 ### Changing structure
 
@@ -269,8 +269,8 @@ its widget or one above it.
   its host when the shape changes. Without a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
-  scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other keys go to the focused
-  widget and then up its ancestors until one handles them.
+  scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other
+  keys go to the focused widget and then up its ancestors until one handles them.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were
@@ -345,23 +345,24 @@ clip by more than three font sizes, found by binary search, so that a frame cost
 
 `Painter::now` is one time for the whole frame. A widget that is not where it is going yet calls `RequestPaint` while it
 paints, which asks for one more frame once this one was shown. So an animation runs at the speed of the output, stops in
-a hidden window, and leaves nothing running when it ends. A widget that waits for a moment, such as a tooltip, asks for a
-frame at that time with `RequestPaintAt`, a timer of the event loop. Both take the time from the `RootHost`, so that tests
-set the clock.
+a hidden window, and leaves nothing running when it ends. A widget that waits for a moment, such as a tooltip, asks for
+a frame at that time with `RequestPaintAt`, a timer of the event loop. Both take the time from the `RootHost`, so that
+tests set the clock.
 
 A value that moves in a fixed time, such as the knob of a `Switch`, is a `Transition` (`src/ui/transition.hpp`). It
 starts when the value changes, told by an effect and `Widget::Now`, not at the next paint. So a widget that is not
 painted meanwhile is simply at its target later, and a change back in the middle starts from where it is. The first
 paint of a widget shows it at its target.
 
-A `ProgressBar` without a value never ends: it asks for the next frame whenever it is painted, and takes the place of its
-moving part from the time of the frame. Out of view it is not painted, so it costs nothing.
+A `ProgressBar` without a value never ends: it asks for the next frame whenever it is painted, and takes the place of
+its moving part from the time of the frame. Out of view it is not painted, so it costs nothing.
 
 ## The event loop
 
 `Platform::Run` turns one loop on the UI thread. Each turn runs the waiting tasks, then sleeps in `poll` until there is
 something from the compositor, a posted task, a clipboard transfer or the session bus, or until the next key repeat, a
-timer of `Platform::PostAt` or a timeout of the bus. With nothing pending there is no timeout, so an idle app does not wake up.
+timer of `Platform::PostAt` or a timeout of the bus. With nothing pending there is no timeout, so an idle app does not
+wake up.
 
 ### The system's color scheme
 
@@ -467,8 +468,8 @@ worker thread. The format is told from the content, never from a name.
 
 A request names a box in physical pixels, and whether the image is to fit into it or to cover it. `DecodedSize` turns
 that into the size of the bitmap. A PNG or JPEG is not decoded larger than needed: it is halved, rounding up, for as
-long as both sides stay at least as long as shown, and never enlarged. Halving averages premultiplied pixels. libjpeg does up to three halvings while it
-decodes. A JPEG is turned as its EXIF orientation says.
+long as both sides stay at least as long as shown, and never enlarged. Halving averages premultiplied pixels. libjpeg
+does up to three halvings while it decodes. A JPEG is turned as its EXIF orientation says.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
@@ -477,10 +478,10 @@ is allocated for the pixels, a warning of libjpeg is an error, as that is all a 
 ### Sources
 
 The copies of an `ImageSource` share a `detail::ImageState`, which belongs to the UI thread. A widget asks it with
-`Request` for a size in pixels, as a color image or a mask. If the bitmap is not there, the state makes one `detail::Job`
-for it, however often it is asked meanwhile, and the widget gives it to the workers. The job holds the path or the bytes
-itself and only a weak pointer to the state, which it uses after it has run, back on the UI thread. Then the state's
-signal changes, so that an effect that asked runs again.
+`Request` for a size in pixels, as a color image or a mask. If the bitmap is not there, the state makes one
+`detail::Job` for it, however often it is asked meanwhile, and the widget gives it to the workers. The job holds the
+path or the bytes itself and only a weak pointer to the state, which it uses after it has run, back on the UI thread.
+Then the state's signal changes, so that an effect that asked runs again.
 
 - A color bitmap belongs to the widgets that show it, and the state only keeps a weak pointer for each size. Once the
   natural size is known, a request is answered by any bitmap of the size that it would be decoded at.
@@ -601,9 +602,9 @@ arranging at once, and asks the row and what only wraps its content. A menu arou
 
 A widget with a menu is a `MenuOwner` (`src/ui/context_menu.hpp`). The menu is the same kind of list as in a `Select`,
 with a row for each item and for each separator; `detail::ListRows::enabled` keeps the pointer, the keys and typing away
-from disabled ones. It holds copies of the labels and icons, and two signals of this opening: which item was chosen, and whether
-the menu is open. An effect of the `MenuOwner` follows the latter, closes the popup and runs the `on_click` of the
-choice, as the last thing it does, because that may destroy the widget and with it the effect.
+from disabled ones. It holds copies of the labels and icons, and two signals of this opening: which item was chosen, and
+whether the menu is open. An effect of the `MenuOwner` follows the latter, closes the popup and runs the `on_click` of
+the choice, as the last thing it does, because that may destroy the widget and with it the effect.
 
 A `MenuButton` is a `MenuOwner` around one button that looks and is clicked like a `Button` (`src/ui/button.hpp`): it
 opens the menu below itself, and draws the button pressed while the menu is open. A press on it then only closes the
@@ -640,8 +641,8 @@ the render thread is gone.
 ## Drawing
 
 `Frame` is one list of items, rounded rectangles, strokes, glyph runs and [pictures](#pictures), back to front, in
-logical pixels, so that a box can cover text. The renderer scales them to physical pixels and draws neighbouring quads of
-one kind (rectangles, strokes, coverage glyphs, color glyphs, pictures of one bitmap) with one instanced call. Colors
+logical pixels, so that a box can cover text. The renderer scales them to physical pixels and draws neighbouring quads
+of one kind (rectangles, strokes, coverage glyphs, color glyphs, pictures of one bitmap) with one instanced call. Colors
 are blended in sRGB space, as browsers do, with premultiplied alpha.
 
 For rectangles, the fragment shader computes the distance to the rounded outline, which gives antialiased edges at any
@@ -672,8 +673,8 @@ and its file mapped, for the life of the renderer.
 The renderer has one atlas for all its windows: an 8-bit image for coverage and an RGBA one for color glyphs. Both are
 made for the first glyph of their kind, so that an app without text pays nothing. A glyph is kept by face, glyph id,
 size in 1/64 of a physical pixel and subpixel position, and packed into horizontal shelves. A glyph that cannot be
-rasterized is remembered too, and left out. The coverage image also holds [masks](#pictures), kept by the bitmap's id in a
-map of their own, so that no id can be taken for a glyph.
+rasterized is remembered too, and left out. The coverage image also holds [masks](#pictures), kept by the bitmap's id in
+a map of their own, so that no id can be taken for a glyph.
 
 An image starts at 512x512 and doubles when it is full, up to 4096x4096, where it is emptied instead. Either way a new
 image with its own descriptor set takes its place, and the frame being built starts over, so that nothing it needs is
@@ -696,13 +697,13 @@ A `Picture` stretches a `Bitmap` over a rectangle on whole physical pixels. It i
   because the UI hands over bitmaps [at most about twice the size shown](#images). A mask is tinted with the color, a
   color image only faded by its alpha.
 
-The cache holds a `weak_ptr` to each bitmap. When a frame is prepared, the textures of the bitmaps that nobody else holds
-any more go into the deletion queue, as frames in flight still sample them. Each texture is one image with a descriptor
-pool of its own, and its pixels are copied through a staging buffer of its own, made with it, which is freed after the
-upload. So a large picture does not leave a large buffer behind, and every allocation that can fail happens before the
-frame is recorded: a picture whose texture cannot be made, because it is larger than the device's largest image or
-memory has run out, is left out of the frame, and the next frame tries again. As with glyphs, a copy stays pending until
-its commands are submitted. Nothing of this is made for an app without such pictures.
+The cache holds a `weak_ptr` to each bitmap. When a frame is prepared, the textures of the bitmaps that nobody else
+holds any more go into the deletion queue, as frames in flight still sample them. Each texture is one image with a
+descriptor pool of its own, and its pixels are copied through a staging buffer of its own, made with it, which is freed
+after the upload. So a large picture does not leave a large buffer behind, and every allocation that can fail happens
+before the frame is recorded: a picture whose texture cannot be made, because it is larger than the device's largest
+image or memory has run out, is left out of the frame, and the next frame tries again. As with glyphs, a copy stays
+pending until its commands are submitted. Nothing of this is made for an app without such pictures.
 
 ## Fonts
 

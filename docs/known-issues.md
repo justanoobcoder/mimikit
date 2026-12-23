@@ -165,6 +165,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   virtual terminal.
 - **A shortcut recorded in a Cyrillic layout has the Cyrillic letter**, not the Latin one of another layout.
 - **There are no shortcuts of the app**: a field records one, for a program that acts on it elsewhere.
+- **The code that sizes and centers the text repeats that of a `Select`**, about 10 lines. The two differ in the room for
+  the arrow, so sharing them would save little.
 
 ## Context menus
 

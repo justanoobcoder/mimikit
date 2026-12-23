@@ -118,6 +118,7 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
 | `TextField`, `TextArea` | One line, several lines | `Signal<std::string>` |
 | `ShortcutField` | Recording a key combination | `Signal<std::optional<Shortcut>>` |
 | `ProgressBar` | Progress from 0 to 1; `std::nullopt` if unknown | `Prop<std::optional<double>>` |
+| `LoadingLine` | A `Separator` over which a streak runs while something loads | `Prop<bool>` |
 | `Image`, `Icon` | A picture, a small shape in the color of the text | `Prop<ImageSource>` |
 
 Widgets that are bound to a signal work both ways: the user changes it, and setting it changes what is shown.

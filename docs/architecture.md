@@ -125,7 +125,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - What lies outside of the clip is not painted.
 - Animations ask for the next frame while they paint. Out of view or in a hidden window they stop by themselves.
 - A widget moves what slides with `Widget::Slide`, which jumps if the user wants less motion. The `Root` does the same
-  for the wheel. What fades, the bar of an unknown progress and the momentum of a touchpad stay as they are.
+  for the wheel. What fades, the bar of an unknown progress, a `LoadingLine` and the momentum of a touchpad stay
+  as they are.
 
 ### Events and focus
 

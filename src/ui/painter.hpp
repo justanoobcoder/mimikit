@@ -4,6 +4,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "mimikit/color.hpp"
@@ -61,9 +62,10 @@ class Painter {
   // Draws a rectangle with its edges moved to the nearest physical pixels, so that they are sharp
   // at any scale. Rectangles that share an edge still do.
   void DrawRect(RoundedRect rect);
-  // Draws a thin horizontal line down from `start`, as thick at any place.
-  void DrawSeparator(Point start, float width, Color color);
-  // The same, to the right of `start` and downwards.
+  // Draws a thin horizontal line down from `start`, as thick at any place. With `end`, its color
+  // goes evenly from `color` at the left to that at the right.
+  void DrawSeparator(Point start, float width, Color color, std::optional<Color> end = {});
+  // The same in one color, to the right of `start` and downwards.
   void DrawVerticalSeparator(Point start, float height, Color color);
   // Draws `stroke`. Its ends are not moved to pixels, so that its direction stays what it says.
   void DrawStroke(Stroke stroke);

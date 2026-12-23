@@ -219,6 +219,24 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
   }
 }
 
+// The streak in the middle of the line, and leaving it at the right.
+TEST_CASE("a loading line matches the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  constexpr Size kSize{.width = 200, .height = 16};
+  TestWindow window(Column({.padding = 7}, LoadingLine({.active = true})));
+  window.Paint(kSize.width, kSize.height);
+  for (const auto& [name, scale] : {std::pair{"loading-1.00", 1.0F}, {"loading-1.25", 1.25F}}) {
+    window.host.now += std::chrono::milliseconds(500);
+    Frame frame = window.Paint(kSize.width, kSize.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                        static_cast<uint32_t>(std::lround(kSize.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
 // A color wheel of sorts, that fades to nothing at its round edge.
 std::shared_ptr<const Bitmap> MakeDisc(uint32_t width, uint32_t height) {
   std::vector<uint8_t> pixels;

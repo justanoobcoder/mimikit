@@ -973,6 +973,23 @@ Element Separator();
 // A thin line down a Row that stretches its children, which is the default.
 Element VerticalSeparator();
 
+struct LoadingLineOptions {
+  // Whether something is going on.
+  Prop<bool> active = false;
+  // What goes on, for assistive technology, such as "Checking for mail".
+  Prop<std::string> accessible_name{};
+};
+
+// A Separator, for below a toolbar, over which a streak of the accent color runs from the left to
+// the right, again and again, while `active`. It takes the same room in both states, so nothing
+// moves when a load starts or ends. The last run always goes on to its end, so that a short load is
+// seen too. It draws a frame after another while it runs and is in view, and none at rest. For
+// progress that is known, or in the middle of a page, use a ProgressBar.
+//
+//   ui::Column({}, std::move(toolbar), ui::LoadingLine({.active = loading}),
+//              ui::Grow(std::move(content)))
+Element LoadingLine(LoadingLineOptions options);
+
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll, unless that is `horizontal`, and any height. Widgets that get the focus by Tab are

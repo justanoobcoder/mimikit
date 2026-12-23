@@ -46,6 +46,7 @@ class ScrollWidget : public Widget {
   }
 
   bool PressMovesFocus(Point point) const override { return !OnBar(point); }
+  bool drags() const override { return side_.held() || (bottom_ && bottom_->held()); }
 
   void OnPointer(const PointerEvent& event) override {
     // A bar that is held has the pointer alone.

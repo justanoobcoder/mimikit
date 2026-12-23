@@ -14,6 +14,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,7 @@ constexpr Size kToggles{.width = 344, .height = 168};
 constexpr Size kRanges{.width = 200, .height = 136};
 constexpr Size kCard{.width = 260, .height = 120};
 constexpr Size kDrag{.width = 220, .height = 144};
+constexpr Size kSwipe{.width = 320, .height = 64};
 constexpr Size kTips{.width = 336, .height = 104};
 constexpr Size kAreas{.width = 240, .height = 168};
 
@@ -345,6 +347,39 @@ TEST_CASE("a dragged row matches the golden images") {
                           static_cast<uint32_t>(std::lround(kDrag.height * scale))};
       CheckGolden(renderer.Draw(frame), std::string("drag-") + theme + suffix);
     }
+  }
+}
+
+// The actions beside a row while they grow, while it is open, and once letting go would run one.
+TEST_CASE("a swiped row matches the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const ImageSource icon = ImageSource::Bytes(
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><path d="M2 2h12v12H2z"/></svg>)");
+  for (const auto& [name, theme, scale, distance] :
+       {std::tuple{"swipe-part-1.25", &kLightTheme, 1.25F, 60.0F},
+        {"swipe-open-1.00", &kLightTheme, 1.0F, 156.0F},
+        {"swipe-open-dark-1.25", &kDarkTheme, 1.25F, 156.0F},
+        {"swipe-full-1.00", &kDarkTheme, 1.0F, 220.0F}}) {
+    TestWindow window(Swipeable(
+      {.trailing = {{.label = "Báo lại",
+                     .icon = icon,
+                     .color = Color{.red = 1, .green = 0.71F, .blue = 0.42F}},
+                    {.label = "Xóa", .icon = icon, .color = Color{.red = 0.7F, .blue = 0.2F}}}},
+      Box({.padding = Insets::All(12)}, Text("Lịch leo núi cuối tuần này"))));
+    window.root.set_theme(*theme);
+    window.Paint(kSwipe.width, kSwipe.height);
+    window.root.OnScroll(
+      {.position = {.x = 10, .y = 10}, .delta = {.x = distance}, .fingers = true});
+    window.Paint(kSwipe.width, kSwipe.height, scale);
+    window.host.RunJobs();
+    window.host.now += std::chrono::seconds(1);
+    Frame frame = window.Paint(kSwipe.width, kSwipe.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kSwipe.width * scale)),
+                        static_cast<uint32_t>(std::lround(kSwipe.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
   }
 }
 

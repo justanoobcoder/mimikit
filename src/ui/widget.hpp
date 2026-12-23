@@ -75,6 +75,20 @@ struct HandleEvent {
   Point position{};
 };
 
+enum class SwipePhase : uint8_t {
+  kMove,  // Also starts one.
+  kEnd,
+  kCancel,
+  kClose,  // The user turned to something else, after a swipe that left the widget open.
+};
+
+// The user drags a widget to the side, with the pointer or with fingers on a touchpad.
+struct SwipeEvent {
+  SwipePhase phase = SwipePhase::kMove;
+  float distance = 0;  // For kMove: how far since the start, more than 0 to the right.
+  float velocity = 0;  // For kEnd: that of the fingers, in logical pixels per second.
+};
+
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
 // A change asks for what it needs: RequestLayout when a size may change, RequestPaint when only the
@@ -210,6 +224,15 @@ class Widget {
   // the further, rather than near it too: for a selection, whose drag goes along the lines at the
   // edges.
   virtual bool scrolls_only_past_edges() const { return false; }
+  // Whether a press on this widget is for dragging something in it, as on a text or a scrollbar, so
+  // that no widget around it is swiped. Asked during the press.
+  virtual bool drags() const { return false; }
+  // Whether a swipe to the right, or to the left for a `distance` below 0, would move this widget.
+  // One that starts on it or below it then goes to OnSwipe, until it ends.
+  virtual bool CanSwipe(float /*distance*/) const { return false; }
+  virtual void OnSwipe(const SwipeEvent& /*event*/) {}
+  // Whether a swipe has left this widget open: moved aside, to show something beside it.
+  virtual bool swiped_open() const { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}

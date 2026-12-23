@@ -16,6 +16,7 @@
 #include "ui/painter.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/shortcut_label.hpp"
+#include "ui/style.hpp"
 #include "ui/tooltip.hpp"
 
 namespace mimikit {
@@ -172,6 +173,7 @@ void Root::OnPointer(const PointerEvent& event) {
   if (event.action == PointerAction::kLeave) {
     pointer_.reset();
     CancelPress();
+    fingers_way_ = Point{};  // Nobody tells when they are lifted.
     UpdateHover();
     return;
   }
@@ -181,8 +183,18 @@ void Root::OnPointer(const PointerEvent& event) {
     StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
     SetTooltip({.owner = TooltipOwner()});
+    if (swipe_ && swipe_->fingers) {
+      EndSwipe(SwipePhase::kCancel);
+    }
+    // One on the open widget itself waits for the release, as it may start another swipe.
+    if (swiped_ != nullptr &&
+        (event.button != PointerButton::kPrimary || !IsWithin(hovered_, *swiped_))) {
+      CloseSwiped();
+    }
   } else if (event.action == PointerAction::kMove && pressed_ == nullptr) {
     RestTooltip();
+  } else if (event.action == PointerAction::kMove) {
+    SwipeByPointer(event.position);
   }
   // A press beside a dialog does nothing, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
@@ -199,6 +211,7 @@ void Root::OnPointer(const PointerEvent& event) {
     }
     if (event.button == PointerButton::kPrimary) {
       pressed_ = hovered_;
+      press_at_ = event.position;
     } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && moves_focus) {
       // A point has no area, which would look like nothing to be seen.
       RequestContextMenu(
@@ -216,6 +229,11 @@ void Root::OnPointer(const PointerEvent& event) {
   }
   if (event.action == PointerAction::kRelease && event.button == PointerButton::kPrimary) {
     Widget* const released = std::exchange(pressed_, nullptr);
+    if (swipe_) {
+      EndSwipe(SwipePhase::kEnd);
+    } else if (released != nullptr && released == swiped_) {
+      CloseSwiped();
+    }
     UpdateHover();
     TellUseChange(released);
   }
@@ -224,6 +242,12 @@ void Root::OnPointer(const PointerEvent& event) {
 void Root::OnScroll(const ScrollEvent& event) {
   const Batch batch;
   SetTooltip({.owner = TooltipOwner()});
+  if (event.fingers && SwipeByFingers(event)) {
+    return;
+  }
+  if (event.delta != Point{}) {
+    CloseSwiped();
+  }
   if (event.wheel) {
     ScrollAlong(Axis::kHorizontal, event.delta.x, event);
     ScrollAlong(Axis::kVertical, event.delta.y, event);
@@ -293,6 +317,15 @@ void Root::OnKey(const KeyEvent& event) {
     SetTooltip({.owner = TooltipOwner()});
     // The key may come before the first frame of a layer or popup.
     FocusFirst(false);
+  }
+  if (event.pressed && event.key == Key::kEscape) {
+    if (swipe_) {
+      CancelPress();
+      return;
+    }
+    if (CloseSwiped()) {
+      return;
+    }
   }
   // Control tells moving the focus from a Tab of the widget.
   const bool takes_tab = focused_ != nullptr && focused_->takes_tab();
@@ -695,7 +728,7 @@ bool Root::IsWithin(const Widget* widget, const Widget& top) const {
 }
 
 void Root::DropInput(const Widget& top) {
-  if (IsWithin(pressed_, top)) {
+  if (IsWithin(pressed_, top) || (swipe_ && IsWithin(swipe_->widget, top))) {
     CancelPress();
   }
   if (popup_owner_ != nullptr && IsWithin(popup_owner_, top)) {
@@ -721,6 +754,9 @@ void Root::Detach(const Widget& top) {
     CloseLayers(top);
   }
   DropInput(top);
+  if (IsWithin(swiped_, top)) {
+    swiped_ = nullptr;
+  }
   if (IsWithin(hovered_, top)) {
     SetHover(nullptr);
   }
@@ -728,6 +764,7 @@ void Root::Detach(const Widget& top) {
 
 void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts) {
   CancelPress();
+  CloseSwiped();
   StopGlides();
   if (popup_owner_ != nullptr) {
     DismissPopup();  // It belongs to what the layer covers.
@@ -855,15 +892,23 @@ void Root::UpdateHover() {
   }
 }
 
+Widget* Root::Deepest(Widget* hit, Point point) {
+  while (hit != nullptr) {
+    Widget* const next = hit->Beneath(hit->FromWindow(point));
+    if (next == hit) {
+      break;
+    }
+    hit = next;
+  }
+  return hit;
+}
+
 Widget* Root::TooltipOwner() const {
   Widget* widget = hovered_;
   if (widget == nullptr || !pointer_) {
     return nullptr;
   }
-  for (Widget* next = widget->Beneath(widget->FromWindow(*pointer_)); next != widget;
-       next = widget->Beneath(widget->FromWindow(*pointer_))) {
-    widget = next;
-  }
+  widget = Deepest(widget, *pointer_);
   while (widget != nullptr && widget->tooltip() == nullptr) {
     widget = widget->parent();
   }
@@ -1042,10 +1087,111 @@ void Root::FocusByTab(Widget& widget, bool ring) {
 }
 
 void Root::CancelPress() {
+  press_at_.reset();
+  EndSwipe(SwipePhase::kCancel);
   if (Widget* widget = std::exchange(pressed_, nullptr)) {
     widget->OnPointer({.action = PointerAction::kLeave});
     TellUseChange(widget);
   }
+}
+
+Widget* Root::FindSwipeable(Point point, float distance, bool fingers) const {
+  for (Widget* widget = Deepest(TopTree().HitTest(point), point); widget != nullptr;
+       widget = widget->parent()) {
+    if (widget->CanSwipe(distance)) {
+      return widget;
+    }
+    // The view moves over the content, which goes the other way.
+    if (fingers && widget->CanScroll({.x = -distance})) {
+      return nullptr;
+    }
+  }
+  return nullptr;
+}
+
+void Root::StartSwipe(Widget& widget, bool fingers) {
+  CancelPress();
+  if (swiped_ != &widget) {
+    CloseSwiped();
+  }
+  StopGlides();
+  swipe_ = Swipe{.widget = &widget, .fingers = fingers};
+  swiped_ = &widget;
+}
+
+void Root::SwipeByPointer(Point position) {
+  if (press_at_) {
+    const Point way{.x = position.x - press_at_->x, .y = position.y - press_at_->y};
+    if (std::hypot(way.x, way.y) < style::kDragThreshold) {
+      return;
+    }
+    const Point from = *std::exchange(press_at_, std::nullopt);
+    if (std::abs(way.x) <= std::abs(way.y) || pressed_->drags()) {
+      return;
+    }
+    Widget* const widget = FindSwipeable(from, way.x, false);
+    if (widget == nullptr) {
+      return;
+    }
+    StartSwipe(*widget, false);
+    // It has the pointer from now on, and what was pressed gets no click.
+    pressed_ = widget;
+    swipe_from_ = from.x;
+    TellUseChange(widget);
+    UpdateHover();
+  }
+  if (swipe_) {
+    swipe_->distance = position.x - swipe_from_;
+    swipe_->widget->OnSwipe({.phase = SwipePhase::kMove, .distance = swipe_->distance});
+  }
+}
+
+bool Root::SwipeByFingers(const ScrollEvent& event) {
+  if (!swipe_ && pressed_ == nullptr && fingers_way_) {
+    fingers_way_->x += event.delta.x;
+    fingers_way_->y += event.delta.y;
+    const Point way = *fingers_way_;
+    if (std::hypot(way.x, way.y) >= style::kDragThreshold) {
+      fingers_way_.reset();
+      Widget* const widget =
+        Straighten(way).y == 0 ? FindSwipeable(event.position, -way.x, true) : nullptr;
+      if (widget != nullptr) {
+        StartSwipe(*widget, true);
+        // The rest of it comes with this event.
+        swipe_->distance = event.delta.x - way.x;
+      }
+    }
+  }
+  if (event.lifted) {
+    fingers_way_ = Point{};
+  }
+  if (!swipe_ || !swipe_->fingers) {
+    return false;
+  }
+  swipe_->distance -= event.delta.x;
+  swipe_->widget->OnSwipe({.phase = SwipePhase::kMove, .distance = swipe_->distance});
+  if (event.lifted) {
+    EndSwipe(SwipePhase::kEnd, -event.velocity.x);
+  }
+  return true;
+}
+
+void Root::EndSwipe(SwipePhase phase, float velocity) {
+  if (const std::optional<Swipe> swipe = std::exchange(swipe_, std::nullopt)) {
+    swipe->widget->OnSwipe({.phase = phase, .velocity = velocity});
+  }
+}
+
+bool Root::CloseSwiped() {
+  if (swipe_) {
+    return false;  // It is about to be opened or closed by that.
+  }
+  Widget* const widget = std::exchange(swiped_, nullptr);
+  if (widget == nullptr || !widget->swiped_open()) {
+    return false;
+  }
+  widget->OnSwipe({.phase = SwipePhase::kClose});
+  return true;
 }
 
 AccessibleTree Root::GetAccessibleTree() const {

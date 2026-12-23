@@ -42,6 +42,8 @@ class SliderWidget final : public Pressable {
     });
   }
 
+  bool drags() const override { return true; }
+
   void OnPointer(const PointerEvent& event) override {
     Pressable::OnPointer(event);
     const bool primary = event.button == PointerButton::kPrimary;

@@ -37,6 +37,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   TextInputClient* text_input() override { return this; }
   bool focusable() const override { return !disabled_; }
+  bool drags() const override { return true; }
   // What is in it does not take the pointer.
   Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
   CursorShape cursor(Point /*point*/) const override {

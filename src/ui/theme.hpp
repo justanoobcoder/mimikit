@@ -116,6 +116,8 @@ Theme WithBackground(Theme theme, Color background);
 // Returns `theme` with `accent` in place of its own, and the colors that go with it.
 Theme WithAccent(Theme theme, Color accent);
 
+// Returns black or white, whichever is easier to read on `fill`.
+Color ColorOn(Color fill);
 // Returns what `color` is in `theme`.
 Color Resolve(const Theme& theme, const ThemedColor& color);
 

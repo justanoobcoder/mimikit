@@ -38,6 +38,7 @@ class HandleWidget final : public OneChild<Pressable> {
  public:
   explicit HandleWidget(Element child) : OneChild(std::move(child), Role::kButton, false) {}
 
+  bool drags() const override { return true; }
   CursorShape cursor(Point /*point*/) const override {
     return press_ ? CursorShape::kGrabbing : CursorShape::kGrab;
   }

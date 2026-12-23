@@ -139,6 +139,12 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - **Wheel**: goes to the innermost widget that can still scroll that way. A wheel glides, a touchpad scrolls at once and
   the view goes on for a moment when the fingers leave.
 
+- **Swipe**: once a press has moved to the side, the `Root` looks for the innermost widget that `CanSwipe` that way,
+  unless what is pressed `drags()` itself. That widget takes over the press, whose first owner gets a `kLeave` and so no
+  click. Fingers on a touchpad do the same without a press. Their first few pixels decide between a swipe and
+  scrolling, for as long as they stay on the touchpad. The `Root` remembers the one widget that a swipe left open, and
+  closes it.
+
 An event handler must not destroy its own widget. It changes a signal, and the effect that removes the widget runs after
 the handler.
 
@@ -172,6 +178,9 @@ the list is. Only the scrollbar is an estimate.
 
 A popup follows the widget that opened it and closes when that goes out of view. Its content may live a little longer
 than that widget, so it must only share signals with it.
+
+A `Swipeable` lays its actions out beside itself, out of its clip, and moves the view over them as a `Scroll` does. While
+they grow, only what is painted differs from that.
 
 A row that is dragged in a `Reorderable` keeps its place in the layout; only what is painted moves.
 

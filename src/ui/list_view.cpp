@@ -75,7 +75,7 @@ class ListWidget : public Widget {
            !std::ranges::any_of(children(), [](const auto& row) { return HasTabStop(*row); });
   }
 
-  // What cannot take the focus leaves the pointer to the list.
+  // What cannot take the focus leaves the pointer to the list, but for a row that a press closes.
   Widget* HitTest(Point point) override {
     if (!Contains(bounds(), point)) {
       return nullptr;
@@ -88,7 +88,7 @@ class ListWidget : public Widget {
       Widget* hit = children()[*child]->HitTest({.x = point.x, .y = point.y + offset_});
       for (const Widget* widget = hit; widget != nullptr && widget != this;
            widget = widget->parent()) {
-        if (widget->focusable()) {
+        if (widget->focusable() || widget->swiped_open()) {
           return hit;
         }
       }
@@ -104,6 +104,7 @@ class ListWidget : public Widget {
   }
 
   bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
+  bool drags() const override { return bar_.held(); }
 
   // A hand over the rows that a click chooses.
   CursorShape cursor(Point point) const override {

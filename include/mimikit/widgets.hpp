@@ -817,6 +817,48 @@ Element Reorderable(Items&& items, KeyFunction key, Builder builder, ReorderOpti
 //   ui::DragHandle(ui::Box({.padding = ui::Insets::All(6)}, ui::Icon(grip)))
 Element DragHandle(Element child);
 
+// What a Swipeable offers beside its child.
+struct SwipeAction {
+  // The text on the action: a string, or a signal, computed or function that gives one. A row that
+  // is too low for both shows only the icon.
+  Prop<std::string> label{};
+  // Shown above the label like an Icon. Labels and icons are black or white, whichever is easier to
+  // read on `color`.
+  Prop<ImageSource> icon{};
+  ThemedColor color{ThemeColor::kAccent};
+  // Called for each click on the action, and when a swipe over the whole width runs it, on the UI
+  // thread.
+  std::function<void()> on_action{};
+};
+
+struct SwipeOptions {
+  // From left to right. The outermost one, which a swipe over the whole width runs, is the first of
+  // `leading` and the last of `trailing`. A side without actions cannot be swiped to.
+  std::vector<SwipeAction> leading{};   // At the left, for a swipe to the right.
+  std::vector<SwipeAction> trailing{};  // At the right, for a swipe to the left.
+};
+
+// Shows `child` as it is, usually a row of a list. The user drags it to the side with the pointer,
+// or with two fingers on a touchpad, and the actions of that side grow beside it. Let go there, it
+// stays open for a click on one of them, or goes back if it was not moved far. Dragged over most of
+// its width, the outermost action takes all the space, and letting go runs it; dragging back first
+// gives that up.
+//
+// One is open at a time in a window. It closes after an action, and on Escape, scrolling or a press
+// elsewhere, also on its own child, which gets no click then.
+//
+// A drag that starts on what uses drags itself, such as a TextField, a Slider, a DragHandle or a
+// selectable Text, does not swipe. In a ListView the press that starts a drag selects the row, as
+// any press does; a touchpad selects nothing.
+//
+// A swipe cannot be seen or done with the keyboard, so offer the same actions elsewhere too, such
+// as in a ContextMenu around this. Give the user a way to undo what a swipe does.
+//
+//   ui::Swipeable({.trailing = {{.label = "Trash", .icon = trash, .color = red,
+//                                .on_action = [id] { MoveToTrash(id); }}}},
+//                 MailRow(mail))
+Element Swipeable(SwipeOptions options, Element child);
+
 struct DialogOptions {
   // Whether the dialog is shown. Escape sets it to false.
   Signal<bool> open;

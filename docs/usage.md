@@ -262,6 +262,24 @@ ui::Reorderable(
 
 With the focus on a handle, Alt+Up and Alt+Down move its row.
 
+### Rows to swipe
+
+`Swipeable` lets the user drag a row aside, with the pointer or two fingers on a touchpad, to reach actions beside it:
+
+```cpp
+ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_action = [id] { Finish(id); }}},
+               .trailing = {{.label = "Snooze", .icon = clock, .color = orange, .on_action = [id] { Snooze(id); }},
+                            {.label = "Trash", .icon = trash, .color = red, .on_action = [id] { Delete(id); }}}},
+              MailRow(mail))
+```
+
+- After a short way the row goes back; further, it stays open for a click on an action.
+- **Over most of the width, letting go runs the outermost action**: here "Done" or "Trash". Let the user undo it.
+- **Offer the same actions for the keyboard**, such as in a `ContextMenu` around the `Swipeable`, not in it: the keys
+  would not find the menu of a selected row there.
+
+`demo/inbox.cpp` does all of this.
+
 ## Dialogs, menus and tooltips
 
 A `Dialog` is shown while its signal is true. It takes no room where it stands, so put it beside what opens it:

@@ -224,6 +224,7 @@ class SelectableText final : public TextBase<MenuOwner> {
   // dialog is not to start on its message.
   bool focusable() const override { return true; }
   bool tab_stop() const override { return false; }
+  bool drags() const override { return true; }
   CursorShape cursor(Point /*point*/) const override { return CursorShape::kText; }
 
   TextSelection selection() const override { return editor_.selection(); }

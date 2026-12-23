@@ -106,6 +106,15 @@ inline constexpr float kLiftedRadius = 8;
 inline constexpr float kLiftedShadowBlur = 16;
 inline constexpr float kLiftedShadowDrop = 4;
 
+// Of the actions beside a Swipeable: each one, the space around its label, between the icon and the
+// label, and before each action.
+inline constexpr float kSwipeActionMinWidth = 72;
+inline constexpr float kSwipeActionPadding = 8;
+inline constexpr float kSwipeActionLabelSize = 11;
+inline constexpr float kSwipeActionLabelGap = 4;
+inline constexpr float kSwipeActionGap = 6;
+inline constexpr float kSwipeActionRadius = 10;
+
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;
 inline constexpr float kListHeight = 240;

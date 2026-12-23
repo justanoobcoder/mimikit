@@ -237,7 +237,26 @@ class Root final : public AccessibleSource {
   void RunShortcut(const KeyEvent& event);
   // Gives `widget` the focus as Tab does.
   void FocusByTab(Widget& widget, bool ring);
+  // Ends a press without a click, and a swipe without an action.
   void CancelPress();
+
+  // Swipes, see Widget::CanSwipe.
+
+  // Returns the innermost widget at `point` of the window that a swipe by `distance` would move, or
+  // null. For `fingers`, also null if a view in it would scroll that way.
+  Widget* FindSwipeable(Point point, float distance, bool fingers) const;
+  void StartSwipe(Widget& widget, bool fingers);
+  // The pointer moved during a press: starts a swipe or goes on with it.
+  void SwipeByPointer(Point position);
+  // The same for fingers on the touchpad. Returns whether the event is used up.
+  bool SwipeByFingers(const ScrollEvent& event);
+  // Ends the swipe, if there is one, with kEnd or kCancel.
+  void EndSwipe(SwipePhase phase, float velocity = 0);
+  // Closes the widget that was left open, if any, but not during a swipe. Returns whether there was
+  // one.
+  bool CloseSwiped();
+  // Returns the deepest widget at `point` of the window in `hit`, which HitTest found there.
+  static Widget* Deepest(Widget* hit, Point point);
   // Returns the widget whose tooltip is under the pointer: the nearest one at or above what is
   // there that has one, or null.
   Widget* TooltipOwner() const;
@@ -268,6 +287,19 @@ class Root final : public AccessibleSource {
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;       // As the host was last told, see UpdateTextInput.
   std::array<std::optional<Glide>, 2> glides_;  // By Axis.
+  struct Swipe {
+    Widget* widget = nullptr;
+    bool fingers = false;  // On a touchpad, and not the pointer, which then has a press on it.
+    float distance = 0;
+  };
+  std::optional<Swipe> swipe_;
+  Widget* swiped_ = nullptr;  // The last one that was swiped. It may be closed again.
+  // Where the primary button went down, until the pointer has moved enough to tell a swipe.
+  std::optional<Point> press_at_;
+  float swipe_from_ = 0;  // Where the pointer was then, for a swipe.
+  // How far the fingers on the touchpad went, until it is enough to tell a swipe. None once they
+  // scroll, until they are lifted.
+  std::optional<Point> fingers_way_ = Point{};
   // When ScrollAtEdge last scrolled, or found that it is to start. None while it has nothing to do.
   std::optional<std::chrono::steady_clock::time_point> edge_scroll_;
   uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.

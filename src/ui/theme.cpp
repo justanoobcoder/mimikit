@@ -11,6 +11,8 @@ namespace {
 
 constexpr Color kBlack{};
 constexpr Color kWhite{.red = 1, .green = 1, .blue = 1};
+// Below this luminance, white has more contrast to a color than black.
+constexpr float kMiddle = 0.179F;
 
 // The relative luminance of WCAG 2.
 float Luminance(Color color) {
@@ -51,9 +53,8 @@ Theme WithBackground(Theme theme, Color background) {
 }
 
 Theme WithAccent(Theme theme, Color accent) {
-  // Below this luminance, white has more contrast to a color than black.
-  constexpr float kMiddle = 0.179F;
-  // Below this one, white has a contrast of at least 3, which is enough for a shape such as a knob.
+  // Below this luminance, white has a contrast of at least 3, which is enough for a shape such as a
+  // knob.
   constexpr float kWhiteShows = 0.3F;
 
   accent.alpha = 1;
@@ -64,13 +65,15 @@ Theme WithAccent(Theme theme, Color accent) {
   // some contrast to it meanwhile, which a shape of its size can.
   theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, 0.12F);
   theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, 0.3F);
-  theme.on_accent = light ? kBlack : kWhite;
+  theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.ring = accent;
   theme.selection = Mix(theme.field, accent, 0.3F);
   theme.selected_row = Mix(theme.background, accent, 0.25F);
   return theme;
 }
+
+Color ColorOn(Color fill) { return Luminance(fill) > kMiddle ? kBlack : kWhite; }
 
 Color Resolve(const Theme& theme, const ThemedColor& color) {
   if (const Color* own = std::get_if<Color>(&color.value())) {

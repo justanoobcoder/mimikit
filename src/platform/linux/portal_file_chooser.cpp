@@ -199,6 +199,14 @@ void PortalFileChooser::Finish(FilesResult result) {
   }
 }
 
+bool PortalFileChooser::FailIfError(sd_bus_message* reply) {
+  const sd_bus_error* error = sd_bus_message_get_error(reply);
+  if (error != nullptr) {
+    Fail(error->message != nullptr ? error->message : error->name);
+  }
+  return error != nullptr;
+}
+
 int PortalFileChooser::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
   const char* before = nullptr;
   // Another portal in its place does not know the request. Before the portal starts, there is none.
@@ -213,10 +221,10 @@ int PortalFileChooser::HandleVersion(sd_bus_message* message, void* data, sd_bus
   constexpr uint32_t kFirstWithDirectories = 3;
   auto* chooser = static_cast<PortalFileChooser*>(data);
   uint32_t version = 0;
-  if (const sd_bus_error* error = sd_bus_message_get_error(message)) {
-    chooser->Fail(error->message != nullptr ? error->message : error->name);
-  } else if (sd_bus_message_read(message, "v", "u", &version) <= 0 ||
-             version < kFirstWithDirectories) {
+  if (chooser->FailIfError(message)) {
+    return 0;
+  }
+  if (sd_bus_message_read(message, "v", "u", &version) <= 0 || version < kFirstWithDirectories) {
     chooser->Fail("the desktop portal is too old to choose a directory");
   } else if (!chooser->Send()) {
     chooser->Fail("the request cannot be made");
@@ -226,10 +234,7 @@ int PortalFileChooser::HandleVersion(sd_bus_message* message, void* data, sd_bus
 
 int PortalFileChooser::HandleReply(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
   // Otherwise it is the name of the request, whose Response follows.
-  if (const sd_bus_error* error = sd_bus_message_get_error(message)) {
-    static_cast<PortalFileChooser*>(data)->Fail(error->message != nullptr ? error->message
-                                                                          : error->name);
-  }
+  static_cast<PortalFileChooser*>(data)->FailIfError(message);
   return 0;
 }
 

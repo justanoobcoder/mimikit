@@ -60,6 +60,9 @@ class PortalFileChooser {
     Finish(std::unexpected(Error{"cannot show the file dialog: " + reason}));
   }
 
+  // Whether `reply` is an error, which is then the result.
+  bool FailIfError(sd_bus_message* reply);
+
   std::unique_ptr<SessionBus> bus_;  // Null if there is none.
   BusSlot owner_;
   BusSlot response_;

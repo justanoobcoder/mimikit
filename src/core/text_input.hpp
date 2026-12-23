@@ -63,7 +63,7 @@ class TextInputClient {
   virtual bool password() const = 0;
   // Whether the text may have several lines, so that an on-screen keyboard offers a key for a new
   // one.
-  virtual bool multiline() const { return false; }
+  virtual bool multiline() const = 0;
 };
 
 }  // namespace mimikit

@@ -40,6 +40,7 @@ class TextFieldWidget : public TextEditBase {
   }
 
   bool password() const override { return password_; }
+  bool multiline() const override { return false; }
 
   Rect GetCaretRect() const override {
     Rect rect = ContentBox();

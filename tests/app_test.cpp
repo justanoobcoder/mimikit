@@ -242,6 +242,7 @@ class FakeField : public Control, public TextInputClient {
   TextSelection selection() const override { return {}; }
   Rect GetCaretRect() const override { return {}; }
   bool password() const override { return false; }
+  bool multiline() const override { return false; }
 
  private:
   Log* log_;

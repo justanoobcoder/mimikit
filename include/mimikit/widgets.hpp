@@ -30,7 +30,8 @@ struct TextOptions {
   std::optional<float> size{};
   // 100 (thin) to 900 (black), as in OpenType and CSS.
   int weight = 400;
-  // A Color or a ThemeColor, or a function that gives one. Without it, the color of the style.
+  // A Color or a ThemeColor, or a signal, computed or function that gives one. Without it, the
+  // color of the style.
   std::optional<Prop<ThemedColor>> color{};
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
@@ -156,9 +157,9 @@ struct ShortcutFieldOptions {
 
 // A field that shows a shortcut, such as "Ctrl + Alt + K", and records another one: after a click,
 // Space or Enter, it takes the next key pressed with Ctrl, Alt or Super, or F1 to F12. It waits on
-// after other keys. Escape, Tab, a click elsewhere or a window that loses the focus end that and
-// change nothing. It only records: acting on the shortcut is up to the app. Keys that the window
-// system uses itself never arrive.
+// after other keys. Escape, Tab, a click that moves the focus or a window that loses it end that
+// and change nothing. It only records: acting on the shortcut is up to the app. Keys that the
+// window system uses itself never arrive.
 //
 //   const ui::Signal<std::optional<ui::Shortcut>> open{ui::Shortcut{.control = true, .key = "k"}};
 //   ui::ShortcutField({.value = open})
@@ -582,7 +583,7 @@ Element Grow(Element element, float factor = 1);
 
 struct BoxOptions {
   // The color behind the child, and that of a thin line around the box, drawn over the padding. A
-  // Color or a ThemeColor, or a function that gives one. Without them, nothing is drawn.
+  // Color or a ThemeColor, or what gives one, as for a Text. Without them, nothing is drawn.
   std::optional<Prop<ThemedColor>> fill{};
   std::optional<Prop<ThemedColor>> border{};
   // Of the corners. The child is not cut off at them, so give it some padding.

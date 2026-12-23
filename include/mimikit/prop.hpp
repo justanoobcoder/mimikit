@@ -39,6 +39,16 @@ class Prop {
   Prop(const Computed<T>& computed)  // NOLINT(google-explicit-constructor): see the class comment.
       : source_(std::in_place_index<1>, [computed] { return computed.get(); }) {}
 
+  // A signal or a computed of another type that converts to T, such as a Color for a ThemedColor.
+  template <typename U>
+    requires(!std::same_as<U, T> && std::convertible_to<U, T>)
+  Prop(const Signal<U>& signal)  // NOLINT(google-explicit-constructor): see the class comment.
+      : source_(std::in_place_index<1>, [signal] -> T { return signal.get(); }) {}
+  template <typename U>
+    requires(!std::same_as<U, T> && std::convertible_to<U, T>)
+  Prop(const Computed<U>& computed)  // NOLINT(google-explicit-constructor): see the class comment.
+      : source_(std::in_place_index<1>, [computed] -> T { return computed.get(); }) {}
+
   // A function, called on every get().
   template <typename F>
     requires detail::Getter<F, T>

@@ -67,8 +67,9 @@ ui::Text([count] { return std::to_string(count.get()) + " files"; });
 ui::Button({.label = "Clear", .disabled = [name] { return name.get().empty(); }});
 ```
 
-`ui::Text(path, {.selectable = true})` lets the user select the text with the pointer and paste it with the middle
-button, such as a path or an error message.
+`ui::Text(path, {.selectable = true})` lets the user select the text with the pointer and copy it, such as a path or
+an error message: with Ctrl+C, the context menu or the middle button. Its context menu comes instead of that of a
+`ui::ContextMenu` around it.
 
 ## Layout
 

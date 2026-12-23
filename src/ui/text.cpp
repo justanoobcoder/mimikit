@@ -6,13 +6,16 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
+#include "ui/context_menu.hpp"
 #include "ui/follow.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -21,8 +24,9 @@ namespace mimikit {
 namespace {
 
 // What both kinds of Text share: shaping, wrapping and painting a string. The kind follows what
-// the app gives and hands it to Show.
-class TextBase : public Widget {
+// the app gives and hands it to Show. `Base` is Widget, or MenuOwner for the kind with a menu.
+template <typename Base>
+class TextBase : public Base {
  public:
   float line_height() const override {
     if (!layout_) {
@@ -34,14 +38,14 @@ class TextBase : public Widget {
 
   void Paint(Painter& painter) override {
     if (layout_) {
-      painter.DrawText(*layout_, {.x = bounds().x, .y = bounds().y},
+      painter.DrawText(*layout_, {.x = this->bounds().x, .y = this->bounds().y},
                        color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
     }
   }
 
  protected:
   explicit TextBase(TextOptions options)
-      : Widget(Role::kText),
+      : Base(Role::kText),
         style_{.font = {.family = std::move(options.family), .weight = options.weight},
                .size = options.size.value_or(style::kTextSize)},
         max_lines_(options.max_lines) {
@@ -58,7 +62,7 @@ class TextBase : public Widget {
     }
     text_ = std::move(text);
     outdated_ = true;
-    RequestLayout();
+    this->RequestLayout();
   }
 
   // As of the last layout; null if the text cannot be shaped.
@@ -84,7 +88,7 @@ class TextBase : public Widget {
   }
 
   // The width may differ from the one that was measured with.
-  void OnArrange(LayoutContext& context) override { Wrap(bounds().width, context); }
+  void OnArrange(LayoutContext& context) override { Wrap(this->bounds().width, context); }
 
  private:
   void SetColor(ThemedColor color) {
@@ -92,7 +96,7 @@ class TextBase : public Widget {
       return;
     }
     color_ = color;
-    RequestPaint();
+    this->RequestPaint();
   }
 
   // Makes `prepared_` show `text_`. Leaves it empty if the text cannot be shaped.
@@ -131,7 +135,7 @@ class TextBase : public Widget {
   std::optional<Effect> color_effect_;
 };
 
-class TextWidget final : public TextBase {
+class TextWidget final : public TextBase<Widget> {
  public:
   TextWidget(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
     Follow(text_effect_, std::move(text), [this](std::string value) { Show(std::move(value)); });
@@ -144,7 +148,7 @@ class TextWidget final : public TextBase {
 
 // A Text whose letters can be selected. A TextEditor, of which nothing is edited, has the document
 // and the selection; what is shown is its text, so that offsets are the same in both.
-class SelectableText final : public TextBase {
+class SelectableText final : public TextBase<MenuOwner> {
  public:
   SelectableText(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
     Follow(text_effect_, std::move(text), [this](const std::string& value) { SetText(value); });
@@ -168,6 +172,49 @@ class SelectableText final : public TextBase {
     }
   }
 
+  // Only the keys that act on the selection are taken, so that shortcuts, Escape and scrolling
+  // still work.
+  bool OnKey(const KeyEvent& event) override {
+    const KeyModifiers& held = event.modifiers;
+    if (!event.pressed || held.alt || held.super) {
+      return false;
+    }
+    if (event.key == Key::kLeft || event.key == Key::kRight) {
+      if (!held.shift) {
+        return false;
+      }
+      const bool left = event.key == Key::kLeft;
+      const CaretMotion by_letter = left ? CaretMotion::kPrevious : CaretMotion::kNext;
+      const CaretMotion by_word = left ? CaretMotion::kPreviousWord : CaretMotion::kNextWord;
+      editor_.Move(held.control ? by_word : by_letter, true);
+      OfferSelection();
+      RequestPaint();
+      return true;
+    }
+    if (!held.control || held.shift) {
+      return false;
+    }
+    if (event.key == Key::kA) {
+      SelectAll();
+      return true;
+    }
+    return event.key == Key::kC && Copy();
+  }
+
+  // The menu of the text comes before that of a ContextMenu around it, as for a TextField.
+  bool OnContextMenu(ContextRequest& request) override {
+    if (request.by_pointer) {
+      const size_t offset = OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
+      const TextRange selected = editor_.selected_range();
+      if (selected.begin == selected.end || offset < selected.begin || offset > selected.end) {
+        editor_.MoveTo(offset, false);
+        RequestPaint();
+      }
+    }
+    OpenMenu(MenuItems(), request.anchor);
+    return true;
+  }
+
   void OnFocusChange(bool focused, bool /*ring*/) override {
     if (focused != focused_) {
       focused_ = focused;
@@ -176,7 +223,8 @@ class SelectableText final : public TextBase {
   }
 
   void Paint(Painter& painter) override {
-    if (focused_) {
+    // The open menu has the focus of the window, and acts on the selection.
+    if (focused_ || menu_open()) {
       PaintSelection(painter);
     }
     TextBase::Paint(painter);
@@ -261,6 +309,33 @@ class SelectableText final : public TextBase {
     if (!editor_.selected_text().empty()) {
       SetClipboard(ClipboardKind::kPrimary, std::string(editor_.selected_text()));
     }
+  }
+
+  // All of the text, also what `max_lines` hides.
+  void SelectAll() {
+    editor_.SelectAll();
+    OfferSelection();
+    RequestPaint();
+  }
+
+  // Returns whether there was a selection, which is now in the clipboard.
+  bool Copy() {
+    if (editor_.selected_text().empty()) {
+      return false;
+    }
+    SetClipboard(ClipboardKind::kClipboard, std::string(editor_.selected_text()));
+    return true;
+  }
+
+  std::vector<MenuItem> MenuItems() {
+    const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
+    return {{.label = labels.copy,
+             .on_click = [this] { Copy(); },
+             .disabled = editor_.selected_text().empty()},
+            {.label = labels.select_all,
+             .on_click = [this] { SelectAll(); },
+             .disabled = editor_.selected_text().size() == editor_.text().size(),
+             .separator_before = true}};
   }
 
   void PaintSelection(Painter& painter) const {

@@ -244,6 +244,141 @@ TEST_CASE("a new text drops the selection and ends a drag") {
   CHECK(shown.Drag({.x = 0, .y = Row(0)}, {.x = Width("By"), .y = Row(0)}) == "By");
 }
 
+const KeyModifiers kControl{.control = true};
+
+// Selects "Hello" of "Hello world", which then has the focus.
+void SelectHello(Shown& shown) {
+  shown.Drag({.x = 0, .y = Row(0)}, {.x = Width("Hello"), .y = Row(0)});
+}
+
+TEST_CASE("Ctrl+C copies the selection and Ctrl+A selects all") {
+  Shown shown("Hello world");
+  TestWindow& window = *shown.window;
+  SelectHello(shown);
+  Down(window, Key::kC, kControl);
+  CHECK(window.host.clipboard == "Hello");
+  Down(window, Key::kA, kControl);
+  CHECK(window.host.primary == "Hello world");
+  Down(window, Key::kC, kControl);
+  CHECK(window.host.clipboard == "Hello world");
+}
+
+TEST_CASE("Ctrl+A takes what max_lines hides") {
+  const std::string text = "alpha beta gamma delta";
+  Shown shown(text, 1, Width("alpha beta"));
+  shown.Press(1, Row(0));
+  shown.Release(1, Row(0));
+  Down(*shown.window, Key::kA, kControl);
+  Down(*shown.window, Key::kC, kControl);
+  CHECK(shown.window->host.clipboard == text);
+  CHECK(shown.Selection().size() == 1);
+}
+
+TEST_CASE("Shift and the arrows extend the selection, by words with Ctrl") {
+  Shown shown("Hello world");
+  TestWindow& window = *shown.window;
+  SelectHello(shown);
+  Down(window, Key::kRight, {.shift = true});
+  CHECK(window.host.primary == "Hello ");
+  Down(window, Key::kRight, {.shift = true, .control = true});
+  CHECK(window.host.primary == "Hello world");
+  Down(window, Key::kLeft, {.shift = true, .control = true});
+  CHECK(window.host.primary == "Hello ");
+  Down(window, Key::kLeft, {.shift = true});
+  CHECK(window.host.primary == "Hello");
+}
+
+TEST_CASE("the keys that selectable text does not use go to the shortcuts") {
+  std::string pressed;
+  const auto shortcut = [&pressed](const std::string& key, bool control) {
+    return WindowShortcut{.keys = {.control = control, .key = key},
+                          .on_press = [&pressed, key] { pressed += key; }};
+  };
+  Shown shown("Hello world");
+  TestWindow& window = *shown.window;
+  window.root.set_shortcuts({shortcut("c", true), shortcut("a", false), shortcut("Enter", false)});
+  shown.Press(1, Row(0));
+  shown.Release(1, Row(0));
+  // Nothing is selected, so there is nothing to copy.
+  window.root.OnKey({.key = Key::kC, .modifiers = kControl, .symbol = "c"});
+  window.root.OnKey({.key = Key::kUnknown, .text = "a", .symbol = "a"});
+  window.root.OnKey({.key = Key::kEnter});
+  CHECK(pressed == "caEnter");
+  CHECK(window.host.clipboard.empty());
+  for (const Key key : {Key::kLeft, Key::kRight, Key::kEscape, Key::kDown}) {
+    CHECK(!shown.widget->OnKey({.key = key}));
+  }
+}
+
+// Shows the menu that `window` asked for last in a window of its own, takes the item that `downs`
+// presses of the Down key lead to, and has `window` know that the menu is gone.
+void Choose(TestWindow& window, int downs) {
+  REQUIRE(!window.host.popups.empty());
+  TestPopup& opened = window.host.popups.back();
+  TestWindow menu(std::move(opened.content));
+  menu.root.set_popup();
+  menu.root.OnFocusChange(true);
+  menu.Paint(opened.size.width, opened.size.height);
+  for (int i = 0; i < downs; ++i) {
+    Down(menu, Key::kDown);
+  }
+  Down(menu, Key::kEnter);
+}
+
+void RightPress(Shown& shown, float x) {
+  Send(*shown.window, PointerAction::kPress, x, Row(0), PointerButton::kSecondary);
+}
+
+TEST_CASE("the context menu copies, and keeps a selection that was pressed") {
+  Shown shown("Hello world");
+  SelectHello(shown);
+  RightPress(shown, Width("He"));
+  shown.window->root.OnFocusChange(false);  // The popup has it now.
+  CHECK(!shown.Selection().empty());
+  Choose(*shown.window, 1);
+  CHECK(shown.window->host.clipboard == "Hello");
+}
+
+TEST_CASE("the context menu selects all") {
+  Shown shown("Hello world");
+  SelectHello(shown);
+  RightPress(shown, Width("He"));
+  Choose(*shown.window, 2);
+  CHECK(shown.window->host.primary == "Hello world");
+}
+
+TEST_CASE("a context menu outside of the selection drops it, and then cannot copy") {
+  Shown shown("Hello world");
+  SelectHello(shown);
+  RightPress(shown, Width("Hello wor"));
+  CHECK(shown.Selection().empty());
+  // The first item that can be taken is Select all.
+  Choose(*shown.window, 1);
+  CHECK(shown.window->host.clipboard.empty());
+  CHECK(shown.window->host.primary == "Hello world");
+}
+
+TEST_CASE("the Menu key opens the menu of the text") {
+  Shown shown("Hello world");
+  SelectHello(shown);
+  Down(*shown.window, Key::kMenu);
+  Choose(*shown.window, 1);
+  CHECK(shown.window->host.clipboard == "Hello");
+}
+
+TEST_CASE("the menu of the text comes instead of that of a ContextMenu around it") {
+  std::string chosen;
+  TestWindow window(ContextMenu(Text("Hello", {.selectable = true}), [&chosen] {
+    return std::vector<MenuItem>{{.label = "Own", .on_click = [&chosen] { chosen = "Own"; }}};
+  }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Send(window, PointerAction::kPress, 5, Row(0), PointerButton::kSecondary);
+  Choose(window, 1);
+  CHECK(chosen.empty());
+  CHECK(window.host.primary == "Hello");
+}
+
 TEST_CASE("a press on selectable text in a list row does not select the row") {
   for (const bool selectable : {false, true}) {
     CAPTURE(selectable);

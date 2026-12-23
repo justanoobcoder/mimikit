@@ -43,9 +43,13 @@ struct TextOptions {
   // Lets the user select the text with the pointer: by dragging, by words with a double click and
   // by paragraphs with a triple one, also with Shift to extend. The selection goes to the primary
   // selection, so that the middle button pastes it. A press gives the text the focus, which Tab
-  // passes over. Tabs show as spaces and control characters are left out. What `max_lines` cuts
-  // off is not reached by the pointer. Not inside what takes the pointer as a whole, such as a
-  // Button or a Clickable.
+  // passes over. Ctrl+C copies, Ctrl+A selects all, Shift and Left or Right extend the selection,
+  // by words with Ctrl; all other keys go on to what is around the text and to the shortcuts. A
+  // context menu has Copy and Select all, with the labels of AppOptions::text_menu, and comes
+  // instead of that of a ContextMenu around the text. Tabs show as spaces and control characters
+  // are left out. What `max_lines` cuts off is not reached by the pointer, but Ctrl+A and Select
+  // all take it too. Not inside what takes the pointer as a whole, such as a Button or a
+  // Clickable.
   bool selectable = false;
 };
 

@@ -145,6 +145,7 @@ A selectable `Text` is its own widget class, so that a plain one carries nothing
 model of its selection, edits nothing with it, and lays out the editor's text, whose tabs are spaces and which has no
 control characters, so that byte offsets are the same in both. A new text makes a new editor. The widget is
 `focusable()` but no tab stop, and has no `text_input()`, so no input method turns on.
+It opens its own menu, and takes only the keys that act on the selection, so that the others reach what is around it.
 
 ### Scrolling and long lists
 

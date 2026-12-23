@@ -44,6 +44,7 @@ In no order.
 
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
 - **One selection does not span several `Text`.**
+- **It cannot be selected with the keyboard alone**, as Tab passes it over.
 - **It cannot be selected inside what takes the pointer as a whole**, such as a `Button` or a `Clickable`.
 - **In a `ListView` row, a press on selectable text does not select the row**, nor does a double click activate it: the
   text takes the press.

@@ -155,11 +155,11 @@ TEST_CASE("two clicks select words and three paragraphs, and a drag goes on by t
   CHECK(shown.window->host.primary == "alpha beta gamma\ndelta");
 }
 
-TEST_CASE("two clicks past the end of a wrapped line select its last word") {
+TEST_CASE("two clicks past the end of a wrapped line select nothing of the next line") {
   Shown shown("aaaa bbbb cccc", 0, Width("aaaa bbbb") + 1);
   shown.Press(shown.width_ - 0.5F, Row(0), 2);
   shown.Release(shown.width_ - 0.5F, Row(0));
-  // What is between two words counts as one, too.
+  // Here the space that ends the line, as what is between two words counts as one, too.
   CHECK(shown.window->host.primary.find('c') == std::string::npos);
   CHECK(!shown.window->host.primary.empty());
 }

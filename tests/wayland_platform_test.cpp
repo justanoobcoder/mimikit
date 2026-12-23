@@ -1830,6 +1830,7 @@ TEST_CASE("a primary selection that is larger than a pipe comes back whole") {
   }
   session.window->SetClipboard(ClipboardKind::kPrimary, text);
   session.Sync();
+  session.Sync();  // The offer that the compositor answers with may miss the first one.
   session.window->RequestPaste(ClipboardKind::kPrimary);
   session.Flush();
   const int fd = session.compositor.TakeReceiveFd();

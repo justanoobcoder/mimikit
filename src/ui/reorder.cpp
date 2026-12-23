@@ -29,11 +29,6 @@ namespace {
 // How long a row takes to its new place.
 constexpr std::chrono::milliseconds kSlideTime{160};
 
-Color Faded(Color color, float part) {
-  color.alpha *= part;
-  return color;
-}
-
 class HandleWidget final : public OneChild<Pressable> {
  public:
   explicit HandleWidget(Element child) : OneChild(std::move(child), Role::kButton, false) {}

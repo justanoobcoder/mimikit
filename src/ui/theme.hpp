@@ -110,6 +110,12 @@ inline constexpr Theme kDarkTheme{
 // Returns the color `part` of the way from `from` to `to`.
 Color Mix(Color from, Color to, float part);
 
+// Returns `color` with `part` of its alpha.
+inline Color Faded(Color color, float part) {
+  color.alpha *= part;
+  return color;
+}
+
 // Returns `theme` with `background` in place of its own, and the colors that lie on it moved along.
 Theme WithBackground(Theme theme, Color background);
 

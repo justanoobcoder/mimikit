@@ -11,6 +11,7 @@
 #include "ui/accessible_name.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -20,11 +21,6 @@ namespace {
 // comes in at the left until its tail is gone at the right.
 constexpr float kStreakLength = 0.4F;
 constexpr std::chrono::milliseconds kPassTime{1200};
-
-Color Faded(Color color, float alpha) {
-  color.alpha *= alpha;
-  return color;
-}
 
 class LoadingLineWidget final : public Widget {
  public:
@@ -53,7 +49,7 @@ class LoadingLineWidget final : public Widget {
     if (!start_) {
       return;
     }
-    auto passed = std::max(painter.now() - *start_, std::chrono::steady_clock::duration::zero());
+    auto passed = painter.now() - *start_;
     if (passed >= kPassTime) {
       if (!active_) {
         start_.reset();

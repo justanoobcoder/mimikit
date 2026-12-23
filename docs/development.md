@@ -15,7 +15,7 @@ an abort checks what happens instead there, under `#ifdef NDEBUG`.
 
 | Test | Covers |
 |---|---|
-| `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, folding for a search and type-ahead, font lookup, shaping, text layout, text editing and undo, image decoding, the text-input state machine, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, scrolling, long lists, dialogs, checkboxes, switches, selects, popups, context menus, text fields and background jobs |
+| `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, folding for a search and type-ahead, font lookup, shaping, text layout, text editing and undo, image decoding, the text-input state machine, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, scrolling, long lists, reordering, dialogs, checkboxes, switches, selects, popups, context menus, text fields and background jobs |
 | `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor, and the color scheme and the file dialogs against a fake portal on a bus of its own |
 | `vulkan_renderer` | Pixels drawn without a window, and golden images of text, controls and pictures, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |
@@ -30,7 +30,7 @@ reaches the session bus.
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, checkboxes, switches, sliders,
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, a dragged row, checkboxes, switches, sliders,
 progress bars and scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new
 version of FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
 
@@ -119,6 +119,10 @@ between the rows are one pixel wide, or two at places at scale 1.25. Choose with
 keys. Export, change some settings and import the file again; cancel both dialogs; import a file that is something else;
 scroll and click while a dialog is open. The dialog must open over the window. A fake portal cannot show that, so do it
 with the portal of the desktop.
+
+On its page "Accounts", drag the accounts by their handles: the others must slide out of the way, and the dragged one is
+over everything, the sidebar too. Drop one far away, give a drag up with Escape, which must not close the dialog, and
+move one with Alt and the arrow keys.
 
 ## Input methods
 

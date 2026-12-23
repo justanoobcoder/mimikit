@@ -1,5 +1,6 @@
 // The settings of a mail app: a dialog over the window, with a sidebar and cards. "Export" and
 // "Import" choose a file with the dialog of the desktop, and write and read one. No mail is sent.
+// The accounts are sorted by dragging.
 
 #include <algorithm>
 #include <array>
@@ -350,6 +351,78 @@ ui::Element General(const Backup& backup) {
                [note = backup.note] { return Note(note); })))));
 }
 
+struct Account {
+  std::string address{};
+  std::string kind{};
+  ui::Color top{};  // The colors of its picture.
+  ui::Color bottom{};
+
+  bool operator==(const Account&) const = default;
+};
+
+std::vector<Account> Accounts() {
+  return {{"linh@example.com", "Gmail · IMAP", Rgb(0x77747F), Rgb(0x2A2930)},
+          {"minh@example.com", "Gmail · IMAP", Rgb(0x8FD0FF), Rgb(0x2F7FE0)},
+          {"team@example.org", "Exchange", Rgb(0xFFC38B), Rgb(0xE0632F)}};
+}
+
+ui::Element IconButton(ui::ImageSource icon) {
+  return ui::Button({.icon = std::move(icon), .kind = ui::ButtonKind::kFlat});
+}
+
+ui::Element AccountRow(const Account& account) {
+  constexpr float kPicture = 36;
+  static const ui::ImageSource kEdit = Lines("M2 14l1-4 8-8 3 3-8 8zM9.5 3.5l3 3");
+  static const ui::ImageSource kSignOut =
+    Lines("M6 2.5H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M6 8h8M11 5l3 3-3 3");
+  static const ui::ImageSource kGrip = ui::ImageSource::Bytes(
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">)"
+    R"(<g fill="black"><circle cx="5.5" cy="3.5" r="1.3"/>)"
+    R"(<circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/>)"
+    R"(<circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/>)"
+    R"(<circle cx="10.5" cy="12.5" r="1.3"/></g></svg>)");
+  std::string initial(1, static_cast<char>(account.address[0] - 'a' + 'A'));
+  return ui::Box(
+    {.padding = {.left = 14, .top = 12, .right = 8, .bottom = 12}},
+    ui::Row(
+      {.gap = 12, .align = ui::Align::kCenter},
+      ui::Box({.fill = account.top,
+               .fill_end = account.bottom,
+               .radius = kPicture / 2,
+               .width = kPicture,
+               .height = kPicture},
+              ui::Column({.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
+                         ui::Text(std::move(initial), {.size = 13, .weight = 700}))),
+      ui::Grow(ui::Column({.gap = 1}, ui::Text(account.address), Note(account.kind))),
+      ui::Row({}, IconButton(kEdit), IconButton(kSignOut),
+              ui::DragHandle(ui::Box({.padding = {.left = 14, .top = 8, .right = 14, .bottom = 8}},
+                                     ui::Icon(kGrip))))));
+}
+
+ui::Element AccountsPage(const ui::Signal<std::vector<Account>>& accounts) {
+  const auto move = [accounts](std::size_t from, std::size_t to) {
+    std::vector<Account> list = accounts.Peek();
+    Account moved = std::move(list[from]);
+    list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
+    list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+    accounts.set(std::move(list));
+  };
+  return ui::Column(
+    {.gap = 16, .padding = 32}, ui::Text("Accounts", {.size = 26, .weight = 700}),
+    ui::Box({.border = kLine, .radius = 12},
+            ui::Reorderable(
+              accounts, [](const Account& account) { return account.address; },
+              [](const ui::Signal<Account>& account) { return AccountRow(account.Peek()); },
+              {.on_move = move, .separators = true})),
+    ui::Row({}, ui::Box({.fill = kAccent,
+                         .fill_end = Rgb(0xFF7EB6),
+                         .fill_direction = ui::GradientDirection::kRight,
+                         .radius = 6},
+                        ui::Clickable(
+                          {}, ui::Box({.padding = {.left = 14, .top = 7, .right = 14, .bottom = 7}},
+                                      ui::Text("Add account"))))));
+}
+
 ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page) {
   const auto pick = [page, place](ui::ThemedColor chosen, ui::ThemedColor other) {
     return [page, place, chosen, other] { return page.get() == place ? chosen : other; };
@@ -367,6 +440,7 @@ ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page) {
 
 ui::Element SettingsPanel(const std::vector<Page>& pages, const Backup& backup) {
   const ui::Signal<int> page{0};
+  const ui::Signal<std::vector<Account>> accounts{Accounts()};
   std::vector<int> places(pages.size());
   for (std::size_t i = 0; i < places.size(); ++i) {
     places[i] = static_cast<int>(i);
@@ -386,18 +460,19 @@ ui::Element SettingsPanel(const std::vector<Page>& pages, const Backup& backup) 
                                                       page);
                                      }))),
     ui::Box({.fill = kLine, .width = 1, .height = kHeight}, ui::Column({})),
-    ui::Box({.fill = kPage,
-             .corners = ui::Corners{.top_right = kCornerRadius, .bottom_right = kCornerRadius},
-             .width = kWidth - kSidebarWidth - 1,
-             .height = kHeight},
-            ui::Column({},
-                       ui::If([page] { return page.get() == 0; },
-                              [backup] { return ui::Grow(ui::Scroll(General(backup))); }),
-                       ui::If([page] { return page.get() != 0; },
-                              [] {
-                                return ui::Column({.padding = 32},
-                                                  Note("This page is empty in the demo."));
-                              }))));
+    ui::Box(
+      {.fill = kPage,
+       .corners = ui::Corners{.top_right = kCornerRadius, .bottom_right = kCornerRadius},
+       .width = kWidth - kSidebarWidth - 1,
+       .height = kHeight},
+      ui::Column(
+        {},
+        ui::If([page] { return page.get() == 0; },
+               [backup] { return ui::Grow(ui::Scroll(General(backup))); }),
+        ui::If([page] { return page.get() == 1; }, [accounts] { return AccountsPage(accounts); }),
+        ui::If(
+          [page] { return page.get() > 1; },
+          [] { return ui::Column({.padding = 32}, Note("This page is empty in the demo.")); }))));
 }
 
 ui::Element Mail(std::string from, std::string subject, std::string start) {

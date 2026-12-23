@@ -24,6 +24,8 @@ namespace mimikit {
 struct TextStyle {
   FontQuery font{};
   float size = 14;  // Pixels per em.
+
+  bool operator==(const TextStyle&) const = default;
 };
 
 // One line of a layout. Positions are relative to the layout's top left corner.
@@ -37,6 +39,7 @@ struct TextLine {
   float width = 0;                // Without the spaces that end the line.
   float advance = 0;              // With them: where a caret after the last one goes.
   float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
+  bool right_to_left = false;     // The direction of its paragraph.
   std::vector<ShapedRun> runs{};  // From left to right, each starting where the last one ends.
   // Whether a grapheme cluster starts or ends before byte `begin + i`, up to `end`.
   std::vector<bool> boundaries{};
@@ -63,6 +66,10 @@ class TextLayout {
   Size size() const { return size_; }
   // At least one, also for empty text.
   std::span<const TextLine> lines() const { return lines_; }
+  // Where the first line of a layout put below this one starts: after the last line and its gap.
+  float next_top() const { return next_top_; }
+  // How far from its baseline a line may have ink.
+  float overhang() const { return overhang_; }
 
   // Returns the glyphs to draw in `color`, with the layout's top left corner at `origin`. Lines
   // that cannot have ink between `top` and `bottom`, in the coordinates of `origin`, are left out.
@@ -78,6 +85,9 @@ class TextLayout {
   // the edge where the letter after the offset starts, or at the end of the line, where the last
   // letter ends.
   float CaretX(size_t offset) const;
+  // The same on `line`, which must be one of lines(). An offset outside of it counts as the nearer
+  // end of the line, so this tells apart the two places of an offset where a line wraps.
+  float CaretX(size_t offset, size_t line) const;
 
   // Returns the caret offset nearest to `x` on `line`, which must be one of lines(): the middle of
   // a letter decides between its two sides. Left or right of the line gives the offset at that end.
@@ -93,7 +103,8 @@ class TextLayout {
 
   std::vector<TextLine> lines_;
   Size size_{};
-  float overhang_ = 0;  // How far from its baseline a line may have ink.
+  float next_top_ = 0;
+  float overhang_ = 0;
 };
 
 // Text analysed and measured, which only depends on the text and its style, so that wrapping it to

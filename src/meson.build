@@ -21,6 +21,7 @@ mimikit_sources = files(
   'platform/linux/session_bus.cpp',
   'reactive/signal.cpp',
   'renderer/shelf_packer.cpp',
+  'text/document_layout.cpp',
   'text/glyph_rasterizer.cpp',
   'text/shaper.cpp',
   'text/text_editor.cpp',

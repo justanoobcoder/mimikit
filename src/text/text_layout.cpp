@@ -28,6 +28,7 @@ bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& break
 
 // Puts a right-to-left line against the right edge and its hanging spaces left of it.
 void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_width) {
+  line.right_to_left = right_to_left;
   if (!right_to_left) {
     return;
   }
@@ -399,6 +400,7 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines) con
       break;
     }
   }
+  layout.next_top_ = top;
   return layout;
 }
 
@@ -457,12 +459,17 @@ float TextLayout::CaretX(size_t offset) const {
   if (line == lines_.end()) {
     --line;
   }
-  std::vector<Letter> letters = PlaceLetters(*line);
+  return CaretX(offset, static_cast<size_t>(line - lines_.begin()));
+}
+
+float TextLayout::CaretX(size_t offset, size_t line) const {
+  const TextLine& on = lines_[line];
+  const std::vector<Letter> letters = PlaceLetters(on);
   if (letters.empty()) {
-    return line->x;
+    return on.x;
   }
-  const size_t start = ClusterStart(*line, offset);
-  if (start == line->end) {
+  const size_t start = ClusterStart(on, offset);
+  if (start == on.end) {
     const Letter& last = letters.back();
     return static_cast<float>(last.right_to_left ? last.left : last.right);
   }

@@ -14,6 +14,7 @@ unit_tests = executable(
   'context_menu_test.cpp',
   'cursor_test.cpp',
   'dialog_test.cpp',
+  'document_layout_test.cpp',
   'focus_test.cpp',
   'font_face_test.cpp',
   'font_provider_test.cpp',

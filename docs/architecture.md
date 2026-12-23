@@ -884,6 +884,22 @@ several glyph clusters or runs covers all of their parts.
 
 Color is not part of a layout: `GlyphRuns` takes it, so a change of color shapes nothing again.
 
+### Documents
+
+An editor of several paragraphs would prepare and wrap the whole text on every key. `DocumentLayout` keeps a
+`PreparedText` and a `TextLayout` for each paragraph instead, separated by `'\n'`. `Update` takes the whole new text,
+keeps the paragraphs that the old and the new one have in common at the start and at the end, and prepares only those
+between. Another width wraps every paragraph again without preparing any, and another style prepares them all. If
+preparing fails, the layout stays as it was.
+
+Each paragraph knows its own lines relative to itself, so an edit only moves the byte offset, top and first line of the
+paragraphs, in one pass, and touches no glyph. Offsets, lines and positions are found by binary search. The result is
+what one `TextLayout` of the whole text would give: paragraphs follow each other by the gap of their last line.
+
+An offset where a line wraps is both the end of a line and the start of the next. Callers say which with an `Affinity`,
+and get it back from a point: a click right of a wrapped line stays on that line. A selection shows a selected line
+break, also of an empty line, as a stub a third of the line's height wide.
+
 ## Editing text
 
 `TextEditor` holds the document, the selection, the preedit of an input method and the undo history. It knows no fonts

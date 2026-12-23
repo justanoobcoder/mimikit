@@ -1800,11 +1800,11 @@ TEST_CASE("the primary selection is copied and pasted beside the clipboard") {
   CHECK(session.compositor.state().primary_serials == std::vector{serial});
   CHECK(session.ReadCopy(session.compositor.ReadPrimary()) == "chọn");
   CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "clipboard");
-  // This client's own needs no pipe.
+  // This client's own comes back through the compositor.
   session.window->RequestPaste(ClipboardKind::kPrimary);
-  session.Sync();
+  session.Flush();
+  session.Answer(session.compositor.TakeReceiveFd(), "chọn");
   CHECK(session.pasted() == std::vector<std::string>{"chọn"});
-  CHECK(session.compositor.state().received_types.empty());
 
   // Another client takes it.
   session.compositor.CancelPrimary();
@@ -1814,12 +1814,26 @@ TEST_CASE("the primary selection is copied and pasted beside the clipboard") {
   session.Flush();
   const int fd = session.compositor.TakeReceiveFd();
   REQUIRE(fd >= 0);
-  CHECK(session.compositor.state().received_types == std::vector<std::string>{"UTF8_STRING"});
+  CHECK(session.compositor.state().received_types.back() == "UTF8_STRING");
   session.Answer(fd, "theirs");
   CHECK(session.pasted() == std::vector<std::string>{"chọn", "theirs"});
   session.window->RequestPaste(ClipboardKind::kClipboard);
   session.Sync();
   CHECK(session.pasted().back() == "clipboard");
+}
+
+TEST_CASE("a primary selection that the compositor ignored does not hide that of another client") {
+  ClipboardSession session({.refuse_primary = true, .keymap = kKeymap});
+  session.window->SetClipboard(ClipboardKind::kPrimary, "ignored");
+  session.Sync();
+  session.compositor.OfferPrimary({"text/plain"});
+  session.Sync();
+  session.window->RequestPaste(ClipboardKind::kPrimary);
+  session.Flush();
+  const int fd = session.compositor.TakeReceiveFd();
+  REQUIRE(fd >= 0);
+  session.Answer(fd, "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"theirs"});
 }
 
 TEST_CASE("without a primary selection the middle button pastes nothing") {

@@ -608,7 +608,7 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **Primary selection.** `ClipboardKind::kPrimary` is the text selected last, which the middle button pastes. It goes
   through zwp_primary_selection_device_v1, with objects of its own, and shares the pipes and the one paste that waits.
   Umbriel ignores the source without a word while its user has turned the middle button off, so this client's own text
-  is only pasted once the compositor has said that there is a primary selection. `TextEditBase::OfferSelection` sets it
+  is pasted through the compositor too: only its offer says whose text it is. `TextEditBase::OfferSelection` sets it
   when a drag ends and after keys that select, not at every step of a drag, as each makes a new source.
 
 ## Images

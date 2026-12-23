@@ -134,9 +134,7 @@ class WaylandClipboard {
   static std::unique_ptr<Offer<T>> TakeIncoming(std::unique_ptr<Offer<T>>& incoming,
                                                 const T* offer);
   void CopyPrimary(std::string text);
-  // Pastes `text`, of this client.
-  void PasteOwn(const std::string& text, WaylandWindow* window);
-  // Pastes what `receive` has the other client write to the descriptor that it is given.
+  // Pastes what `receive` has the owner write to the descriptor that it is given.
   void PasteFrom(WaylandWindow* window, const std::function<void(int fd)>& receive);
   // Writes `text` to `fd`, which it owns from now on.
   void StartSend(int fd, std::shared_ptr<const std::string> text);

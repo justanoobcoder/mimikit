@@ -209,14 +209,9 @@ void WaylandClipboard::CopyPrimary(std::string text) {
 void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
   receive_.reset();
   if (kind == ClipboardKind::kPrimary) {
-    // A compositor whose user turned the middle button off ignores the source without a word, and
-    // then has no selection, not even this one.
-    if (!primary_selection_) {
-      return;
-    }
-    if (primary_source_) {
-      PasteOwn(*primary_text_, window);
-    } else if (primary_selection_->type < kTextTypes.size()) {
+    // Also for the text of this client: a compositor whose user turned the middle button off
+    // ignores the source without a word, so only the offer says whose text it is.
+    if (primary_selection_ && primary_selection_->type < kTextTypes.size()) {
       PasteFrom(window, [this](int fd) {
         zwp_primary_selection_offer_v1_receive(primary_selection_->proxy.get(),
                                                kTextTypes[primary_selection_->type], fd);
@@ -225,22 +220,18 @@ void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
     return;
   }
   if (source_) {
-    PasteOwn(*text_, window);
+    const uint64_t id = ++last_receive_;
+    receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = *text_});
+    tasks_.Push([this, id] {
+      if (receive_ && receive_->id == id) {
+        Deliver();
+      }
+    });
   } else if (selection_ && selection_->type < kTextTypes.size()) {
     PasteFrom(window, [this](int fd) {
       wl_data_offer_receive(selection_->proxy.get(), kTextTypes[selection_->type], fd);
     });
   }
-}
-
-void WaylandClipboard::PasteOwn(const std::string& text, WaylandWindow* window) {
-  const uint64_t id = ++last_receive_;
-  receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = text});
-  tasks_.Push([this, id] {
-    if (receive_ && receive_->id == id) {
-      Deliver();
-    }
-  });
 }
 
 void WaylandClipboard::PasteFrom(WaylandWindow* window,

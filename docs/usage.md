@@ -309,7 +309,7 @@ does not select the others, and the keys pass over them:
 ```
 
 For a list of pages beside the content, `.row_style = ui::RowStyle::kSidebar` marks the selected row with round corners
-and a bar. Put the list in a `Box` with the fill `ui::ThemeColor::kSidebar`.
+and a bar, and `ui::RowStyle::kRounded` with the corners alone. Put the list in a `Box` with the fill `ui::ThemeColor::kSidebar`.
 
 ## Dialogs
 

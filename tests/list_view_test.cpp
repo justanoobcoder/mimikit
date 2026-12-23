@@ -595,26 +595,35 @@ TEST_CASE("typing selects a row of a ListView and scrolls to it") {
 }
 
 TEST_CASE("a sidebar marks its selected row with a round fill and a bar") {
-  const Selection selected{1};
-  TestWindow window(ListView(Ints{0, 1, 2}, std::identity(),
-                             [](const Signal<int>&) {
-                               return Element(
-                                 std::make_unique<Probe>(Size{.width = 10, .height = 40}));
-                             },
-                             {.selected = selected, .row_style = RowStyle::kSidebar}));
-  std::vector<RoundedRect> marks;
-  for (const FrameItem& item : window.Paint(200, 200).items) {
-    const auto* rect = std::get_if<RoundedRect>(&item);
-    if (rect != nullptr && rect->fill.alpha > 0) {
-      marks.push_back(*rect);
+  const auto marks_in = [](RowStyle style) {
+    const Selection selected{1};
+    TestWindow window(ListView(Ints{0, 1, 2}, std::identity(),
+                               [](const Signal<int>&) {
+                                 return Element(
+                                   std::make_unique<Probe>(Size{.width = 10, .height = 40}));
+                               },
+                               {.selected = selected, .row_style = style}));
+    std::vector<RoundedRect> marks;
+    for (const FrameItem& item : window.Paint(200, 200).items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->fill.alpha > 0) {
+        marks.push_back(*rect);
+      }
     }
-  }
+    return marks;
+  };
+  const std::vector<RoundedRect> marks = marks_in(RowStyle::kSidebar);
   REQUIRE(marks.size() == 2);
   CHECK(marks[0].rect == Rect{0, 42, 200, 36});
-  CHECK(marks[0].radius == style::kSidebarRowRadius);
+  CHECK(marks[0].radius == style::kRoundedRowRadius);
   CHECK(marks[0].fill == kLightTheme.selected_row);
   CHECK(marks[1].rect == Rect{8, 52, 3, 16});
   CHECK(marks[1].fill == kLightTheme.accent);
+
+  const std::vector<RoundedRect> without_bar = marks_in(RowStyle::kRounded);
+  REQUIRE(without_bar.size() == 1);
+  CHECK(without_bar[0].rect == marks[0].rect);
+  CHECK(without_bar[0].radius == marks[0].radius);
 }
 
 TEST_CASE("typing into a text field in a row does not select rows") {

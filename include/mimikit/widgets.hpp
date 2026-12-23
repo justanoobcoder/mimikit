@@ -307,8 +307,9 @@ struct FlexOptions {
 // How a ListView marks the selected row.
 enum class RowStyle : uint8_t {
   kPlain,    // Fills it from side to side.
-  kSidebar,  // Fills it with round corners, a little apart from the rows beside it, and puts a bar
-             // in the accent color at its left. Give the rows 16 pixels or more of padding there.
+  kRounded,  // Fills it with round corners, a little apart from the rows beside it.
+  kSidebar,  // As kRounded, with a bar in the accent color at its left. Give the rows 16 pixels or
+             // more of padding there.
 };
 
 namespace detail {

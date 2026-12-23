@@ -717,9 +717,12 @@ class ListWidget : public Widget {
       painter.DrawRect({.rect = row, .fill = theme.selected_row});
       return;
     }
-    row.y += style::kSidebarRowGap / 2;
-    row.height -= style::kSidebarRowGap;
-    painter.DrawRect({.rect = row, .radius = style::kSidebarRowRadius, .fill = theme.selected_row});
+    row.y += style::kRoundedRowGap / 2;
+    row.height -= style::kRoundedRowGap;
+    painter.DrawRect({.rect = row, .radius = style::kRoundedRowRadius, .fill = theme.selected_row});
+    if (style_ == RowStyle::kRounded) {
+      return;
+    }
     painter.DrawRect({.rect = {.x = row.x + style::kSidebarBarInset,
                                .y = row.y + ((row.height - style::kSidebarBarHeight) / 2),
                                .width = style::kSidebarBarWidth,

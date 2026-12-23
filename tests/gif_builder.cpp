@@ -1,6 +1,7 @@
 #include "gif_builder.hpp"
 
 #include <algorithm>
+#include <map>
 #include <string_view>
 
 #include <doctest/doctest.h>
@@ -146,6 +147,48 @@ std::vector<uint8_t> LiteralCodes(const std::vector<uint8_t>& indices, int min_c
   }
   for (const int code : extra) {
     put(code);
+  }
+  codes.emplace_back(clear + 1, width);
+  return PackCodes(codes);
+}
+
+std::vector<uint8_t> CompressLzw(const std::vector<uint8_t>& indices, int min_code_size,
+                                 bool clear_when_full) {
+  const int clear = 1 << min_code_size;
+  int width = min_code_size + 1;
+  int next = clear + 2;
+  std::map<std::pair<int, uint8_t>, int> table;  // A string and one more index, to their code.
+  std::vector<std::pair<int, int>> codes{{clear, width}};
+  int string = -1;  // What was read and is not written yet.
+  for (const uint8_t index : indices) {
+    if (string < 0) {
+      string = index;
+      continue;
+    }
+    if (const auto known = table.find({string, index}); known != table.end()) {
+      string = known->second;
+      continue;
+    }
+    codes.emplace_back(string, width);
+    if (next < 4096) {
+      table[{string, index}] = next;
+      if (next++ == (1 << width) && width < 12) {
+        ++width;
+      }
+    } else if (clear_when_full) {
+      codes.emplace_back(clear, width);
+      table.clear();
+      width = min_code_size + 1;
+      next = clear + 2;
+    }
+    string = index;
+  }
+  if (string >= 0) {
+    codes.emplace_back(string, width);
+    // The decoder adds a string for this code too, and may widen the codes for it.
+    if (next == (1 << width) && width < 12) {
+      ++width;
+    }
   }
   codes.emplace_back(clear + 1, width);
   return PackCodes(codes);

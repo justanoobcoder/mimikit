@@ -167,6 +167,46 @@ TEST_CASE("a full LZW table stays until it is cleared") {
   CHECK(pixels[5001 * 4] == indices[3838]);
 }
 
+TEST_CASE("compressed images of every code size are decoded, the table cleared or left full") {
+  // The same images in every run, so that a failure repeats.
+  std::mt19937 random(2);  // NOLINT(bugprone-random-generator-seed)
+  for (int min_code_size = 2; min_code_size <= 8; ++min_code_size) {
+    const uint32_t colors = 1U << static_cast<uint32_t>(min_code_size);
+    GifPalette palette;
+    for (uint32_t i = 0; i < colors; ++i) {
+      palette.push_back({static_cast<uint8_t>(i), 0, 0});
+    }
+    // Noise, which fills the table, and runs, which make long strings.
+    for (const uint32_t run : {1U, 40U}) {
+      std::vector<uint8_t> indices(size_t{300} * 200);
+      uint8_t index = 0;
+      for (uint8_t& pixel : indices) {
+        if (random() % run == 0) {
+          index = static_cast<uint8_t>(random() % colors);
+        }
+        pixel = index;
+      }
+      for (const bool clear_when_full : {false, true}) {
+        CAPTURE(min_code_size);
+        CAPTURE(run);
+        CAPTURE(clear_when_full);
+        GifFile file{.width = 300,
+                     .height = 200,
+                     .palette = palette,
+                     .images = {{.width = 300, .height = 200}}};
+        file.images[0].data = {min_code_size, CompressLzw(indices, min_code_size, clear_when_full)};
+        const Pixels pixels = Decode(MakeGif(file));
+        REQUIRE(pixels.size() == indices.size() * 4);
+        size_t wrong = 0;
+        for (size_t i = 0; i < indices.size(); ++i) {
+          wrong += pixels[i * 4] != indices[i] || pixels[(i * 4) + 3] != 255 ? 1 : 0;
+        }
+        CHECK(wrong == 0);
+      }
+    }
+  }
+}
+
 TEST_CASE("an LZW code that the table does not have is an error") {
   const std::string broken = "GIF: the image data is broken";
   // After one string, 6 is the one being added and 7 is not there.

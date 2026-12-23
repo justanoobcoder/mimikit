@@ -1,7 +1,8 @@
 #ifndef MIMIKIT_TESTS_GIF_BUILDER_HPP_
 #define MIMIKIT_TESTS_GIF_BUILDER_HPP_
 
-// Writes GIF files for tests. The image data is LZW that does not compress: one code a pixel.
+// Writes GIF files for tests. The image data is by default LZW that does not compress, one code a
+// pixel, and CompressLzw writes it as encoders do.
 
 #include <array>
 #include <cstddef>
@@ -61,6 +62,11 @@ std::vector<uint8_t> PackCodes(const std::vector<std::pair<int, int>>& codes);
 std::vector<uint8_t> LiteralCodes(const std::vector<uint8_t>& indices, int min_code_size,
                                   std::optional<int> clear_every = std::nullopt,
                                   const std::vector<int>& extra = {});
+
+// The LZW of `indices` that takes the longest string of the table each time. A full table is
+// cleared, or, without `clear_when_full`, stays as it is.
+std::vector<uint8_t> CompressLzw(const std::vector<uint8_t>& indices, int min_code_size,
+                                 bool clear_when_full);
 
 }  // namespace mimikit
 

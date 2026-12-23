@@ -284,11 +284,11 @@ modes in its search field, at scale 1 and 1.25.
 
 Measured with animated images: clean debug build of the library 18.7 s, against 17.6 s just before them. In a release
 build in a headless compositor, a window with one `Image` of a GIF of 480 by 270 pixels, 50 frames at 20 per second,
-used 0.68 s of CPU in 10 s and sent 20 frames a second; with a GIF of its first frame alone it used none. Peak memory
-was 126 MiB against 123 MiB, and video memory 13 MiB for both, in the whole MiB that the driver reports. Once an
+used 0.41 to 0.52 s of CPU in 10 s and sent 20 frames a second; with a GIF of its first frame alone it used none. Peak
+memory was 123 MiB for both, and video memory 13 MiB for both, in the whole MiB that the driver reports. Once an
 animation that plays once had ended, the window used no CPU and sent no request in 10 s. Decoding a frame of it took
-0.5 ms of CPU. A new texture and staging buffer for each frame cost 0.08 ms of CPU and 0.13 ms of time, measured by
-drawing offscreen, which is 2% of what the animation used: keeping them for the next frame is not worth it.
+0.36 ms of CPU. A new texture and staging buffer for each frame cost 0.07 ms of CPU and 0.13 ms of time, measured by
+drawing offscreen, which is about 3% of what the animation used: keeping them for the next frame is not worth it.
 
 ## Risks
 

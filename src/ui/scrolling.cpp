@@ -4,6 +4,7 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "ui/style.hpp"
 
@@ -152,12 +153,17 @@ void Scrollbar::Paint(Painter& painter, float height, float offset) {
       way_ = std::clamp(offset / hidden, 0.0F, 1.0F);
     }
   }
+  const bool moved = std::exchange(moved_, false);
   if (hidden <= 0) {
+    if (mode_ == ScrollbarMode::kAuto) {
+      in_use_ = view_.IsInUse();
+      last_use_.reset();
+    }
     return;
   }
   Color fill = painter.theme().scrollbar;
   if (mode_ == ScrollbarMode::kAuto) {
-    const float seen = Fade(painter.now(), offset);
+    const float seen = Fade(painter.now(), moved);
     if (seen == 0) {
       length_ = 0;
       return;
@@ -179,15 +185,14 @@ void Scrollbar::OnUseChange() {
   }
 }
 
-float Scrollbar::Fade(Transition::TimePoint now, float offset) {
+float Scrollbar::Fade(Transition::TimePoint now, bool moved) {
   const bool in_use = view_.IsInUse();
   const bool first = !last_use_;
   // One that has just ended counts too.
-  if (first || in_use || in_use_ || offset != offset_) {
+  if (first || in_use || in_use_ || moved) {
     last_use_ = now;
   }
   in_use_ = in_use;
-  offset_ = offset;
   const Transition::TimePoint due = *last_use_ + kHideDelay;
   const bool shown = in_use || now < due;
   if (first) {

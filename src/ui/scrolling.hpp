@@ -66,6 +66,8 @@ class Scrollbar {
   void OnHover(bool hovered);
   // See Widget::OnUseChange.
   void OnUseChange();
+  // The view has moved over the content, and is about to be painted.
+  void OnMove() { moved_ = true; }
   // Draws the indicator for content of `height`, scrolled down by `offset`. Draws nothing if the
   // content fits. During a drag the indicator stays where it was dragged.
   void Paint(Painter& painter, float height, float offset);
@@ -79,9 +81,9 @@ class Scrollbar {
   // How far the indicator can move.
   float Travel() const;
   void SetOver(bool over);
-  // Returns how much of it is seen at `now` in the mode kAuto, 0 to 1, with the content scrolled
-  // down by `offset`. Has the view painted again when that changes.
-  float Fade(Transition::TimePoint now, float offset);
+  // Returns how much of it is seen at `now` in the mode kAuto, 0 to 1. `moved` says whether the
+  // view has moved since the last Paint. Has the view painted again when what is seen changes.
+  float Fade(Transition::TimePoint now, bool moved);
 
   Widget& view_;
   ScrollbarMode mode_ = ScrollbarMode::kAlways;
@@ -91,10 +93,10 @@ class Scrollbar {
   bool over_ = false;
   bool held_ = false;  // See held().
   std::optional<Drag> drag_;
+  bool moved_ = false;  // Since the last Paint.
   // Only for kAuto, as of the last Paint.
   bool in_use_ = false;
-  float offset_ = 0;
-  std::optional<Transition::TimePoint> last_use_;  // Or scroll. None before the first Paint.
+  std::optional<Transition::TimePoint> last_use_;  // Or move. None while there is nothing to show.
   Transition fade_{std::chrono::milliseconds(200)};
   Transition::TimePoint wake_{};  // Of the latest RequestPaintAt.
 };

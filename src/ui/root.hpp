@@ -167,8 +167,8 @@ class Root {
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
   static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
-  // Tells `widget`, which may be null, and those above it that the pointer or the focus came or
-  // left.
+  // Tells `widget`, which may be null, and those above it that the pointer, a press or the
+  // focus came or left.
   static void TellUseChange(Widget* widget);
   void SetFocus(Widget* widget, bool ring);
   // Tells the host which text field input methods write to: the focused one, but none while there

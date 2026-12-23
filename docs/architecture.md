@@ -232,10 +232,10 @@ letting it take the pointer on a strip at the right edge (`HitTest`). It goes by
 indicator is, and whether there is one. During a drag it paints the indicator where the pointer has it, so the grabbed
 point stays under the pointer whatever the content does.
 
-In the mode `kAuto` it is a `Transition` too. `Root` calls `OnUseChange` on every widget that the pointer or the focus
-enters or leaves, and on those above it, for the view to ask for a frame. All else is decided in `Paint`: whether the
-view `IsInUse` or has moved since the last one, and else one `RequestPaintAt` for the end of the delay. While it waits
-and once it is hidden, nothing is painted.
+In the mode `kAuto` it is a `Transition` too. `Root` calls `OnUseChange` on every widget that the pointer, a press or
+the focus enters or leaves, and on those above it, for the view to ask for a frame. All else is decided in `Paint`:
+whether the view `IsInUse` or has said that it moved, which its estimated position does not tell, and else one
+`RequestPaintAt` for the end of the delay. While it waits and once it is hidden, nothing is painted.
 
 ### Long lists
 

@@ -127,6 +127,7 @@ class ScrollWidget : public Widget {
       return false;
     }
     offset_ = offset;
+    bar_.OnMove();
     RequestPaint();
     return true;
   }

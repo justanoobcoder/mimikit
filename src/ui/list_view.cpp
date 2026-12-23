@@ -511,6 +511,7 @@ class ListWidget : public Widget {
     const bool above = index <= anchor_ || height > bounds().height;
     anchor_ = index;
     anchor_top_ = above ? offset_ : view_end - height;
+    bar_.OnMove();
   }
 
   // Arranges the children, of which those from `first` to `last` follow each other from `top` on.
@@ -628,12 +629,14 @@ class ListWidget : public Widget {
     }
     if (!placed_) {
       offset_ += delta;  // Limited by the layout that is due.
+      bar_.OnMove();
       return true;
     }
     if (!CanScroll(delta)) {
       return false;
     }
     offset_ = Limit(offset_ + delta);
+    bar_.OnMove();
     size_t child = front_;
     while (child < back_ && End(child) <= offset_) {
       ++child;

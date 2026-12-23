@@ -466,5 +466,108 @@ TEST_CASE("an automatic scrollbar stays during a drag outside of its view") {
   CHECK(SeenAfter(window, 200) == 0);
 }
 
+// Time that goes on for a window, which is painted only when it asks for a frame or a timer is due.
+struct Clock {
+  void Run(int ms) {
+    for (int i = 0; i < ms; i += 10) {
+      const bool due = std::ranges::any_of(window.host.wakeups, [this](auto when) {
+        return when > window.host.now - std::chrono::milliseconds(10) && when <= window.host.now;
+      });
+      if (due || window.host.invalidations != painted) {
+        painted = window.host.invalidations;
+        seen = SeenAfter(window, 0);
+      }
+      window.host.now += std::chrono::milliseconds(10);
+    }
+  }
+
+  TestWindow& window;
+  int painted = -1;  // How often it had asked at the last frame. The first one is not asked for.
+  float seen = 0;    // How much of the indicator the last frame shows.
+};
+
+TEST_CASE("an automatic scrollbar goes after a press that ends outside of its view") {
+  TestWindow window(
+    Column({}, Box({.height = 20}, Text("a")),
+           Grow(Scroll(Box({.height = 400}, Text("b")), {.scrollbar = ScrollbarMode::kAuto}))));
+  Clock clock{.window = window};
+  clock.Run(3000);
+  REQUIRE(clock.seen == 0);
+  Move(window, 5, 25);
+  Press(window, 5, 25);
+  Move(window, 5, 5);
+  clock.Run(3000);
+  CHECK(clock.seen == 1);
+  SUBCASE("by a release") { Release(window, 5, 5); }
+  SUBCASE("as the pointer leaves the window") { Send(window, PointerAction::kLeave, 5, 5); }
+  SUBCASE("as the window loses the focus") { window.root.OnFocusChange(false); }
+  clock.Run(3000);
+  CHECK(clock.seen == 0);
+}
+
+TEST_CASE("a dialog that belongs to a widget in a view does not keep its scrollbar") {
+  const Signal<bool> open{false};
+  TestWindow window(
+    Scroll(Column({}, Dialog({.open = open}, [] { return Button({.label = "ok"}); }),
+                  Box({.height = 400}, Text("a"))),
+           {.scrollbar = ScrollbarMode::kAuto}));
+  window.root.OnFocusChange(true);
+  Clock clock{.window = window};
+  clock.Run(100);
+  open.set(true);
+  clock.Run(3000);
+  CHECK(clock.seen == 0);
+}
+
+TEST_CASE("an automatic scrollbar shows for a move of the view, not for a change of the items") {
+  const Signal<std::vector<int>> items{std::vector<int>(100)};
+  items.Update([](std::vector<int>& list) { std::iota(list.begin(), list.end(), 0); });
+  const Signal<std::optional<int>> selected{std::nullopt};
+  TestWindow window(ListView(
+    items, [](int item) { return item; }, [](const Signal<int>&) { return Probed(10, 30).element; },
+    {.selected = selected, .scrollbar = ScrollbarMode::kAuto}));
+  Clock clock{.window = window};
+  clock.Run(100);
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 900}});
+  clock.Run(100);
+  CHECK(clock.seen == 1);
+  clock.Run(3000);
+  REQUIRE(clock.seen == 0);
+  items.Update([](std::vector<int>& list) { list.insert(list.begin(), 1000); });
+  clock.Run(200);
+  CHECK(clock.seen == 0);
+  selected.set(31);  // Already in view.
+  clock.Run(200);
+  CHECK(clock.seen == 0);
+  selected.set(80);
+  clock.Run(300);
+  CHECK(clock.seen == 1);
+}
+
+TEST_CASE("an automatic scrollbar without a use costs no frames, and comes with the content") {
+  const Signal<bool> more{false};
+  TestWindow window(
+    Scroll(Column({}, Box({.height = 20}, Text("a")), Box({.height = 20}, Text("b")),
+                  If(more, [] { return Box({.height = 400}, Text("c")); })),
+           {.scrollbar = ScrollbarMode::kAuto}));
+  Clock clock{.window = window};
+  Move(window, 5, 5);
+  clock.Run(3000);
+  const int asked = window.host.invalidations;
+  for (int i = 0; i < 10; ++i) {
+    Move(window, 5, i % 2 == 0 ? 25 : 5);
+    clock.Run(100);
+  }
+  CHECK(window.host.invalidations <= asked + 1);
+  Send(window, PointerAction::kLeave, 5, 5);
+  clock.Run(3000);
+  CHECK(clock.seen == 0);
+  more.set(true);
+  clock.Run(100);
+  CHECK(clock.seen == 1);
+  clock.Run(3000);
+  CHECK(clock.seen == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

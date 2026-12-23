@@ -147,8 +147,9 @@ void Root::OnPointer(const PointerEvent& event) {
     target->OnPointer(local);
   }
   if (event.action == PointerAction::kRelease && event.button == PointerButton::kPrimary) {
-    pressed_ = nullptr;
+    Widget* const released = std::exchange(pressed_, nullptr);
     UpdateHover();
+    TellUseChange(released);
   }
 }
 
@@ -465,8 +466,14 @@ void Root::ClosePopup(const Widget& owner) {
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
 bool Root::IsInUse(const Widget& top) const {
-  return IsWithin(hovered_, top) || IsWithin(pressed_, top) ||
-         (window_focused_ && IsWithin(focused_, top));
+  // Unlike IsWithin, not for what is in a dialog that belongs to a widget there.
+  const auto has = [&top](const Widget* widget) {
+    while (widget != nullptr && widget != &top) {
+      widget = widget->parent();
+    }
+    return widget != nullptr;
+  };
+  return has(hovered_) || has(pressed_) || (window_focused_ && has(focused_));
 }
 
 bool Root::IsWithin(const Widget* widget, const Widget& top) const {
@@ -820,6 +827,7 @@ void Root::FocusByTab(Widget& widget, bool ring) {
 void Root::CancelPress() {
   if (Widget* widget = std::exchange(pressed_, nullptr)) {
     widget->OnPointer({.action = PointerAction::kLeave});
+    TellUseChange(widget);
   }
 }
 

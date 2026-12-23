@@ -181,8 +181,8 @@ class Widget {
   // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
-  // The pointer or the focus came to this widget or one below it, or left one: IsInUse may have
-  // changed. As for OnHover.
+  // The pointer, a press or the focus came to this widget or one below it, or left one: IsInUse may
+  // have changed. May ask for a repaint, but not for a layout.
   virtual void OnUseChange() {}
   // Tab, Shift+Tab or TakeFocus moved the focus here, after OnFocusChange. Not called when the
   // focus of the window comes back.
@@ -209,7 +209,8 @@ class Widget {
   bool HasFocusWithin() const;
 
   // Whether the pointer is over this widget or one below it, or pressed one of them, or the focus
-  // of a window that has it too is there.
+  // of a window that has it too is there. What is in a dialog is not below the widget that opens
+  // it.
   bool IsInUse() const;
 
   // Forgets the measurements of this widget and of those above it, and asks for a new frame.

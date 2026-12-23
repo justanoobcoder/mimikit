@@ -220,10 +220,10 @@ The wheel goes to the widget under the pointer, also during a press on another o
 a `Scroll` uses it unless it is at that end already. What a touchpad says is scrolled at once. A notch of a wheel is a
 `Glide` of the `Root`: a `Transition` whose distance `Root::Paint` hands to the view bit by bit, through the same
 `OnScroll` and before the layout, so that a `ListView` makes its rows on the way. Further notches add to the distance,
-one the other way drops what is left of it. A press, a key, a `Reveal` and a selection that moves the view end it, as
-they say where the view is to be. Keys bubble to a `Scroll` in the same way. After Tab moved the focus, the next `Paint`
-asks every ancestor, from the inside out, to `Reveal` the focused widget. A press is kept while the content moves under
-it, so its button looks released until the content is scrolled back.
+one the other way drops what is left of it. A press, a key, a touchpad, a drag of the scrollbar, a `Reveal`, a selection
+that moves the view and a dialog that opens end it. Keys bubble to a `Scroll` in the same way. After Tab moved the
+focus, the next `Paint` asks every ancestor, from the inside out, to `Reveal` the focused widget. A press is kept while
+the content moves under it, so its button looks released until the content is scrolled back.
 
 A `Scroll` is focusable when its content does not fit and has nothing focusable, as in browsers.
 

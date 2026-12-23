@@ -801,5 +801,59 @@ TEST_CASE("a press, a key and the fingers stop a glide, and so does the end of i
   }
 }
 
+TEST_CASE("after a way there and back, the next notch goes to the view around") {
+  for (const int notches : {1, 2, 3, 4, 5, 6, 7}) {
+    CAPTURE(notches);
+    View inner(Boxes(40));
+    View outer(detail::MakeColumn({}, [&] {
+      std::vector<Element> parts;
+      parts.push_back(Boxes(2));
+      parts.push_back(Box({.height = 60}, std::move(inner.element)));
+      parts.push_back(Boxes(10));
+      return parts;
+    }()));
+    const auto outside = [&outer] { return outer.offset(); };
+    TestWindow window(std::move(outer.element));
+    window.Paint();
+    Wheel(window, 60);
+    window.Paint();
+    for (const float way : {1.0F, -1.0F}) {
+      for (int i = 0; i < notches; ++i) {
+        Turn(window, way);
+        window.host.now += std::chrono::microseconds(16667);
+        window.Paint();
+      }
+      Glide(window, outside);
+    }
+    REQUIRE(outside() == 60);
+    REQUIRE(inner.offset() < 0.001F);
+    Turn(window, -1);
+    CHECK(Glide(window, outside).back() == doctest::Approx(12).epsilon(0.001));
+  }
+}
+
+TEST_CASE("a notch back before the first frame takes back the one before") {
+  View view(Boxes(20));
+  const auto offset = [widget = &view] { return widget->offset(); };
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Turn(window, 1);
+  Turn(window, -1);
+  CHECK(Glide(window, offset).back() == 0);
+}
+
+TEST_CASE("a drag of the scrollbar ends a glide") {
+  View view(Boxes(20));
+  const auto offset = [widget = &view] { return widget->offset(); };
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Press(window, 195, 10);
+  Turn(window, 1);
+  Send(window, PointerAction::kMove, 195, 20);
+  const float dragged = offset();
+  REQUIRE(dragged > 0);
+  CHECK(Glide(window, offset).back() == dragged);
+}
+
 }  // namespace
 }  // namespace mimikit

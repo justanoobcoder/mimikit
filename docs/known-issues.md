@@ -225,6 +225,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **Only the wheel glides.** The keys and a press on the track jump, and the wheel cannot be told to jump, as the
   desktop's setting for fewer animations is not read.
+- **A glide ends early when the next notch goes to another view**, as when a page scrolls a list under the pointer: the
+  page keeps what it has moved so far. Moving the rest at once would show as a jump.
+- **The first frame of a glide hardly moves**, because it is painted right after the event that starts the clock. It is
+  a delay of one frame, not tried on a real wheel yet.
 - **Only vertical.** Horizontal wheel and touchpad movements are ignored.
 - **A press on the track of a scrollbar scrolls one page**, and holding it does not go on.
 - **The strip of a scrollbar, 12 pixels, takes the pointer from the content under it.** Of nested ones whose strips are

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -7,6 +8,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
+#include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/widget.hpp"
 
@@ -44,6 +46,9 @@ class ScrollWidget : public Widget {
   void OnPointer(const PointerEvent& event) override {
     if (const auto request = bar_.OnPointer(event)) {
       if (request->way) {
+        if (Root* root = FindRoot()) {
+          root->StopGlide(*this);
+        }
         ScrollTo(*request->way * MaxOffset());
       }
       ScrollTo(offset_ + request->scroll);
@@ -52,10 +57,10 @@ class ScrollWidget : public Widget {
 
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
 
-  bool OnScroll(Point delta) override { return ScrollTo(offset_ + delta.y); }
+  bool OnScroll(Point delta) override { return CanScroll(delta.y) && ScrollTo(offset_ + delta.y); }
 
   bool CanScroll(float delta) const override {
-    return std::clamp(offset_ + delta, 0.0F, MaxOffset()) != offset_;
+    return std::abs(std::clamp(offset_ + delta, 0.0F, MaxOffset()) - offset_) > kLeastScroll;
   }
 
   bool OnKey(const KeyEvent& event) override {

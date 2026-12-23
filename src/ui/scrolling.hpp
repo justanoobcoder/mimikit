@@ -12,6 +12,10 @@
 
 namespace mimikit {
 
+// A view that could scroll by no more than this is at its end: the steps of a glide do not add up
+// exactly.
+inline constexpr float kLeastScroll = 0.01F;
+
 // Whether `widget` or anything below it can get the keyboard focus.
 bool HasFocusable(const Widget& widget);
 

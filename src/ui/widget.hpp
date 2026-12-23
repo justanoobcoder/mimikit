@@ -160,8 +160,9 @@ class Widget {
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}
-  // The wheel or touchpad over this widget or one below it: `delta` is that of the ScrollEvent.
-  // Returns whether it was used, or else the parent gets it.
+  // The touchpad over this widget or one below it scrolls by `delta`. Returns whether it was used,
+  // or else the parent gets it. A wheel does so in steps, only for the widget that CanScroll chose,
+  // so one that overrides this overrides that too.
   virtual bool OnScroll(Point /*delta*/) { return false; }
   // Whether OnScroll would move the view of this widget down by `delta`, or up if it is negative,
   // or a part of that.

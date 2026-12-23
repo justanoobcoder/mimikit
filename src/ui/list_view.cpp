@@ -152,9 +152,7 @@ class ListWidget : public Widget {
     if (!placed_) {
       return can_scroll_;  // Before the layout that is due, no more is known.
     }
-    // Less than this is rounding.
-    constexpr float kLeast = 0.01F;
-    return !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeast;
+    return !indices_.empty() && std::abs(Limit(offset_ + delta) - offset_) > kLeastScroll;
   }
 
   bool OnKey(const KeyEvent& event) override {

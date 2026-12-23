@@ -156,7 +156,7 @@ void Root::OnScroll(const ScrollEvent& event) {
   // Not the hovered widget, which is none while a press is elsewhere.
   for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
        widget = widget->parent()) {
-    if (event.wheel && widget->CanScroll(event.delta.y)) {
+    if (event.wheel && (TurnsGlide(*widget, event.delta.y) || widget->CanScroll(event.delta.y))) {
       GlideBy(*widget, event.delta.y);
       return;
     }
@@ -320,9 +320,18 @@ void Root::Paint(Size size, Frame& frame) {
   PaintTooltipLayer(painter, size);
 }
 
+bool Root::TurnsGlide(const Widget& view, float delta) const {
+  return glide_ && glide_->view == &view && delta * (glide_->target - glide_->done) < 0;
+}
+
 void Root::GlideBy(Widget& view, float delta) {
-  // The other way, it turns around at once.
-  if (!glide_ || glide_->view != &view || (glide_->target > glide_->done) != (delta > 0)) {
+  if (TurnsGlide(view, delta)) {
+    glide_.reset();
+    if (!view.CanScroll(delta)) {
+      return;  // It has not left its end yet.
+    }
+  }
+  if (!glide_ || glide_->view != &view) {
     glide_ = Glide{.view = &view, .way = Transition(kGlideTime)};
   }
   glide_->target += delta;

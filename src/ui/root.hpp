@@ -142,7 +142,9 @@ class Root {
   // a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
   void Arrange(Size size, LayoutContext& context);
-  // Has `view` glide on by `delta`.
+  // Whether `view` glides, and `delta` goes the other way.
+  bool TurnsGlide(const Widget& view, float delta) const;
+  // Has `view` glide on by `delta`, or turn around at once.
   void GlideBy(Widget& view, float delta);
   // Scrolls the view that glides to where it is by now.
   void AdvanceGlide();

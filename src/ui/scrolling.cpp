@@ -58,6 +58,9 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
 }
 
 void Scrollbar::set_shown(bool shown) {
+  if (shown == shown_) {
+    return;
+  }
   shown_ = shown;
   if (!shown) {
     length_ = 0;

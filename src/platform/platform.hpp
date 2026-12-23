@@ -145,6 +145,14 @@ class PlatformWindow {
   virtual std::move_only_function<void()> PrepareCommit() = 0;
 };
 
+// What the user chose for all apps.
+struct SystemSettings {
+  bool dark = false;            // Prefers dark colors.
+  bool reduced_motion = false;  // Prefers that nothing slides.
+
+  bool operator==(const SystemSettings&) const = default;
+};
+
 // The connection to the window system and its event loop. Belongs to the UI thread, except `Post`.
 class Platform {
  public:
@@ -165,11 +173,11 @@ class Platform {
   virtual std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
     PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) = 0;
 
-  // Has `handler` told whether the user prefers dark colors: soon, also if the system does not
-  // answer, and then after every change. It is not called before this returns. Called at most once.
-  // So that no window starts in the wrong colors, a first `OnConfigure` may wait for the first
-  // answer, but only for a moment.
-  virtual void WatchColorScheme(std::function<void(bool dark)> handler) = 0;
+  // Has `handler` told what the user prefers: soon, also if the system does not answer, and then
+  // after every change. It is not called before this returns. Called at most once. So that no
+  // window starts in the wrong colors, a first `OnConfigure` may wait for the first answer, but
+  // only for a moment.
+  virtual void WatchSettings(std::function<void(const SystemSettings&)> handler) = 0;
 
   // Shows the file dialog of the system, over `parent` if it is not null, which may be destroyed
   // meanwhile. Never waits: `done` is called in a later event, once. It is destroyed without that

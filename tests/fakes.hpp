@@ -104,9 +104,9 @@ class FakePlatform final : public Platform {
     popups.push_back(options);
     return Create({.size = options.size}, delegate, "popup");
   }
-  // The test calls `color_scheme` itself.
-  void WatchColorScheme(std::function<void(bool dark)> handler) override {
-    color_scheme = std::move(handler);
+  // The test calls `settings` itself.
+  void WatchSettings(std::function<void(const SystemSettings&)> handler) override {
+    settings = std::move(handler);
   }
   // The test calls `done` itself.
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
@@ -174,7 +174,7 @@ class FakePlatform final : public Platform {
   std::vector<FileDialog> file_dialogs;
   std::vector<std::pair<std::chrono::steady_clock::time_point, std::move_only_function<void()>>>
     timers;
-  std::function<void(bool dark)> color_scheme;  // Null until it was asked for.
+  std::function<void(const SystemSettings&)> settings;  // Null until it was asked for.
   bool fail_create = false;
   bool lose_connection = false;
   int runs = 0;

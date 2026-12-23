@@ -44,12 +44,19 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
     [this](const Error& warning) { Post([this, warning] { options_.on_warning(warning); }); });
   theme_effect_.emplace([this] {
     const Theme chosen = theme_.get();
+    const bool reduced_motion = reduced_motion_.get();
     for (auto& [id, window] : windows_) {
       window.root->set_theme(chosen);
+      window.root->set_reduced_motion(reduced_motion);
     }
   });
   // Holds the signal and not the app, which the platform may outlive.
-  platform_->WatchColorScheme([system = system_dark_](bool dark) { system.set(dark); });
+  platform_->WatchSettings(
+    [dark = system_dark_, reduced_motion = reduced_motion_](const SystemSettings& settings) {
+      const Batch batch;
+      dark.set(settings.dark);
+      reduced_motion.set(settings.reduced_motion);
+    });
 }
 
 // A popup goes before its window, as the window system wants it.
@@ -74,6 +81,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     return;
   }
   root->set_theme(theme_.Peek());
+  root->set_reduced_motion(reduced_motion_.Peek());
   root->set_text_menu(options_.text_menu);
   root->set_shortcuts(std::move(options.shortcuts));
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
@@ -300,6 +308,7 @@ void AppCore::OpenPopup(uint64_t parent, const PopupOptions& options, Element co
   popup_parent_ = parent;
   popup_exists_ = true;
   root->set_theme(theme_.Peek());
+  root->set_reduced_motion(reduced_motion_.Peek());
   root->set_popup();
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
   windows_.emplace(

@@ -123,6 +123,7 @@ as the clipboard, it asks of its `RootHost`.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
 - What lies outside of the clip is not painted.
 - Animations ask for the next frame while they paint. Out of view or in a hidden window they stop by themselves.
+- What slides goes through `Widget::Slide`, which jumps if the user wants less motion (`reduced-motion` of the portal).
 
 ### Events and focus
 

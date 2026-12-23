@@ -95,7 +95,7 @@ class WaylandPlatform final : public Platform {
     const PlatformWindowOptions& options, WindowDelegate* delegate) override;
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
     PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) override;
-  void WatchColorScheme(std::function<void(bool dark)> handler) override;
+  void WatchSettings(std::function<void(const SystemSettings&)> handler) override;
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                       FileDialogDone done) override;
   std::expected<void, Error> Run() override;
@@ -136,8 +136,8 @@ class WaylandPlatform final : public Platform {
   // those that have a result.
   void UpdateFileDialogs(std::span<const pollfd> fds);
 
-  // Tells the handler of `WatchColorScheme` what is new, then lets the windows draw.
-  void UpdateColorScheme();
+  // Tells the handler of `WatchSettings` what is new, then lets the windows draw.
+  void UpdateSettings();
 
   // Destroyed bottom up: waiting tasks may own a PlatformWindow, which need the globals and the
   // connection.
@@ -158,9 +158,9 @@ class WaylandPlatform final : public Platform {
   std::unique_ptr<TaskQueue> tasks_;
   // The tasks of `PostAt`, those for the same time in the order they were added.
   std::multimap<WaylandSeat::Clock::time_point, std::move_only_function<void()>> timers_;
-  std::unique_ptr<PortalSettings> portal_;       // Null without a session bus.
-  std::function<void(bool dark)> color_scheme_;  // Empty until `WatchColorScheme`.
-  std::optional<bool> told_dark_;                // What `color_scheme_` was last told.
+  std::unique_ptr<PortalSettings> portal_;               // Null without a session bus.
+  std::function<void(const SystemSettings&)> settings_;  // Empty until `WatchSettings`.
+  std::optional<SystemSettings> told_settings_;          // What `settings_` was last told.
   // For the first answer, from the first turn of the event loop on, as only that reads answers.
   std::optional<WaylandSeat::Clock::time_point> scheme_deadline_;
   // In the order they were asked for. By pointer, as the compositor calls them.
@@ -266,26 +266,31 @@ WindowGlobals WaylandPlatform::window_globals() {
           .gate = &gate_};
 }
 
-void WaylandPlatform::WatchColorScheme(std::function<void(bool dark)> handler) {
-  color_scheme_ = std::move(handler);
+void WaylandPlatform::WatchSettings(std::function<void(const SystemSettings&)> handler) {
+  settings_ = std::move(handler);
   portal_ = PortalSettings::Open();
   gate_.closed = portal_ != nullptr;
 }
 
-void WaylandPlatform::UpdateColorScheme() {
-  if (!color_scheme_) {
+void WaylandPlatform::UpdateSettings() {
+  if (!settings_) {
     return;
   }
+  // Only the colors are waited for: nothing moves before the first frame.
   std::optional<bool> dark = portal_ ? portal_->dark() : std::nullopt;
-  if (!dark && !told_dark_ && WaylandSeat::Clock::now() >= *scheme_deadline_) {
+  if (!dark && (told_settings_ || WaylandSeat::Clock::now() >= *scheme_deadline_)) {
     dark = false;
   }
-  if (dark && dark != told_dark_) {
-    told_dark_ = dark;
-    color_scheme_(*dark);
-    seat_.text_input().Flush();
+  if (dark) {
+    const SystemSettings settings{.dark = *dark,
+                                  .reduced_motion = portal_ && portal_->reduced_motion()};
+    if (settings != told_settings_) {
+      told_settings_ = settings;
+      settings_(settings);
+      seat_.text_input().Flush();
+    }
   }
-  if (told_dark_ && gate_.closed) {
+  if (told_settings_ && gate_.closed) {
     gate_.Open();
     seat_.text_input().Flush();
   }
@@ -426,7 +431,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
       deadline = Earlier(deadline, dialog->chooser->deadline());
     }
   }
-  if (color_scheme_ && !told_dark_) {
+  if (settings_ && !told_settings_) {
     if (!scheme_deadline_) {
       // Without a bus there is nothing to wait for.
       scheme_deadline_ =
@@ -457,7 +462,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (portal_) {
     ProcessIfDue(*portal_, fds_[2]);
   }
-  UpdateColorScheme();
+  UpdateSettings();
   UpdateFileDialogs(std::span(fds_).subspan(first_dialog, file_dialogs));
   accessibility_.HandlePoll(std::span(fds_).subspan(3, 2));
   // What was asked for may have changed the text field.

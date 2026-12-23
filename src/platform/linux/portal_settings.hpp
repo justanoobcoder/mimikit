@@ -13,11 +13,11 @@
 
 namespace mimikit {
 
-// The system's color scheme, from the desktop portal over the session bus. The owner drives it as
-// it does a SessionBus. Belongs to one thread.
+// The system's color scheme and choice of motion, from the desktop portal over the session bus. The
+// owner drives it as it does a SessionBus. Belongs to one thread.
 class PortalSettings {
  public:
-  // Connects, subscribes to changes and asks for the current value. Null without a session bus.
+  // Connects, subscribes to changes and asks for the current values. Null without a session bus.
   static std::unique_ptr<PortalSettings> Open();
 
   PortalSettings(const PortalSettings&) = delete;
@@ -26,7 +26,9 @@ class PortalSettings {
 
   // Whether the user prefers dark colors: empty until the portal has answered. Light if it cannot.
   // Keeps the last value once the bus is lost.
-  std::optional<bool> dark() const { return dark_; }
+  std::optional<bool> dark() const { return dark_.on; }
+  // Whether the user prefers less motion. Not until the portal has answered, and older ones cannot.
+  bool reduced_motion() const { return reduced_motion_.on.value_or(false); }
 
   // As for a SessionBus.
   pollfd poll_fd() const { return bus_->poll_fd(); }
@@ -36,20 +38,29 @@ class PortalSettings {
  private:
   explicit PortalSettings(std::unique_ptr<SessionBus> bus) : bus_(std::move(bus)) {}
 
+  // One of them, which the calls of D-Bus get.
+  struct Setting {
+    // The portal cannot tell, unless it already has.
+    void GiveUp() { on = on.value_or(false); }
+
+    PortalSettings* portal = nullptr;
+    const char* key = nullptr;
+    std::optional<bool> on{};
+    BusSlot change{};
+    BusSlot read_one{};
+    BusSlot read{};
+  };
+
   static int HandleChange(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
 
-  bool Subscribe();
+  bool Subscribe(Setting& setting);
   // Calls `method` of the portal's settings, which is ReadOne, or Read on old portals.
-  bool Ask(const char* method, BusSlot& slot);
-  // The portal cannot tell, unless it already has.
-  void GiveUp() { dark_ = dark_.value_or(false); }
+  bool Ask(Setting& setting, const char* method, BusSlot& slot);
 
   std::unique_ptr<SessionBus> bus_;  // Never null.
-  BusSlot change_;
-  BusSlot read_one_;
-  BusSlot read_;
-  std::optional<bool> dark_;
+  Setting dark_{.portal = this, .key = "color-scheme"};
+  Setting reduced_motion_{.portal = this, .key = "reduced-motion"};
 };
 
 }  // namespace mimikit

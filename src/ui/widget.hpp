@@ -25,6 +25,8 @@
 
 namespace mimikit {
 
+class Transition;
+
 class Root;
 class Widget;
 
@@ -338,6 +340,8 @@ class Widget {
   // The time, for a handler; Painter::now is that of a frame. The epoch while no Root shows the
   // widget.
   std::chrono::steady_clock::time_point Now() const;
+  // Has `way` head for `target` from now on, or be there at once if the user wants less motion.
+  void Slide(Transition& way, float target) const;
   // What shapes the text of the window; null while no Root shows the widget.
   Shaper* shaper() const;
 

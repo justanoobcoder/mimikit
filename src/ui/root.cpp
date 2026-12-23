@@ -461,6 +461,11 @@ void Root::GlideBy(Widget& view, Axis axis, float delta) {
       return;  // It has not left its end yet.
     }
   }
+  if (reduced_motion_) {
+    glide.reset();
+    view.OnScroll(Along(axis, delta));
+    return;
+  }
   if (!glide || glide->view != &view || glide->fling) {
     glide = Glide{.view = &view, .way = Transition(kGlideTime)};
   }

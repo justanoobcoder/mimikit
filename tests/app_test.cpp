@@ -606,24 +606,41 @@ TEST_CASE("the windows and App::dark follow the system's color scheme") {
   f.Show(0);
   f.Show(1);
   CHECK(f.Background(0) == kLightTheme.background);
-  REQUIRE(f.platform->color_scheme);
+  REQUIRE(f.platform->settings);
   const size_t frames = f.Frames();
 
-  f.platform->color_scheme(true);
+  f.platform->settings({.dark = true});
   CHECK(f.Background(0) == kDarkTheme.background);
   CHECK(f.Frames() == frames + 2);
   CHECK(f.log.backgrounds.at(frames) == kDarkTheme.background);
   // The same answer again draws nothing.
   f.platform->delegate(1).OnFrameDone();
-  f.platform->color_scheme(true);
+  f.platform->settings({.dark = true});
   CHECK(f.app->Run() == EXIT_SUCCESS);
   CHECK(f.Frames() == frames + 2);
   CHECK(seen == std::vector{false, true});
 }
 
+TEST_CASE("the windows are told of a choice for less motion") {
+  for (const bool reduced : {false, true}) {
+    CAPTURE(reduced);
+    const Fixture f;
+    const Signal<bool> on(false);
+    f.Open([on] { return Switch({.on = on}); });
+    f.Show(0);
+    f.platform->settings({.reduced_motion = reduced});
+    f.Background(0);
+    const size_t frames = f.Frames();
+    on.set(true);
+    f.Background(0);
+    // More than one while the knob is on its way.
+    CHECK((f.Frames() - frames == 1) == reduced);
+  }
+}
+
 TEST_CASE("a window opened after the system turned dark is dark") {
   const Fixture f;
-  f.platform->color_scheme(true);
+  f.platform->settings({.dark = true});
   f.Open();
   f.Show(0);
   CHECK(f.Background(0) == kDarkTheme.background);
@@ -636,7 +653,7 @@ TEST_CASE("a forced color scheme ignores the system") {
     f.Open();
     f.Show(0);
     CHECK(f.Background(0) == expected);
-    f.platform->color_scheme(!dark);
+    f.platform->settings({.dark = !dark});
     CHECK(f.Background(0) == expected);
     CHECK(f.Frames() == 1);
     CHECK(f.app->dark().Peek() == dark);
@@ -687,7 +704,7 @@ TEST_CASE("an accent of the app is followed, in both color schemes") {
 TEST_CASE("a color scheme that the app changes is followed") {
   const Signal<ColorScheme> scheme(ColorScheme::kLight);
   const Fixture f(Broken::kNothing, scheme);
-  f.platform->color_scheme(true);
+  f.platform->settings({.dark = true});
   f.Open();
   f.Show(0);
   CHECK(f.Background(0) == kLightTheme.background);

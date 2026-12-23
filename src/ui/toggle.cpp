@@ -232,8 +232,7 @@ class SwitchWidget final : public ToggleWidget {
                      std::move(options.accessible_name)) {
     // From the change on, not from the next paint: a switch out of view is then where it belongs
     // once it is seen.
-    Follow(knob_effect_, Prop<bool>(options.on),
-           [this](bool on) { knob_.MoveTo(on ? 1 : 0, Now()); });
+    Follow(knob_effect_, Prop<bool>(options.on), [this](bool on) { Slide(knob_, on ? 1 : 0); });
   }
 
  protected:

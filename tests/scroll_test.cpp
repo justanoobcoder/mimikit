@@ -754,6 +754,19 @@ TEST_CASE("a notch of the wheel glides there, slowing down, and then nothing is 
   CHECK(Glide(window, offset).back() == doctest::Approx(turned - 48).epsilon(0.001));
 }
 
+TEST_CASE("a notch of the wheel jumps there for a user who wants less motion") {
+  View view(Boxes(20));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  window.root.set_reduced_motion(true);
+  Turn(window, 1);
+  CHECK(view.offset() == doctest::Approx(48));
+  window.Paint();
+  window.host.invalidations = 0;
+  window.Paint();
+  CHECK(window.host.invalidations == 0);
+}
+
 TEST_CASE("a glide stops at the end, and the next notch goes to the view around") {
   View inner(Boxes(5));
   View outer(detail::MakeColumn({}, [&] {

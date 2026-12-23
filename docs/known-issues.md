@@ -10,7 +10,7 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Touch, pen |
-| Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes, the setting for fewer animations |
+| Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |

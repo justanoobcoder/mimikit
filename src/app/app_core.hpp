@@ -105,7 +105,8 @@ class AppCore {
   void Report(const Error& error);
 
   AppOptions options_;
-  Signal<bool> system_dark_{false};  // What the platform last said.
+  Signal<bool> system_dark_{false};     // What the platform last said.
+  Signal<bool> reduced_motion_{false};  // Likewise.
   Computed<bool> dark_;
   Computed<Theme> theme_;  // Of all windows.
   bool failed_ = false;
@@ -129,7 +130,8 @@ class AppCore {
   Shaper shaper_;
   std::unique_ptr<RenderThread> render_thread_;
   std::unordered_map<uint64_t, AppWindow> windows_;
-  // Gives the windows their theme. Last, so that it stops before they are destroyed.
+  // Gives the windows their theme and the choice of motion. Last, so that it stops before they are
+  // destroyed.
   std::optional<Effect> theme_effect_;
 };
 

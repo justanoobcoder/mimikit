@@ -165,7 +165,7 @@ class ReorderableWidget final : public Widget {
       case HandleAction::kDrop:
         if (drag_) {
           drag_->pointer = event.position;
-          FollowPointer(Now());
+          FollowPointer();
           const Drag drag = *drag_;
           Settle();
           Move(drag.row, drag.to);
@@ -186,7 +186,7 @@ class ReorderableWidget final : public Widget {
     const auto now = painter.now();
     stepped_.reset();
     if (drag_) {
-      FollowPointer(now);  // A Scroll around the list may have moved it.
+      FollowPointer();  // A Scroll around the list may have moved it.
     }
     if (options_.separators) {
       PaintSeparators(painter);
@@ -251,7 +251,7 @@ class ReorderableWidget final : public Widget {
       Place& place = places_[i];
       if (const std::optional<float> from = std::exchange(place.from, std::nullopt)) {
         place.y.Jump(*from - top);
-        place.y.MoveTo(0, Now());
+        Slide(place.y, 0);
       }
       place.arranged = true;
       top += height + Spacing();
@@ -311,7 +311,7 @@ class ReorderableWidget final : public Widget {
     if (const auto stepped = std::exchange(stepped_, std::nullopt); stepped && reordered) {
       // Over the row that it passes.
       places_[*stepped].lift.Jump(1);
-      places_[*stepped].lift.MoveTo(0, now);
+      Slide(places_[*stepped].lift, 0);
     }
     // Where only some rows came or went, those at rest are at their new places at once.
     for (std::size_t i = 0; i < old_count; ++i) {
@@ -355,7 +355,7 @@ class ReorderableWidget final : public Widget {
                  .to = row,
                  .pointer = pointer,
                  .grab = {.x = at.x - bounds.x - offset.x, .y = at.y - bounds.y - offset.y}};
-    places_[row].lift.MoveTo(1, now);
+    Slide(places_[row].lift, 1);
     RequestPaint();
   }
 
@@ -363,7 +363,7 @@ class ReorderableWidget final : public Widget {
   Point PointerIn(Point pointer) const { return children()[0]->FromWindow(pointer); }
 
   // Puts the dragged row where the pointer is, and has the others make room for it.
-  void FollowPointer(Transition::TimePoint now) {
+  void FollowPointer() {
     const Rect& own = children()[drag_->row]->bounds();
     const Point pointer = PointerIn(drag_->pointer);
     const float top = pointer.y - drag_->grab.y;
@@ -388,9 +388,9 @@ class ReorderableWidget final : public Widget {
     const float room = own.height + Spacing();
     for (std::size_t i = 0; i < places_.size(); ++i) {
       if (i > drag_->row) {
-        places_[i].y.MoveTo(i <= to ? -room : 0, now);
+        Slide(places_[i].y, i <= to ? -room : 0);
       } else if (i < drag_->row) {
-        places_[i].y.MoveTo(i >= to ? room : 0, now);
+        Slide(places_[i].y, i >= to ? room : 0);
       }
     }
   }
@@ -401,11 +401,10 @@ class ReorderableWidget final : public Widget {
       return;
     }
     drag_.reset();
-    const auto now = Now();
     for (Place& place : places_) {
-      place.x.MoveTo(0, now);
-      place.y.MoveTo(0, now);
-      place.lift.MoveTo(0, now);
+      Slide(place.x, 0);
+      Slide(place.y, 0);
+      Slide(place.lift, 0);
     }
     RequestPaint();
   }

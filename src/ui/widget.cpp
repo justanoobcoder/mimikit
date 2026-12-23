@@ -10,6 +10,7 @@
 
 #include "mimikit/signal.hpp"
 #include "ui/root.hpp"
+#include "ui/transition.hpp"
 
 namespace mimikit {
 namespace {
@@ -197,6 +198,15 @@ void Widget::RequestPaintAt(std::chrono::steady_clock::time_point when) {
 std::chrono::steady_clock::time_point Widget::Now() const {
   const Root* root = FindRoot();
   return root != nullptr ? root->Now() : std::chrono::steady_clock::time_point{};
+}
+
+void Widget::Slide(Transition& way, float target) const {
+  const Root* root = FindRoot();
+  if (root != nullptr && root->reduced_motion()) {
+    way.Jump(target);
+  } else {
+    way.MoveTo(target, Now());
+  }
 }
 
 void Widget::Append(std::unique_ptr<Widget> child) {

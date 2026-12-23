@@ -1,4 +1,4 @@
-// WatchColorScheme of the Wayland platform, against a private dbus-daemon and a fake portal.
+// WatchSettings of the Wayland platform, against a private dbus-daemon and a fake portal.
 
 #include <atomic>
 #include <chrono>
@@ -35,6 +35,7 @@ constexpr const char* kSettings = "org.freedesktop.portal.Settings";
 
 struct PortalOptions {
   uint32_t scheme = 1;
+  uint32_t reduced_motion = 0;
   bool read_one = true;  // False for a portal that only has Read.
   bool answers = true;
 };
@@ -50,21 +51,27 @@ class FakePortal {
     changes_.emplace_back(key, value);
   }
 
-  int calls() const { return calls_; }
+  int calls() const { return calls_; }  // About the color scheme.
 
  private:
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
     auto* portal = static_cast<FakePortal*>(data);
     const std::string_view member = sd_bus_message_get_member(call);
-    ++portal->calls_;
+    const char* key = nullptr;
+    if (sd_bus_message_read(call, "ss", nullptr, &key) <= 0) {
+      return 0;
+    }
+    const bool scheme = std::string_view(key) == "color-scheme";
+    const uint32_t value = scheme ? portal->options_.scheme : portal->options_.reduced_motion;
+    portal->calls_ += scheme ? 1 : 0;
     if (!portal->options_.answers) {
       return 1;
     }
     if (member == "ReadOne" && portal->options_.read_one) {
-      return sd_bus_reply_method_return(call, "v", "u", portal->options_.scheme);
+      return sd_bus_reply_method_return(call, "v", "u", value);
     }
     if (member == "Read") {
-      return sd_bus_reply_method_return(call, "v", "v", "u", portal->options_.scheme);
+      return sd_bus_reply_method_return(call, "v", "v", "u", value);
     }
     return sd_bus_reply_method_errorf(call, "org.freedesktop.DBus.Error.UnknownMethod", "no");
   }
@@ -125,7 +132,10 @@ struct App {
 
   void Watch() {
     watched_at = Clock::now();
-    platform->WatchColorScheme([this](bool dark) { told.push_back(dark); });
+    platform->WatchSettings([this](const SystemSettings& settings) {
+      told.push_back(settings.dark);
+      reduced_motion = settings.reduced_motion;
+    });
     CHECK(told.empty());
   }
 
@@ -143,6 +153,7 @@ struct App {
   std::unique_ptr<Platform> platform;
   Delegate delegate;
   std::vector<bool> told;
+  bool reduced_motion = false;
   Clock::time_point watched_at;
   std::unique_ptr<PlatformWindow> window;
 };
@@ -209,6 +220,17 @@ TEST_CASE("changes of the color scheme are told, and of nothing else") {
   CHECK(app.told == std::vector{false, true, false});
 }
 
+TEST_CASE("the choice for less motion is told, and its changes") {
+  const PrivateBus bus;
+  FakePortal portal({.reduced_motion = 1});
+  App app;
+  app.Watch();
+  app.RunUntil([&] { return app.reduced_motion; });
+  portal.Change("reduced-motion", 0);
+  app.RunUntil([&] { return !app.reduced_motion; });
+  CHECK(app.told.back());
+}
+
 TEST_CASE("a portal that never answers holds the first configure for 100 ms only") {
   const PrivateBus bus;
   FakePortal portal({.answers = false});
@@ -257,7 +279,7 @@ TEST_CASE("without a portal or a bus the answer is light, at once") {
   CHECK(app.told == std::vector{false});
 }
 
-TEST_CASE("without WatchColorScheme no configure is held") {
+TEST_CASE("without WatchSettings no configure is held") {
   const PrivateBus bus;
   const FakePortal portal({.answers = false});
   App app;

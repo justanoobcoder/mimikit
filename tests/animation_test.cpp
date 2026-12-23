@@ -223,6 +223,25 @@ TEST_CASE("the first frame is what DecodeImage gives") {
   }
 }
 
+TEST_CASE("a first WebP frame of a part of the canvas lies on transparent pixels") {
+  // Opaque red, 2x2 at (2, 2) of 6x4.
+  Pixels red;
+  for (int i = 0; i < 4; ++i) {
+    red.insert(red.end(), {255, 0, 0, 255});
+  }
+  const Bytes webp =
+    MakeWebpOfParts(6, 4, {{.x = 2, .y = 2, .pixels = red}, {.x = 0, .y = 0, .pixels = red}});
+  const auto still = DecodeImage(webp, {});
+  REQUIRE(still.has_value());
+  Pixels expected;
+  for (int y = 0; y < 4; ++y) {
+    const Pixels row = GifPixels(y < 2 ? "......" : "..rr..");
+    expected.insert(expected.end(), row.begin(), row.end());
+  }
+  CHECK(std::ranges::equal(still->bitmap->pixels(), expected));
+  CHECK(Shown(*Create(webp)) == expected);
+}
+
 TEST_CASE("each frame may be asked for in another size, on any thread") {
   for (const Bytes& data : {Gif(), Webp()}) {
     const auto decoder = Create(data);

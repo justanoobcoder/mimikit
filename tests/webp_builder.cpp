@@ -42,4 +42,34 @@ std::vector<std::byte> MakeAnimatedWebp(int width, int height, const std::vector
   return webp;
 }
 
+std::vector<std::byte> MakeWebpOfParts(int width, int height, const std::vector<WebpPart>& parts) {
+  const std::unique_ptr<WebPMux, decltype(&WebPMuxDelete)> mux(WebPMuxNew(), &WebPMuxDelete);
+  for (const WebpPart& part : parts) {
+    uint8_t* encoded = nullptr;
+    const size_t size =
+      WebPEncodeLosslessRGBA(part.pixels.data(), part.width, part.height, part.width * 4, &encoded);
+    REQUIRE(size > 0);
+    WebPMuxFrameInfo frame{};
+    frame.bitstream = {.bytes = encoded, .size = size};
+    frame.x_offset = part.x;
+    frame.y_offset = part.y;
+    frame.duration = 100;
+    frame.id = WEBP_CHUNK_ANMF;
+    frame.dispose_method = WEBP_MUX_DISPOSE_NONE;
+    frame.blend_method = WEBP_MUX_NO_BLEND;
+    REQUIRE(WebPMuxPushFrame(mux.get(), &frame, 1) == WEBP_MUX_OK);
+    WebPFree(encoded);
+  }
+  const WebPMuxAnimParams params{.bgcolor = 0, .loop_count = 0};
+  REQUIRE(WebPMuxSetAnimationParams(mux.get(), &params) == WEBP_MUX_OK);
+  REQUIRE(WebPMuxSetCanvasSize(mux.get(), width, height) == WEBP_MUX_OK);
+  WebPData data;
+  WebPDataInit(&data);
+  REQUIRE(WebPMuxAssemble(mux.get(), &data) == WEBP_MUX_OK);
+  const auto bytes = std::as_bytes(std::span(data.bytes, data.size));
+  std::vector<std::byte> webp(bytes.begin(), bytes.end());
+  WebPDataClear(&data);
+  return webp;
+}
+
 }  // namespace mimikit

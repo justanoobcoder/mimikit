@@ -63,12 +63,31 @@ class WebpFrames final : public FrameSource {
   int shown_until_ = 0;
 };
 
-// Whether there is more than one frame, which takes no decoding.
-bool HasSeveralFrames(std::span<const std::byte> data) {
-  const WebPData bytes = ToWebpData(data);
-  const std::unique_ptr<WebPDemuxer, decltype(&WebPDemuxDelete)> demuxer(WebPDemux(&bytes),
-                                                                         &WebPDemuxDelete);
-  return demuxer && WebPDemuxGetI(demuxer.get(), WEBP_FF_FRAME_COUNT) > 1;
+using Demuxer = std::unique_ptr<WebPDemuxer, decltype(&WebPDemuxDelete)>;
+
+// Draws the first frame of an animation into its canvas, which is zeroed, as the canvas of
+// libwebpdemux is before that frame. WebPAnimDecoder would keep two canvases beside `into`.
+bool DecodeFirstFrame(const WebPDemuxer& demuxer, Raster& into) {
+  WebPIterator frame;
+  if (WebPDemuxGetFrame(&demuxer, 1, &frame) == 0) {
+    return false;
+  }
+  const uint8_t* const bytes = frame.fragment.bytes;
+  const size_t size = frame.fragment.size;
+  WebPBitstreamFeatures features;
+  bool drawn = WebPGetFeatures(bytes, size, &features) == VP8_STATUS_OK && frame.x_offset >= 0 &&
+               frame.y_offset >= 0 &&
+               int64_t{frame.x_offset} + features.width <= int64_t{into.size.width} &&
+               int64_t{frame.y_offset} + features.height <= int64_t{into.size.height};
+  if (drawn) {
+    const size_t at = ((static_cast<size_t>(frame.y_offset) * into.size.width) +
+                       static_cast<size_t>(frame.x_offset)) *
+                      4;
+    drawn = WebPDecodeRGBAInto(bytes, size, &into.pixels[at], into.pixels.size() - at,
+                               static_cast<int>(into.size.width * 4)) != nullptr;
+  }
+  WebPDemuxReleaseIterator(&frame);
+  return drawn;
 }
 
 }  // namespace
@@ -106,30 +125,25 @@ std::expected<DecodedImage, Error> DecodeWebp(std::span<const std::byte> data,
   if (const auto checked = CheckSize(natural.width, natural.height); !checked) {
     return std::unexpected(checked.error());
   }
-  const bool animated = features.has_animation != 0 &&
+  // Only an animation needs the demuxer, which is null for one that is broken or cut off.
+  const WebPData whole = ToWebpData(data);
+  const Demuxer demuxer(features.has_animation != 0 ? WebPDemux(&whole) : nullptr,
+                        &WebPDemuxDelete);
+  const bool animated = demuxer &&
                         uint64_t{natural.width} * natural.height <= kMaxAnimationPixels &&
-                        HasSeveralFrames(data);
+                        WebPDemuxGetI(demuxer.get(), WEBP_FF_FRAME_COUNT) > 1;
   if (request.measure) {
     return DecodedImage{.natural_size = natural, .animated = animated};
   }
-  Raster raster{.size = natural};
-  if (features.has_animation != 0) {
-    auto frames = OpenWebp(data);
-    if (!frames) {
-      return std::unexpected(frames.error());
-    }
-    // The canvas has the size in the header, or the demuxer has refused the file.
-    if (const auto first = (*frames)->Next(); !first || !*first) {
-      return Fail(kBroken);
-    }
-    const std::span<const uint8_t> canvas = (*frames)->canvas();
-    raster.pixels.assign(canvas.begin(), canvas.end());
-  } else {
-    raster.pixels.resize(size_t{natural.width} * natural.height * 4);
-    if (WebPDecodeRGBAInto(bytes, data.size(), raster.pixels.data(), raster.pixels.size(),
-                           static_cast<int>(natural.width * 4)) == nullptr) {
-      return Fail(kBroken);
-    }
+  Raster raster{.pixels = std::vector<uint8_t>(size_t{natural.width} * natural.height * 4),
+                .size = natural};
+  const bool decoded =
+    features.has_animation != 0
+      ? demuxer && DecodeFirstFrame(*demuxer, raster)
+      : WebPDecodeRGBAInto(bytes, data.size(), raster.pixels.data(), raster.pixels.size(),
+                           static_cast<int>(natural.width * 4)) != nullptr;
+  if (!decoded) {
+    return Fail(kBroken);
   }
   return DecodedImage{.bitmap = ToReducedBitmap(std::move(raster), request),
                       .natural_size = natural,

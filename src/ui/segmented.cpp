@@ -40,9 +40,11 @@ class SegmentedWidget final : public Pressable {
     const std::optional<int> at = SegmentAt(event.position);
     if (at != under_) {
       under_ = at;
-      RequestPaint();
+      if (look().state != State::kDisabled) {
+        RequestPaint();
+      }
     }
-    if (event.action == PointerAction::kPress) {
+    if (event.action == PointerAction::kPress && event.button == PointerButton::kPrimary) {
       pressed_ = at;
     }
     Pressable::OnPointer(event);
@@ -54,7 +56,8 @@ class SegmentedWidget final : public Pressable {
       return false;
     }
     const int last = static_cast<int>(children().size()) - 1;
-    const int selected = selected_.Peek();
+    // Any place that is not in the list means none.
+    const int selected = std::clamp(selected_.Peek(), -1, last + 1);
     int next = 0;
     switch (event.key) {
       case Key::kLeft:

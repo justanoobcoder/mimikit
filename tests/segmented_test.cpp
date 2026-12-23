@@ -1,5 +1,6 @@
 // Segmented.
 
+#include <limits>
 #include <string>
 #include <utility>
 #include <variant>
@@ -93,6 +94,17 @@ TEST_CASE("a press that ends on another segment or between two chooses none") {
   CHECK(selected.Peek() == 0);
 }
 
+TEST_CASE("another button during a press does not change what is pressed") {
+  const Signal<int> selected(0);
+  SegmentedWindow s({.items = Items(), .selected = selected});
+  const Point second = s.Middle(1);
+  const Point last = s.Middle(2);
+  Press(s.window, second.x, second.y);
+  Send(s.window, PointerAction::kPress, last.x, last.y, PointerButton::kSecondary);
+  Release(s.window, last.x, last.y);
+  CHECK(selected.Peek() == 0);
+}
+
 TEST_CASE("the segment under the pointer is marked, and moves within it paint nothing") {
   SegmentedWindow s({.items = Items(), .selected = Signal(0)});
   const Point second = s.Middle(1);
@@ -126,6 +138,10 @@ TEST_CASE("the keys choose the segment beside, up to the ends") {
   CHECK(s.After(Key::kRight) == 0);
   s.selected.set(-1);
   CHECK(s.After(Key::kLeft) == 0);
+  s.selected.set(std::numeric_limits<int>::max());
+  CHECK(s.After(Key::kRight) == 2);
+  s.selected.set(std::numeric_limits<int>::min());
+  CHECK(s.After(Key::kLeft) == 0);
   s.selected.set(9);
   CHECK(Rects(s.window.Paint(400, 100)).size() == 1);
   CHECK(s.After(Key::kLeft) == 2);
@@ -135,6 +151,9 @@ TEST_CASE("a disabled segmented control ignores input and is grey") {
   const Signal<int> selected(0);
   SegmentedWindow s({.items = Items(), .selected = selected, .disabled = true});
   const Point last = s.Middle(2);
+  s.window.host.invalidations = 0;
+  Send(s.window, PointerAction::kMove, last.x, last.y);
+  CHECK(s.window.host.invalidations == 0);
   Press(s.window, last.x, last.y);
   Release(s.window, last.x, last.y);
   Down(s.window, Key::kTab);

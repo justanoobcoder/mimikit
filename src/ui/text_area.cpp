@@ -465,7 +465,9 @@ class TextAreaWidget : public TextEditBase {
       if (event.clicks >= 3) {
         editor().SelectParagraph(PositionAt(event.position).offset);
       } else if (event.clicks == 2) {
-        editor().SelectWord(PositionAt(event.position).offset);
+        // Right of a wrapped line, the offset is that where the next one starts.
+        const DocumentPosition position = PositionAt(event.position);
+        editor().SelectWord(position.offset - (position.affinity == Affinity::kUpstream ? 1 : 0));
       } else {
         MoveToPoint(event.position, event.modifiers.shift);
       }

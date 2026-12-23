@@ -861,5 +861,14 @@ TEST_CASE("The first focus shows the edge of an area nearest to a caret that is 
   CHECK(window.host.text_input->GetCaretRect().y == doctest::Approx(area.y + area.height - 1));
 }
 
+TEST_CASE("A double click right of a wrapped line selects there, not on the next line") {
+  AreaWindow area({.value = Signal<std::string>("mmmmmmmmm nnnnnnnnn")});
+  const size_t wrap = std::string("mmmmmmmmm ").size();
+  area.Click(199, Row(0), 2);
+  CHECK(area.selection() == TextSelection{.cursor = wrap, .anchor = wrap - 1});
+  // It wraps there, so the caret after the space is on the next line.
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+}
+
 }  // namespace
 }  // namespace mimikit

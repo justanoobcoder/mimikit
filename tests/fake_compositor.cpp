@@ -127,14 +127,21 @@ struct FakeCompositor::Handlers {
     }
   }
 
+  static void SetMinSize(wl_client* /*client*/, wl_resource* resource, int32_t width,
+                         int32_t height) {
+    Self(resource)->Update([&](FakeState& state) { state.min_size = {width, height}; });
+  }
+
   static void DestroyToplevel(wl_client* /*client*/, wl_resource* resource) {
     FakeCompositor* self = Self(resource);
     CheckNoPopups(self, self->Find(&Window::toplevel, resource));
     wl_resource_destroy(resource);
   }
 
-  static constexpr struct xdg_toplevel_interface kToplevel = {
-    .destroy = &DestroyToplevel, .set_title = &SetTitle, .set_app_id = &SetAppId};
+  static constexpr struct xdg_toplevel_interface kToplevel = {.destroy = &DestroyToplevel,
+                                                              .set_title = &SetTitle,
+                                                              .set_app_id = &SetAppId,
+                                                              .set_min_size = &SetMinSize};
 
   static void GetToplevel(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);

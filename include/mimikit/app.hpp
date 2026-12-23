@@ -121,6 +121,9 @@ struct WindowOptions {
   std::string title{};
   // Used when the window system lets the window choose. A tiling compositor does not.
   Size size{.width = 640, .height = 480};
+  // The user cannot make the window smaller, as far as the window system allows. 0 for no limit. A
+  // tiling compositor may still do so.
+  Size min_size{};
 };
 
 // An application and its windows. The thread that creates it is the UI thread: it must be the main

@@ -148,6 +148,10 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   xdg_toplevel_add_listener(toplevel_.get(), &kToplevelListener, this);
   xdg_toplevel_set_app_id(toplevel_.get(), options.app_id.c_str());
   xdg_toplevel_set_title(toplevel_.get(), options.title.c_str());
+  if (options.min_size != Size{}) {
+    const LogicalSize least = ToLogicalSize(options.min_size);
+    xdg_toplevel_set_min_size(toplevel_.get(), least.width, least.height);
+  }
 
   // The compositor's answer needs no listener: mimikit draws no decorations of its own yet.
   if (globals.decoration_manager != nullptr) {

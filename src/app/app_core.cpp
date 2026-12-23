@@ -56,10 +56,12 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   const uint64_t id = ++last_window_id_;
   auto host = std::make_unique<WindowHost>(*this, id);
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
-  auto window =
-    Window::Create(*platform_, *render_thread_,
-                   {.app_id = options_.id, .title = std::move(options.title), .size = options.size},
-                   CallbacksFor(id));
+  auto window = Window::Create(*platform_, *render_thread_,
+                               {.app_id = options_.id,
+                                .title = std::move(options.title),
+                                .size = options.size,
+                                .min_size = options.min_size},
+                               CallbacksFor(id));
   if (!window) {
     Report(window.error());
     return;

@@ -221,8 +221,11 @@ struct Session {
     REQUIRE(created);
     platform = std::move(*created);
     recorder = std::make_unique<Recorder>(*platform);
-    auto made = platform->CreateWindow(
-      {.app_id = "dev.example.test", .title = "Tiếng Việt", .size = {101, 51}}, recorder.get());
+    auto made = platform->CreateWindow({.app_id = "dev.example.test",
+                                        .title = "Tiếng Việt",
+                                        .size = {101, 51},
+                                        .min_size = {80, 40}},
+                                       recorder.get());
     REQUIRE(made);
     window = std::move(*made);
     Flush();
@@ -285,6 +288,7 @@ TEST_CASE("the initial commit has no buffer and describes the window") {
   const FakeState state = session.compositor.state();
   CHECK(state.buffer_attaches == 0);
   CHECK(state.app_id == "dev.example.test");
+  CHECK(state.min_size == std::pair{80, 40});
   CHECK(state.title == "Tiếng Việt");
   CHECK(state.decoration_mode == 2);  // Server side.
   CHECK(state.acked_serials.empty());

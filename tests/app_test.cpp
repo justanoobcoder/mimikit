@@ -65,7 +65,7 @@ struct Fixture {
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
-    app->OpenWindow({.title = "test"}, build);
+    app->OpenWindow({.title = "test", .min_size = {30, 20}}, build);
   }
   // Shows a window its first frame, so that the next change draws one.
   void Show(size_t window) const {
@@ -122,6 +122,7 @@ TEST_CASE("a window gets the app's id and its own title, and its content is draw
   REQUIRE(f.platform->windows().size() == 1);
   CHECK(f.platform->windows().front().app_id == "dev.mimikit.test");
   CHECK(f.platform->windows().front().title == "test");
+  CHECK(f.platform->windows().front().min_size == Size{30, 20});
   f.Show(0);
   CHECK(f.Frames() == 1);
   CHECK(f.errors.empty());

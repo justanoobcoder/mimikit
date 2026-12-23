@@ -51,6 +51,7 @@ struct FakeState {
   int commits = 0;
   int buffer_attaches = 0;
   std::string app_id;
+  std::pair<int32_t, int32_t> min_size;  // Of the newest xdg_toplevel that asked.
   std::string title;
   uint32_t decoration_mode = 0;  // 0 if none was requested.
   std::pair<int32_t, int32_t> viewport_destination = {0, 0};

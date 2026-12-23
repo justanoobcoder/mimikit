@@ -19,7 +19,8 @@ namespace mimikit {
 struct PlatformWindowOptions {
   std::string app_id{};
   std::string title{};
-  Size size{};  // Used when the platform lets the window choose.
+  Size size{};      // Used when the platform lets the window choose.
+  Size min_size{};  // Asked of the platform, which need not keep to it. 0 for no limit.
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise

@@ -27,10 +27,6 @@ using std::chrono::milliseconds;
 constexpr float kLeft = style::kFieldPaddingX;
 constexpr float kTop = style::kFieldPaddingY;
 
-float Width(const std::string& text) { return TextSize(text).width; }
-
-float LineHeight() { return TextSize("").height; }
-
 float AreaHeight(int rows) {
   return TextSize(std::string(static_cast<size_t>(rows - 1), '\n')).height +
          (2 * style::kFieldPaddingY);
@@ -46,29 +42,6 @@ std::string Numbers(int count) {
     text += (i == 0 ? "" : "\n") + std::to_string(i);
   }
   return text;
-}
-
-std::vector<Rect> Filled(const Frame& frame, Color color) {
-  std::vector<Rect> rects;
-  for (const FrameItem& item : frame.items) {
-    if (const auto* rect = std::get_if<RoundedRect>(&item);
-        rect != nullptr && rect->fill == color) {
-      rects.push_back(rect->rect);
-    }
-  }
-  return rects;
-}
-
-std::vector<Rect> Carets(const Frame& frame) {
-  std::vector<Rect> carets = Filled(frame, kLightTheme.text);
-  std::erase_if(carets, [](const Rect& rect) { return rect.height < 4; });  // Underlines.
-  return carets;
-}
-
-std::vector<Rect> Underlines(const Frame& frame) {
-  std::vector<Rect> lines = Filled(frame, kLightTheme.text);
-  std::erase_if(lines, [](const Rect& rect) { return rect.height >= 4; });
-  return lines;
 }
 
 // An area at the top of a window 200 by 200, above a widget that takes the focus.

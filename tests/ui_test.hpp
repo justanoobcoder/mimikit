@@ -268,6 +268,36 @@ inline Size TextSize(const std::string& text, std::optional<float> width = std::
   return layout->size();
 }
 
+// The width of a text in the style of the widgets, and the height of a line of it.
+inline float Width(const std::string& text) { return TextSize(text).width; }
+inline float LineHeight() { return TextSize("").height; }
+
+// Where the rectangles with this fill are, in the order they are drawn.
+inline std::vector<Rect> Filled(const Frame& frame, Color color) {
+  std::vector<Rect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item);
+        rect != nullptr && rect->fill == color) {
+      rects.push_back(rect->rect);
+    }
+  }
+  return rects;
+}
+
+// Those of the text color that are high enough for a caret, and those that are not, in the light
+// theme.
+inline std::vector<Rect> Carets(const Frame& frame) {
+  std::vector<Rect> carets = Filled(frame, kLightTheme.text);
+  std::erase_if(carets, [](const Rect& rect) { return rect.height < 4; });  // Underlines.
+  return carets;
+}
+
+inline std::vector<Rect> Underlines(const Frame& frame) {
+  std::vector<Rect> lines = Filled(frame, kLightTheme.text);
+  std::erase_if(lines, [](const Rect& rect) { return rect.height >= 4; });
+  return lines;
+}
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_TESTS_UI_TEST_HPP_

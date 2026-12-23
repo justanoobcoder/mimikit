@@ -66,8 +66,6 @@ In no order.
 - **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter, as the `Text` and
   `EditableText` interfaces of AT-SPI are missing.
 - **Assistive technology cannot open a context menu**, other than with the keys, nor move the row of a `Reorderable`.
-- **The focus stays on the list**: the selected row of a `ListView`, or the marked item of a menu, is only told as
-  selected.
 - **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
   something, such as a magnifier, miss it unless the window is in the corner.
 - **No event tells that something moved** (`BoundsChanged`). A client that asks gets the right place.

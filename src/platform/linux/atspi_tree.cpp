@@ -182,6 +182,14 @@ void CompareNodes(const AtspiTree& before, size_t old_place, const AtspiTree& af
   }
 }
 
+// Returns the first chosen child of `node`.
+std::optional<size_t> CurrentItem(const AtspiTree& tree, size_t node) {
+  const std::span<const size_t> children = tree.children(node);
+  const auto found =
+    std::ranges::find_if(children, [&](size_t child) { return tree.selected(child); });
+  return found != children.end() ? std::optional(*found) : std::nullopt;
+}
+
 }  // namespace
 
 AtspiTree::AtspiTree(AccessibleTree tree, bool popup) : tree_(std::move(tree)), popup_(popup) {
@@ -361,14 +369,15 @@ std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& a
     events.push_back(WindowEvent(after, "Deactivate"));
   }
   std::optional<size_t> focused;
+  bool got_focus = false;
   // The parents of children that were selected or no longer are.
   std::vector<bool> selection_changed(after.nodes().size());
   for (size_t i = 0; i < after.nodes().size(); ++i) {
     const AccessibleNode& node = after.nodes()[i];
     const std::optional<size_t> old = before != nullptr ? before->Find(node.id) : std::nullopt;
-    const bool focus = node.states.focused && after.active();
-    if (focus && !(old && was_active && before->nodes()[*old].states.focused)) {
+    if (node.states.focused && after.active()) {
       focused = i;
+      got_focus = !(old && was_active && before->nodes()[*old].states.focused);
     }
     if (!old) {
       continue;
@@ -389,8 +398,21 @@ std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& a
     events.push_back(StateEvent(after.nodes()[0].id, kActive, true));
   }
   // Last, as a screen reader reads the node at once.
-  if (focused) {
+  if (got_focus) {
     events.push_back(StateEvent(after.nodes()[*focused].id, kFocused, true));
+  }
+  // The focus stays on a list, a menu or a group while the keys go through what is in it. Orca
+  // follows this event, and reads the item as if it had the focus.
+  if (const auto item = focused ? CurrentItem(after, *focused) : std::nullopt) {
+    const AccessibleId id = after.nodes()[*item].id;
+    const auto was =
+      got_focus ? std::nullopt : CurrentItem(*before, *before->Find(after.nodes()[*focused].id));
+    if (!was || before->nodes()[*was].id != id) {
+      AtspiEvent event = ObjectEvent(after.nodes()[*focused].id, "ActiveDescendantChanged", "");
+      event.detail1 = static_cast<int32_t>(after.index_in_parent(*item));
+      event.value = id;
+      events.push_back(std::move(event));
+    }
   }
   return events;
 }

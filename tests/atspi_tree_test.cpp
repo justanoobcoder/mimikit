@@ -159,6 +159,47 @@ TEST_CASE("the focus is told of the active window only, and last") {
                                          "7 StateChanged:focused:1"});
 }
 
+TEST_CASE("the item that the keys are on is told while its list has the focus") {
+  AccessibleTree before = ListOf({5, 6});
+  before.active = true;
+  before.nodes[2].states.selected = true;
+  AccessibleTree after = before;
+  SUBCASE("the list gets the focus") {
+    after.nodes[1].states.focused = true;
+    CHECK(Compare(before, after) ==
+          Events{"1 StateChanged:focused:1", "1 ActiveDescendantChanged::0=5"});
+  }
+  SUBCASE("another item") {
+    before.nodes[1].states.focused = true;
+    after.nodes[1].states.focused = true;
+    after.nodes[2].states.selected = false;
+    after.nodes[3].states.selected = true;
+    CHECK(Compare(before, after) == Events{"5 StateChanged:selected:0", "6 StateChanged:selected:1",
+                                           "1 SelectionChanged::0",
+                                           "1 ActiveDescendantChanged::1=6"});
+    // Only its place is new.
+    AccessibleTree moved = after;
+    moved.nodes.erase(moved.nodes.begin() + 2);
+    CHECK(Compare(after, moved) == Events{"1 ChildrenChanged:remove:0=5"});
+  }
+  SUBCASE("a radio button") {
+    for (AccessibleTree* tree : {&before, &after}) {
+      tree->nodes[1].role = Role::kRadioGroup;
+      tree->nodes[1].states.focused = true;
+      tree->nodes[2].role = Role::kRadioButton;
+      tree->nodes[2].states.selected = false;
+    }
+    after.nodes[2].states.checked = true;
+    CHECK(Compare(before, after) == Events{"5 StateChanged:checked:1", "1 SelectionChanged::0",
+                                           "1 ActiveDescendantChanged::0=5"});
+  }
+  SUBCASE("not without the focus") {
+    after.nodes[3].states.selected = true;
+    after.nodes[2].states.selected = false;
+    CHECK(Compare(before, after).size() == 3);
+  }
+}
+
 TEST_CASE("a new window tells whether it is active") {
   AccessibleTree tree = ListOf({5});
   CHECK(CompareTrees(nullptr, AtspiTree(tree, false)).empty());

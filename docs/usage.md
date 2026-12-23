@@ -183,8 +183,16 @@ const ui::Signal<int> size{0};
 ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size});
 ```
 
-Typing goes to the item that starts with what was typed, ignoring case and Vietnamese and other Latin diacritics, so
-"da n" finds "Đà Nẵng". A `ListView` does the same if `.text` tells it the text of each item.
+For a few short choices, `Segmented` shows all of them side by side. It takes the same `selected`:
+
+```cpp
+ui::Row({}, ui::Segmented({.items = {"Small", "Medium", "Large"}, .selected = size}));
+```
+
+With the focus, Left and Right choose the one beside. It stays on one line and does not shrink.
+
+In the list of a `Select`, typing goes to the item that starts with what was typed, ignoring case and Vietnamese and
+other Latin diacritics, so "da n" finds "Đà Nẵng". A `ListView` does the same if `.text` tells it the text of each item.
 
 ## Light and dark
 

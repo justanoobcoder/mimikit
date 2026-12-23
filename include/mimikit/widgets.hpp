@@ -293,6 +293,26 @@ struct IconOptions {
 //   ui::Icon(plus, {.size = 20})
 Element Icon(Prop<ImageSource> source, IconOptions options = {});
 
+struct SegmentedOptions {
+  // What there is to choose from, from left to right.
+  std::vector<std::string> items{};
+  // The place of the chosen item in `items`, shown and written; -1, or any place that is not in the
+  // list, for none.
+  Signal<int> selected{-1};
+  // As for a Checkbox.
+  Prop<bool> disabled{false};
+};
+
+// A few choices side by side in a frame, with the chosen one marked. A click chooses one, and Left,
+// Right, Home and End do while it has the focus, at once. For more than a handful of items, or
+// where they may be too wide, use a Select: a Segmented takes the width it needs on one line and
+// does not shrink. In a Column that stretches its children, the frame is as wide as the Column, so
+// put it in a Row to keep it around the items.
+//
+//   const ui::Signal<int> size{0};
+//   ui::Segmented({.items = {"Small", "Medium", "Large"}, .selected = size})
+Element Segmented(SegmentedOptions options);
+
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
   // while the list is open.

@@ -47,6 +47,14 @@ inline constexpr float kToggleRingGap = 2;  // Between them and their focus ring
 inline constexpr float kToggleRingSpace = kToggleRingGap + kRingWidth;  // Around them, for it.
 inline constexpr float kToggleLabelGap = 4;                             // After the focus ring.
 
+// A Segmented: the space around the text of a segment, between two of them, and between them and
+// the frame, in which the focus ring goes.
+inline constexpr float kSegmentPaddingX = 12;
+inline constexpr float kSegmentPaddingY = 4;
+inline constexpr float kSegmentGap = 2;
+inline constexpr float kSegmentInset = 3;
+inline constexpr float kSegmentRadius = 6;
+
 // A Slider. The knob and the space around it are multiples of 4, as for a Switch.
 inline constexpr float kSliderKnobSize = 16;
 inline constexpr float kSliderWidth = 200;       // Unless the layout says otherwise.

@@ -327,6 +327,9 @@ keeps the tick and the knob in the same place in it at any scale.
 lasts, and writes the signal from the pointer and the keys only: what is painted is the value clamped to the range. A
 value of a step is computed from the number of the step, so that no rounding errors add up.
 
+`Segmented` (`src/ui/segmented.cpp`) is one `Pressable` for all of its segments, as it is a single stop of the focus. It
+keeps the segment under the pointer and the pressed one, and a click counts only if they are the same.
+
 A `ShortcutField` is a `Pressable` that, while it records, uses every key that reaches it, so that Escape does not also
 close a dialog. By `takes_menu_keys` it gets Shift+F10 too, which the `Root` otherwise turns into a request for a menu.
 The recording ends when the focus leaves, for whatever reason, and when Tab finds nothing else to go to.

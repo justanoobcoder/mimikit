@@ -41,6 +41,7 @@ TEST_CASE("the hand is shown over every widget that is clicked, unless it is dis
     CHECK(ShapeOver(Switch({.label = "a", .disabled = disabled})) == shape);
     CHECK(ShapeOver(Slider({.disabled = disabled})) == shape);
     CHECK(ShapeOver(ShortcutField({.disabled = disabled})) == shape);
+    CHECK(ShapeOver(Segmented({.items = {"a"}, .disabled = disabled})) == shape);
     CHECK(ShapeOver(Select({.items = std::vector<std::string>{"a"}, .disabled = disabled})) ==
           shape);
   }

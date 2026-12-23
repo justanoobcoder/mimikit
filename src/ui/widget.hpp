@@ -64,6 +64,7 @@ enum class Role : uint8_t {
   kCheckbox,
   kSwitch,
   kSelect,
+  kRadioGroup,
   kSlider,
   kProgressBar,
   kImage,

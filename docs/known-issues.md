@@ -170,6 +170,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Without a grab, a click into another app leaves the popup open.** It has one after a click or a key, except on a
   compositor that refuses it.
 
+## Segmented controls
+
+- **The items cannot change** while the widget exists, as no app has needed it. An `If` or a `For` around it makes a new
+  one.
+
 ## Shortcut fields
 
 - **A shortcut that the compositor uses cannot be recorded**, as its keys never arrive. keyboard-shortcuts-inhibit would

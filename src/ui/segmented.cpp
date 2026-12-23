@@ -84,14 +84,15 @@ class SegmentedWidget final : public Pressable {
                       .border_color = look().ring ? theme.ring : theme.border});
     const Color outer = painter.text_color();
     for (std::size_t i = 0; i < children().size(); ++i) {
-      const bool selected = static_cast<int>(i) == shown_;
+      const int place = static_cast<int>(i);
+      const bool selected = place == shown_;
       if (selected) {
         painter.DrawRect({.rect = segments_[i],
                           .radius = style::kSegmentRadius,
                           .fill = disabled ? theme.button_disabled : theme.button,
                           .border_width = style::kBoxBorderWidth,
                           .border_color = disabled ? theme.border : theme.field_border});
-      } else if (static_cast<int>(i) == under_ &&
+      } else if (place == under_ &&
                  (look().state == State::kHovered || look().state == State::kPressed)) {
         const bool held = look().state == State::kPressed && pressed_ == under_;
         painter.DrawRect({.rect = segments_[i],
@@ -157,10 +158,10 @@ class SegmentedWidget final : public Pressable {
   }
 
   const Signal<int> selected_;
-  int shown_ = -1;                // The value of `selected_`.
-  std::vector<Rect> segments_;    // One around each label, after OnArrange.
-  std::optional<int> under_;      // The segment under the pointer, when it last moved here.
-  std::optional<int> pressed_;    // The one that the latest press was on.
+  int shown_ = -1;              // The value of `selected_`.
+  std::vector<Rect> segments_;  // One around each label, after OnArrange.
+  std::optional<int> under_;    // The segment under the pointer, when it last moved here.
+  std::optional<int> pressed_;  // The one that the latest press was on.
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> selected_effect_;
 };

@@ -57,6 +57,9 @@ void Finish(std::vector<uint8_t>& pixels, bool mask) {
       pixels[at / 4] = static_cast<uint8_t>(alpha);
       continue;
     }
+    if (alpha == 255) {
+      continue;  // Most pixels, which are premultiplied already.
+    }
     for (size_t channel = 0; channel < 3; ++channel) {
       pixels[at + channel] = static_cast<uint8_t>(((pixels[at + channel] * alpha) + 127) / 255);
     }

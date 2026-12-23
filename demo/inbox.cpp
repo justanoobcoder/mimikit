@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -30,6 +32,7 @@ constexpr float kDraftWidth = 718;
 constexpr float kDraftPadding = 20;
 constexpr float kDraftRowHeight = 44;
 constexpr float kDraftLabelWidth = 68;
+constexpr std::chrono::milliseconds kReloadTime{2500};  // As a slow server.
 
 constexpr std::array<std::string_view, 2> kAccounts{"lan@example.org", "workshop@example.org"};
 
@@ -59,6 +62,7 @@ struct Icons {
   ui::ImageSource down = Lines("M4.5 6.5L8 10l3.5-3.5");
   ui::ImageSource right = Lines("M6.5 4.5L10 8l-3.5 3.5");
   ui::ImageSource close = Lines("M4 4l8 8M12 4l-8 8");
+  ui::ImageSource reload = Lines("M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5");
   ui::ImageSource window = Lines("M9.5 2.5h4v4M13.5 2.5L8 8M7 3.5H3v9.5h9.5V9");
 };
 
@@ -118,6 +122,7 @@ struct Draft {
 struct State {
   ui::Signal<std::string> query{std::string()};
   ui::Signal<bool> only_unread{false};
+  ui::Signal<bool> loading{false};
   ui::Signal<std::optional<int>> message{std::nullopt};
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
@@ -323,11 +328,11 @@ ui::Element AccountPicture(std::string_view address, float size) {
   return Avatar({static_cast<char>(address[0] - 'a' + 'A')}, color, size);
 }
 
-ui::Element Toolbar(ui::Element content) {
+ui::Element Toolbar(ui::Element content, ui::Element line = ui::Separator()) {
   return ui::Column(
     {},
     ui::Box({.padding = {.left = 12, .right = 12}, .height = kToolbarHeight}, std::move(content)),
-    ui::Separator());
+    std::move(line));
 }
 
 // A heading that folds what is below it.
@@ -487,7 +492,21 @@ ui::Element UndoButton(const State& state) {
      .kind = ui::ButtonKind::kFlat});
 }
 
-ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
+// Looks for new messages, of which there are never any.
+ui::Element ReloadButton(ui::App& app, const State& state) {
+  return ui::Tooltip(ui::Button({.icon = state.icons.reload,
+                                 .on_click =
+                                   [&app, loading = state.loading] {
+                                     loading.set(true);
+                                     app.Spawn([] { std::this_thread::sleep_for(kReloadTime); },
+                                               [loading] { loading.set(false); });
+                                   },
+                                 .disabled = state.loading,
+                                 .kind = ui::ButtonKind::kFlat}),
+                     "Check for new messages");
+}
+
+ui::Element Messages(ui::App& app, const State& state, const std::vector<Entry>& entries) {
   const ui::Signal<bool> only_unread = state.only_unread;
   const ui::Computed<std::vector<Entry>> shown(
     [entries, query = state.query, only_unread, removed = state.removed] {
@@ -497,39 +516,41 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
     {.width = kListWidth},
     ui::Column(
       {},
-      Toolbar(ui::Row({.gap = 4, .align = ui::Align::kCenter},
-                      ui::Button({.label = "All",
-                                  .icon = state.icons.inbox,
-                                  .on_click = [only_unread] { only_unread.set(false); },
-                                  .selected = [only_unread] { return !only_unread.get(); },
-                                  .kind = ui::ButtonKind::kFlat}),
-                      ui::Button({.label = "Unread",
-                                  .icon = state.icons.unread,
-                                  .on_click = [only_unread] { only_unread.set(true); },
-                                  .selected = only_unread,
-                                  .kind = ui::ButtonKind::kFlat}),
-                      ui::Grow(Space(0)), UndoButton(state),
-                      ui::Button({.label = "Compose",
-                                  .icon = state.icons.pen,
-                                  .on_click = [writing = state.writing] { writing.set(true); },
-                                  .kind = ui::ButtonKind::kFlat}))),
-      ui::Grow(ui::ListView(shown, &Entry::id,
-                            [state](const ui::Signal<Entry>& row) {
-                              const Entry entry = row.Peek();
-                              return entry.id < 0 ? ui::Box({.padding = {.left = 20,
-                                                                         .top = 14,
-                                                                         .right = 20,
-                                                                         .bottom = 4}},
-                                                            Small(entry.heading))
-                                                  : SwipedRow(state, entry.message, entry.id);
-                            },
-                            {.selected = state.message,
-                             .text = [](const Entry& entry) { return entry.message.from; },
-                             .selectable = [](const Entry& entry) { return entry.id > 0; },
-                             .row_style = ui::RowStyle::kRounded,
-                             .scrollbar = Scrollbars(state),
-                             .scrollbar_color = ui::ThemeColor::kAccent,
-                             .accessible_name = "Messages"}))));
+      Toolbar(
+        ui::Row({.gap = 4, .align = ui::Align::kCenter},
+                ui::Button({.label = "All",
+                            .icon = state.icons.inbox,
+                            .on_click = [only_unread] { only_unread.set(false); },
+                            .selected = [only_unread] { return !only_unread.get(); },
+                            .kind = ui::ButtonKind::kFlat}),
+                ui::Button({.label = "Unread",
+                            .icon = state.icons.unread,
+                            .on_click = [only_unread] { only_unread.set(true); },
+                            .selected = only_unread,
+                            .kind = ui::ButtonKind::kFlat}),
+                ui::Grow(Space(0)), ReloadButton(app, state), UndoButton(state),
+                ui::Button({.label = "Compose",
+                            .icon = state.icons.pen,
+                            .on_click = [writing = state.writing] { writing.set(true); },
+                            .kind = ui::ButtonKind::kFlat})),
+        ui::LoadingLine({.active = state.loading, .accessible_name = "Checking for new messages"})),
+      ui::Grow(
+        ui::ListView(shown, &Entry::id,
+                     [state](const ui::Signal<Entry>& row) {
+                       const Entry entry = row.Peek();
+                       return entry.id < 0
+                                ? ui::Box(
+                                    {.padding = {.left = 20, .top = 14, .right = 20, .bottom = 4}},
+                                    Small(entry.heading))
+                                : SwipedRow(state, entry.message, entry.id);
+                     },
+                     {.selected = state.message,
+                      .text = [](const Entry& entry) { return entry.message.from; },
+                      .selectable = [](const Entry& entry) { return entry.id > 0; },
+                      .row_style = ui::RowStyle::kRounded,
+                      .scrollbar = Scrollbars(state),
+                      .scrollbar_color = ui::ThemeColor::kAccent,
+                      .accessible_name = "Messages"}))));
 }
 
 // A button without a label, which its tooltip names.
@@ -764,7 +785,7 @@ ui::Element Writing(ui::App& app, const State& state) {
 ui::Element Content(ui::App& app, const State& state) {
   std::vector<Entry> entries = Examples();
   AddOlder(entries);
-  return ui::Row({}, Sidebar(state), VerticalLine(), Messages(state, entries), VerticalLine(),
+  return ui::Row({}, Sidebar(state), VerticalLine(), Messages(app, state, entries), VerticalLine(),
                  ui::Grow(Reader(state, entries)), Writing(app, state));
 }
 

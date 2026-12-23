@@ -30,6 +30,10 @@ struct TextOptions {
   std::optional<float> size{};
   // 100 (thin) to 900 (black), as in OpenType and CSS.
   int weight = 400;
+  // The name of an installed font family, or "monospace", "serif" or "sans-serif" for that of the
+  // system. Empty for its default. What is not installed is replaced by the default, and so are
+  // the characters that the family lacks.
+  std::string family{};
   // A Color or a ThemeColor, or a signal, computed or function that gives one. Without it, the
   // color of the style.
   std::optional<Prop<ThemedColor>> color{};

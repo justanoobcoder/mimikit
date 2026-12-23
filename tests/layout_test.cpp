@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -557,6 +558,18 @@ TEST_CASE("the example of the design document builds, as far as its widgets exis
   TestWindow window(
     Column({.gap = 12, .padding = 16}, Text([name] { return "Xin ch\u00E0o, " + name.get(); })));
   CHECK(!Runs(window.Paint(480, 320)).empty());
+}
+
+TEST_CASE("a text is shown in the family it asks for, and else in the default one") {
+  const auto file = [](const std::string& text, const std::string& family) {
+    TestWindow window(Text(text, {.family = family}));
+    const std::vector<GlyphRun> runs = Runs(window.Paint());
+    REQUIRE(runs.size() == 1);
+    return std::filesystem::path(runs[0].font->options().name).filename().string();
+  };
+  CHECK(file("Nguyễn", "") == "DejaVuSans.ttf");
+  CHECK(file("Nguyễn", "Inter") == "Inter.ttc");
+  CHECK(file("Nguyễn", "no such family") == "DejaVuSans.ttf");
 }
 
 }  // namespace

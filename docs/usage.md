@@ -65,6 +65,7 @@ ui::Text("fixed");
 ui::Text(name);                                       // A Signal<std::string>.
 ui::Text([count] { return std::to_string(count.get()); });
 ui::Text("warning", {.color = ui::Color{.red = 1}});
+ui::Text("12:30", {.size = 11, .family = "monospace"});
 ```
 
 ## Buttons and focus

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,10 +25,13 @@ constexpr std::chrono::milliseconds kLong{1000};  // Longer than any animation.
 constexpr float kRowHeight = 20;
 
 // Rows of 200 by 20 with a handle of 20 by 20 at the left, below each other from the top of the
-// window. Each fills its place with a color of its own.
+// window. Each fills its place with a color of its own. The list is in what `around` makes.
 struct ListWindow {
-  explicit ListWindow(Names list, ReorderOptions options = {}, bool obeys = true)
-      : names(std::move(list)), window(Column({}, MakeList(std::move(options), obeys))) {
+  explicit ListWindow(
+    Names list, ReorderOptions options = {}, bool obeys = true,
+    const std::function<Element(Element)>& around =
+      [](Element rows) { return Column({}, std::move(rows)); })
+      : names(std::move(list)), window(around(MakeList(std::move(options), obeys))) {
     window.Paint();
     window.root.OnFocusChange(true);
   }
@@ -72,6 +76,13 @@ struct ListWindow {
     window.Paint();
     window.host.now += kLong;
     return At(name);
+  }
+  // Paints frames for two seconds.
+  void Wait() {
+    for (int i = 0; i < 125; ++i) {
+      window.Paint();
+      window.host.now += std::chrono::milliseconds(16);
+    }
   }
   void Drag(float x, float y) { Send(window, PointerAction::kMove, x, y); }
 
@@ -354,6 +365,87 @@ TEST_CASE("a dragged row is drawn over what follows the list, outside of the Scr
   // Scrolling under the still pointer leaves the row there.
   window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.y = 15}});
   CHECK(find(window.Paint(), ListWindow::ColorOf("b")).second.y == 60);
+}
+
+// 160 high, in a window of 100.
+const Names kLongList{"a", "b", "c", "d", "e", "f", "g", "h"};
+
+TEST_CASE("a row held at the edge of a Scroll scrolls the list to its end, and no further") {
+  std::function<Element(Element)> around;
+  SUBCASE("alone") {
+    around = [](Element rows) { return Scroll(std::move(rows)); };
+  }
+  SUBCASE("before something else") {
+    around = [](Element rows) {
+      return Scroll(Column({}, std::move(rows), Box({.height = 300}, Column({}))));
+    };
+  }
+  SUBCASE("in a Scroll that is itself partly out of view") {
+    around = [](Element rows) {
+      return Scroll(Column({}, Box({.height = 120}, Scroll(std::move(rows))),
+                           Box({.height = 300}, Column({}))));
+    };
+  }
+  ListWindow list(kLongList, {}, true, around);
+  Press(list.window, 10, 10);
+  list.Drag(10, 99);
+  list.Wait();
+  CHECK(list.At("a") == Point{0, 89});
+  CHECK(list.At("h").y == doctest::Approx(60));
+  // Nothing is left to do for a still pointer.
+  list.window.host.invalidations = 0;
+  list.window.Paint();
+  CHECK(list.window.host.invalidations == 0);
+  // Back up, with the pointer above the window.
+  list.Drag(10, -30);
+  list.Wait();
+  CHECK(list.At("b").y == doctest::Approx(20));
+  list.Drag(10, 99);
+  list.Wait();
+  Release(list.window, 10, 99);
+  CHECK(list.moves == Moves{{0, 7}});
+}
+
+TEST_CASE("a Scroll stands still unless a row is held at its edge") {
+  ListWindow list(kLongList, {}, true, [](Element rows) { return Scroll(std::move(rows)); });
+  Press(list.window, 10, 10);
+  SUBCASE("away from it") { list.Drag(10, 60); }
+  SUBCASE("at the edge where the list ends") { list.Drag(10, 0); }
+  SUBCASE("after Escape") {
+    list.Drag(10, 99);
+    Down(list.window, Key::kEscape);
+  }
+  SUBCASE("after a change of the rows") {
+    list.Drag(10, 99);
+    list.names.set({"a", "b", "c", "e", "d", "f", "g", "h"});
+  }
+  SUBCASE("after a drop") {
+    list.Drag(10, 99);
+    Release(list.window, 10, 99);
+    list.names.set(kLongList);
+  }
+  list.Wait();
+  Down(list.window, Key::kEscape);
+  CHECK(list.AtRest("a") == Point{0, 0});
+}
+
+TEST_CASE("a Scroll moves by time, slower further from its edge, and does not jump after a pause") {
+  // Returns how far it scrolls in `pause` with the pointer at `y`.
+  const auto scrolled = [](float y, std::chrono::milliseconds pause) {
+    ListWindow list(kLongList, {}, true, [](Element rows) { return Scroll(std::move(rows)); });
+    Press(list.window, 10, 30);
+    list.Drag(10, y);
+    list.window.Paint();
+    list.window.host.now += pause;
+    list.window.Paint();
+    Down(list.window, Key::kEscape);
+    return 60 - list.AtRest("d").y;
+  };
+  const float near = scrolled(100, std::chrono::milliseconds(10));
+  CHECK(near > 0);
+  CHECK(scrolled(100, std::chrono::milliseconds(20)) == doctest::Approx(2 * near));
+  CHECK(scrolled(80, std::chrono::milliseconds(10)) < near / 2);
+  CHECK(scrolled(100, std::chrono::minutes(1)) < 50);
 }
 
 TEST_CASE("a drag does not start among rows that have no place yet") {

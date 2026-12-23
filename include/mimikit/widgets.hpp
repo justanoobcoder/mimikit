@@ -697,9 +697,10 @@ Element MakeReorderable(std::unique_ptr<KeyedRows> rows, ReorderOptions options)
 // the places given to `on_move` would then be wrong.
 //
 // A dragged row follows the pointer over everything else in the window, while the others slide to
-// make room for it. When it is dropped `on_move` is called, and the row slides to its place. Escape
-// puts it back, and so do rows that come, go or change places during the drag. The rows also slide
-// when the app changes their order.
+// make room for it. At the top or bottom edge of a Scroll around the list it scrolls that, up to
+// the end of the list. When it is dropped `on_move` is called, and the row slides to its place.
+// Escape puts it back, and so do rows that come, go or change places during the drag. The rows also
+// slide when the app changes their order.
 //
 //   ui::Reorderable(names, [](const std::string& name) { return name; }, NameRow,
 //                   {.on_move = [names](std::size_t from, std::size_t to) {

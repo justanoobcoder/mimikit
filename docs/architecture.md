@@ -395,6 +395,12 @@ the transitions from there: what is seen does not jump, whoever changed the orde
 slide back. A drag is given up when rows come, go or change places, as its places are then wrong, but not when only an
 item changes. It also ends when the handle loses the focus, without which Escape would not reach it.
 
+While the pointer is held near an edge of a view around the list, `Root::ScrollAtEdge` scrolls that view in each frame,
+at the same point as a glide: before the layout, as a view must not move once it is being painted. It has no state but
+the time of the last step. `Widget::scrolls_at_edges` says whether there is a drag, so one that ends in any way stops it.
+The innermost view that can still show more of the list goes first. None scrolls past the end of the list, where the
+dragged row would be lost from view, and then no more frames are drawn.
+
 The dragged row must cover everything, also what clips the list. `Painter::AddOnTop` keeps the offset of the moment and
 a function, which the `Root` has called after the tree that the row is in, before the layers above it.
 

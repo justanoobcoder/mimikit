@@ -135,6 +135,8 @@ class ReorderableWidget final : public Widget {
     }
   }
 
+  bool scrolls_at_edges() const override { return drag_.has_value(); }
+
   bool OnHandle(const Widget& handle, const HandleEvent& event) override {
     switch (event.action) {
       case HandleAction::kLift:

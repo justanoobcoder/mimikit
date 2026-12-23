@@ -127,7 +127,8 @@ with the portal of the desktop.
 
 On its page "Accounts", drag the accounts by their handles: the others must slide out of the way, and the dragged one is
 over everything, the sidebar too. Drop one far away, give a drag up with Escape, which must not close the dialog, and
-move one with Alt and the arrow keys.
+move one with Alt and the arrow keys. One held at the top or bottom edge of the page scrolls it, up to the end of
+the list.
 
 ## Input methods
 

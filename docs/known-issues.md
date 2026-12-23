@@ -270,8 +270,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Reordering
 
-- **A drag does not scroll the `Scroll` around the list** when it comes to an edge. The wheel does during a drag, or the
-  row is moved with the keys.
+- **A drag that starts close to the edge of a `Scroll` scrolls it at once**, slowly, until the pointer has left the 32
+  pixels there, also if it moves away from the edge.
 - **A dragged row is not drawn while its list is scrolled wholly out of view**, as the list is then not painted. It is
   back once some of the list is seen.
 - **All rows are built and laid out**, as in a `For`: there is no reordering in a `ListView`.

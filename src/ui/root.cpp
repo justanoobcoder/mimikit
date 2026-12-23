@@ -19,6 +19,12 @@ namespace {
 
 // How long a view takes to get where a notch of the wheel scrolls it.
 constexpr std::chrono::milliseconds kGlideTime{150};
+// How far from the edge of a view a drag starts to scroll it, but at most a quarter of its height.
+constexpr float kEdgeZone = 32;
+// How fast it scrolls at the edge and beyond, in logical pixels per second.
+constexpr float kEdgeSpeed = 900;
+// The longest time between two frames that it makes up for, so that it does not jump after a pause.
+constexpr std::chrono::milliseconds kLongestEdgeStep{50};
 
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
@@ -303,6 +309,7 @@ void Root::Paint(Size size, Frame& frame) {
     glide_.reset();
   }
   AdvanceGlide();
+  ScrollAtEdge();
   LayoutContext context{.shaper = shaper_};
   Arrange(size, context);
   if (context.error && !error_reported_) {
@@ -334,7 +341,7 @@ void Root::Paint(Size size, Frame& frame) {
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
   invalid_ = false;
-  if (glide_) {
+  if (glide_ || edge_scroll_) {
     Invalidate();
   }
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
@@ -383,6 +390,45 @@ void Root::AdvanceGlide() {
   }
   if (!glide_->way.IsMoving(now) || !glide_->view->CanScroll(glide_->target - glide_->done)) {
     glide_.reset();
+  }
+}
+
+void Root::ScrollAtEdge() {
+  const auto last = std::exchange(edge_scroll_, std::nullopt);
+  const Widget* dragged = pressed_;
+  while (dragged != nullptr && !dragged->scrolls_at_edges()) {
+    dragged = dragged->parent();
+  }
+  if (dragged == nullptr || !pointer_) {
+    return;
+  }
+  for (Widget* view = dragged->parent(); view != nullptr; view = view->parent()) {
+    if (!view->clips_children()) {
+      continue;
+    }
+    const Rect seen = SeenPart(*view, std::nullopt, content_->bounds());
+    if (IsEmpty(seen)) {
+      continue;
+    }
+    const Rect list = dragged->PlaceInWindow(dragged->bounds());
+    const float zone = std::min(kEdgeZone, seen.height / 4);
+    const float above = seen.y + zone - pointer_->y;
+    const float below = pointer_->y - (seen.y + seen.height - zone);
+    const bool down = below > 0;
+    // How much of the dragged widget is still hidden there.
+    const float hidden = down ? list.y + list.height - (seen.y + seen.height) : seen.y - list.y;
+    const float way = down ? 1 : -1;
+    if (std::max(above, below) <= 0 || hidden <= kLeastScroll || !view->CanScroll(way * hidden)) {
+      continue;
+    }
+    const auto now = Now();
+    edge_scroll_ = now;
+    const std::chrono::duration<float> time =
+      std::min<std::chrono::steady_clock::duration>(now - last.value_or(now), kLongestEdgeStep);
+    // Squared, for a slow start and fine control.
+    const float depth = std::min(std::max(above, below) / zone, 1.0F);
+    view->OnScroll({.y = way * std::min(kEdgeSpeed * depth * depth * time.count(), hidden)});
+    return;
   }
 }
 

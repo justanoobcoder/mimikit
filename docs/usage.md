@@ -536,7 +536,8 @@ ui::Reorderable(
    .separators = true})
 ```
 
-Escape gives a drag up. With the focus on a handle, Alt+Up and Alt+Down move its row.
+A row held at the top or bottom edge of a `Scroll` around the list scrolls it, faster the closer to the edge. Escape
+gives a drag up. With the focus on a handle, Alt+Up and Alt+Down move its row.
 
 ## Windows
 

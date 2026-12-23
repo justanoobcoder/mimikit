@@ -201,6 +201,10 @@ class Widget {
   // `handle`, a DragHandle below this widget, was used. Returns whether this widget is the one it
   // moves something in, or else the parent gets it.
   virtual bool OnHandle(const Widget& /*handle*/, const HandleEvent& /*event*/) { return false; }
+  // Whether the views around this widget scroll while the pointer is held at their top or bottom
+  // edge, until they show the end of this widget there: something in it is dragged. The Root asks
+  // in Paint, during a press on this widget or one below it.
+  virtual bool scrolls_at_edges() const { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}

@@ -154,6 +154,9 @@ class Root {
   void GlideBy(Widget& view, float delta);
   // Scrolls the view that glides to where it is by now.
   void AdvanceGlide();
+  // Scrolls the innermost view that can, while something is dragged to an edge of it: see
+  // Widget::scrolls_at_edges.
+  void ScrollAtEdge();
   Place PlaceOf(const Widget& widget) const;
   // Closes the layers that `removed`, which is about to leave, takes with it.
   void CloseLayers(const Widget& removed);
@@ -220,6 +223,8 @@ class Root {
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;  // As the host was last told, see UpdateTextInput.
   std::optional<Glide> glide_;
+  // When ScrollAtEdge last scrolled, or found that it is to start. None while it has nothing to do.
+  std::optional<std::chrono::steady_clock::time_point> edge_scroll_;
   uint64_t paste_target_ = 0;       // The id of the widget that last asked for the clipboard.
   Widget* popup_owner_ = nullptr;   // While its popup is open.
   std::optional<Rect> popup_area_;  // Of the owner, see Widget::OpenPopup.

@@ -363,7 +363,14 @@ struct Account {
 std::vector<Account> Accounts() {
   return {{"linh@example.com", "Gmail · IMAP", Rgb(0x77747F), Rgb(0x2A2930)},
           {"minh@example.com", "Gmail · IMAP", Rgb(0x8FD0FF), Rgb(0x2F7FE0)},
-          {"team@example.org", "Exchange", Rgb(0xFFC38B), Rgb(0xE0632F)}};
+          {"team@example.org", "Exchange", Rgb(0xFFC38B), Rgb(0xE0632F)},
+          {"billing@example.org", "Exchange", Rgb(0xB9E08C), Rgb(0x4E9A3B)},
+          {"hoa@example.net", "IMAP", Rgb(0xFFA8C5), Rgb(0xD23F77)},
+          {"jobs@example.org", "Exchange", Rgb(0xC9B3FF), Rgb(0x7447D6)},
+          {"news@example.net", "IMAP", Rgb(0xFFE08A), Rgb(0xC98A12)},
+          {"photos@example.com", "Gmail · IMAP", Rgb(0x8CE5DA), Rgb(0x1E8F86)},
+          {"support@example.org", "Exchange", Rgb(0xFF9E9E), Rgb(0xC63B3B)},
+          {"travel@example.com", "Gmail · IMAP", Rgb(0xA9C1FF), Rgb(0x3F5FCB)}};
 }
 
 ui::Element IconButton(ui::ImageSource icon) {
@@ -458,19 +465,20 @@ ui::Element SettingsPanel(const std::vector<Page>& pages, const Backup& backup) 
                                                       page);
                                      }))),
     ui::Box({.fill = kLine, .width = 1, .height = kHeight}, ui::Column({})),
-    ui::Box(
-      {.fill = kPage,
-       .corners = ui::Corners{.top_right = kCornerRadius, .bottom_right = kCornerRadius},
-       .width = kWidth - kSidebarWidth - 1,
-       .height = kHeight},
-      ui::Column(
-        {},
-        ui::If([page] { return page.get() == 0; },
-               [backup] { return ui::Grow(ui::Scroll(General(backup))); }),
-        ui::If([page] { return page.get() == 1; }, [accounts] { return AccountsPage(accounts); }),
-        ui::If(
-          [page] { return page.get() > 1; },
-          [] { return ui::Column({.padding = 32}, Note("This page is empty in the demo.")); }))));
+    ui::Box({.fill = kPage,
+             .corners = ui::Corners{.top_right = kCornerRadius, .bottom_right = kCornerRadius},
+             .width = kWidth - kSidebarWidth - 1,
+             .height = kHeight},
+            ui::Column({},
+                       ui::If([page] { return page.get() == 0; },
+                              [backup] { return ui::Grow(ui::Scroll(General(backup))); }),
+                       ui::If([page] { return page.get() == 1; },
+                              [accounts] { return ui::Grow(ui::Scroll(AccountsPage(accounts))); }),
+                       ui::If([page] { return page.get() > 1; },
+                              [] {
+                                return ui::Column({.padding = 32},
+                                                  Note("This page is empty in the demo."));
+                              }))));
 }
 
 ui::Element Mail(std::string from, std::string subject, std::string start) {

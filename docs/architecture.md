@@ -516,9 +516,9 @@ ever. `Paint` asks untracked.
 - `Image` asks for the physical size of its bounds, to fit or to cover them, and keeps the bitmap it has until the new
   one is there, stretched. A size that differs from the last one asked for is only asked for once it has stayed the
   same for 150 ms, with a frame requested for then: a resize would else draw an SVG again for each of its frames.
-- An `Image` without a size is 0 x 0 until its source knows its own, but must be painted to learn it. Its first job only
-  reads the size, without decoding, and the layout then says which images are in view and how large. So culling goes
-  by `Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image.
+- An `Image` without a size is 0 x 0 until its source knows its own, but must be painted to learn it. So culling goes by
+  `Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image. Its first job only reads the size,
+  without decoding, and the layout then says which images are in view and how large.
 - `Icon` asks for a mask of the physical pixels that its square covers, at once, as that only changes with the scale.
   The mask is placed on whole pixels in the middle of the square.
 

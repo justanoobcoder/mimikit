@@ -131,7 +131,8 @@ class ImageWidget final : public SourceWidget {
     if (size_) {
       return *size_;
     }
-    if (natural_) {
+    // The size may be known of an image whose pixels are broken.
+    if (natural_ && (!failed_ || bitmap())) {
       const Size natural{.width = static_cast<float>(natural_->width),
                          .height = static_cast<float>(natural_->height)};
       const float width = std::min(natural.width, constraints.max.width);

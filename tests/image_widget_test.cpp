@@ -35,7 +35,8 @@ constexpr std::string_view kWide =
 
 ImageSource Wide() { return ImageSource::Bytes(kWide); }
 
-ImageSource Png(uint32_t width, uint32_t height) {
+// Without its last `missing` bytes it has a size, but cannot be decoded.
+ImageSource Png(uint32_t width, uint32_t height, size_t missing = 0) {
   png_image image{};
   image.version = PNG_IMAGE_VERSION;
   image.width = width;
@@ -46,7 +47,7 @@ ImageSource Png(uint32_t width, uint32_t height) {
   REQUIRE(png_image_write_to_memory(&image, nullptr, &size, 0, pixels.data(), 0, nullptr) != 0);
   std::vector<std::byte> png(size);
   REQUIRE(png_image_write_to_memory(&image, png.data(), &size, 0, pixels.data(), 0, nullptr) != 0);
-  png.resize(size);
+  png.resize(size - missing);
   return ImageSource::Bytes(std::move(png));
 }
 
@@ -283,6 +284,16 @@ TEST_CASE("a failed image shows its alt text, cut to the width") {
   CHECK(runs.back().origin.x + runs.back().glyphs.back().position.x < 80);
   CHECK(window.host.errors.empty());
   CHECK(window.host.jobs.empty());
+}
+
+TEST_CASE("an image without a size whose pixels are broken is as large as its alt text") {
+  Box below(10, 10);
+  TestWindow window(Column({.align = Align::kStart}, Image(Png(100, 400, 40), {.alt = "Lake"}),
+                           std::move(below.element)));
+  const Frame frame = Settle(window);
+  CHECK(Pictures(frame).empty());
+  CHECK_FALSE(Runs(frame).empty());
+  CHECK(below.probe->bounds().y == TextSize("Lake").height);
 }
 
 TEST_CASE("a failed image without a size is as large as its alt text, or nothing") {

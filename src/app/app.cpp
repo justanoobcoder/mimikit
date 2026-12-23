@@ -1,6 +1,9 @@
 #include "mimikit/app.hpp"
 
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "app/app_core.hpp"
 #include "app/render_thread.hpp"
@@ -9,6 +12,18 @@
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 namespace mimikit {
+namespace {
+
+// Has `done` called with the only file of a result.
+std::move_only_function<void(FilesResult)> ForOne(std::move_only_function<void(FileResult)> done) {
+  return [done = std::move(done)](FilesResult files) mutable {
+    done(std::move(files).transform([](std::vector<std::string> paths) {
+      return paths.empty() ? std::nullopt : std::optional(std::move(paths.front()));
+    }));
+  };
+}
+
+}  // namespace
 
 std::expected<App, Error> App::Create(AppOptions options) {
   // Declared first, so that it also outlives the render thread when the fonts fail.
@@ -50,6 +65,14 @@ void App::OpenFile(OpenFileOptions options, std::move_only_function<void(FileRes
   core_->ShowFileDialog({.title = std::move(options.title),
                          .directory = std::move(options.directory),
                          .filters = std::move(options.filters)},
+                        ForOne(std::move(done)));
+}
+
+void App::OpenFiles(OpenFileOptions options, std::move_only_function<void(FilesResult)> done) {
+  core_->ShowFileDialog({.multiple = true,
+                         .title = std::move(options.title),
+                         .directory = std::move(options.directory),
+                         .filters = std::move(options.filters)},
                         std::move(done));
 }
 
@@ -59,7 +82,7 @@ void App::SaveFile(SaveFileOptions options, std::move_only_function<void(FileRes
                          .name = std::move(options.name),
                          .directory = std::move(options.directory),
                          .filters = std::move(options.filters)},
-                        std::move(done));
+                        ForOne(std::move(done)));
 }
 
 void App::SpawnJob(std::unique_ptr<detail::Job> job) { core_->Spawn(std::move(job)); }

@@ -84,7 +84,7 @@ class Window final : public WindowDelegate {
 
   // Shows a file dialog over this window; see Platform::ShowFileDialog.
   void ShowFileDialog(const FileDialogOptions& options,
-                      std::move_only_function<void(FileResult)> done);
+                      std::move_only_function<void(FilesResult)> done);
 
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;

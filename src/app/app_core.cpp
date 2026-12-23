@@ -186,8 +186,8 @@ void AppCore::Post(std::move_only_function<void()> task) {
 }
 
 void AppCore::ShowFileDialog(const FileDialogOptions& options,
-                             std::move_only_function<void(FileResult)> done) {
-  auto in_batch = [done = std::move(done)](FileResult result) mutable {
+                             std::move_only_function<void(FilesResult)> done) {
+  auto in_batch = [done = std::move(done)](FilesResult result) mutable {
     const Batch batch;
     done(std::move(result));
   };

@@ -75,29 +75,32 @@ bool AppendFilters(sd_bus_message* message, const std::vector<FileFilter>& filte
   return CloseContainers(message, 3);
 }
 
-// Reads the first of the "uris" among the results of a Response, which are an a{sv}. Empty if there
-// is none.
-std::string ReadUri(sd_bus_message* message) {
+// Reads the "uris" among the results of a Response, which are an a{sv}. Empty if there are none.
+std::vector<std::string> ReadUris(sd_bus_message* message) {
+  std::vector<std::string> uris;
   if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "{sv}") <= 0) {
-    return {};
+    return uris;
   }
   while (sd_bus_message_enter_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") > 0) {
     const char* key = nullptr;
     if (sd_bus_message_read(message, "s", &key) <= 0) {
-      return {};
+      return uris;
     }
     if (std::string_view(key) == "uris") {
       const char* uri = nullptr;
-      const bool read = sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "as") > 0 &&
-                        sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "s") > 0 &&
-                        sd_bus_message_read(message, "s", &uri) > 0;
-      return read ? uri : "";
+      if (sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "as") > 0 &&
+          sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "s") > 0) {
+        while (sd_bus_message_read(message, "s", &uri) > 0) {
+          uris.emplace_back(uri);
+        }
+      }
+      return uris;
     }
     if (sd_bus_message_skip(message, "v") < 0 || sd_bus_message_exit_container(message) < 0) {
-      return {};
+      return uris;
     }
   }
-  return {};
+  return uris;
 }
 
 }  // namespace
@@ -163,6 +166,7 @@ bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string
       sd_bus_message_open_container(made, SD_BUS_TYPE_ARRAY, "{sv}") < 0 ||
       (!options.name.empty() &&
        sd_bus_message_append(made, "{sv}", "current_name", "s", options.name.c_str()) < 0) ||
+      (options.multiple && sd_bus_message_append(made, "{sv}", "multiple", "b", 1) < 0) ||
       (!options.directory.empty() && !AppendDirectory(made, options.directory)) ||
       (!options.filters.empty() && !AppendFilters(made, options.filters)) ||
       sd_bus_message_close_container(made) < 0) {
@@ -176,7 +180,7 @@ bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string
   return true;
 }
 
-void PortalFileChooser::Finish(FileResult result) {
+void PortalFileChooser::Finish(FilesResult result) {
   if (!result_) {
     result_ = std::move(result);
   }
@@ -212,14 +216,18 @@ int PortalFileChooser::HandleResponse(sd_bus_message* message, void* data,
     return 0;
   }
   if (response != kChosen) {
-    chooser->Finish(std::nullopt);
+    chooser->Finish({});
     return 0;
   }
-  std::string path = PathOfUri(ReadUri(message));
-  if (path.empty()) {
+  std::vector<std::string> paths;
+  for (const std::string& uri : ReadUris(message)) {
+    paths.push_back(PathOfUri(uri));
+  }
+  // All or none, so that no file is left out without a word.
+  if (paths.empty() || std::ranges::contains(paths, std::string())) {
     chooser->Fail("the desktop portal gave no local file");
   } else {
-    chooser->Finish(std::move(path));
+    chooser->Finish(std::move(paths));
   }
   return 0;
 }

@@ -88,7 +88,7 @@ void Window::SetClipboard(ClipboardKind kind, std::string text) {
 void Window::RequestPaste(ClipboardKind kind) { platform_window_->RequestPaste(kind); }
 
 void Window::ShowFileDialog(const FileDialogOptions& options,
-                            std::move_only_function<void(FileResult)> done) {
+                            std::move_only_function<void(FilesResult)> done) {
   platform_.ShowFileDialog(platform_window_.get(), options, std::move(done));
 }
 

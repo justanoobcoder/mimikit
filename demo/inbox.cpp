@@ -102,7 +102,7 @@ struct Draft {
   ui::Signal<std::string> bcc{std::string()};
   ui::Signal<std::string> subject{std::string()};
   ui::Signal<std::string> text{std::string()};
-  ui::Signal<std::string> attachment{std::string()};  // The name of the file.
+  ui::Signal<std::string> attachment{std::string()};  // The names of the files.
   ui::FocusHandle to_field;
 
   void Clear() const {
@@ -588,15 +588,20 @@ ui::Element SendButton(const std::string& label, ui::Element keys, std::function
 ui::Element DraftActions(ui::App& app, const State& state, const std::function<void()>& send) {
   const Draft& draft = state.draft;
   const auto attach = [&app, attachment = draft.attachment] {
-    app.OpenFile({.title = "Attach a file"}, [attachment](const ui::FileResult& file) {
-      if (file && *file) {
-        attachment.set((*file)->substr((*file)->rfind('/') + 1));
+    app.OpenFiles({.title = "Attach files"}, [attachment](const ui::FilesResult& files) {
+      if (!files || files->empty()) {
+        return;
       }
+      std::string names;
+      for (const std::string& path : *files) {
+        names += (names.empty() ? "" : ", ") + path.substr(path.rfind('/') + 1);
+      }
+      attachment.set(names);
     });
   };
   const auto attached = [attachment = draft.attachment] {
     const std::string name = attachment.get();
-    return name.empty() ? std::string("Attach a file") : name;
+    return name.empty() ? std::string("Attach files") : name;
   };
   constexpr ui::Color kNone{.alpha = 0};
   return ui::Box(

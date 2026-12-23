@@ -329,9 +329,10 @@ app.SaveFile({.title = "Export settings", .name = "settings.json"}, [&app](const
 });
 ```
 
-`SaveFile` only gives a path and writes nothing.
+`SaveFile` only gives a path and writes nothing. `OpenFiles` lets the user choose several files and gives a list of
+paths, which is empty if the user cancelled.
 
-Both can start in a `directory` and show only some types of files:
+All can start in a `directory` and show only some types of files:
 
 ```cpp
 app.OpenFile({.title = "Import",
@@ -340,7 +341,7 @@ app.OpenFile({.title = "Import",
              ...);
 ```
 
-The system may ignore both, and the user may choose another type of file, so check what you get.
+The system may ignore these options, and the user may choose another type of file, so check what you get.
 
 ## Errors
 

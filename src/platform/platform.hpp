@@ -33,7 +33,8 @@ struct PopupOptions {
 };
 
 struct FileDialogOptions {
-  bool save = false;  // For a new file, or one to replace, instead of one that exists.
+  bool save = false;      // For a new file, or one to replace, instead of one that exists.
+  bool multiple = false;  // Lets the user choose several files that exist.
   std::string title{};
   std::string name{};       // Suggested for a file to save.
   std::string directory{};  // Where to start; empty for wherever the system likes.
@@ -156,9 +157,9 @@ class Platform {
 
   // Shows the file dialog of the system, over `parent` if it is not null, which may be destroyed
   // meanwhile. Never waits: `done` is called in a later event, once. It is destroyed without that
-  // with the platform, which also closes the dialog.
+  // with the platform, which also closes the dialog. Without `multiple` it gets at most one file.
   virtual void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
-                              std::move_only_function<void(FileResult)> done) = 0;
+                              std::move_only_function<void(FilesResult)> done) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;

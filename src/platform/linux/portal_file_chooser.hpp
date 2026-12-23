@@ -34,7 +34,7 @@ class PortalFileChooser {
   ~PortalFileChooser() = default;
 
   // Empty while the dialog is open.
-  std::optional<FileResult>& result() { return result_; }
+  std::optional<FilesResult>& result() { return result_; }
 
   // As for a SessionBus.
   pollfd poll_fd() const;
@@ -48,7 +48,7 @@ class PortalFileChooser {
 
   bool Call(const FileDialogOptions& options, const std::string& parent);
   // Only the first result counts.
-  void Finish(FileResult result);
+  void Finish(FilesResult result);
   void Fail(const std::string& reason) {
     Finish(std::unexpected(Error{"cannot show the file dialog: " + reason}));
   }
@@ -57,7 +57,7 @@ class PortalFileChooser {
   BusSlot owner_;
   BusSlot response_;
   BusSlot call_;
-  std::optional<FileResult> result_;
+  std::optional<FilesResult> result_;
 };
 
 }  // namespace mimikit

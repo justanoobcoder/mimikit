@@ -31,7 +31,7 @@ using std::chrono::milliseconds;
 
 struct Answer {
   uint32_t response = 0;
-  std::string uri{};  // Left out if empty.
+  std::vector<std::string> uris{};  // Left out if empty.
 };
 
 // The file chooser of a desktop portal, on the private bus and its own thread.
@@ -58,6 +58,10 @@ class FakePortal {
     if (option == "current_name") {
       REQUIRE(sd_bus_message_read(call, "v", "s", &text) > 0);
       value = text;
+    } else if (option == "multiple") {
+      int on = 0;
+      REQUIRE(sd_bus_message_read(call, "v", "b", &on) > 0);
+      value = std::to_string(on);
     } else if (option == "current_folder") {
       const void* bytes = nullptr;
       size_t size = 0;
@@ -120,12 +124,22 @@ class FakePortal {
                                       "org.freedesktop.portal.Request", "Response") >= 0);
     sd_bus_message_set_destination(signal, sd_bus_message_get_sender(call));
     const Answer& answer = *portal->answer_;
-    if (answer.uri.empty()) {
-      sd_bus_message_append(signal, "ua{sv}", answer.response, 0);
-    } else {
-      sd_bus_message_append(signal, "ua{sv}", answer.response, 2, "writable", "b", 1, "uris", "as",
-                            1, answer.uri.c_str());
+    sd_bus_message_append(signal, "u", answer.response);
+    sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (!answer.uris.empty()) {
+      sd_bus_message_append(signal, "{sv}", "writable", "b", 1);
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_DICT_ENTRY, "sv");
+      sd_bus_message_append(signal, "s", "uris");
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_VARIANT, "as");
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "s");
+      for (const std::string& uri : answer.uris) {
+        sd_bus_message_append(signal, "s", uri.c_str());
+      }
+      for (int i = 0; i < 3; ++i) {
+        sd_bus_message_close_container(signal);
+      }
     }
+    sd_bus_message_close_container(signal);
     sd_bus_send(sd_bus_message_get_bus(call), signal, nullptr);
     sd_bus_message_unref(signal);
     return 1;
@@ -165,14 +179,14 @@ struct App {
 
   void Show(PlatformWindow* parent, const FileDialogOptions& options = {.title = "Open"}) {
     platform->ShowFileDialog(parent, options,
-                             [this](FileResult result) { results.push_back(std::move(result)); });
+                             [this](FilesResult result) { results.push_back(std::move(result)); });
     CHECK(results.empty());
   }
 
   void RunFor(milliseconds time) const { mimikit::RunFor(*platform, time); }
   void RunUntil(const std::function<bool()>& done) const { mimikit::RunUntil(*platform, done); }
 
-  FileResult Result() {
+  FilesResult Result() {
     RunUntil([this] { return !results.empty(); });
     RunFor(milliseconds(20));
     REQUIRE(results.size() == 1);
@@ -183,7 +197,7 @@ struct App {
   testing::FakeCompositor compositor;
   std::unique_ptr<Platform> platform;
   Delegate delegate;
-  std::vector<FileResult> results;
+  std::vector<FilesResult> results;
   std::unique_ptr<PlatformWindow> window;
 };
 
@@ -200,7 +214,7 @@ TEST_CASE("the path of a file URI") {
 
 TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
   const PrivateBus bus;
-  FakePortal portal(Answer{.uri = "file:///tmp/%E1%BA%A3nh%201.json"});
+  FakePortal portal(Answer{.uris = {"file:///tmp/%E1%BA%A3nh%201.json"}});
   App app;
   std::string call;
   size_t exports = 1;
@@ -226,16 +240,27 @@ TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
     call = "OpenFile  Open";
     exports = 0;
   }
-  const FileResult result = app.Result();
+  const FilesResult result = app.Result();
   REQUIRE(result);
-  CHECK(*result == "/tmp/ảnh 1.json");
+  CHECK(*result == std::vector<std::string>{"/tmp/ảnh 1.json"});
   CHECK(portal.calls() == std::vector{call});
   CHECK(app.compositor.state().exports.size() == exports);
 }
 
+TEST_CASE("several files come in the order of the portal") {
+  const PrivateBus bus;
+  FakePortal portal(Answer{.uris = {"file:///b", "file:///a%201"}});
+  App app;
+  app.Show(nullptr, {.multiple = true, .title = "Open"});
+  const FilesResult result = app.Result();
+  REQUIRE(result);
+  CHECK(*result == std::vector<std::string>{"/b", "/a 1"});
+  CHECK(portal.calls() == std::vector<std::string>{"OpenFile  Open multiple=1"});
+}
+
 TEST_CASE("without xdg-foreign the dialog belongs to no window") {
   const PrivateBus bus;
-  FakePortal portal(Answer{.uri = "file:///a"});
+  FakePortal portal(Answer{.uris = {"file:///a"}});
   App app({.exporter = false});
   app.Show(app.window.get());
   CHECK(app.Result());
@@ -247,9 +272,9 @@ TEST_CASE("a cancelled dialog is no error") {
   const FakePortal portal(Answer{.response = 1});
   App app;
   app.Show(app.window.get());
-  const FileResult result = app.Result();
+  const FilesResult result = app.Result();
   REQUIRE(result);
-  CHECK_FALSE(*result);
+  CHECK(result->empty());
 }
 
 TEST_CASE("a dialog that cannot be shown is an error") {
@@ -272,21 +297,25 @@ TEST_CASE("a dialog that cannot be shown is an error") {
   }
   SUBCASE("a file elsewhere") {
     bus.emplace();
-    portal.emplace(Answer{.uri = "sftp://host/a"});
+    portal.emplace(Answer{.uris = {"sftp://host/a"}});
+  }
+  SUBCASE("one of several files elsewhere") {
+    bus.emplace();
+    portal.emplace(Answer{.uris = {"file:///a", "sftp://host/a"}});
   }
   SUBCASE("a title that is not UTF-8") {
     bus.emplace();
-    portal.emplace(Answer{.uri = "file:///a"});
+    portal.emplace(Answer{.uris = {"file:///a"}});
     options.title = "\xFF";
   }
   SUBCASE("a filter that is not UTF-8") {
     bus.emplace();
-    portal.emplace(Answer{.uri = "file:///a"});
+    portal.emplace(Answer{.uris = {"file:///a"}});
     options.filters = {{.name = "a", .patterns = {"\xFF"}}};
   }
   SUBCASE("a directory with a zero byte") {
     bus.emplace();
-    portal.emplace(Answer{.uri = "file:///a"});
+    portal.emplace(Answer{.uris = {"file:///a"}});
     options.directory = std::string("/a\0b", 4);
   }
   App app;
@@ -311,13 +340,13 @@ TEST_CASE("a portal or a bus that goes away ends the dialog") {
 
 TEST_CASE("a dialog outlives its window, and another one can be asked for in its answer") {
   const PrivateBus bus;
-  FakePortal portal(Answer{.uri = "file:///a"});
+  FakePortal portal(Answer{.uris = {"file:///a"}});
   App app;
   int answers = 0;
-  app.platform->ShowFileDialog(app.window.get(), {}, [&](const FileResult& first) {
+  app.platform->ShowFileDialog(app.window.get(), {}, [&](const FilesResult& first) {
     CHECK(first);
     ++answers;
-    app.platform->ShowFileDialog(nullptr, {.save = true}, [&](const FileResult& second) {
+    app.platform->ShowFileDialog(nullptr, {.save = true}, [&](const FilesResult& second) {
       CHECK(second);
       ++answers;
     });
@@ -333,7 +362,7 @@ TEST_CASE("an open dialog goes with the platform, without an answer") {
   App app;
   const auto held = std::make_shared<int>();
   app.platform->ShowFileDialog(app.window.get(), {},
-                               [held](const FileResult& /*result*/) { FAIL_CHECK("answered"); });
+                               [held](const FilesResult& /*result*/) { FAIL_CHECK("answered"); });
   app.RunUntil([&] { return !portal.calls().empty(); });
   app.window.reset();
   app.platform.reset();

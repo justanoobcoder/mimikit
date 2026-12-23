@@ -148,6 +148,9 @@ struct WindowOptions {
 // cancelled, or why there was none.
 using FileResult = std::expected<std::optional<std::string>, Error>;
 
+// As FileResult, for a dialog that takes several files. Empty if it was cancelled.
+using FilesResult = std::expected<std::vector<std::string>, Error>;
+
 // A kind of file that the user can pick in a file dialog, which then shows only such files:
 //
 //   {.name = "Pictures", .patterns = {"*.png", "*.jpg"}}
@@ -263,6 +266,9 @@ class App {
   //     }
   //   });
   void OpenFile(OpenFileOptions options, std::move_only_function<void(FileResult)> done);
+
+  // As OpenFile, to choose one or more files.
+  void OpenFiles(OpenFileOptions options, std::move_only_function<void(FilesResult)> done);
 
   // As OpenFile, to choose where to save a file. It creates none. It may name a file that exists,
   // which the dialog usually has asked about: writing replaces it.

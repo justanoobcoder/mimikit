@@ -168,10 +168,10 @@ TEST_CASE("a file dialog belongs to the window that was used last, and answers i
   Fixture f;
   f.Open();
   f.Open();
-  const auto show = [&f](std::move_only_function<void(FileResult)> done) {
+  const auto show = [&f](std::move_only_function<void(FilesResult)> done) {
     f.app->ShowFileDialog({.save = true, .title = "Save", .name = "a"}, std::move(done));
   };
-  show([](const FileResult& /*result*/) {});
+  show([](const FilesResult& /*result*/) {});
   CHECK(f.platform->file_dialogs[0].parent == nullptr);
   CHECK(f.platform->file_dialogs[0].options.save);
   CHECK(f.platform->file_dialogs[0].options.name == "a");
@@ -184,9 +184,9 @@ TEST_CASE("a file dialog belongs to the window that was used last, and answers i
     static_cast<void>(value.get());
     ++runs;
   });
-  show([value](const FileResult& result) {
+  show([value](const FilesResult& result) {
     REQUIRE(result);
-    CHECK(*result == "/a");
+    CHECK(*result == std::vector<std::string>{"/a"});
     value.set(1);
     value.set(2);
   });
@@ -194,14 +194,14 @@ TEST_CASE("a file dialog belongs to the window that was used last, and answers i
   f.Show(0);
   f.platform->delegate(0).OnPointer(
     {.action = PointerAction::kPress, .button = PointerButton::kPrimary});
-  show([](const FileResult& /*result*/) {});
+  show([](const FilesResult& /*result*/) {});
   CHECK(f.platform->file_dialogs[2].parent == f.platform->window(0));
-  f.platform->file_dialogs[1].done("/a");
+  f.platform->file_dialogs[1].done(std::vector<std::string>{"/a"});
   CHECK(runs == 2);
 
   f.platform->delegate(0).OnCloseRequested();
   CHECK(f.app->Run() == EXIT_SUCCESS);
-  show([](const FileResult& /*result*/) {});
+  show([](const FilesResult& /*result*/) {});
   CHECK(f.platform->file_dialogs[3].parent == nullptr);
 }
 

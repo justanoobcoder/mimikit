@@ -73,7 +73,8 @@ struct Probed {
   explicit Probed(float width = 0, float height = 0)
       : Probed(std::make_unique<Probe>(Size{.width = width, .height = height})) {}
   explicit Probed(Element child) : Probed(std::make_unique<Probe>(std::move(child))) {}
-  explicit Probed(std::unique_ptr<Probe> widget) : probe(widget.get()), element(std::move(widget)) {}
+  explicit Probed(std::unique_ptr<Probe> widget)
+      : probe(widget.get()), element(std::move(widget)) {}
 
   Probe* probe;
   Element element;

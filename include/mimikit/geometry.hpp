@@ -29,6 +29,19 @@ struct Rect {
   bool operator==(const Rect&) const = default;
 };
 
+// The space inside of each edge of something.
+struct Insets {
+  float left = 0;
+  float top = 0;
+  float right = 0;
+  float bottom = 0;
+
+  // Returns the same space on every side.
+  static constexpr Insets All(float space) { return {space, space, space, space}; }
+
+  bool operator==(const Insets&) const = default;
+};
+
 // Returns whether `rect` covers no area.
 bool IsEmpty(const Rect& rect);
 

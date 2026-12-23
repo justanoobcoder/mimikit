@@ -94,6 +94,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Strokes that share an end overlap there**, so a translucent tick is darker at its joint. Joined lines would need a
   path of their own.
 
+- **A `Box` does not cut off its child at the round corners.** Clips are rectangles; round ones would need the shaders to
+  know the corners. Its padding keeps the child away from them.
+
 ## Images
 
 - **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.

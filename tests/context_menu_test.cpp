@@ -174,8 +174,8 @@ TEST_CASE("a key that opens no menu goes on as before") {
 TEST_CASE("the innermost menu with items opens") {
   std::vector<MenuItem> inner{{.label = "inner"}};
   TestWindow window(ContextMenu(
-    Column({.align = Align::kStart}, ContextMenu(Probed(50, 20).element, [&inner] { return inner; }),
-           Probed(50, 20).element),
+    Column({.align = Align::kStart},
+           ContextMenu(Probed(50, 20).element, [&inner] { return inner; }), Probed(50, 20).element),
     [] { return std::vector<MenuItem>{{.label = "outer"}, {.label = "outer"}}; }));
   window.root.OnFocusChange(true);
   window.Paint(300, 200);

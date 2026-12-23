@@ -557,7 +557,8 @@ TEST_CASE("Undo by key takes back a word that an input method corrected") {
 }
 
 TEST_CASE("The caret is where the text is right after an edit, also in a scrolled Scroll") {
-  TestWindow window(Scroll(Column({}, Probed(10, 100).element, TextField({}), Probed(10, 300).element)));
+  TestWindow window(
+    Scroll(Column({}, Probed(10, 100).element, TextField({}), Probed(10, 300).element)));
   window.root.OnFocusChange(true);
   window.Paint();
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 60}});

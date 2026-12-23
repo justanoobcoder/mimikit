@@ -673,14 +673,14 @@ TEST_CASE("a row without a menu leaves the request to the menu around the list")
   int asked = 0;
   std::vector<int> items = Range(10);
   const Selection selected{std::nullopt};
-  TestWindow window(
-    ContextMenu(ListView(
-                  items, [](int item) { return item; },
-                  [](const Signal<int>&) { return Probed(10, 30).element; }, {.selected = selected}),
-                [&asked] {
-                  ++asked;
-                  return std::vector<MenuItem>{{.label = "new"}};
-                }));
+  TestWindow window(ContextMenu(
+    ListView(
+      items, [](int item) { return item; },
+      [](const Signal<int>&) { return Probed(10, 30).element; }, {.selected = selected}),
+    [&asked] {
+      ++asked;
+      return std::vector<MenuItem>{{.label = "new"}};
+    }));
   window.root.OnFocusChange(true);
   window.Paint();
   Send(window, PointerAction::kPress, 10, 40, PointerButton::kSecondary);
@@ -695,11 +695,11 @@ TEST_CASE("a row without a menu leaves the request to the menu around the list")
 
 TEST_CASE("a menu around a list without a selected row opens at the corner of the list") {
   std::vector<int> items = Range(10);
-  TestWindow window(ContextMenu(
-    ListView(
-      items, [](int item) { return item; }, [](const Signal<int>&) { return Probed(10, 30).element; },
-      {.selected = Selection{std::nullopt}}),
-    [] { return std::vector<MenuItem>{{.label = "new"}}; }));
+  TestWindow window(ContextMenu(ListView(
+                                  items, [](int item) { return item; },
+                                  [](const Signal<int>&) { return Probed(10, 30).element; },
+                                  {.selected = Selection{std::nullopt}}),
+                                [] { return std::vector<MenuItem>{{.label = "new"}}; }));
   window.root.OnFocusChange(true);
   window.Paint();
   Down(window, Key::kTab);

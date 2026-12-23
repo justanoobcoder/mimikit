@@ -131,6 +131,9 @@ their own size. Without a bound on the length, the container reports one that gi
 size when shared by factor, because it is arranged in a bounded length afterwards. Children that do not fit reach past
 the end, and nothing clips them but a `Scroll` around them.
 
+A `Box` with a fixed side reports that length, and keeps it when its place is larger: it draws and arranges its child in
+the top left part of its bounds. Its smallest width is the fixed one too.
+
 A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can do
 with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of lines
 the ellipsis; a column the widest of its children, a row all of them side by side; a text field, a `Select`, a slider

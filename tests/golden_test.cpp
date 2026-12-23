@@ -36,6 +36,7 @@ constexpr int kTolerance = 2;
 constexpr Size kSize{.width = 240, .height = 88};
 constexpr Size kToggles{.width = 344, .height = 168};
 constexpr Size kRanges{.width = 200, .height = 136};
+constexpr Size kCard{.width = 260, .height = 120};
 constexpr Size kTips{.width = 336, .height = 104};
 
 // Draws `text` in black on white, wrapped to the frame.
@@ -254,6 +255,37 @@ TEST_CASE("decomposed Vietnamese looks the same as composed") {
   const Snapshot composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
   const Snapshot decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
   CHECK(composed.rgba == decomposed.rgba);
+}
+
+// A sidebar, and a card with a line between its settings.
+TEST_CASE("cards match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const auto setting = [](std::string name, bool on) {
+    return Box({.padding = {.left = 12, .top = 8, .right = 8, .bottom = 8}},
+               Row({.gap = 8, .align = Align::kCenter},
+                   Grow(Column({}, Text(std::move(name)),
+                               Text("Mô tả", {.size = 11, .color = ThemeColor::kSecondaryText}))),
+                   Switch({.on = Signal(on)})));
+  };
+  TestWindow window(Row(
+    {}, Box({.fill = ThemeColor::kSidebar, .padding = Insets::All(8), .width = 60}, Text("Trang")),
+    Grow(
+      Column({.padding = 8},
+             Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10},
+                 Column({}, setting("Gõ tắt", true), Separator(), setting("Chính tả", false)))))));
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kCard.width, kCard.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kCard.width * scale)),
+                          static_cast<uint32_t>(std::lround(kCard.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("card-") + theme + suffix);
+    }
+  }
 }
 
 // A menu button, and the tooltip of a button, which is drawn over what is below it.

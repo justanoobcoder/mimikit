@@ -532,6 +532,33 @@ Element Row(FlexOptions options, Children... children) {
 // element.
 Element Grow(Element element, float factor = 1);
 
+struct BoxOptions {
+  // The color behind the child, and that of a thin line around the box, drawn over the padding. A
+  // Color or a ThemeColor, or a function that gives one. Without them, nothing is drawn.
+  std::optional<Prop<ThemedColor>> fill{};
+  std::optional<Prop<ThemedColor>> border{};
+  // Of the corners. The child is not cut off at them, so give it some padding.
+  float radius = 0;
+  // The space around the child.
+  Insets padding{};
+  // The size of the box, padding included. Without them it is as large as the child needs.
+  std::optional<float> width{};
+  std::optional<float> height{};
+};
+
+// One child with a background, a border, space around it or a fixed size; a Column or a Row in it
+// holds more. The child fills the box. A fixed side is kept: a Row that is short of room does not
+// shrink it, and a Column or a Row that stretches the box leaves the rest of its place empty.
+//
+//   ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 10,
+//            .padding = ui::Insets::All(16)},
+//           ui::Text("A card"))
+//   ui::Box({.width = 90}, ui::TextField({.value = delay}))
+Element Box(BoxOptions options, Element child);
+
+// A thin line across a Column that stretches its children, which is the default.
+Element Separator();
+
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator

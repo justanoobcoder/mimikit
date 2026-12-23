@@ -14,6 +14,8 @@ inline constexpr float kButtonPaddingY = 6;
 inline constexpr float kIconSize = 16;
 inline constexpr float kIconGap = 6;
 
+inline constexpr float kBoxBorderWidth = 1;
+
 inline constexpr float kFieldRadius = 6;
 inline constexpr float kFieldBorderWidth = 1;
 // Around the text.
@@ -60,7 +62,8 @@ inline constexpr float kScrollbarHitWidth = 12;    // Of the strip that takes th
 inline constexpr float kOptionPadding = 6;
 inline constexpr float kPopupPadding = 4;
 inline constexpr float kPopupMaxHeight = 300;
-// Of a context menu, and of the line between its groups with the space around it.
+// Of a context menu, and of the line between its groups with the space around it. A Separator is as
+// thick.
 inline constexpr float kMenuMinWidth = 120;
 inline constexpr float kMenuMaxWidth = 320;
 inline constexpr float kSeparatorHeight = 9;

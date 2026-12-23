@@ -128,8 +128,8 @@ TEST_CASE("an image without a size takes that of the image, and keeps its shape 
 }
 
 TEST_CASE("an image without a size is found under an If, in a Scroll that is scrolled") {
-  TestWindow window(Scroll(
-    Column({}, Probed(10, 300).element, If(true, [] { return Image(Wide()); }), Probed(10, 10).element)));
+  TestWindow window(Scroll(Column({}, Probed(10, 300).element,
+                                  If(true, [] { return Image(Wide()); }), Probed(10, 10).element)));
   window.Paint();
   CHECK(window.host.jobs.empty());
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});

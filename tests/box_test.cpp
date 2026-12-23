@@ -1,0 +1,123 @@
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/style.hpp"
+#include "ui/theme.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+std::vector<RoundedRect> Rects(const Frame& frame) {
+  std::vector<RoundedRect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      rects.push_back(*rect);
+    }
+  }
+  return rects;
+}
+
+TEST_CASE("a box puts its padding around the child, which fills it") {
+  Probed child(10, 20);
+  Probed below(5, 5);
+  const Probe* inner = child.probe;
+  const Probe* after = below.probe;
+  TestWindow window(Column(
+    {}, Box({.padding = {.left = 1, .top = 2, .right = 3, .bottom = 4}}, std::move(child.element)),
+    std::move(below.element)));
+  window.Paint();
+  CHECK(inner->bounds() == Rect{1, 2, 196, 20});
+  CHECK(after->bounds().y == 26);
+}
+
+TEST_CASE("a fixed side of a box is neither stretched nor shrunk") {
+  Probed child(10, 20);
+  Probed rest(300, 20);
+  const Probe* inner = child.probe;
+  const Probe* after = rest.probe;
+  SUBCASE("in a row that is too narrow and stretches") {
+    TestWindow window(
+      Row({}, Box({.width = 90, .height = 30}, std::move(child.element)), std::move(rest.element)));
+    window.Paint();
+    CHECK(inner->bounds() == Rect{0, 0, 90, 30});
+    CHECK(after->bounds().x == 90);
+  }
+  SUBCASE("in a column that stretches") {
+    TestWindow window(Column({}, Box({.width = 90, .height = 30}, std::move(child.element)),
+                             std::move(rest.element)));
+    window.Paint();
+    CHECK(inner->bounds() == Rect{0, 0, 90, 30});
+    CHECK(after->bounds().y == 30);
+  }
+}
+
+TEST_CASE("a box makes controls narrower or wider than they are by themselves") {
+  for (const float width : {180.0F, 260.0F}) {
+    TestWindow window(
+      Row({}, Box({.width = width}, Select({.items = std::vector<std::string>{}}))));
+    const std::vector<RoundedRect> rects = Rects(window.Paint(400, 100));
+    REQUIRE(!rects.empty());
+    CHECK(rects[0].rect.width == width);
+  }
+}
+
+TEST_CASE("text in a box of a fixed width wraps inside its padding") {
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  const std::string words = "one two three four five six";
+  TestWindow window(Column({}, Box({.padding = Insets::All(10), .width = 100}, Text(words)),
+                           std::move(below.element)));
+  window.Paint();
+  CHECK(after->bounds().y == TextSize(words, 80).height + 20);
+}
+
+TEST_CASE("a box draws its colors, and another one only paints") {
+  const Signal<bool> chosen{false};
+  Probed child(10, 20);
+  const Probe* inner = child.probe;
+  TestWindow window(Box({.fill = [chosen] -> ThemedColor {
+                           return chosen.get() ? ThemeColor::kAccent : ThemeColor::kCard;
+                         },
+                         .border = kRed,
+                         .radius = 7},
+                        std::move(child.element)));
+  const RoundedRect before = Rects(window.Paint())[0];
+  CHECK(before.rect == Rect{0, 0, 200, 100});
+  CHECK(before.radius == 7);
+  CHECK(before.fill == kLightTheme.card);
+  CHECK(before.border_width == style::kBoxBorderWidth);
+  CHECK(before.border_color == kRed);
+
+  const int measures = inner->measures();
+  chosen.set(true);
+  CHECK(window.host.invalidations == 1);
+  CHECK(Rects(window.Paint())[0].fill == kLightTheme.accent);
+  CHECK(inner->measures() == measures);
+}
+
+TEST_CASE("a box without colors draws nothing itself") {
+  TestWindow window(Box({.padding = Insets::All(4)}, Text("a")));
+  CHECK(Rects(window.Paint()).empty());
+}
+
+TEST_CASE("separators cross the column, and are equally thick at any place") {
+  Probed first(10, 20.5F);
+  Probed second(10, 7.3F);
+  TestWindow window(
+    Column({}, std::move(first.element), Separator(), std::move(second.element), Separator()));
+  const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100, 1.25F));
+  REQUIRE(rects.size() == 4);
+  CHECK(rects[1].rect.width == 200);
+  CHECK(rects[1].fill == kLightTheme.border);
+  CHECK(rects[1].rect.height == doctest::Approx(0.8));
+  CHECK(rects[3].rect.height == doctest::Approx(0.8));
+}
+
+}  // namespace
+}  // namespace mimikit

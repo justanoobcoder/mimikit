@@ -732,10 +732,13 @@ enum class GradientDirection : uint8_t {
 };
 
 struct BoxOptions {
-  // The color behind the child, and that of a thin line around the box, drawn over the padding. A
-  // Color or a ThemeColor, or what gives one, as for a Text. Without them, nothing is drawn.
+  // The color behind the child, and that of a line around the box. A Color or a ThemeColor, or what
+  // gives one, as for a Text. Without them, nothing is drawn.
   std::optional<Prop<ThemedColor>> fill{};
   std::optional<Prop<ThemedColor>> border{};
+  // How wide the line of `border` is. It is drawn inside the box, below the child, and takes no
+  // room of its own: give the box at least as much padding to keep the child off a wide one.
+  float border_width = 1;
   // With `fill`, the color goes evenly from `fill` at the top of the box to this one at the bottom,
   // or from the left to the right. Without `fill` it does nothing.
   std::optional<Prop<ThemedColor>> fill_end{};

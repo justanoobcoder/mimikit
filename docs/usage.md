@@ -313,6 +313,9 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
                    ui::Box({.padding = ui::Insets::All(12)}, ui::Text("Second"))));
 ```
 
+The border is 1 wide, or as wide as `.border_width` says. It is drawn inside the box and takes no room, so a wide one
+needs at least as much padding.
+
 A fixed width lines up the columns of a table, and makes a control narrower than it is by itself:
 
 ```cpp

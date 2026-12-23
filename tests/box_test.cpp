@@ -6,7 +6,6 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui_test.hpp"
 
@@ -102,7 +101,7 @@ TEST_CASE("a box draws its colors, and another one only paints") {
   CHECK(before.rect == Rect{0, 0, 200, 100});
   CHECK(before.radius == 7);
   CHECK(before.fill == kLightTheme.card);
-  CHECK(before.border_width == style::kBoxBorderWidth);
+  CHECK(before.border_width == 1);
   CHECK(before.border_color == kRed);
 
   const int measures = inner->measures();
@@ -110,6 +109,15 @@ TEST_CASE("a box draws its colors, and another one only paints") {
   CHECK(window.host.invalidations == 1);
   CHECK(Rects(window.Paint())[0].fill == kLightTheme.accent);
   CHECK(inner->measures() == measures);
+}
+
+TEST_CASE("the border of a box may be wider, and takes no room") {
+  Probed child(10, 20);
+  const Probe* inner = child.probe;
+  TestWindow window(
+    Box({.border = kRed, .border_width = 3, .padding = Insets::All(5)}, std::move(child.element)));
+  CHECK(Rects(window.Paint()).at(0).border_width == 3);
+  CHECK(inner->bounds() == Rect{5, 5, 190, 90});
 }
 
 TEST_CASE("a box with an end color hands both on, and follows them and the theme") {

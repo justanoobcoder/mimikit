@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <utility>
 
 #include "mimikit/signal.hpp"
@@ -15,6 +16,11 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
       dark_([scheme = options_.color_scheme, system = system_dark_] {
         const ColorScheme chosen = scheme.get();
         return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
+      }),
+      theme_([dark = dark_, accent = options_.accent] {
+        const Theme& theme = dark.get() ? kDarkTheme : kLightTheme;
+        const std::optional<Color> own = accent.get();
+        return own ? WithAccent(theme, *own) : theme;
       }),
       platform_(std::move(platform)),
       workers_(*platform_),
@@ -32,7 +38,7 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
   render_thread_->WatchWarnings(
     [this](const Error& warning) { Post([this, warning] { options_.on_warning(warning); }); });
   theme_effect_.emplace([this] {
-    const Theme& chosen = dark_.get() ? kDarkTheme : kLightTheme;
+    const Theme chosen = theme_.get();
     for (auto& [id, window] : windows_) {
       window.root->set_theme(chosen);
     }
@@ -58,7 +64,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     Report(window.error());
     return;
   }
-  root->set_theme(theme());
+  root->set_theme(theme_.Peek());
   root->set_text_menu(options_.text_menu);
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
@@ -242,7 +248,7 @@ void AppCore::OpenPopup(uint64_t parent, const PopupOptions& options, Element co
   popup_ = id;
   popup_parent_ = parent;
   popup_exists_ = true;
-  root->set_theme(theme());
+  root->set_theme(theme_.Peek());
   root->set_popup();
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});

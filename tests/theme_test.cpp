@@ -56,6 +56,26 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
   CHECK(Contrast(kDarkTheme.placeholder, kDarkTheme.field) >= 4.5F);
 }
 
+TEST_CASE("text is readable on what an accent of the app colors") {
+  for (const Color accent :
+       {Color{.red = 0.38F, .green = 0.8F, .blue = 1}, kRed, Color{}, Color{1, 1, 1},
+        Color{1, 1, 0}, Color{0, 0, 0.5F}, Color{0.46F, 0.46F, 0.46F}}) {
+    CAPTURE(accent.red);
+    CAPTURE(accent.blue);
+    for (const Theme& base : {kLightTheme, kDarkTheme}) {
+      const Theme theme = WithAccent(base, accent);
+      CHECK(theme.accent == accent);
+      for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
+        CHECK(Contrast(theme.on_accent, fill) >= 4.5F);
+      }
+      CHECK(Contrast(theme.text, theme.selection) >= 4.5F);
+      CHECK(Contrast(theme.text, theme.selected_row) >= 4.5F);
+      CHECK(theme.background == base.background);
+    }
+  }
+  CHECK(WithAccent(kLightTheme, {.red = 1, .alpha = 0.2F}).accent == kRed);
+}
+
 std::vector<Color> Fills(const Frame& frame) {
   std::vector<Color> fills;
   for (const FrameItem& item : frame.items) {

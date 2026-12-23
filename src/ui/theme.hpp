@@ -101,6 +101,12 @@ inline constexpr Theme kDarkTheme{
   .border = {.red = 0.24F, .green = 0.24F, .blue = 0.26F},
 };
 
+// Returns the color `part` of the way from `from` to `to`.
+Color Mix(Color from, Color to, float part);
+
+// Returns `theme` with `accent` in place of its own, and the colors that go with it.
+Theme WithAccent(Theme theme, Color accent);
+
 // Returns what `color` is in `theme`.
 Color Resolve(const Theme& theme, const ThemedColor& color);
 

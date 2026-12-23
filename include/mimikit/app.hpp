@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "mimikit/color.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -108,6 +109,10 @@ struct AppOptions {
   std::function<void(const Error&)> on_warning{};
   // Of all windows. A signal, computed or function is followed.
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
+  // The color of what is on, selected, focused or most important, in both schemes: ThemeColor::
+  // kAccent. What is drawn on it becomes black or white. Its alpha is ignored. Without it, the
+  // accent is blue.
+  Prop<std::optional<Color>> accent{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
 };

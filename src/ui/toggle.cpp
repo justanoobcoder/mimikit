@@ -13,6 +13,7 @@
 #include "ui/follow.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/transition.hpp"
 #include "ui/widget.hpp"
 
@@ -21,14 +22,6 @@ namespace {
 
 // How long the knob of a switch takes from one side to the other.
 constexpr std::chrono::milliseconds kSlideTime{120};
-
-// Returns the color `part` of the way from `from` to `to`.
-Color Mix(Color from, Color to, float part) {
-  return {.red = std::lerp(from.red, to.red, part),
-          .green = std::lerp(from.green, to.green, part),
-          .blue = std::lerp(from.blue, to.blue, part),
-          .alpha = std::lerp(from.alpha, to.alpha, part)};
-}
 
 class ToggleWidget : public Pressable {
  public:

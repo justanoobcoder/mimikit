@@ -97,12 +97,11 @@ class AppCore {
   void CloseSoon(uint64_t id);
   void Close(uint64_t id);
   void Report(const Error& error);
-  // Of all windows, by `dark_`.
-  const Theme& theme() const { return dark_.Peek() ? kDarkTheme : kLightTheme; }
 
   AppOptions options_;
   Signal<bool> system_dark_{false};  // What the platform last said.
   Computed<bool> dark_;
+  Computed<Theme> theme_;  // Of all windows.
   bool failed_ = false;
   bool running_ = false;             // In the platform's Run.
   bool quit_ = false;                // Quit was called since the last Run returned.

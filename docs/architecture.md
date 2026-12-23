@@ -330,8 +330,9 @@ looks it up in `Paint`. One without a color from the app takes `Painter::text_co
 around it sets another, as a disabled `Button` does.
 
 `AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,
-which is light until it says anything. That `Computed` is `App::dark`. An effect on it gives each window its theme, and a
-window that is opened gets it before its first frame.
+which is light until it says anything. That `Computed` is `App::dark`. Another one makes the theme from it and
+`AppOptions::accent`: `WithAccent` derives the colors that go with an accent. An effect on that gives each window its
+theme, and a window that is opened gets it before its first frame.
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a
 scale such as 1.25 and rectangles that share an edge still do. It leaves the origins of text to the renderer.

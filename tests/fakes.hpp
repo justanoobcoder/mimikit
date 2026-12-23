@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "app/render_thread.hpp"
@@ -182,6 +183,7 @@ class FakePlatform final : public Platform {
 struct DrawLog {
   std::vector<PixelSize> sizes;
   std::vector<Color> backgrounds;
+  std::vector<Color> fills;  // Of the first rectangle of each frame that starts with one.
   std::vector<std::thread::id> threads;
   bool fail = false;
   std::vector<Error> warnings;  // Of the next frame. Set before it is submitted.
@@ -203,6 +205,11 @@ class FakeTarget final : public RenderTarget {
     }
     log_->sizes.push_back(frame.pixel_size);
     log_->backgrounds.push_back(frame.background);
+    if (!frame.items.empty()) {
+      if (const auto* rect = std::get_if<RoundedRect>(&frame.items.front())) {
+        log_->fills.push_back(rect->fill);
+      }
+    }
     before_present();
     return {};
   }

@@ -37,7 +37,8 @@ enum class Broken : uint8_t { kNothing, kRenderer, kFonts };
 
 struct Fixture {
   explicit Fixture(Broken broken = Broken::kNothing,
-                   Prop<ColorScheme> scheme = ColorScheme::kSystem) {
+                   Prop<ColorScheme> scheme = ColorScheme::kSystem,
+                   Prop<std::optional<Color>> accent = {}) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken] -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -59,7 +60,8 @@ struct Fixture {
                      warnings.push_back(warning.message);
                      warned_on = std::this_thread::get_id();
                    },
-                 .color_scheme = std::move(scheme)});
+                 .color_scheme = std::move(scheme),
+                 .accent = std::move(accent)});
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
@@ -516,6 +518,25 @@ TEST_CASE("a forced color scheme ignores the system") {
     CHECK(f.Frames() == 1);
     CHECK(f.app->dark().Peek() == dark);
   }
+}
+
+TEST_CASE("an accent of the app is followed, in both color schemes") {
+  const Signal<ColorScheme> scheme(ColorScheme::kLight);
+  const Signal<std::optional<Color>> accent(Color{.red = 1});
+  const Fixture f(Broken::kNothing, scheme, accent);
+  f.Open([] { return Box({.fill = ThemeColor::kAccent}, Text("")); });
+  f.Show(0);
+  CHECK(f.Background(0) == kLightTheme.background);
+  CHECK(f.log.fills.back() == Color{.red = 1});
+  accent.set(Color{.green = 1});
+  CHECK(f.Background(0) == kLightTheme.background);
+  CHECK(f.log.fills.back() == Color{.green = 1});
+  scheme.set(ColorScheme::kDark);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == Color{.green = 1});
+  accent.set(std::nullopt);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == kDarkTheme.accent);
 }
 
 TEST_CASE("a color scheme that the app changes is followed") {

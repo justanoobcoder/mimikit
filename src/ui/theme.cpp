@@ -1,10 +1,50 @@
 #include "ui/theme.hpp"
 
+#include <cmath>
 #include <variant>
 
 #include "mimikit/color.hpp"
 
 namespace mimikit {
+namespace {
+
+constexpr Color kBlack{};
+constexpr Color kWhite{.red = 1, .green = 1, .blue = 1};
+
+// The relative luminance of WCAG 2.
+float Luminance(Color color) {
+  const auto linear = [](float value) {
+    return value <= 0.04045F ? value / 12.92F : std::pow((value + 0.055F) / 1.055F, 2.4F);
+  };
+  return (0.2126F * linear(color.red)) + (0.7152F * linear(color.green)) +
+         (0.0722F * linear(color.blue));
+}
+
+}  // namespace
+
+Color Mix(Color from, Color to, float part) {
+  return {.red = std::lerp(from.red, to.red, part),
+          .green = std::lerp(from.green, to.green, part),
+          .blue = std::lerp(from.blue, to.blue, part),
+          .alpha = std::lerp(from.alpha, to.alpha, part)};
+}
+
+Theme WithAccent(Theme theme, Color accent) {
+  // Below this luminance, white has more contrast to a color than black.
+  constexpr float kMiddle = 0.179F;
+
+  accent.alpha = 1;
+  const bool light = Luminance(accent) > kMiddle;
+  theme.accent = accent;
+  // Away from the color on it, so that this one stays readable.
+  theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, 0.12F);
+  theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, 0.3F);
+  theme.on_accent = light ? kBlack : kWhite;
+  theme.ring = accent;
+  theme.selection = Mix(theme.field, accent, 0.3F);
+  theme.selected_row = Mix(theme.background, accent, 0.25F);
+  return theme;
+}
 
 Color Resolve(const Theme& theme, const ThemedColor& color) {
   if (const Color* own = std::get_if<Color>(&color.value())) {

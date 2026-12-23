@@ -257,13 +257,13 @@ Measured at milestone 4, with a debug build: clean build of the library 7.9 s; r
 window with a focused text field used no CPU and sent no request in 4 s. Its peak memory was that of `demo/hello`. The input method
 typed correctly in all four of its modes (Preedit, Forward, Virtkey, Surrounding), at scale 1 and 1.25.
 
-Measured at milestone 5, with a debug build: clean build of the library 9.4 s; rebuilding `demo/form` 1.5 s with linking.
-`demo/settings` takes 2.6 s, over the budget: each of its two `ListView`s costs about 0.5 s of templates, which other
-containers for the rows did not lower. A `ListView` of 100,000 rows (release build) took 4 to 6 ms for its first frame and
-under 0.02 ms for each frame while scrolling. Asking the desktop for its color scheme took 5 ms, which the first window
-waits for, and libsystemd and the theme 1.7 MiB of memory. An open popup cost under 1 MiB, and 20 more left nothing
-behind. An idle window with every widget used no CPU and sent no request in 3 s. The input method typed correctly in all four modes
-also when a popup or a dialog opened in the middle of a word.
+Measured at milestone 5, with a debug build: clean build of the library 9.4 s; rebuilding `demo/form` 1.5 s with
+linking. `demo/settings` takes 2.6 s, over the budget: each of its two `ListView`s costs about 0.5 s of templates, which
+other containers for the rows did not lower at the time. A `ListView` of 100,000 rows (release build) took 4 to 6 ms for
+its first frame and under 0.02 ms for each frame while scrolling. Asking the desktop for its color scheme took 5 ms,
+which the first window waits for, and libsystemd and the theme 1.7 MiB of memory. An open popup cost under 1 MiB, and 20
+more left nothing behind. An idle window with every widget used no CPU and sent no request in 3 s. The input method typed correctly
+in all four modes also when a popup or a dialog opened in the middle of a word.
 
 Measured at milestone 6, with a debug build: clean build of the library 10.3 s; rebuilding `demo/form` 1.5 s with
 linking, and `demo/hello`, which includes every public header, 1.9 s. `demo/files` takes 2.8 s, over the budget like

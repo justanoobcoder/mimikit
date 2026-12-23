@@ -679,7 +679,7 @@ Element If(Prop<bool> condition, std::function<Element()> builder);
 // Shows a row for each item of a list. `items` is a std::vector<T>, or a signal, computed, Prop or
 // function that gives one and that the widget follows. `key(const T&)` returns what tells an item
 // apart from the others: a value, not a reference into the item, that has == and std::hash.
-// `builder(Signal<T>)` returns the Element of one row.
+// `builder(Signal<T>)` returns the Element of one row, whose lambdas capture the signal by value.
 //
 // A row lives as long as its key is in the list. It moves with its key, keeping its state and the
 // focus, and when its item changes its signal is set, without building it again. (If T has no ==,

@@ -307,6 +307,26 @@ TEST_CASE("a menu is as wide as its longest label within limits, and a long one 
   CHECK(f.chosen == std::vector<std::string>{"last"});
 }
 
+TEST_CASE("a menu shows the shortcuts of its items at its end, in room of their own") {
+  Fixture f;
+  f.items = {f.Item("Copy the name"), f.Item("Paste")};
+  f.items[0].shortcut = Shortcut{.control = true, .key = "c"};
+  f.items[1].shortcut = Shortcut{.key = "F5"};
+  f.items[1].disabled = true;
+  TestWindow& popup = f.Open();
+  const Size size = f.window.host.popups.back().size;
+  constexpr float kEdge = style::kOptionPadding + style::kPopupPadding;
+  CHECK(size.width == doctest::Approx(TextSize("Copy the name").width + style::kMenuShortcutGap +
+                                      TextSize("Ctrl + C").width + (2 * kEdge))
+                        .epsilon(0.02));
+  const std::vector<GlyphRun> runs = Runs(popup.Paint(size.width, size.height));
+  REQUIRE(runs.size() == 4);
+  CHECK(runs[1].color == kLightTheme.secondary_text);
+  CHECK(runs[1].origin.x + TextSize("Ctrl + C").width ==
+        doctest::Approx(size.width - kEdge).epsilon(0.02));
+  CHECK(runs[3].color == kLightTheme.disabled_text);
+}
+
 TEST_CASE("nothing runs for a menu whose widget has gone") {
   Fixture f;
   TestWindow& popup = f.Open();

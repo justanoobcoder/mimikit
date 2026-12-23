@@ -80,6 +80,7 @@ inline constexpr float kPopupMaxHeight = 300;
 inline constexpr float kMenuMinWidth = 120;
 inline constexpr float kMenuMaxWidth = 320;
 inline constexpr float kSeparatorHeight = 9;
+inline constexpr float kMenuShortcutGap = 24;  // At least, between a label and its shortcut.
 inline constexpr float kSeparatorWidth = 1;
 // Half of the width of the arrow of a Select or a MenuButton, and its height.
 inline constexpr float kArrowSize = 4;

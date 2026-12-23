@@ -257,6 +257,9 @@ ui::ContextMenu(ui::Text(name), [name] {
 });
 ```
 
+`.shortcut = {{.control = true, .key = "c"}}` shows the keys beside the label. They only work if the window has that
+shortcut too.
+
 For a menu on each row of a `ListView`, return a `ContextMenu` from the builder of the row.
 
 A `Tooltip` appears when the pointer rests on a widget. Give one to each button that only has an icon:

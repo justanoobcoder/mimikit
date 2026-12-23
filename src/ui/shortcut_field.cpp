@@ -7,6 +7,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/pressable.hpp"
+#include "ui/shortcut_label.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -15,29 +16,6 @@ namespace mimikit {
 namespace {
 
 constexpr int kTextWeight = 600;
-
-// The name of a key on a label: "K", "F5", "Space".
-std::string KeyName(const std::string& key) {
-  if (key == " ") {
-    return "Space";
-  }
-  if (key.size() == 1 && key[0] >= 'a' && key[0] <= 'z') {
-    return {static_cast<char>(key[0] - 'a' + 'A')};
-  }
-  return key;
-}
-
-std::string Label(const Shortcut& shortcut) {
-  std::string label;
-  for (const auto& [held, name] :
-       {std::pair{shortcut.control, "Ctrl + "}, std::pair{shortcut.alt, "Alt + "},
-        std::pair{shortcut.shift, "Shift + "}, std::pair{shortcut.super, "Super + "}}) {
-    if (held) {
-      label += name;
-    }
-  }
-  return label + KeyName(shortcut.key);
-}
 
 class ShortcutFieldWidget : public Pressable {
  public:
@@ -51,7 +29,7 @@ class ShortcutFieldWidget : public Pressable {
                  return prompt.get();
                }
                const std::optional<Shortcut> shortcut = value.get();
-               return shortcut ? Label(*shortcut) : placeholder.get();
+               return shortcut ? ShortcutLabel(*shortcut) : placeholder.get();
              },
              {.weight = kTextWeight, .max_lines = 1})
              .Take());

@@ -15,6 +15,7 @@
 #include "ui/list_view.hpp"
 #include "ui/one_child.hpp"
 #include "ui/popup_panel.hpp"
+#include "ui/shortcut_label.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -26,6 +27,7 @@ struct MenuRow {
   size_t item = 0;  // In the MenuItems.
   std::string label{};
   ImageSource icon{};
+  std::string shortcut{};  // As it is shown.
   bool icon_room = false;  // Whether an item of the menu has an icon.
   bool disabled = false;
   bool separator = false;
@@ -65,11 +67,19 @@ Element BuildRow(const MenuRow& row) {
   if (row.separator) {
     return Element(std::make_unique<SeparatorLine>());
   }
-  Element content =
-    row.icon_room
-      ? Row({.gap = style::kIconGap, .padding = style::kOptionPadding, .align = Align::kCenter},
-            Icon(row.icon, {.size = style::kIconSize}), Text(row.label))
-      : Column({.padding = style::kOptionPadding}, Text(row.label));
+  Element content = Text(row.label);
+  if (row.icon_room) {
+    content = Row({.gap = style::kIconGap, .align = Align::kCenter},
+                  Icon(row.icon, {.size = style::kIconSize}), std::move(content));
+  }
+  if (!row.shortcut.empty()) {
+    // In a disabled item it is as grey as the label.
+    const TextOptions secondary =
+      row.disabled ? TextOptions{} : TextOptions{.color = ThemeColor::kSecondaryText};
+    content = Row({.gap = style::kMenuShortcutGap, .align = Align::kCenter},
+                  Grow(std::move(content)), Text(row.shortcut, secondary));
+  }
+  content = Column({.padding = style::kOptionPadding}, std::move(content));
   return row.disabled ? Element(std::make_unique<Greyed>(std::move(content))) : std::move(content);
 }
 
@@ -151,6 +161,7 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
     rows.push_back({.item = i,
                     .label = items[i].label,
                     .icon = items[i].icon,
+                    .shortcut = items[i].shortcut ? ShortcutLabel(*items[i].shortcut) : "",
                     .icon_room = icon_room,
                     .disabled = items[i].disabled});
   }

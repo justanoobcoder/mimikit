@@ -1101,6 +1101,9 @@ struct MenuItem {
   // has an icon, the labels of all of them make room for one. Keep the source outside of the
   // function that gives the items, or it is decoded again each time the menu opens.
   ImageSource icon{};
+  // Shown at the end of the item, to tell of it only: what the keys do is up to
+  // WindowOptions::shortcuts or DialogOptions::shortcuts.
+  std::optional<Shortcut> shortcut{};
   // Called once for each time the item is chosen, on the UI thread, after the menu has closed. Not
   // called if the widget that opened the menu is gone by then.
   std::function<void()> on_click{};

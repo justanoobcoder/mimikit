@@ -41,30 +41,72 @@ class FakePortal {
   explicit FakePortal(std::optional<Answer> answer, bool refuses = false)
       : answer_(std::move(answer)), refuses_(refuses) {}
 
-  // Each as "method parent title name".
+  // Each as "method parent title", followed by " option=value" for each option.
   std::vector<std::string> calls() {
     const std::scoped_lock lock(mutex_);
     return calls_;
   }
 
  private:
+  // Reads one entry of the options, as " option=value".
+  static std::string ReadOption(sd_bus_message* call) {
+    const char* key = nullptr;
+    const char* text = nullptr;
+    REQUIRE(sd_bus_message_read(call, "s", &key) > 0);
+    const std::string_view option = key;
+    std::string value;
+    if (option == "current_name") {
+      REQUIRE(sd_bus_message_read(call, "v", "s", &text) > 0);
+      value = text;
+    } else if (option == "current_folder") {
+      const void* bytes = nullptr;
+      size_t size = 0;
+      REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_VARIANT, "ay") > 0);
+      REQUIRE(sd_bus_message_read_array(call, 'y', &bytes, &size) > 0);
+      REQUIRE(sd_bus_message_exit_container(call) >= 0);
+      value.assign(static_cast<const char*>(bytes), size);
+      REQUIRE(value.ends_with('\0'));
+      value.pop_back();
+    } else if (option == "filters") {
+      REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_VARIANT, "a(sa(us))") > 0);
+      REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_ARRAY, "(sa(us))") > 0);
+      while (sd_bus_message_enter_container(call, SD_BUS_TYPE_STRUCT, "sa(us)") > 0) {
+        REQUIRE(sd_bus_message_read(call, "s", &text) > 0);
+        value += std::string(text) + "(";
+        REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_ARRAY, "(us)") >= 0);
+        uint32_t type = 0;
+        while (sd_bus_message_read(call, "(us)", &type, &text) > 0) {
+          CHECK(type == 0);
+          value += std::string(text) + ";";
+        }
+        REQUIRE(sd_bus_message_exit_container(call) >= 0);
+        REQUIRE(sd_bus_message_exit_container(call) >= 0);
+        value += ')';
+      }
+      REQUIRE(sd_bus_message_exit_container(call) >= 0);
+      REQUIRE(sd_bus_message_exit_container(call) >= 0);
+    } else {
+      FAIL("unknown option: " << key);
+    }
+    return " " + std::string(option) + "=" + value;
+  }
+
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
     static constexpr const char* kRequest = "/org/freedesktop/portal/desktop/request/1/a";
     auto* portal = static_cast<FakePortal*>(data);
     const char* parent = nullptr;
     const char* title = nullptr;
-    const char* key = nullptr;
-    const char* name = "";
     REQUIRE(sd_bus_message_read(call, "ss", &parent, &title) > 0);
     REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_ARRAY, "{sv}") >= 0);
-    if (sd_bus_message_at_end(call, 0) == 0) {
-      REQUIRE(sd_bus_message_read(call, "{sv}", &key, "s", &name) > 0);
-      CHECK(std::string_view(key) == "current_name");
+    std::string options;
+    while (sd_bus_message_enter_container(call, SD_BUS_TYPE_DICT_ENTRY, "sv") > 0) {
+      options += ReadOption(call);
+      REQUIRE(sd_bus_message_exit_container(call) >= 0);
     }
     {
       const std::scoped_lock lock(portal->mutex_);
       portal->calls_.push_back(std::string(sd_bus_message_get_member(call)) + " " + parent + " " +
-                               title + " " + name);
+                               title + options);
     }
     if (portal->refuses_) {
       return sd_bus_reply_method_errorf(call, "org.freedesktop.DBus.Error.UnknownMethod", "no");
@@ -164,15 +206,24 @@ TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
   size_t exports = 1;
   SUBCASE("to open") {
     app.Show(app.window.get());
-    call = "OpenFile wayland:window0 Open ";
+    call = "OpenFile wayland:window0 Open";
   }
   SUBCASE("to save") {
     app.Show(app.window.get(), {.save = true, .title = "Save", .name = "a.json"});
-    call = "SaveFile wayland:window0 Save a.json";
+    call = "SaveFile wayland:window0 Save current_name=a.json";
+  }
+  SUBCASE("in a directory, by type") {
+    app.Show(app.window.get(), {.title = "Open",
+                                .directory = "/tmp/\xFFnh 1",
+                                .filters = {{.name = "Ảnh", .patterns = {"*.png", "*.jpg"}},
+                                            {.name = "All", .patterns = {"*"}}}});
+    call =
+      "OpenFile wayland:window0 Open current_folder=/tmp/\xFFnh 1 "
+      "filters=Ảnh(*.png;*.jpg;)All(*;)";
   }
   SUBCASE("without a window") {
     app.Show(nullptr);
-    call = "OpenFile  Open ";
+    call = "OpenFile  Open";
     exports = 0;
   }
   const FileResult result = app.Result();
@@ -188,7 +239,7 @@ TEST_CASE("without xdg-foreign the dialog belongs to no window") {
   App app({.exporter = false});
   app.Show(app.window.get());
   CHECK(app.Result());
-  CHECK(portal.calls() == std::vector<std::string>{"OpenFile  Open "});
+  CHECK(portal.calls() == std::vector<std::string>{"OpenFile  Open"});
 }
 
 TEST_CASE("a cancelled dialog is no error") {
@@ -227,6 +278,16 @@ TEST_CASE("a dialog that cannot be shown is an error") {
     bus.emplace();
     portal.emplace(Answer{.uri = "file:///a"});
     options.title = "\xFF";
+  }
+  SUBCASE("a filter that is not UTF-8") {
+    bus.emplace();
+    portal.emplace(Answer{.uri = "file:///a"});
+    options.filters = {{.name = "a", .patterns = {"\xFF"}}};
+  }
+  SUBCASE("a directory with a zero byte") {
+    bus.emplace();
+    portal.emplace(Answer{.uri = "file:///a"});
+    options.directory = std::string("/a\0b", 4);
   }
   App app;
   app.Show(app.window.get(), options);

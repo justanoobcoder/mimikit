@@ -148,9 +148,26 @@ struct WindowOptions {
 // cancelled, or why there was none.
 using FileResult = std::expected<std::optional<std::string>, Error>;
 
+// A kind of file that the user can pick in a file dialog, which then shows only such files:
+//
+//   {.name = "Pictures", .patterns = {"*.png", "*.jpg"}}
+struct FileFilter {
+  // Shown to the user. Must not be empty.
+  std::string name{};
+  // A file is shown if its name matches one of them. `*` stands for any text, `?` for any character
+  // and `[jJ]` for one of those listed. Upper and lower case differ.
+  std::vector<std::string> patterns{};
+};
+
 struct OpenFileOptions {
   // Of the dialog. Without it, the system chooses one.
   std::string title{};
+  // The absolute path of the directory to start in. The system may start elsewhere, and does so
+  // without it.
+  std::string directory{};
+  // The user picks one of them; the first one is set at the start. Without any, all files are
+  // shown. They only help to find a file: the user may still choose another one, so check it.
+  std::vector<FileFilter> filters{};
 };
 
 struct SaveFileOptions {
@@ -158,6 +175,10 @@ struct SaveFileOptions {
   std::string title{};
   // Suggested to the user as the name of the file, without a directory.
   std::string name{};
+  // As for OpenFileOptions.
+  std::string directory{};
+  // As for OpenFileOptions. They do not add an extension to the name that the user types.
+  std::vector<FileFilter> filters{};
 };
 
 // An application and its windows. The thread that creates it is the UI thread: it must be the main

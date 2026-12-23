@@ -331,6 +331,17 @@ app.SaveFile({.title = "Export settings", .name = "settings.json"}, [&app](const
 
 `SaveFile` only gives a path and writes nothing.
 
+Both can start in a `directory` and show only some types of files:
+
+```cpp
+app.OpenFile({.title = "Import",
+              .directory = home + "/Documents",
+              .filters = {{.name = "Settings", .patterns = {"*.json"}}, {.name = "All files", .patterns = {"*"}}}},
+             ...);
+```
+
+The system may ignore both, and the user may choose another type of file, so check what you get.
+
 ## Errors
 
 mimikit uses no exceptions. `App::Create` returns `std::expected`. Later errors go to `AppOptions::on_error` and make

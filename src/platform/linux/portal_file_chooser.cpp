@@ -12,9 +12,11 @@
 #include <string_view>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 #include <systemd/sd-bus.h>
 
+#include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 
 namespace mimikit {
@@ -23,6 +25,55 @@ namespace {
 struct UnrefMessage {
   void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
 };
+
+// Closes the innermost `count` containers of a message that is being written.
+bool CloseContainers(sd_bus_message* message, int count) {
+  for (int i = 0; i < count; ++i) {
+    if (sd_bus_message_close_container(message) < 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Appends to the options of a call, which are an a{sv}. Fails for a path with a zero byte, which
+// the portal would cut there.
+bool AppendDirectory(sd_bus_message* message, const std::string& directory) {
+  return !directory.contains('\0') &&
+         sd_bus_message_open_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") >= 0 &&
+         sd_bus_message_append(message, "s", "current_folder") >= 0 &&
+         sd_bus_message_open_container(message, SD_BUS_TYPE_VARIANT, "ay") >= 0 &&
+         // Bytes, as a path need not be UTF-8, with the terminating zero.
+         sd_bus_message_append_array(message, 'y', directory.c_str(), directory.size() + 1) >= 0 &&
+         CloseContainers(message, 2);
+}
+
+// As AppendDirectory. Fails for text that is not UTF-8.
+bool AppendFilters(sd_bus_message* message, const std::vector<FileFilter>& filters) {
+  constexpr uint32_t kGlob = 0;  // Rather than a MIME type.
+  if (sd_bus_message_open_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") < 0 ||
+      sd_bus_message_append(message, "s", "filters") < 0 ||
+      sd_bus_message_open_container(message, SD_BUS_TYPE_VARIANT, "a(sa(us))") < 0 ||
+      sd_bus_message_open_container(message, SD_BUS_TYPE_ARRAY, "(sa(us))") < 0) {
+    return false;
+  }
+  for (const FileFilter& filter : filters) {
+    if (sd_bus_message_open_container(message, SD_BUS_TYPE_STRUCT, "sa(us)") < 0 ||
+        sd_bus_message_append(message, "s", filter.name.c_str()) < 0 ||
+        sd_bus_message_open_container(message, SD_BUS_TYPE_ARRAY, "(us)") < 0) {
+      return false;
+    }
+    for (const std::string& pattern : filter.patterns) {
+      if (sd_bus_message_append(message, "(us)", kGlob, pattern.c_str()) < 0) {
+        return false;
+      }
+    }
+    if (!CloseContainers(message, 2)) {
+      return false;
+    }
+  }
+  return CloseContainers(message, 3);
+}
 
 // Reads the first of the "uris" among the results of a Response, which are an a{sv}. Empty if there
 // is none.
@@ -112,6 +163,8 @@ bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string
       sd_bus_message_open_container(made, SD_BUS_TYPE_ARRAY, "{sv}") < 0 ||
       (!options.name.empty() &&
        sd_bus_message_append(made, "{sv}", "current_name", "s", options.name.c_str()) < 0) ||
+      (!options.directory.empty() && !AppendDirectory(made, options.directory)) ||
+      (!options.filters.empty() && !AppendFilters(made, options.filters)) ||
       sd_bus_message_close_container(made) < 0) {
     return false;
   }

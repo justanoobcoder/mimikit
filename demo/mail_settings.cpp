@@ -225,8 +225,13 @@ struct Backup {
     };
   }
 
+  static std::vector<ui::FileFilter> JsonFiles() {
+    return {{.name = "JSON files", .patterns = {"*.json"}},
+            {.name = "All files", .patterns = {"*"}}};
+  }
+
   void Export() const {
-    app.SaveFile({.title = "Export settings", .name = "mail-settings.json"},
+    app.SaveFile({.title = "Export settings", .name = "mail-settings.json", .filters = JsonFiles()},
                  Then([backup = *this](const std::string& path) {
                    backup.app.Spawn(
                      [path, text = ToJson(backup.settings)] { return Write(path, text); },
@@ -237,7 +242,8 @@ struct Backup {
   }
 
   void Import() const {
-    app.OpenFile({.title = "Import settings"}, Then([backup = *this](const std::string& path) {
+    app.OpenFile({.title = "Import settings", .filters = JsonFiles()},
+                 Then([backup = *this](const std::string& path) {
                    backup.app.Spawn(
                      [path] { return Read(path); },
                      [backup, path](const std::expected<std::string, std::string>& text) {

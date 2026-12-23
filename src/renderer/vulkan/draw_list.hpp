@@ -26,6 +26,7 @@ struct RectInstance {
   std::array<float, 4> fill_end;  // At the bottom or the right; `fill` is at the other side.
   float border_width;
   float fill_across;  // 1 for a fill that goes to the right, 0 for one that goes down.
+  float blur;         // How far the edge fades to each side; 0 for a sharp one.
 };
 
 // One stroke as the shaders read it: physical pixels, a premultiplied color.

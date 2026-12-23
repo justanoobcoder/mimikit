@@ -15,6 +15,7 @@
 namespace mimikit {
 
 // A rectangle with antialiased round corners. The border is drawn inside `rect`, over the fill.
+// With a `blur` it is a shadow.
 struct RoundedRect {
   Rect rect{};
   float radius = 0;  // Clamped to half of the shorter side.
@@ -27,6 +28,8 @@ struct RoundedRect {
   bool fill_across = false;  // From the left to the right.
   // A radius for each corner, in place of `radius`, clamped likewise.
   std::optional<Corners> corners{};
+  // The fill fades out from this far inside the outline to as far outside, and has no border.
+  float blur = 0;
 };
 
 // A straight line with round ends, antialiased over one physical pixel. Without a length it is a

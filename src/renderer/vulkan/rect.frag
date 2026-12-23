@@ -8,6 +8,7 @@ layout(location = 4) flat in vec4 in_radii;  // top left, top right, bottom righ
 layout(location = 5) flat in vec4 in_fill_end;  // at the bottom or the right
 layout(location = 6) flat in float in_border_width;
 layout(location = 7) flat in float in_fill_across;  // 1 to the right, 0 down
+layout(location = 8) flat in float in_blur;  // 0 for a sharp edge
 
 layout(location = 0) out vec4 out_color;
 
@@ -22,6 +23,10 @@ float RoundedBox(vec2 position, vec2 half_size, vec4 radii) {
 
 void main() {
   float outer = RoundedBox(in_position, in_half_size, in_radii);
+  if (in_blur > 0.0) {
+    out_color = in_fill * smoothstep(-in_blur, in_blur, -outer);
+    return;
+  }
   // The inner outline of the border runs border_width further in.
   float inner = outer + in_border_width;
   // A box thinner than a pixel covers no more of it than its own width.

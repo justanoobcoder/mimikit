@@ -171,6 +171,31 @@ TEST_CASE("a fill with an end color can go from the left to the right") {
   }
 }
 
+TEST_CASE("a blurred rectangle fades across its outline, also outside of it") {
+  const ValidatedRenderer renderer;
+  // 40x40 pixels at (20, 20), which fade from 8 inside to 8 outside.
+  Frame frame = MakeFrame(80, 80, kClear, {{.rect = {10, 10, 20, 20}, .fill = kRed, .blur = 4}});
+  frame.scale = 2;
+  const Snapshot image = renderer.Draw(frame);
+  CheckPixel(image, 40, 40, kRedPixel);
+  CheckPixel(image, 40, 11, {0, 0, 0, 0});
+  const auto alpha = [&image](uint32_t x, uint32_t y) {
+    return static_cast<int>(image.rgba[(((y * image.size.width) + x) * 4) + 3]);
+  };
+  for (uint32_t row = 12; row < 28; ++row) {
+    CAPTURE(row);
+    CHECK(alpha(40, row) < alpha(40, row + 1));
+    CHECK(std::abs(alpha(40, row) + alpha(40, 39 - row) - 255) <= 2);
+    CHECK(alpha(40, row) == alpha(40, 79 - row));
+    CHECK(alpha(40, row) == alpha(row, 40));
+  }
+  // Only its outside is in this clip.
+  frame.items = {SetClip{.rect = Rect{0, 0, 40, 9}},
+                 RoundedRect{.rect = {10, 10, 20, 20}, .fill = kRed, .blur = 4}};
+  const Snapshot clipped = renderer.Draw(frame);
+  CHECK(clipped.rgba[(((17 * 80) + 40) * 4) + 3] > 0);
+}
+
 TEST_CASE("a gradient is between premultiplied colors, under the border") {
   const ValidatedRenderer renderer;
   const Snapshot image = renderer.Draw(MakeFrame(32, 16, kClear,

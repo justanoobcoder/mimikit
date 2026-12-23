@@ -701,7 +701,8 @@ are blended in sRGB space, as browsers do, with premultiplied alpha.
 
 For rectangles, each corner of which has a radius of its own, the fragment shader computes the distance to the rounded
 outline, which gives antialiased edges at any scale. A rectangle may have a second color for its bottom or its right
-side, and the shader then goes evenly from the fill to it, between the premultiplied colors. A stroke is a straight line with round ends, for
+side, and the shader then goes evenly from the fill to it, between the premultiplied colors. One with a `blur` is a
+shadow: its edge fades by that distance instead, which costs one quad and no blur pass. A stroke is a straight line with round ends, for
 ticks and arrows that would otherwise need a font that has them. Its quad is turned along the line, and the fragment
 shader computes the distance to the segment. It has a pipeline of its own, so that rectangles pay nothing for it.
 `Painter` scrolls its ends without moving them to pixels, which keeps its direction. A glyph is a quad of the size of

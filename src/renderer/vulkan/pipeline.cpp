@@ -36,7 +36,7 @@ constexpr uint32_t kPictureFragmentShader[] = {
 #include "renderer/vulkan/picture.frag.inc"
 };
 
-constexpr std::array<VkVertexInputAttributeDescription, 7> kRectAttributes = {{
+constexpr std::array<VkVertexInputAttributeDescription, 8> kRectAttributes = {{
   {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, rect)},
   {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill)},
   {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, border_color)},
@@ -44,6 +44,7 @@ constexpr std::array<VkVertexInputAttributeDescription, 7> kRectAttributes = {{
   {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill_end)},
   {5, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, border_width)},
   {6, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, fill_across)},
+  {7, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, blur)},
 }};
 constexpr std::array<VkVertexInputAttributeDescription, 3> kStrokeAttributes = {{
   {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(StrokeInstance, ends)},

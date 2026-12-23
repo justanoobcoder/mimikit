@@ -137,7 +137,8 @@ DocumentLine DocumentLayout::Line(size_t line) const {
   return {.begin = paragraph.begin + found.begin,
           .end = paragraph.begin + found.end,
           .top = static_cast<float>(paragraph.top + LineTop(found)),
-          .height = found.ascent + found.descent};
+          .height = found.ascent + found.descent,
+          .baseline = static_cast<float>(paragraph.top + found.baseline)};
 }
 
 size_t DocumentLayout::LineAt(float y) const {

@@ -210,6 +210,29 @@ width. `Widget::ToWindow` then turns it into window coordinates, below a `Scroll
 `Root` calls `Widget::OnTabFocus` when Tab moves the focus, on which the field selects all. `OnFocusChange` cannot
 tell this from the window getting its focus back, which must leave the selection alone.
 
+### Text areas
+
+A `TextArea` is the other widget on `TextEditBase`, with an editor of several lines and a
+[`DocumentLayout`](#documents) of the shown text, wrapped to the width inside its padding. The text is laid out again
+when it or that width changes, when the area is arranged or the caret is asked for, whichever comes first.
+
+The offset of the text in its view is state of the widget. It only follows the caret after an edit or a caret move, so
+scrolling away with the wheel or the scrollbar lasts until then: such a change sets a flag, which the next layout of the
+text consumes. A value that the app sets leaves the view alone, unless it rewrites an edit. A click and a drag keep the
+view still, as what they point at is in it. After a new size, the first line in view stays first, and a caret that was in
+view is kept in it.
+
+A drag past the top or bottom edge scrolls by the time between frames, faster the further the pointer is, and asks for
+the next frame only while there is more to show. A resting pointer needs no events for it.
+
+Beside the caret the widget keeps its [affinity](#documents), downstream after every change that does not choose it, and
+the x that Up, Down, Page Up and Page Down started from, until something else moves the caret. End on a wrapped line goes
+before the space that the line wraps at, or without one, as in a broken word, upstream to the very end.
+
+The area takes the wheel while it can scroll and hands it on at its ends, and has the `Scrollbar` of a `Scroll`. It can
+be higher than a view around it, so revealing it has two parts: `Widget::FocusArea` gives the line of the caret, which
+`Root` reveals instead of the whole widget in a view that the widget does not fit.
+
 ### Scrolling
 
 A `Scroll` arranges its child once, as if not scrolled, in the child's own height. The offset is state of the widget,

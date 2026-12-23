@@ -31,6 +31,7 @@ struct DocumentLine {
   size_t end = 0;
   float top = 0;
   float height = 0;  // Without the gap to the next line.
+  float baseline = 0;
 };
 
 // Where the caret of an offset stands.

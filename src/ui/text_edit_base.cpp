@@ -185,6 +185,7 @@ void TextEditBase::FollowValue(const std::string& value) {
     // Undo must not bring back what the app has cleared.
     editor_.ForgetHistory();
   }
+  OnValueSet(answering_);
   Changed(TextChangeCause::kOther);
 }
 

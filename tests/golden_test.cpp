@@ -39,6 +39,7 @@ constexpr Size kRanges{.width = 200, .height = 136};
 constexpr Size kCard{.width = 260, .height = 120};
 constexpr Size kDrag{.width = 220, .height = 144};
 constexpr Size kTips{.width = 336, .height = 104};
+constexpr Size kAreas{.width = 240, .height = 168};
 
 // Draws `text` in black on white, wrapped to the frame.
 Snapshot DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
@@ -368,6 +369,38 @@ TEST_CASE("menu buttons and tooltips match the golden images") {
                         static_cast<uint32_t>(std::lround(kTips.height * scale))};
     CheckGolden(renderer.Draw(frame), name);
   }
+}
+
+// A focused area with a selection across lines and a composition, scrolled, and an empty one.
+TEST_CASE("text areas match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const std::string text =
+    "Đầu trang.\nẰng ẵng, dòng này đủ dài để phải xuống dòng.\n\nHết ở đây rồi.";
+  TestWindow window(Column(
+    {.gap = 8, .padding = 8},
+    TextArea({.value = Signal<std::string>(text), .scrollbar = ScrollbarMode::kAlways}),
+    TextArea({.placeholder = std::string("Ghi chú của bạn, dài hơn một dòng của ô"), .rows = 2})));
+  window.Paint(kAreas.width, kAreas.height);
+  window.root.OnFocusChange(true);
+  window.root.OnKey({.key = Key::kTab});
+  window.Paint(kAreas.width, kAreas.height);
+  window.root.OnKey({.key = Key::kUp, .modifiers = {.shift = true}});
+  window.root.OnKey({.key = Key::kUp, .modifiers = {.shift = true}});
+  const auto check = [&renderer, &window](const std::string& name, float scale) {
+    Frame frame = window.Paint(kAreas.width, kAreas.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kAreas.width * scale)),
+                        static_cast<uint32_t>(std::lround(kAreas.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  };
+  check("area-1.00", 1);
+  check("area-1.25", 1.25F);
+  window.root.OnKey({.key = Key::kEnd, .modifiers = {.control = true}});
+  window.root.OnTextInput({.preedit = " Đang gõ một câu tiếng Việt dài",
+                           .preedit_cursor = TextRange{.begin = 9, .end = 9}});
+  check("area-preedit-1.25", 1.25F);
 }
 
 TEST_CASE("decomposed Vietnamese looks the same as composed") {

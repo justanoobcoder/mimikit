@@ -122,6 +122,9 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   // Called after the edit of an Apply, which changed the editor or not, for what the subclass
   // keeps beside the caret. Returns whether that changed.
   virtual bool SettleCaret(bool /*changed*/) { return false; }
+  // The app set the text, which may have moved the caret; `answer` says that it did so to rewrite
+  // what an edit had made.
+  virtual void OnValueSet(bool /*answer*/) {}
 
   Snapshot Observe() const;
   void Report(TextChangeCause cause, const Snapshot& before);

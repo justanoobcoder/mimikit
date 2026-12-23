@@ -107,6 +107,14 @@ void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
   }
 }
 
+void Painter::DrawText(const DocumentLayout& layout, Point origin, Color color) {
+  const Point shown = Scrolled(origin);
+  const Rect& clip = states_.back().clip;
+  for (GlyphRun& run : layout.GlyphRuns(shown, color, clip.y, clip.y + clip.height)) {
+    frame_.items.emplace_back(std::move(run));
+  }
+}
+
 Point Painter::Scrolled(Point point) const {
   const Point offset = states_.back().offset;
   return {.x = point.x - (offset.x / frame_.scale), .y = point.y - (offset.y / frame_.scale)};

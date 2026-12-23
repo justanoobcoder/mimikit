@@ -96,7 +96,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   does not find "ø" or "ł". Greek accents count. A letter also finds those that decompose to it and a mark, such as
   Cyrillic "и" finding "й".
 - **A change to a text prepares all of it again**, on the UI thread: nothing is cached between texts. A label takes
-  about 2 microseconds, and 700 bytes about 80 (release build). Long documents would need incremental layout.
+  about 2 microseconds, and 700 bytes about 80 (release build). Only a `TextArea` lays out just the paragraphs that
+  changed.
 
 ## Drawing
 
@@ -169,6 +170,16 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The whole text is laid out again on each edit**, on the UI thread. A keystroke and its frame take about 40
   microseconds with 100 bytes and 2 milliseconds with 10000 (release build). A paste may bring up to 1 MiB, after which
   every keystroke takes about 0.2 s. Nobody edits that much in one line, and a lower limit would cut texts silently.
+
+## Text areas
+
+- **A paragraph is laid out again as a whole on each edit**, so a very long text without line breaks costs what it
+  would in a `TextField`. Elsewhere, an inserted letter costs 0.05 ms in 10 KB and 0.25 ms in 1 MiB (release build),
+  and the text is copied a few times on each keystroke. A new width wraps every paragraph, which takes 45 ms for 1 MiB.
+- **A Tab cannot be typed**, as Tab moves the focus. Pasted ones become spaces.
+- **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.
+- **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.
+- **No signal or callback for Ctrl+Enter.** It goes to the widgets around the area and the shortcuts of the window.
 
 ## Checkboxes and switches
 

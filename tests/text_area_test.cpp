@@ -1,0 +1,744 @@
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "core/input.hpp"
+#include "core/text_input.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "text/text_layout.hpp"
+#include "ui/style.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+using std::chrono::milliseconds;
+
+// The text starts here in an area that is the first child of a Column at the top left.
+constexpr float kLeft = style::kFieldPaddingX;
+constexpr float kTop = style::kFieldPaddingY;
+
+float Width(const std::string& text) { return TextSize(text).width; }
+
+float LineHeight() { return TextSize("").height; }
+
+float AreaHeight(int rows) {
+  return TextSize(std::string(static_cast<size_t>(rows - 1), '\n')).height +
+         (2 * style::kFieldPaddingY);
+}
+
+// The middle of a line of an area that is not scrolled.
+float Row(int line) { return kTop + (LineHeight() * (static_cast<float>(line) + 0.5F)); }
+
+// "0" to `count` - 1, one on each line.
+std::string Numbers(int count) {
+  std::string text;
+  for (int i = 0; i < count; ++i) {
+    text += (i == 0 ? "" : "\n") + std::to_string(i);
+  }
+  return text;
+}
+
+std::vector<Rect> Filled(const Frame& frame, Color color) {
+  std::vector<Rect> rects;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item);
+        rect != nullptr && rect->fill == color) {
+      rects.push_back(rect->rect);
+    }
+  }
+  return rects;
+}
+
+std::vector<Rect> Carets(const Frame& frame) {
+  std::vector<Rect> carets = Filled(frame, kLightTheme.text);
+  std::erase_if(carets, [](const Rect& rect) { return rect.height < 4; });  // Underlines.
+  return carets;
+}
+
+std::vector<Rect> Underlines(const Frame& frame) {
+  std::vector<Rect> lines = Filled(frame, kLightTheme.text);
+  std::erase_if(lines, [](const Rect& rect) { return rect.height >= 4; });
+  return lines;
+}
+
+// An area at the top of a window 200 by 200, above a widget that takes the focus.
+struct AreaWindow {
+  explicit AreaWindow(TextAreaOptions options, bool broken = false)
+      : window(Column({}, TextArea(std::move(options)),
+                      Element(std::make_unique<Control>(&log, "other"))),
+               broken) {
+    window.root.OnFocusChange(true);
+    Paint();
+  }
+
+  Frame Paint() { return window.Paint(200, 200); }
+
+  const TextInputClient& client() const {
+    REQUIRE(window.host.text_input != nullptr);
+    return *window.host.text_input;
+  }
+  TextSelection selection() const { return client().selection(); }
+  size_t cursor() const { return selection().cursor; }
+  Rect caret() const { return client().GetCaretRect(); }
+
+  void Click(float x, float y, int clicks = 1, KeyModifiers modifiers = {}) {
+    window.root.OnPointer({.action = PointerAction::kPress,
+                           .position = {.x = x, .y = y},
+                           .button = PointerButton::kPrimary,
+                           .modifiers = modifiers,
+                           .clicks = clicks});
+    Release(window, x, y);
+  }
+  // By Tab, which keeps the caret, at the end of the text at first.
+  void Focus() { Down(window, mimikit::Key::kTab); }
+  void Key(mimikit::Key key, KeyModifiers modifiers = {}) { Down(window, key, modifiers); }
+  void Ctrl(mimikit::Key key) { Down(window, key, {.control = true}); }
+  void Type(const std::string& text) {
+    window.root.OnKey({.key = mimikit::Key::kUnknown, .text = text});
+  }
+  void Compose(const std::string& preedit, std::optional<TextRange> cursor) {
+    window.root.OnTextInput({.preedit = preedit, .preedit_cursor = cursor});
+  }
+  void Wheel(float delta) {
+    window.root.OnScroll({.position = {.x = 50, .y = 20}, .delta = {.y = delta}});
+    Paint();
+  }
+  Log log;
+  TestWindow window;
+};
+
+TEST_CASE("an area is as high as its rows, and stretches in a Column") {
+  for (const int rows : {0, 1, 4, 7}) {
+    AreaWindow area({.rows = rows});
+    const Frame frame = area.Paint();
+    const Rect field = Filled(frame, kLightTheme.field).at(0);
+    CHECK(field.height == doctest::Approx(AreaHeight(std::max(rows, 1))).epsilon(0.02));
+    CHECK(field.width == 200);
+  }
+}
+
+TEST_CASE("Enter starts a new line, and Tab moves the focus") {
+  const Signal<std::string> value{std::string()};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Type("Tiếng");
+  area.Key(Key::kEnter);
+  area.window.root.OnKey({.key = Key::kEnter, .repeated = true});
+  area.Key(Key::kEnter, {.shift = true});
+  area.Type("Việt");
+  CHECK(value.Peek() == "Tiếng\n\n\nViệt");
+  area.log.clear();
+  area.Key(Key::kTab);
+  CHECK(area.log == Log{"other ring"});
+  CHECK(value.Peek() == "Tiếng\n\n\nViệt");
+}
+
+TEST_CASE("Keys that the area does not use go to what is around it") {
+  Log log;
+  auto around = std::make_unique<Control>(&log, "around");
+  around->Append(TextArea({}).Take());
+  TestWindow window(Element(std::move(around)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 20, 10);
+  Release(window, 20, 10);
+  REQUIRE(window.host.text_input != nullptr);
+  const std::vector<KeyEvent> unused{
+    {.key = Key::kEnter, .modifiers = {.control = true}},
+    {.key = Key::kEnter, .modifiers = {.super = true}},
+    {.key = Key::kEscape},
+    {.key = Key::kUp, .modifiers = {.control = true}},
+    {.key = Key::kLeft, .modifiers = {.alt = true}},
+    {.key = Key::kUp, .pressed = false},
+  };
+  for (const KeyEvent& event : unused) {
+    log.clear();
+    window.root.OnKey(event);
+    CHECK(log == Log{"around key"});
+  }
+  log.clear();
+  for (const Key key :
+       {Key::kUp, Key::kDown, Key::kPageUp, Key::kPageDown, Key::kHome, Key::kEnd, Key::kEnter}) {
+    Down(window, key);
+  }
+  CHECK(log.empty());
+}
+
+TEST_CASE("Edits set the value, and a set value changes the text") {
+  const Signal<std::string> value{std::string("a\r\nb\tc")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  CHECK(area.client().text() == "a\nb c");
+  CHECK(value.Peek() == "a\r\nb\tc");
+  area.window.host.changes.clear();
+  area.Type("d");
+  CHECK(value.Peek() == "a\nb cd");
+  CHECK(area.window.host.changes == std::vector{TextChangeCause::kOther});
+  area.window.host.changes.clear();
+  value.set("xin\nchào");
+  CHECK(area.client().text() == "xin\nchào");
+  CHECK(area.cursor() == std::string("xin\nchào").size());
+  CHECK(area.window.host.changes == std::vector{TextChangeCause::kOther});
+  area.window.host.changes.clear();
+  value.set("xin\nchào");
+  value.set("xin\r\nchào");
+  CHECK(area.window.host.changes.empty());
+  area.window.root.OnTextInput({.commit = "!\n"});
+  CHECK(value.Peek() == "xin\nchào!\n");
+}
+
+TEST_CASE("Undo goes past what an effect of the app makes of the text") {
+  const Signal<std::string> value{std::string()};
+  const Effect limit([value] {
+    if (value.get().size() > 3) {
+      value.set(value.Peek().substr(0, 3));
+    }
+  });
+  AreaWindow area({.value = value});
+  area.Focus();
+  for (const char* key : {"a", "\n", "b", "c"}) {
+    area.Type(key);
+  }
+  CHECK(value.Peek() == "a\nb");
+  area.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "a\n");
+}
+
+TEST_CASE("Up and Down move by the lines as they are wrapped, and keep their x") {
+  // The second paragraph wraps after "mmmmmmmmm ".
+  const std::string first = "abcdefgh";
+  const std::string text = first + "\n\nmmmmmmmmm mmmmm\nxy";
+  AreaWindow area({.value = Signal<std::string>(text), .rows = 8});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  for (int i = 0; i < 5; ++i) {
+    area.Key(Key::kRight);
+  }
+  const float x = area.caret().x;
+  CHECK(x == doctest::Approx(kLeft + Width("abcde")));
+  area.Key(Key::kDown);
+  CHECK(area.cursor() == first.size() + 1);  // The empty line.
+  area.Key(Key::kDown);
+  const float y = area.caret().y;
+  CHECK(area.caret().x == doctest::Approx(x).epsilon(0.2));
+  area.Key(Key::kDown);
+  CHECK(area.caret().y == doctest::Approx(y + LineHeight()));
+  area.Key(Key::kDown);
+  CHECK(area.cursor() == text.size());  // The end of the short line.
+  area.Key(Key::kDown);
+  CHECK(area.cursor() == text.size());
+  for (int i = 0; i < 4; ++i) {
+    area.Key(Key::kUp);
+  }
+  CHECK(area.cursor() == 5);
+  area.Key(Key::kUp);
+  CHECK(area.cursor() == 0);
+  area.Key(Key::kDown);
+  area.Key(Key::kDown);
+  CHECK(area.caret().x == doctest::Approx(x).epsilon(0.2));
+
+  // Another move forgets where they started.
+  area.Key(Key::kUp);
+  area.Key(Key::kUp);
+  area.Key(Key::kLeft);
+  area.Key(Key::kDown);
+  area.Key(Key::kDown);
+  CHECK(area.caret().x < x - 10);
+}
+
+TEST_CASE("Home and End go to the ends of the wrapped line, with Ctrl to those of the text") {
+  const std::string head = "mmmmmmmmm";
+  const std::string text = "a\n" + head + " mmmmm\nb";
+  AreaWindow area({.value = Signal<std::string>(text), .rows = 8});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Key(Key::kDown);
+  area.Key(Key::kEnd);
+  CHECK(area.cursor() == 2 + head.size());  // Before the space that hangs.
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+  area.Key(Key::kEnd);
+  CHECK(area.cursor() == 2 + head.size());
+  area.Key(Key::kHome);
+  CHECK(area.cursor() == 2);
+  area.Key(Key::kDown);
+  CHECK(area.cursor() == 2 + head.size() + 1);
+  area.Key(Key::kEnd, {.shift = true});
+  CHECK(area.selection() ==
+        TextSelection{.cursor = text.size() - 2, .anchor = 2 + head.size() + 1});
+  area.Key(Key::kEnd, {.shift = true, .control = true});
+  CHECK(area.cursor() == text.size());
+  area.Key(Key::kHome, {.control = true});
+  CHECK(area.selection() == TextSelection{.cursor = 0, .anchor = 0});
+}
+
+TEST_CASE("A word that is broken has two places for the caret where the line wraps") {
+  const std::string text(40, 'm');
+  AreaWindow area({.value = Signal<std::string>(text), .rows = 8});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Key(Key::kEnd);
+  const size_t wrap = area.cursor();
+  REQUIRE(wrap > 5);
+  REQUIRE(wrap < 20);
+  // Upstream: at the end of the first line.
+  CHECK(area.caret().y == doctest::Approx(kTop));
+  CHECK(area.caret().x == doctest::Approx(kLeft + Width(std::string(wrap, 'm'))));
+  CHECK(Carets(area.Paint()).at(0).y == doctest::Approx(kTop).epsilon(0.2));
+  // The same offset, downstream, is a change that is told.
+  area.window.host.changes.clear();
+  area.Click(kLeft, Row(1));
+  CHECK(area.cursor() == wrap);
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+  CHECK(area.window.host.changes == std::vector{TextChangeCause::kOther});
+  // A click right of the line stays on it.
+  area.Click(199, Row(0));
+  CHECK(area.cursor() == wrap);
+  CHECK(area.caret().y == doctest::Approx(kTop));
+  // Up and Down from there stay on their lines.
+  area.Key(Key::kDown);
+  CHECK(area.cursor() == 2 * wrap);
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+  // Losing the focus moves nothing.
+  area.window.root.OnFocusChange(false);
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+}
+
+TEST_CASE("Page Up and Page Down move by the height of the view") {
+  AreaWindow area({.value = Signal<std::string>(Numbers(30)), .rows = 4});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Key(Key::kRight);
+  area.Key(Key::kPageDown);
+  CHECK(area.client().text().substr(0, area.cursor()) == Numbers(4) + "\n4");
+  // The caret stays where it was in the view.
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(kTop));
+  area.Key(Key::kPageDown, {.shift = true});
+  CHECK(area.selection().anchor == (Numbers(4) + "\n4").size());
+  CHECK(area.cursor() == (Numbers(8) + "\n8").size());
+  area.Key(Key::kPageUp);
+  area.Key(Key::kPageUp);
+  CHECK(area.cursor() == 1);
+  area.Key(Key::kPageUp);
+  CHECK(area.cursor() == 0);
+  for (int i = 0; i < 10; ++i) {
+    area.Key(Key::kPageDown);
+  }
+  CHECK(area.cursor() == area.client().text().size());
+}
+
+TEST_CASE("The view follows the caret after an edit or a move, and not otherwise") {
+  const Signal<std::string> value{Numbers(20)};
+  AreaWindow area({.value = value, .rows = 4});
+  const float bottom = kTop + (3 * LineHeight());
+  area.Focus();
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(bottom));
+  area.Wheel(-1000);
+  // Out of view: the caret is kept in the area.
+  CHECK(area.caret().y == doctest::Approx(AreaHeight(4) - 1));
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(AreaHeight(4) - 1));
+  area.Type("x");
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(bottom));
+  area.Wheel(-1000);
+  area.Key(Key::kRight);  // Nothing to move.
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(bottom));
+  // What the app sets does not scroll.
+  area.Wheel(-1000);
+  area.window.Paint(200, 200);
+  value.set(Numbers(21));
+  const Frame frame = area.Paint();
+  CHECK(Runs(frame).at(0).origin.y < AreaHeight(1));
+  CHECK(area.caret().y == doctest::Approx(AreaHeight(4) - 1));
+}
+
+TEST_CASE("The view follows the caret that an app moves while it answers an edit") {
+  const Signal<std::string> value{Numbers(3)};
+  const TextInputClient* client = nullptr;
+  const Effect pad([value, &client] {
+    if (value.get().ends_with('!')) {
+      // The platform may ask where the caret is before the app has answered.
+      client->GetCaretRect();
+      value.set(value.Peek() + "\n\n\n\n\n");
+    }
+  });
+  AreaWindow area({.value = value, .rows = 4});
+  area.Focus();
+  client = &area.client();
+  area.window.root.OnTextInput({.commit = "!"});
+  area.Paint();
+  CHECK(area.caret().y == doctest::Approx(kTop + (3 * LineHeight())));
+}
+
+TEST_CASE("Only the lines in view are painted") {
+  AreaWindow area({.value = Signal<std::string>(Numbers(1000)), .rows = 4});
+  CHECK(Runs(area.Paint()).size() < 20);
+}
+
+TEST_CASE("The wheel and the touchpad scroll, and hand on to what is around at the ends") {
+  TestWindow window(
+    Scroll(Column({}, TextArea({.value = Signal<std::string>(Numbers(20)), .rows = 4}),
+                  Probed(10, 400).element)));
+  window.Paint();
+  const auto first = [&window] { return Runs(window.Paint()).at(0).origin.y; };
+  const float top = first();
+  window.root.OnScroll({.position = {.x = 50, .y = 20}, .delta = {.y = LineHeight() * 2}});
+  CHECK(first() < top);
+  // To the end of the area, and then the Scroll moves.
+  window.root.OnScroll({.position = {.x = 50, .y = 20}, .delta = {.y = 1000}});
+  window.Paint();
+  CHECK(Filled(window.Paint(), kLightTheme.field).at(0).y == 0);
+  window.root.OnScroll({.position = {.x = 50, .y = 20}, .delta = {.y = 30}});
+  CHECK(Filled(window.Paint(), kLightTheme.field).at(0).y == -30);
+}
+
+TEST_CASE("The scrollbar can be dragged, and takes neither the caret nor the focus") {
+  AreaWindow area(
+    {.value = Signal<std::string>(Numbers(40)), .rows = 4, .scrollbar = ScrollbarMode::kAlways});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Paint();
+  const float x = 195;
+  Send(area.window, PointerAction::kMove, 50, 10);
+  CHECK(area.window.host.cursors.back() == CursorShape::kText);
+  Send(area.window, PointerAction::kMove, x, 10);
+  area.Paint();
+  CHECK(area.window.host.cursors.back() == CursorShape::kDefault);
+  Press(area.window, x, 5);
+  Send(area.window, PointerAction::kMove, x, 500);
+  Release(area.window, x, 500);
+  CHECK(area.cursor() == 0);
+  const Frame frame = area.Paint();
+  CHECK(area.caret().y == doctest::Approx(0));
+  CHECK(Runs(frame).back().origin.y < AreaHeight(4));
+  // A press beside it pages.
+  Send(area.window, PointerAction::kMove, x, 5);
+  Press(area.window, x, 5);
+  Release(area.window, x, 5);
+  CHECK(area.cursor() == 0);
+}
+
+TEST_CASE("After a resize the first line in view stays, or the caret if it was in view") {
+  std::string text;
+  for (int i = 0; i < 30; ++i) {
+    text += std::to_string(i) + " mmmm mmmm mmmm\n";
+  }
+  TestWindow window(Column({}, Grow(TextArea({.value = Signal<std::string>(text)}))));
+  window.root.OnFocusChange(true);
+  window.Paint(400, 100);
+  Down(window, Key::kTab);
+  Down(window, Key::kHome, {.control = true});
+  window.Paint(400, 100);
+  // Scrolled to the line "10", with the caret out of view.
+  window.root.OnScroll({.position = {.x = 50, .y = 20}, .delta = {.y = 10 * LineHeight()}});
+  const auto first_glyphs = [](const Frame& frame) {
+    for (const GlyphRun& run : Runs(frame)) {
+      if (run.origin.y > kTop) {
+        return (run.glyphs.at(0).id * 1000) + run.glyphs.at(1).id;
+      }
+    }
+    return 0U;
+  };
+  const auto before = first_glyphs(window.Paint(400, 100));
+  // Narrower, every line wraps.
+  CHECK(first_glyphs(window.Paint(100, 100)) == before);
+  CHECK(first_glyphs(window.Paint(400, 100)) == before);
+
+  // A caret in view stays there.
+  Down(window, Key::kEnd, {.control = true});
+  window.Paint(400, 200);
+  window.Paint(400, 60);
+  CHECK(window.host.text_input->GetCaretRect().y ==
+        doctest::Approx(60 - style::kFieldPaddingY - LineHeight()));
+}
+
+TEST_CASE("The pointer places the caret and selects, also across lines") {
+  const std::string text = "một hai ba\nbốn năm";
+  AreaWindow area({.value = Signal<std::string>(text)});
+  const size_t second = std::string("một hai ba\n").size();
+  area.Click(kLeft + Width("một h") + 1, Row(0));
+  CHECK(area.cursor() == std::string("một h").size());
+  CHECK(area.window.host.cursors.back() == CursorShape::kText);
+  area.Click(kLeft + Width("bố") + 1, Row(1), 1, {.shift = true});
+  CHECK(area.selection() == TextSelection{.cursor = second + std::string("bố").size(),
+                                          .anchor = std::string("một h").size()});
+  area.Click(kLeft + Width("bốn n"), Row(1), 2);
+  CHECK(area.client().text().substr(area.selection().anchor,
+                                    area.cursor() - area.selection().anchor) == "năm");
+  area.Click(kLeft + 1, Row(0), 3);
+  CHECK(area.selection() == TextSelection{.cursor = second - 1, .anchor = 0});
+  // The line break is in a selection of both lines, and shown.
+  area.Ctrl(Key::kA);
+  const std::vector<Rect> spans = Filled(area.Paint(), kLightTheme.selection);
+  CHECK(spans.size() == 3);
+
+  // On the padding, the nearest text.
+  area.Click(1, 1);
+  CHECK(area.cursor() == 0);
+  area.Click(199, AreaHeight(4) - 1);
+  CHECK(area.cursor() == text.size());
+
+  Press(area.window, kLeft, Row(0));
+  Send(area.window, PointerAction::kMove, 190, Row(1));
+  CHECK(area.selection() == TextSelection{.cursor = text.size(), .anchor = 0});
+  Release(area.window, 190, Row(1));
+  Send(area.window, PointerAction::kMove, kLeft, Row(0));
+  CHECK(area.cursor() == text.size());
+}
+
+TEST_CASE("A drag past the top or bottom scrolls on by time, until the end or the release") {
+  AreaWindow area({.value = Signal<std::string>(Numbers(40)), .rows = 4});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Paint();
+  Press(area.window, kLeft, Row(0));
+  const float below = AreaHeight(4) + 20;
+  Send(area.window, PointerAction::kMove, kLeft, below);
+  const size_t first = area.cursor();
+  // The last line in view, and no further without time.
+  CHECK(area.client().text().substr(0, first) == "0\n1\n2\n");
+  Send(area.window, PointerAction::kMove, kLeft + 1, below);
+  CHECK(area.cursor() == first);
+  area.window.host.invalidations = 0;
+  area.Paint();  // Starts the clock.
+  CHECK(area.window.host.invalidations == 1);
+  area.window.host.now += milliseconds(100);
+  area.Paint();
+  const size_t next = area.cursor();
+  CHECK(next > first);
+  // The pointer rests, and it goes on.
+  for (int i = 0; i < 100; ++i) {
+    area.window.host.now += milliseconds(100);
+    area.Paint();
+  }
+  CHECK(area.selection() == TextSelection{.cursor = area.client().text().find("39"), .anchor = 0});
+  area.window.host.invalidations = 0;
+  area.Paint();
+  area.Paint();
+  CHECK(area.window.host.invalidations == 0);
+
+  // And back up, until the release.
+  Send(area.window, PointerAction::kMove, kLeft, -20);
+  area.Paint();
+  area.window.host.now += milliseconds(100);
+  area.Paint();
+  const size_t up = area.cursor();
+  Release(area.window, kLeft, -20);
+  area.window.host.now += milliseconds(100);
+  area.Paint();
+  area.window.host.invalidations = 0;
+  area.window.host.now += milliseconds(100);
+  area.Paint();
+  CHECK(area.cursor() == up);
+  CHECK(area.window.host.invalidations == 0);
+}
+
+TEST_CASE("Tab keeps the caret and the selection, as a FocusHandle does") {
+  const FocusHandle focus;
+  AreaWindow area({.value = Signal<std::string>("ab\ncd"), .focus = focus});
+  area.Click(kLeft, Row(0));
+  area.Key(Key::kRight, {.shift = true});
+  area.Key(Key::kTab);
+  CHECK(Filled(area.Paint(), kLightTheme.selection).empty());
+  CHECK(Carets(area.Paint()).empty());
+  focus.Focus();
+  CHECK(area.selection() == TextSelection{.cursor = 1, .anchor = 0});
+  CHECK(Carets(area.Paint()).size() == 1);
+}
+
+TEST_CASE("The caret of an area that is higher than the Scroll around it is revealed") {
+  const FocusHandle focus;
+  TestWindow window(
+    Scroll(Column({}, Probed(10, 300).element,
+                  TextArea({.value = Signal<std::string>(Numbers(20)), .focus = focus, .rows = 20}),
+                  Probed(10, 300).element)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  focus.Focus();
+  window.Paint();
+  window.Paint();
+  REQUIRE(window.host.text_input != nullptr);
+  const auto in_view = [&window] {
+    const Rect caret = window.host.text_input->GetCaretRect();
+    return caret.y >= -0.5F && caret.y + caret.height <= 100.5F;
+  };
+  CHECK(in_view());  // At the end of the text, far below the top of the area.
+  Down(window, Key::kHome, {.control = true});
+  window.Paint();
+  CHECK(in_view());
+  window.root.OnTextInput({.commit = "x"});
+  window.Paint();
+  CHECK(in_view());
+}
+
+TEST_CASE("An area that fits the Scroll around it is revealed whole") {
+  TestWindow window(
+    Scroll(Column({}, Probed(10, 300).element, TextArea({.rows = 2}), Probed(10, 300).element)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  const Frame frame = window.Paint();
+  const Rect field = Filled(frame, kLightTheme.field).at(0);
+  CHECK(field.y + field.height == doctest::Approx(100).epsilon(0.02));
+}
+
+TEST_CASE("The preedit is underlined on each line it covers, with the caret it asks for") {
+  const Signal<std::string> value{std::string("ab")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Key(Key::kLeft);
+  area.Compose("xyz", TextRange{.begin = 1, .end = 1});
+  CHECK(value.Peek() == "ab");
+  CHECK(area.caret().x == doctest::Approx(kLeft + Width("ax")));
+  Frame frame = area.Paint();
+  REQUIRE(Underlines(frame).size() == 1);
+  CHECK(Underlines(frame)[0].x == doctest::Approx(kLeft + Width("a")).epsilon(0.05));
+  CHECK(Carets(frame).size() == 1);
+
+  area.Compose("xyz", TextRange{.begin = 0, .end = 2});
+  frame = area.Paint();
+  CHECK(Filled(frame, kLightTheme.selection).size() == 1);
+  CHECK(Carets(frame).empty());
+
+  // Long enough to wrap, with the cursor on the second line, before a Paint.
+  const std::string long_preedit = "mmmmmmm mmmmmmm";
+  area.Compose(long_preedit, TextRange{.begin = long_preedit.size(), .end = long_preedit.size()});
+  CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
+  frame = area.Paint();
+  CHECK(Underlines(frame).size() == 2);
+  CHECK(Carets(frame).at(0).y == doctest::Approx(kTop + LineHeight()).epsilon(0.2));
+  area.window.root.OnTextInput({.commit = "chào"});
+  CHECK(value.Peek() == "achàob");
+}
+
+TEST_CASE("Vietnamese is composed and corrected across lines") {
+  const Signal<std::string> value{std::string("lã")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Key(Key::kEnter);
+  area.window.root.OnTextInput({.commit = "c"});
+  area.window.root.OnTextInput({.commit = "ha"});
+  area.window.root.OnTextInput({.delete_before = 1, .commit = "à"});
+  CHECK(value.Peek() == "lã\nchà");
+  // Deleting goes across the line break, in bytes.
+  area.window.root.OnTextInput({.delete_before = std::string("ã\nchà").size(), .commit = "á"});
+  CHECK(value.Peek() == "lá");
+  // The correction is undone with its word, and so is what it deleted.
+  area.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "lã\n");
+  area.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "lã");
+}
+
+TEST_CASE("A composition ends as text at a click, a move and a loss of the focus") {
+  const Signal<std::string> value{std::string("ab\ncd")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Compose("e", std::nullopt);
+  SUBCASE("a click") { area.Click(kLeft, Row(0)); }
+  SUBCASE("Up") { area.Key(Key::kUp); }
+  SUBCASE("End") { area.Key(Key::kEnd); }
+  SUBCASE("the window") { area.window.root.OnFocusChange(false); }
+  SUBCASE("the input method") { area.window.root.OnTextInputLost(); }
+  CHECK(value.Peek() == "ab\ncde");
+}
+
+TEST_CASE("The clipboard keeps the lines, and the menu is that of a field") {
+  const Signal<std::string> value{std::string("a\nb")};
+  AreaWindow area({.value = value});
+  area.Focus();
+  area.Ctrl(Key::kA);
+  area.Ctrl(Key::kC);
+  CHECK(area.window.host.clipboard == "a\nb");
+  area.Ctrl(Key::kX);
+  CHECK(value.Peek().empty());
+  area.Ctrl(Key::kV);
+  area.window.root.OnPaste("một\r\nhai");
+  CHECK(value.Peek() == "một\nhai");
+  area.Key(Key::kMenu);
+  REQUIRE(area.window.host.popups.size() == 1);
+  // Beside the caret.
+  CHECK(area.window.host.popups[0].anchor.y == doctest::Approx(kTop + LineHeight()).epsilon(0.1));
+}
+
+TEST_CASE("A disabled area follows its value, scrolls, and takes no input") {
+  const Signal<std::string> value{Numbers(20)};
+  const Signal<bool> disabled(true);
+  AreaWindow area({.value = value, .disabled = disabled});
+  area.Click(50, 20);
+  CHECK(area.window.host.text_input == nullptr);
+  const Frame frame = area.Paint();
+  CHECK(Runs(frame).at(0).color == kLightTheme.disabled_text);
+  CHECK(Filled(frame, kLightTheme.button_disabled).size() == 1);
+  Send(area.window, PointerAction::kMove, 50, 20);
+  CHECK(area.window.host.cursors.empty());  // Still the arrow.
+  area.Wheel(50);
+  CHECK(Runs(area.Paint()).at(0).origin.y != Runs(frame)[0].origin.y);
+  value.set("x");
+  CHECK(Runs(area.Paint()).size() == 1);
+}
+
+TEST_CASE("The placeholder wraps, and goes away with what is typed") {
+  AreaWindow area({.placeholder = std::string("Ghi chú của bạn, dài hơn một dòng của ô này")});
+  Frame frame = area.Paint();
+  CHECK(Runs(frame).size() >= 2);
+  CHECK(Runs(frame).at(0).color == kLightTheme.placeholder);
+  area.Focus();
+  area.Compose("a", std::nullopt);
+  frame = area.Paint();
+  CHECK(Runs(frame).size() == 1);
+  CHECK(Runs(frame)[0].color == kLightTheme.text);
+}
+
+TEST_CASE("A settled area asks for no frame") {
+  AreaWindow area({.value = Signal<std::string>(Numbers(20)), .scrollbar = ScrollbarMode::kAlways});
+  area.Focus();
+  area.Paint();
+  area.Paint();
+  area.window.host.invalidations = 0;
+  area.window.host.changes.clear();
+  area.window.host.wakeups.clear();
+  area.Key(Key::kRight);
+  area.window.root.OnTextInput({});
+  area.window.root.OnTextInputLost();
+  area.window.root.OnPaste("");
+  area.Paint();
+  area.window.host.invalidations = 0;
+  area.Paint();
+  CHECK(area.window.host.invalidations == 0);
+  CHECK(area.window.host.wakeups.empty());
+  CHECK(area.window.host.changes.empty());
+}
+
+TEST_CASE("An area without a window or a font does not crash") {
+  Element element = TextArea({.value = Signal<std::string>("a\nb")});
+  const std::unique_ptr<Widget> widget = std::move(element).Take();
+  CHECK(widget->text_input()->GetCaretRect().width == 0);
+
+  AreaWindow area({.value = Signal<std::string>("a\nb")}, true);
+  CHECK(area.window.host.errors == std::vector<std::string>{"no fonts"});
+  area.Focus();
+  for (const Key key : {Key::kUp, Key::kDown, Key::kPageDown, Key::kHome, Key::kEnd}) {
+    area.Key(key);
+  }
+  area.Type("c");
+  area.Click(50, 10, 2);
+  area.Paint();
+  CHECK(area.client().text().size() == 4);
+}
+
+}  // namespace
+}  // namespace mimikit

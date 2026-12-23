@@ -51,11 +51,19 @@ Rect SeenPart(const Widget& widget, const std::optional<Rect>& area, const Rect&
   return seen;
 }
 
-// Scrolls everything around `widget` so that it can be seen.
+// Scrolls everything around `widget` so that it can be seen: all of it, or in a view that is not
+// high enough for that, what of it matters most.
 void ScrollIntoView(const Widget& widget) {
   Rect area = widget.bounds();
+  Rect focus = widget.FocusArea();
   for (Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
+    if (above->clips_children() && area.height > above->bounds().height) {
+      area = focus;
+    }
     area = above->Reveal(area);
+    // Where it is in the coordinates of `above`, which has scrolled by now.
+    focus.x -= above->scroll_offset().x;
+    focus.y -= above->scroll_offset().y;
   }
 }
 

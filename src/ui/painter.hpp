@@ -10,6 +10,7 @@
 #include "mimikit/geometry.hpp"
 #include "scene/bitmap.hpp"
 #include "scene/frame.hpp"
+#include "text/document_layout.hpp"
 #include "text/text_layout.hpp"
 #include "ui/theme.hpp"
 
@@ -77,6 +78,7 @@ class Painter {
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
   // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);
+  void DrawText(const DocumentLayout& layout, Point origin, Color color);
 
  private:
   struct State {

@@ -264,6 +264,18 @@ hint is only shown while the field is empty and has no focus.
 `demo/form.cpp` is a whole form with a placeholder, a password, a field that is enabled by another, and a submit with
 Enter.
 
+`TextArea` is the same for several lines, such as a message or notes. It wraps long lines, is `rows` lines high
+unless the layout gives it more, as `Grow` does in a `Column`, and scrolls inside that.
+
+```cpp
+const ui::Signal<std::string> message{std::string()};
+ui::TextArea({.value = message, .placeholder = "Your message", .rows = 8});
+ui::Grow(ui::TextArea({.value = message}));
+```
+
+Enter starts a new line, so a form is submitted by a button or a shortcut: Ctrl+Enter is left to what is around the
+area. Tab moves the focus, and does not select the text as it does in a field.
+
 ## Shortcuts
 
 A window has shortcuts, for the keys that nothing in it uses itself. So `/` below goes to the search field, also from a

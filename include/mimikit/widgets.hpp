@@ -92,6 +92,15 @@ struct ClickableOptions {
 //                 ui::Text("Folders", {.size = 11}))
 Element Clickable(ClickableOptions options, Element child);
 
+// When a Scroll or a ListView whose content does not fit shows the indicator of its position.
+enum class ScrollbarMode : uint8_t {
+  kAlways,
+  // While the keyboard focus of the window is in it, the pointer is over it, or it scrolls. A
+  // second after the last of these it fades away. It is also shown for a second at first.
+  kAuto,
+  kHidden,
+};
+
 // Moves the keyboard focus to the widget it was given to, such as from a shortcut or a menu. Like a
 // Signal it is a cheap handle whose copies are the same one.
 //
@@ -100,9 +109,9 @@ Element Clickable(ClickableOptions options, Element child);
 //   ui::Button({.label = "Find", .on_click = [search] { search.Focus(); }})
 class FocusHandle {
  public:
-  // Gives the widget the focus as Tab does: scrolled into view, with its text selected. Does
-  // nothing while the widget is disabled, not in a window yet, or behind a dialog, unless the same
-  // handler closes that.
+  // Gives the widget the focus as Tab does: scrolled into view, and in a TextField with its text
+  // selected, while a TextArea keeps its caret and selection. Does nothing while the widget is
+  // disabled, not in a window yet, or behind a dialog, unless the same handler closes that.
   void Focus() const { requests_.set(requests_.Peek() + 1); }
 
   // For the library: changes with each call of Focus.
@@ -149,6 +158,41 @@ struct TextFieldOptions {
 //   const ui::Signal<std::string> name{std::string()};
 //   ui::TextField({.value = name, .placeholder = "Your name"})
 Element TextField(TextFieldOptions options);
+
+struct TextAreaOptions {
+  // The text, shown and written: every edit of the user sets it, and setting it changes the text.
+  // Every line break is shown as one, "\r\n" too, a tab as a space and control characters not at
+  // all, and the signal keeps them until the user edits.
+  Signal<std::string> value{std::string()};
+  // Shown while the area is empty, wrapped like the text.
+  Prop<std::string> placeholder{};
+  // A disabled area is greyed out, takes no input and cannot have the focus. It still follows
+  // `value` and can be scrolled.
+  Prop<bool> disabled{};
+  // Lets the app give the area the focus.
+  std::optional<FocusHandle> focus{};
+  // How many lines of text the area is high, unless the layout says otherwise, as Grow or a Box do.
+  // At least 1.
+  int rows = 4;
+  // When the indicator of the position is shown, while the text does not fit. As for a Scroll.
+  Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAuto};
+};
+
+// A field for text of several lines, that input methods can compose in. Lines that are too long are
+// wrapped, and what does not fit its height is scrolled, by the wheel, the touchpad, its scrollbar,
+// or a selection dragged past its top or bottom. It stretches in a Column.
+//
+// Enter, also with Shift, starts a new line; with Ctrl or another command modifier it goes to what
+// is around the area, such as a shortcut. Tab moves the focus, so none can be typed. It is edited
+// with the keys of a TextField, but Home and End go to the ends of the line as it is wrapped, with
+// Ctrl to those of the text, and Up, Down, Page Up and Page Down move by such lines. A double click
+// selects a word, a triple one a paragraph.
+//
+// It has the context menu of a TextField.
+//
+//   const ui::Signal<std::string> notes{std::string()};
+//   ui::TextArea({.value = notes, .placeholder = "Notes", .rows = 6})
+Element TextArea(TextAreaOptions options);
 
 struct CheckboxOptions {
   // Whether there is a tick: every click of the user sets it, and setting it moves the tick.
@@ -370,15 +414,6 @@ struct FlexOptions {
   // controls of a form line up on both sides.
   Align align = Align::kStretch;
   Justify justify = Justify::kStart;
-};
-
-// When a Scroll or a ListView whose content does not fit shows the indicator of its position.
-enum class ScrollbarMode : uint8_t {
-  kAlways,
-  // While the keyboard focus of the window is in it, the pointer is over it, or it scrolls. A
-  // second after the last of these it fades away. It is also shown for a second at first.
-  kAuto,
-  kHidden,
 };
 
 struct ScrollOptions {

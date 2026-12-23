@@ -147,6 +147,9 @@ class Widget {
   // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
   // Returns where it is then shown, in those of this widget.
   virtual Rect Reveal(const Rect& area) { return area; }
+  // What of this widget, in the coordinates of bounds(), must be seen where the whole of it does
+  // not fit a view that reveals it, such as the caret of a text that is higher than that.
+  virtual Rect FocusArea() const { return bounds_; }
 
   // Returns the widget at `point`, in the coordinates of bounds(): the deepest one whose bounds
   // contain it, later children on top, or null; never a transparent one. Children may reach past

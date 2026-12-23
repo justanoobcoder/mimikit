@@ -118,6 +118,32 @@ Raster Orient(Raster from, int orientation, size_t channels) {
   return to;
 }
 
+// Whether the image data of a JPEG has an end. libjpeg fills what is missing with gray.
+bool HasJpegEnd(std::span<const std::byte> data) {
+  const auto byte = [data](size_t at) -> uint32_t {
+    return at < data.size() ? std::to_integer<uint32_t>(data[at]) : 0;
+  };
+  // The segments before the data are passed over, as one may hold a small JPEG.
+  size_t at = 2;
+  while (byte(at) == 0xFF && byte(at + 1) != 0xDA) {
+    // A marker may have more than one 0xFF before it.
+    at += byte(at + 1) == 0xFF ? 1 : 2 + ((byte(at + 2) << 8U) | byte(at + 3));
+  }
+  constexpr std::array<std::byte, 2> kEnd{std::byte{0xFF}, std::byte{0xD9}};
+  return !std::ranges::search(data.subspan(std::min(at, data.size())), kEnd).empty();
+}
+
+// Turns CMYK, which JPEG files hold inverted as Adobe does, into opaque RGBA.
+void CmykToRgba(std::vector<uint8_t>& pixels) {
+  for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
+    const uint32_t key = pixels[i + 3];
+    for (size_t channel = i; channel < i + 3; ++channel) {
+      pixels[channel] = static_cast<uint8_t>(((pixels[channel] * key) + 127) / 255);
+    }
+    pixels[i + 3] = 255;
+  }
+}
+
 std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
                                               const DecodeRequest& request) {
   const std::unique_ptr<void, decltype(&tj3Destroy)> handle(tj3Init(TJINIT_DECOMPRESS),
@@ -128,12 +154,17 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   const auto fail = [&handle] {
     return Fail(std::format("JPEG: {}", tj3GetErrorStr(handle.get())));
   };
+  // Slightly broken files are common, and shown as far as they can be read, as browsers do.
+  const auto failed = [&handle](int result) {
+    return result != 0 && tj3GetErrorCode(handle.get()) != TJERR_WARNING;
+  };
+  if (!HasJpegEnd(data)) {
+    return Fail("JPEG: the file is cut off");
+  }
   const auto* bytes = reinterpret_cast<const unsigned char*>(data.data());
-  // A truncated file is only a warning to libjpeg, which fills the rest with gray. The limit on
-  // scans keeps a crafted progressive file from taking forever.
-  if (tj3Set(handle.get(), TJPARAM_STOPONWARNING, 1) != 0 ||
-      tj3Set(handle.get(), TJPARAM_SCANLIMIT, 100) != 0 ||
-      tj3DecompressHeader(handle.get(), bytes, data.size()) != 0) {
+  // The limit on scans keeps a crafted progressive file from taking forever.
+  if (tj3Set(handle.get(), TJPARAM_SCANLIMIT, 100) != 0 ||
+      failed(tj3DecompressHeader(handle.get(), bytes, data.size()))) {
     return fail();
   }
   const int width = tj3Get(handle.get(), TJPARAM_JPEGWIDTH);
@@ -171,9 +202,15 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   Raster raster{.size = {.width = static_cast<uint32_t>(TJSCALED(width, scale)),
                          .height = static_cast<uint32_t>(TJSCALED(height, scale))}};
   raster.pixels.resize(size_t{raster.size.width} * raster.size.height * 4);
+  const int colors = tj3Get(handle.get(), TJPARAM_COLORSPACE);
+  const bool cmyk = colors == TJCS_CMYK || colors == TJCS_YCCK;
   if (tj3SetScalingFactor(handle.get(), scale) != 0 ||
-      tj3Decompress8(handle.get(), bytes, data.size(), raster.pixels.data(), 0, TJPF_RGBA) != 0) {
+      failed(tj3Decompress8(handle.get(), bytes, data.size(), raster.pixels.data(), 0,
+                            cmyk ? TJPF_CMYK : TJPF_RGBA))) {
     return fail();
+  }
+  if (cmyk) {
+    CmykToRgba(raster.pixels);
   }
   Finish(raster.pixels, request.mask);
   raster =

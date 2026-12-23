@@ -100,9 +100,9 @@ In no order.
 - **Limits**: 16384 pixels a side, 8192 x 8192 pixels in all, 64 MiB a file. Beyond 4096 x 4096 pixels, only the first
   frame of an animation is shown.
 - **SVG text, `<image>` and `<pattern>` are not drawn**, for safety. Convert text to paths.
-- **CMYK and slightly broken JPEGs are refused.**
 - **A changed file is not noticed.** Make a new `ImageSource`.
-- **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives.
+- **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
+  first time would hold all images of a list in memory that are out of view.
 - **A crafted SVG can keep a worker busy** for long, for example with huge dashed strokes.
 
 ## Graphics

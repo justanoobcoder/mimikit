@@ -70,8 +70,8 @@ Pixels Noise(size_t size) {
   return pixels;
 }
 
-// A JPEG of an image of one color.
-Bytes MakeJpeg(int width, int height, std::array<uint8_t, 3> color) {
+// A JPEG of an image of one color, in RGB or CMYK.
+Bytes MakeJpeg(int width, int height, const Pixels& color) {
   Pixels pixels;
   for (int i = 0; i < width * height; ++i) {
     pixels.insert(pixels.end(), color.begin(), color.end());
@@ -81,7 +81,8 @@ Bytes MakeJpeg(int width, int height, std::array<uint8_t, 3> color) {
   tj3Set(handle.get(), TJPARAM_SUBSAMP, TJSAMP_444);
   unsigned char* data = nullptr;
   size_t size = 0;
-  REQUIRE(tj3Compress8(handle.get(), pixels.data(), width, 0, height, TJPF_RGB, &data, &size) == 0);
+  const int format = color.size() == 4 ? TJPF_CMYK : TJPF_RGB;
+  REQUIRE(tj3Compress8(handle.get(), pixels.data(), width, 0, height, format, &data, &size) == 0);
   const auto bytes = std::as_bytes(std::span(data, size));
   Bytes jpeg(bytes.begin(), bytes.end());
   tj3Free(data);
@@ -290,6 +291,23 @@ TEST_CASE("a JPEG is decoded and reduced") {
   const DecodedImage tiny = Decode(jpeg, {.size = PixelSize{4, 2}});
   CHECK(tiny.bitmap->size() == PixelSize{4, 2});
   CHECK(Near(tiny.bitmap->pixels().first(4), {200, 100, 50, 255}));
+}
+
+TEST_CASE("a CMYK JPEG is shown in RGB") {
+  // Inverted, as in all such files: 255 is no ink.
+  const DecodedImage image = Decode(MakeJpeg(8, 8, {255, 128, 0, 255}));
+  CHECK(Near(image.bitmap->pixels().first(4), {255, 128, 0, 255}));
+  const DecodedImage dark = Decode(MakeJpeg(8, 8, {255, 128, 0, 128}));
+  CHECK(Near(dark.bitmap->pixels().first(4), {128, 64, 0, 255}));
+}
+
+TEST_CASE("a slightly broken JPEG is shown") {
+  Bytes jpeg = MakeJpeg(16, 16, {200, 100, 50});
+  // Bytes before the end of the data that belong to nothing.
+  const std::array<std::byte, 5> extra{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4},
+                                       std::byte{5}};
+  jpeg.insert(jpeg.end() - 2, extra.begin(), extra.end());
+  CHECK(Near(Decode(jpeg).bitmap->pixels().first(4), {200, 100, 50, 255}));
 }
 
 TEST_CASE("a JPEG is turned as its EXIF orientation says") {

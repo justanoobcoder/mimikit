@@ -49,7 +49,8 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   };
 
   struct Answer {
-    // The image, or, while there is a ticket, another size of it to show meanwhile. May be null.
+    // The image, or, while there is a ticket, another size of a color image to show meanwhile. May
+    // be null.
     std::shared_ptr<const Bitmap> bitmap{};
     // Set while the image is on its way.
     std::shared_ptr<const Ticket> ticket{};
@@ -59,16 +60,21 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   // one. If it is not there, hands `run` a job that decodes it, such as for WorkerPool::Queue,
   // unless one is on its way or decoding has failed.
   //
+  // A request to measure is answered once natural_size is there, and gets no bitmap.
+  //
   // The caller keeps the bitmap for as long as it shows it, as the source does not keep a color
   // image; a mask is small and stays. It keeps the ticket until its next request: a job whose
   // ticket nobody holds any more is not run.
   template <typename Run>
   Answer Request(const DecodeRequest& request, Run&& run) {
     changes_.get();
+    if (request.measure && natural_) {
+      return {};
+    }
     if (std::shared_ptr<const Bitmap> bitmap = Find(request)) {
       return {.bitmap = std::move(bitmap)};
     }
-    Answer answer{.bitmap = StandIn(request.mask)};
+    Answer answer{.bitmap = request.mask ? nullptr : StandIn()};
     if (failed_) {
       return answer;
     }
@@ -101,14 +107,15 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   // size wanted, which only tells requests apart.
   std::optional<PixelSize> SizeFor(const DecodeRequest& request) const;
   std::shared_ptr<const Bitmap> Find(const DecodeRequest& request) const;
-  // Returns the largest bitmap that somebody still holds, or null.
-  std::shared_ptr<const Bitmap> StandIn(bool mask) const;
+  // Returns the largest color image that somebody still holds, or null.
+  std::shared_ptr<const Bitmap> StandIn() const;
   // Returns the ticket of the job on its way that answers `request`, or null.
   std::shared_ptr<const Ticket> FindPending(const DecodeRequest& request) const;
   std::pair<std::shared_ptr<const Ticket>, std::unique_ptr<Job>> Start(
     const DecodeRequest& request);
   void Complete(bool mask, const std::weak_ptr<Ticket>& ticket,
                 std::expected<DecodedImage, Error> decoded);
+  void Remember(const std::shared_ptr<const Bitmap>& bitmap, bool mask);
 
   Input input_;
   std::optional<PixelSize> natural_;

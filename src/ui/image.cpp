@@ -178,13 +178,14 @@ class ImageWidget final : public SourceWidget {
 
   // Asks for the bitmap of the size that is shown, and takes it once it is there.
   void Load(detail::ImageState& state, const Painter& painter) {
-    // Without one the image is wanted in its own size, to learn it.
-    std::optional<PixelSize> wanted;
-    if (size_ || natural_) {
-      wanted = Pixels(painter.Snapped(bounds()), painter.scale());
-      if (wanted->width == 0 || wanted->height == 0) {
-        return;
-      }
+    if (!size_ && !natural_) {
+      // The layout has to know first how large it is.
+      Request(state, {.measure = true});
+      return;
+    }
+    const PixelSize wanted = Pixels(painter.Snapped(bounds()), painter.scale());
+    if (wanted.width == 0 || wanted.height == 0) {
+      return;
     }
     if (wanted != wanted_) {
       wanted_ = wanted;

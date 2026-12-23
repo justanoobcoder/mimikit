@@ -31,10 +31,13 @@ struct DecodeRequest {
   bool mask = false;
   // The image is to cover `size`, not to fit into it.
   bool cover = false;
+  // Only the natural size is wanted, which takes no time and memory for the pixels. The result has
+  // no bitmap, and errors in the pixels are not noticed.
+  bool measure = false;
 };
 
 struct DecodedImage {
-  std::shared_ptr<const Bitmap> bitmap{};
+  std::shared_ptr<const Bitmap> bitmap{};  // Null if only the size was wanted.
   PixelSize natural_size{};
   // An SVG, which is drawn at any size, see DecodedSize.
   bool scalable = false;

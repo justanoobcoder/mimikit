@@ -654,6 +654,34 @@ TEST_CASE("a color image is freed with the last that shows it, a mask stays") {
   CHECK(jobs.started == 3);
 }
 
+TEST_CASE("only the size of an image is read, also of one with broken pixels") {
+  Bytes png = MakeRgbaPng(40, 20, Noise(size_t{40} * 20 * 4));
+  png.resize(png.size() / 2);
+  CHECK_FALSE(DecodeImage(png, {}).has_value());
+  for (const Bytes& data : {png, Text(Svg(kRedHalf))}) {
+    const DecodedImage image = Decode(data, {.measure = true});
+    CHECK(image.bitmap == nullptr);
+    CHECK(image.natural_size.width == 2 * image.natural_size.height);
+  }
+}
+
+TEST_CASE("a late image that nobody waits for does not replace the one that is shown") {
+  const ImageSource source = PngSource(4);
+  Jobs jobs;
+  jobs.Request(source);
+  const std::unique_ptr<detail::Job> late = std::move(jobs.waiting.front());
+  jobs.waiting.clear();
+  late->Run();
+  jobs.tickets.clear();
+  jobs.Request(source);
+  jobs.Finish();
+  const std::shared_ptr<const Bitmap> shown = jobs.Request(source);
+  REQUIRE(shown != nullptr);
+  late->Finish();
+  CHECK(jobs.Request(source) == shown);
+  CHECK(jobs.started == 2);
+}
+
 TEST_CASE("a job that nobody waits for any more is not run") {
   const ImageSource source = ImageSource::File("/nonexistent/image.png");
   Jobs jobs;

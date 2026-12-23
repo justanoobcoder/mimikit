@@ -116,8 +116,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   which is also what a failed one needs.
 - **A mask stays with its source** for each size it was asked for, such as after a change of the scale. It is small.
 - **A PNG as an `Icon` is rarely exactly in its size**, as it is only halved, so it is scaled when drawn.
-- **An `Image` without a size is decoded in its own size first**, and again if it is shown much smaller. In a `Scroll`,
-  such images that have not arrived take no height, so more of them are decoded than end up in view.
+- **An `Image` without a size reads its file twice**: for its size, and then to decode it. In a `Scroll`, such images
+  take no height until then, so the files of all of them are read, though only those in view are decoded.
 - **SVG text, `<image>` and `<pattern>` are not drawn**, see [why](architecture.md#images). An icon needs its text as
   paths. `.svgz` is not read.
 - **A crafted SVG can still keep a worker busy, or use much memory**: references that a `<style>` sheet adds are not

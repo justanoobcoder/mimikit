@@ -60,10 +60,10 @@ std::shared_ptr<const Bitmap> ImageState::Find(const DecodeRequest& request) con
   return cached == cached_.end() ? nullptr : cached->bitmap.lock();
 }
 
-std::shared_ptr<const Bitmap> ImageState::StandIn(bool mask) const {
+std::shared_ptr<const Bitmap> ImageState::StandIn() const {
   std::shared_ptr<const Bitmap> largest;
   for (const Cached& cached : cached_) {
-    if (cached.mask != mask || (largest && cached.size.width <= largest->size().width)) {
+    if (cached.mask || (largest && cached.size.width <= largest->size().width)) {
       continue;
     }
     if (std::shared_ptr<const Bitmap> bitmap = cached.bitmap.lock()) {
@@ -77,7 +77,7 @@ std::shared_ptr<const ImageState::Ticket> ImageState::FindPending(
   const DecodeRequest& request) const {
   for (const Pending& pending : pending_) {
     // Without the natural size, to fit and to cover a box are not the same yet.
-    if (pending.request.mask == request.mask &&
+    if (pending.request.mask == request.mask && pending.request.measure == request.measure &&
         (natural_ || pending.request.cover == request.cover) &&
         SizeFor(pending.request) == SizeFor(request)) {
       if (std::shared_ptr<const Ticket> ticket = pending.ticket.lock()) {
@@ -106,23 +106,28 @@ void ImageState::Complete(bool mask, const std::weak_ptr<Ticket>& ticket,
   if (decoded) {
     natural_ = decoded->natural_size;
     scalable_ = decoded->scalable;
-    const PixelSize size = decoded->bitmap->size();
-    // Also drops those that nobody shows any more.
-    std::erase_if(cached_, [&](const Cached& cached) {
-      return cached.bitmap.expired() || (cached.size == size && cached.mask == mask);
-    });
-    cached_.push_back({.bitmap = decoded->bitmap,
-                       .kept = mask ? decoded->bitmap : nullptr,
-                       .size = size,
-                       .mask = mask});
+    // Not a color image that nobody waits for any more: it may be there again for somebody else.
+    if (decoded->bitmap && (mask || wanted)) {
+      Remember(decoded->bitmap, mask);
+    }
     if (wanted) {
-      wanted->bitmap = decoded->bitmap;
+      wanted->bitmap = std::move(decoded->bitmap);
     }
   } else {
     failed_ = true;
   }
   // Last, as effects may run at once.
   changes_.Update([](int& changes) { ++changes; });
+}
+
+void ImageState::Remember(const std::shared_ptr<const Bitmap>& bitmap, bool mask) {
+  const PixelSize size = bitmap->size();
+  // Also drops those that nobody shows any more.
+  std::erase_if(cached_, [&](const Cached& cached) {
+    return cached.bitmap.expired() || (cached.size == size && cached.mask == mask);
+  });
+  cached_.push_back(
+    {.bitmap = bitmap, .kept = mask ? bitmap : nullptr, .size = size, .mask = mask});
 }
 
 }  // namespace detail

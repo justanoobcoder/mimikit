@@ -107,6 +107,11 @@ std::expected<DecodedImage, Error> DecodePng(std::span<const std::byte> data,
     png_image_free(&image);
     return std::unexpected(checked.error());
   }
+  if (request.measure) {
+    const PixelSize natural{.width = image.width, .height = image.height};
+    png_image_free(&image);
+    return DecodedImage{.natural_size = natural};
+  }
   image.format = PNG_FORMAT_RGBA;
   // 16 bits without a gamma are sRGB, as everything else reads them, not linear.
   image.flags |= PNG_IMAGE_FLAG_16BIT_sRGB;
@@ -220,6 +225,13 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   }
   const PixelSize stored{.width = static_cast<uint32_t>(width),
                          .height = static_cast<uint32_t>(height)};
+  PixelSize natural = stored;
+  if (orientation >= 5) {
+    std::swap(natural.width, natural.height);
+  }
+  if (request.measure) {
+    return DecodedImage{.natural_size = natural};
+  }
   const PixelSize target = DecodedSize(stored, turned, false);
 
   // The decoder can halve up to three times itself, except for lossless JPEG.
@@ -239,10 +251,6 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   Finish(raster.pixels, request.mask);
   raster =
     Orient(Reduce(std::move(raster), target, request.mask), orientation, request.mask ? 1 : 4);
-  PixelSize natural = stored;
-  if (orientation >= 5) {
-    std::swap(natural.width, natural.height);
-  }
   return DecodedImage{.bitmap = ToBitmap(std::move(raster), request.mask), .natural_size = natural};
 }
 

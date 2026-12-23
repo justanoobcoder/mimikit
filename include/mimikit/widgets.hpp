@@ -169,8 +169,8 @@ enum class Fit : uint8_t {
 
 struct ImageOptions {
   // What the image takes in the layout, whatever it holds, so that nothing moves when it arrives.
-  // Without it, the size of the image, its pixels counting as logical ones, which is 0 until it
-  // has been decoded. With less width than that it keeps its shape.
+  // Without it, the size of the image, its pixels counting as logical ones, which is 0 until
+  // the file has been read. With less width than that it keeps its shape.
   std::optional<Size> size{};
   Fit fit = Fit::kContain;
   // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty.

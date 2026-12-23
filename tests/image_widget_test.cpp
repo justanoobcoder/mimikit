@@ -80,7 +80,7 @@ Picture Shown(TestWindow& window, float width = 200, float height = 100, float s
 Element InRow(Element element) { return Row({.align = Align::kStart}, std::move(element)); }
 
 TEST_CASE("an image is decoded once it is painted, and then asks for no more frames") {
-  TestWindow window(InRow(Image(Wide())));
+  TestWindow window(InRow(Image(Wide(), {.size = Size{.width = 40, .height = 20}})));
   CHECK(window.host.jobs.empty());
   CHECK(Pictures(window.Paint()).empty());
   CHECK(window.host.jobs.size() == 1);
@@ -321,20 +321,32 @@ TEST_CASE("an icon is a mask of its square in the color of the text") {
   CHECK(Shown(window).color == kDarkTheme.text);
 }
 
-TEST_CASE("an image without a size that is shown smaller does not keep the large one") {
+TEST_CASE(
+  "an image without a size is measured first, and decoded once in the size it is shown at") {
   const ImageSource source = Png(800, 400);
   TestWindow window(Column({.align = Align::kStart}, Image(source)));
   window.Paint();
-  window.host.RunJobs();
-  // The large one is shown until the smaller one arrives.
-  std::vector<Picture> pictures = Pictures(window.Paint());
-  REQUIRE(pictures.size() == 1);
-  CHECK(pictures.front().bitmap->size() == PixelSize{800, 400});
-  const std::weak_ptr large = pictures.front().bitmap;
-  pictures = Pictures(Settle(window));
+  CHECK(window.host.RunJobs() == 1);
+  CHECK(source.state()->natural_size() == PixelSize{800, 400});
+  CHECK(Pictures(window.Paint()).empty());
+  CHECK(window.host.RunJobs() == 1);
+  const std::vector<Picture> pictures = Pictures(window.Paint());
   REQUIRE(pictures.size() == 1);
   CHECK(pictures.front().bitmap->size() == PixelSize{200, 100});
-  CHECK(large.expired());
+  CHECK(window.host.jobs.empty());
+}
+
+TEST_CASE("of images without a size in a Scroll only those in view are decoded") {
+  const std::vector<int> ids{0, 1, 2, 3, 4, 5};
+  TestWindow window(
+    Scroll(Column({}, For(
+                        ids, [](int id) { return id; },
+                        [](const Signal<int>& /*id*/) { return Image(Png(400, 200)); }))));
+  window.Paint();
+  CHECK(window.host.RunJobs() == 6);
+  window.Paint();
+  // Each is 200 by 100, as high as the window.
+  CHECK(window.host.jobs.size() == 1);
 }
 
 TEST_CASE("images that are gone before their turn are not decoded") {

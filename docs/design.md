@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 11 are done: how it works is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 12 are done: how it works is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -291,6 +291,14 @@ memory was 123 MiB for both, and video memory 13 MiB for both, in the whole MiB 
 animation that plays once had ended, the window used no CPU and sent no request in 10 s. Decoding a frame of it took
 0.36 ms of CPU. A new texture and staging buffer for each frame cost 0.07 ms of CPU and 0.13 ms of time, measured by
 drawing offscreen, which is about 3% of what the animation used: keeping them for the next frame is not worth it.
+
+Measured at milestone 12, with a debug build: clean build of the library 19.7 s, against 19.0 s just before it;
+rebuilding `demo/form` 1.6 s with linking, and `demo/hello` 2.1 s, both as before. `demo/inbox` takes 4.4 s, against 4.1
+s without its dialog. An inserted letter in a `TextArea` costs under 0.1 ms of layout in 10 KB and 0.2 to 0.45 ms in 1
+MiB (release build), where laying out all of it takes 172 ms. With its dialog open and text in it, `demo/inbox` used no
+CPU and sent no request in 3 s, at scale 1 and 1.25, and opening the dialog added 0.4 MiB to its peak memory. The input method typed
+correctly in all four modes, at scale 1 and 1.25, over several and wrapped lines, across a joined line, after a click in
+the middle of a word, and with undo and redo.
 
 ## Risks
 

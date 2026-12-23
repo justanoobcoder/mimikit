@@ -1,6 +1,7 @@
 // A mail window in three columns: a sidebar with folders, a list with headings between its rows,
 // and the message beside it. "/" goes to the search. The messages are made up, and nothing is sent.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdlib>
@@ -120,6 +121,8 @@ struct State {
   ui::Signal<std::optional<int>> message{std::nullopt};
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
+  // The messages that were swiped away or chosen in their menu, the last one at the end.
+  ui::Signal<std::vector<int>> removed{std::vector<int>{}};
   ui::Signal<bool> writing{false};
   Draft draft{};
   ui::Signal<int> scrollbars{1};  // A ui::ScrollbarMode.
@@ -260,10 +263,10 @@ void AddOlder(std::vector<Entry>& entries) {
   }
 }
 
-// Returns the messages that the search and the filter leave, with the headings that still have
-// some.
+// Returns the messages that the search, the filter and `removed` leave, with the headings that
+// still have some.
 std::vector<Entry> Shown(const std::vector<Entry>& entries, const std::string& query,
-                         bool only_unread) {
+                         bool only_unread, const std::vector<int>& removed) {
   std::vector<Entry> shown;
   std::optional<Entry> heading;
   for (const Entry& entry : entries) {
@@ -274,7 +277,7 @@ std::vector<Entry> Shown(const std::vector<Entry>& entries, const std::string& q
     const Message& message = entry.message;
     const bool found = message.from.contains(query) || message.subject.contains(query) ||
                        message.text.contains(query);
-    if (!found || (only_unread && !message.unread)) {
+    if (!found || (only_unread && !message.unread) || std::ranges::contains(removed, entry.id)) {
       continue;
     }
     if (heading) {
@@ -442,11 +445,54 @@ ui::Element MessageRow(const State& state, const Message& message) {
         ui::Text(message.text, {.color = ui::ThemeColor::kSecondaryText, .max_lines = 1})))));
 }
 
+// A row that can be swiped to the right when it is done, or to the left to snooze it or throw it
+// away. Its menu has the same for the keyboard.
+ui::Element SwipedRow(const State& state, const Message& message, int id) {
+  const auto remove = [id, removed = state.removed, selected = state.message] {
+    removed.Update([id](std::vector<int>& all) { all.push_back(id); });
+    if (selected.Peek() == id) {
+      selected.set(std::nullopt);
+    }
+  };
+  const Icons& icons = state.icons;
+  return ui::ContextMenu(
+    ui::Swipeable({.leading = {{.label = "Done",
+                                .icon = icons.done,
+                                .color = ui::Color{.red = 0.45F, .green = 0.8F, .blue = 0.55F},
+                                .on_action = remove}},
+                   .trailing = {{.label = "Snooze",
+                                 .icon = icons.clock,
+                                 .color = ui::Color{.red = 1, .green = 0.71F, .blue = 0.42F},
+                                 .on_action = remove},
+                                {.label = "Trash",
+                                 .icon = icons.trash,
+                                 .color = ui::Color{.red = 1, .green = 0.47F, .blue = 0.7F},
+                                 .on_action = remove}}},
+                  MessageRow(state, message)),
+    [icons, remove] {
+      return std::vector<ui::MenuItem>{
+        {.label = "Done", .icon = icons.done, .on_click = remove},
+        {.label = "Snooze", .icon = icons.clock, .on_click = remove},
+        {.label = "Trash", .icon = icons.trash, .on_click = remove, .separator_before = true}};
+    });
+}
+
+// Brings back the message that was removed last.
+ui::Element UndoButton(const State& state) {
+  return ui::Button(
+    {.label = "Undo",
+     .on_click =
+       [removed = state.removed] { removed.Update([](std::vector<int>& all) { all.pop_back(); }); },
+     .disabled = [removed = state.removed] { return removed.get().empty(); },
+     .kind = ui::ButtonKind::kFlat});
+}
+
 ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
   const ui::Signal<bool> only_unread = state.only_unread;
-  const ui::Computed<std::vector<Entry>> shown([entries, query = state.query, only_unread] {
-    return Shown(entries, query.get(), only_unread.get());
-  });
+  const ui::Computed<std::vector<Entry>> shown(
+    [entries, query = state.query, only_unread, removed = state.removed] {
+      return Shown(entries, query.get(), only_unread.get(), removed.get());
+    });
   return ui::Box(
     {.width = kListWidth},
     ui::Column(
@@ -462,7 +508,7 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                                   .on_click = [only_unread] { only_unread.set(true); },
                                   .selected = only_unread,
                                   .kind = ui::ButtonKind::kFlat}),
-                      ui::Grow(Space(0)),
+                      ui::Grow(Space(0)), UndoButton(state),
                       ui::Button({.label = "Compose",
                                   .icon = state.icons.pen,
                                   .on_click = [writing = state.writing] { writing.set(true); },
@@ -475,7 +521,7 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                                                                          .right = 20,
                                                                          .bottom = 4}},
                                                             Small(entry.heading))
-                                                  : MessageRow(state, entry.message);
+                                                  : SwipedRow(state, entry.message, entry.id);
                             },
                             {.selected = state.message,
                              .text = [](const Entry& entry) { return entry.message.from; },

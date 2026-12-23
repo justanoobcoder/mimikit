@@ -81,6 +81,9 @@ In no order.
 ## Lists, menus and dialogs
 
 - **The scrollbar of a `ListView` is an estimate** if its rows have different heights.
+- **`on_near_end` of a `ListView` can repeat by itself while loading fails**, if what the app shows meanwhile takes more
+  than a third of the height of the list. The list cannot tell that from the user going away and back. Keep it small, or
+  stop after a failure.
 - **A row of a `ListView` loses its state when it leaves the view.** Keep that in signals of the app. This also closes a
   dialog that belongs to the row.
 - **The rows of a `Reorderable` all exist**, as in a `For`, and cannot be dragged to another list.

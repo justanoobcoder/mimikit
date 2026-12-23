@@ -239,7 +239,7 @@ const auto load_more = [&app, files, loading, complete] {
 - After a failure it also comes again only then, and never for a list too short to scroll away. Offer a button that
   calls `load_more` too.
 - It does not come again for a page that leaves the same item last, such as one that a filter hides or that is sorted in
-  above. Call `load_more` again yourself then.
+  above. Load the next page yourself then; a lambda cannot name itself, so make `load_more` a member function.
 - To show that a page is loading, put an `If` with a text below the list.
 
 ### Rows to sort by dragging

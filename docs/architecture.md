@@ -219,7 +219,8 @@ when it or that width changes, when the area is arranged or the caret is asked f
 The offset of the text in its view is state of the widget. It only follows the caret after an edit or a caret move, so
 scrolling away with the wheel or the scrollbar lasts until then: such a change sets a flag, which the next layout of the
 text consumes. A value that the app sets leaves the view alone, unless it rewrites an edit. After a new size, the first
-line in view stays first, and a caret that was in view is kept in it, while the area has the focus.
+line in view stays first, and a caret that was in view is kept in it, if the area is the focused widget of its window,
+also while another window has the focus.
 
 `TextEditBase::ApplyInView` is for what leaves the view alone: a click, double or triple click, the press that opens the
 context menu and Select all. Neither the area nor a `Scroll` around it moves. A drag keeps the area still too, but what

@@ -327,8 +327,8 @@ class TextAreaWidget : public TextEditBase {
       first = top.begin;
       into = offset_ - top.top;
       const DocumentLine caret = layout_->Line(layout_->Caret(ShownCaret(), affinity_).line);
-      caret_seen = (focused() || menu_open()) && caret.top + caret.height > offset_ &&
-                   caret.top < offset_ + height_;
+      caret_seen =
+        HasFocusWithin() && caret.top + caret.height > offset_ && caret.top < offset_ + height_;
     }
     if (stale_ || box.width != width_ || !layout_) {
       Lay(*shaping, box.width);

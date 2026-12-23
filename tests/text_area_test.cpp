@@ -446,6 +446,20 @@ TEST_CASE("An area without the focus shows the same lines after a resize") {
   CHECK(Runs(window.Paint(200, 80)).at(0).origin.y == first);
 }
 
+TEST_CASE("A resize keeps the caret in view also while another window has the focus") {
+  TestWindow window(Column({}, Grow(TextArea({.value = Signal<std::string>(Numbers(8))}))));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 200);
+  Down(window, Key::kTab);
+  window.Paint(200, 200);
+  window.root.OnFocusChange(false);
+  window.Paint(200, 80);
+  window.root.OnFocusChange(true);
+  REQUIRE(window.host.text_input != nullptr);
+  CHECK(window.host.text_input->GetCaretRect().y ==
+        doctest::Approx(80 - style::kFieldPaddingY - LineHeight()));
+}
+
 TEST_CASE("The pointer places the caret and selects, also across lines") {
   const std::string text = "một hai ba\nbốn năm";
   AreaWindow area({.value = Signal<std::string>(text)});

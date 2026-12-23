@@ -18,6 +18,9 @@ class Pressable : public Widget {
   bool focusable() const override { return !disabled_; }
   // The children do not take the pointer.
   Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }
+  CursorShape cursor(Point /*point*/) const override {
+    return disabled_ ? CursorShape::kDefault : CursorShape::kPointer;
+  }
   void OnPointer(const PointerEvent& event) override;
   bool OnKey(const KeyEvent& event) override;
   void OnHover(bool hovered) override;

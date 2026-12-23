@@ -9,6 +9,7 @@ unit_tests = executable(
   'app_test.cpp',
   'box_test.cpp',
   'context_menu_test.cpp',
+  'cursor_test.cpp',
   'dialog_test.cpp',
   'focus_test.cpp',
   'font_face_test.cpp',

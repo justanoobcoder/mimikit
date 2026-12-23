@@ -656,7 +656,7 @@ TEST_CASE("every entry sets the default cursor with its serial") {
 TEST_CASE("a window's cursor is set while it has the pointer, and on every entry") {
   InputSession session;
   using Shapes = std::vector<std::pair<uint32_t, uint32_t>>;
-  // 1 is the default arrow, 9 the text cursor.
+  // 1 is the default arrow, 4 the hand, 9 the text cursor.
   const uint32_t first = session.compositor.PointerEnter(1, 1);
   session.Frame();
   session.window->SetCursor(CursorShape::kText);
@@ -673,6 +673,9 @@ TEST_CASE("a window's cursor is set while it has the pointer, and on every entry
   const uint32_t second = session.compositor.PointerEnter(2, 2);
   session.Frame();
   CHECK(session.compositor.state().cursor_shapes == Shapes{{first, 1}, {first, 9}, {second, 9}});
+  session.window->SetCursor(CursorShape::kPointer);
+  session.Sync();
+  CHECK(session.compositor.state().cursor_shapes.back() == std::pair{second, 4U});
 }
 
 TEST_CASE("without cursor-shape the pointer works and no cursor is set") {

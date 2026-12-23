@@ -89,7 +89,7 @@ class Control : public Widget {
       : Widget(Role::kGroup), log_(log), name_(std::move(name)), on_key_(std::move(on_key)) {}
 
   bool focusable() const override { return can_focus; }
-  CursorShape cursor() const override { return shape; }
+  CursorShape cursor(Point /*point*/) const override { return shape; }
   void OnPointer(const PointerEvent& event) override {
     constexpr const char* kActions[] = {"move", "press", "release", "leave"};
     Note(kActions[static_cast<int>(event.action)]);

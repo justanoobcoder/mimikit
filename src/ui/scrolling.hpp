@@ -48,6 +48,8 @@ class Scrollbar {
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
   // content fit when it was last painted.
   bool Contains(Point point) const;
+  // Whether the primary button went down on the strip and is still down.
+  bool held() const { return held_; }
   // Handles a pointer event of the view. Returns nothing if it is not for the scrollbar, and then
   // for what the view shows.
   std::optional<Request> OnPointer(const PointerEvent& event);
@@ -72,7 +74,7 @@ class Scrollbar {
   float way_ = 0;
   float length_ = 0;  // 0 if the content fits.
   bool over_ = false;
-  bool held_ = false;  // The primary button went down on the strip and is down.
+  bool held_ = false;  // See held().
   std::optional<Drag> drag_;
 };
 

@@ -153,9 +153,10 @@ class Widget {
   // Whether a press at `point`, in the coordinates of bounds(), on this widget moves the focus, or
   // takes it away. One that does not opens no context menu either. A scrollbar says no.
   virtual bool PressMovesFocus(Point /*point*/) const { return true; }
-  // The shape of the pointer over this widget, not over its children, and during a press on it. The
-  // Root asks after pointer events and in Paint, so a widget that changes it asks for a repaint.
-  virtual CursorShape cursor() const { return CursorShape::kDefault; }
+  // The shape of the pointer at `point`, in the coordinates of bounds(), over this widget, not over
+  // its children. During a press on it, `point` may be outside. The Root asks after pointer events
+  // and in Paint, so a widget that changes it asks for a repaint.
+  virtual CursorShape cursor(Point /*point*/) const { return CursorShape::kDefault; }
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}

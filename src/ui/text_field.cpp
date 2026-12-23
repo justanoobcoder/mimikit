@@ -60,7 +60,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
 
   TextInputClient* text_input() override { return this; }
   bool focusable() const override { return !disabled_; }
-  CursorShape cursor() const override {
+  CursorShape cursor(Point /*point*/) const override {
     return disabled_ ? CursorShape::kDefault : CursorShape::kText;
   }
 

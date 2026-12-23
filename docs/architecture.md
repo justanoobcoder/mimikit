@@ -269,6 +269,7 @@ its widget or one above it.
   release, and nothing else is hovered. `kLeave`, the window losing the focus, and the widget being detached or calling
   `DropInput` end the press early, which the widget learns as a `kLeave`.
 - **Cursor shape.** A widget says what the pointer looks like over it in `cursor()`; its children speak for themselves.
+  It is a hand over every `Pressable` that is not disabled, and over the rows of a list or menu that a click chooses.
   The `Root` asks the hovered widget, or the pressed one for as long as the press lasts, also outside of it, and tells
   its host when the shape changes. Without a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is

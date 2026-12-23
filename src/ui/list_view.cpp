@@ -91,6 +91,17 @@ class ListWidget : public Widget {
 
   bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
 
+  // A hand over the rows that a click chooses.
+  CursorShape cursor(Point point) const override {
+    if ((!menu_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
+        !Contains(bounds(), point)) {
+      return CursorShape::kDefault;
+    }
+    const std::optional<size_t> child = ChildAt(point.y);
+    return child && rows_->enabled(indices_[*child]) ? CursorShape::kPointer
+                                                     : CursorShape::kDefault;
+  }
+
   void OnPointer(const PointerEvent& event) override {
     // What is for the scrollbar chooses nothing, the end of a drag over a row included.
     if (const auto request = bar_.OnPointer(event)) {

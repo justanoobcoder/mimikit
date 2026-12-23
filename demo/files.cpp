@@ -154,9 +154,10 @@ class Browser {
       [this] { return Shown(); }, &Entry::name,
       [this, &app](const ui::Signal<Entry>& entry) {
         return ui::ContextMenu(
-          ui::Row({.gap = 8, .padding = 6}, ui::Grow(ui::Text([entry] {
-                    return entry.get().name + (entry.get().directory ? "/" : "");
-                  })),
+          ui::Row({.gap = 8, .padding = 6},
+                  ui::Grow(ui::Text(
+                    [entry] { return entry.get().name + (entry.get().directory ? "/" : ""); },
+                    {.max_lines = 1})),
                   ui::Text([entry] {
                     return entry.get().directory ? std::string() : SizeText(entry.get().size);
                   })),

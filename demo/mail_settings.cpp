@@ -84,9 +84,9 @@ std::vector<Page> Pages() {
 }
 
 const std::vector<std::string>& SwipeActions() {
-  static const std::vector<std::string> actions = {"None",  "Done", "Snooze",
-                                                   "Trash", "Read", "Star"};
-  return actions;
+  static const std::vector<std::string> kActions = {"None",  "Done", "Snooze",
+                                                    "Trash", "Read", "Star"};
+  return kActions;
 }
 
 struct Settings {

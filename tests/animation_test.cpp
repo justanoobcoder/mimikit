@@ -72,7 +72,7 @@ GifFile Screen(int width, std::vector<GifImage> images) {
 }
 
 TEST_CASE("an image that is kept stays under the next ones") {
-  for (const int disposal : {0, 1, 4, 7}) {
+  for (const int disposal : {0, 1, 5, 7}) {
     CAPTURE(disposal);
     const auto decoder =
       Create(MakeGif(Screen(3, {Dot(0, 0, disposal), Dot(1, 1, disposal), Dot(2, 2)})));
@@ -99,6 +99,12 @@ TEST_CASE("a restored image gives back what was under it") {
   CHECK(Shown(*decoder) == GifPixels("rrbb"));
   CHECK(Shown(*decoder) == GifPixels("wrrr"));
   CHECK(Shown(*decoder) == GifPixels("wrrg"));
+
+  // 4 is read as 3.
+  const auto four = Create(MakeGif(Screen(2, {Dot(0, 0, 0, 2), Dot(1, 1, 4), Dot(0, 2)})));
+  CHECK(Shown(*four) == GifPixels("rr"));
+  CHECK(Shown(*four) == GifPixels("rg"));
+  CHECK(Shown(*four) == GifPixels("br"));
 
   // The first image, and one beyond the screen.
   const auto first = Create(MakeGif(Screen(2, {Dot(0, 0, 3), Dot(5, 1, 3), Dot(1, 2)})));

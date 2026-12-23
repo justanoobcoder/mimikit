@@ -214,6 +214,7 @@ bool GifReader::ReadExtension(Control& control) {
         disposal = Disposal::kClear;
         break;
       case 3:
+      case 4:  // What some encoders write for 3, and Chromium (Wuffs) and Firefox read as it.
         disposal = Disposal::kRestore;
         break;
       default:

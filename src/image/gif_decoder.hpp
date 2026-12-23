@@ -38,7 +38,8 @@ class GifReader final : public FrameSource {
   // time, so that it makes n + 1 plays, as in Chromium and Firefox. Without it once.
   int plays() const override;
   // Disposes of the image before and draws the next one. Returns nullopt when no image is left: at
-  // the trailer, or where the data ends or turns into something else after a whole image.
+  // the trailer, or where the data ends or turns into something else after a whole image. Of an
+  // image that is not interlaced, the data of the rows below the screen may be missing or broken.
   std::expected<std::optional<std::chrono::milliseconds>, Error> Next() override;
   void Rewind() override;
 

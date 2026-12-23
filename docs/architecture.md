@@ -551,7 +551,8 @@ its first frame on the canvas. What the decoders share is in `src/image/raster.h
 
 GIF is decoded by mimikit itself (`src/image/gif_decoder.hpp`), its blocks and its LZW. `GifReader` draws one image
 after another onto the logical screen, which starts transparent, and clips each to it. Every read is checked against the
-end of the data, and an index beyond the color table is transparent.
+end of the data, and an index beyond the color table is transparent. Of an image that is not interlaced only the rows
+down to the bottom of the screen are decompressed, as an image may be far larger than the screen.
 
 ### Animations
 

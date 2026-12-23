@@ -188,6 +188,26 @@ TEST_CASE("image data with too few pixels is an error") {
   CHECK(Failure(FromCodes(4, {})) == "GIF: the file is cut off");
 }
 
+TEST_CASE("the rows of an image below the screen are not decompressed") {
+  // Two rows of an image that claims four, on a screen of two.
+  GifFile file = Simple(2, 2, {});
+  file.images[0] = {.width = 2, .height = 4};
+  file.images[0].data = {2, PackCodes({{4, 3}, {0, 3}, {1, 3}, {4, 3}, {2, 3}, {3, 3}, {5, 3}})};
+  CHECK(Decode(MakeGif(file)) == GifPixels("rgbw"));
+
+  // Nothing of an image beyond the screen is read, also if it is interlaced.
+  file.images[0] = {.left = 2, .width = 2, .height = 2};
+  file.images[0].data = {2, PackCodes({{7, 3}})};
+  CHECK(Decode(MakeGif(file)) == GifPixels("...."));
+  file.images[0].interlaced = true;
+  CHECK(Decode(MakeGif(file)) == GifPixels("...."));
+
+  // An interlaced image on the screen has its rows out of order, so all must be there.
+  file.images[0] = {.width = 2, .height = 4, .interlaced = true};
+  file.images[0].data = {2, PackCodes({{4, 3}, {0, 3}, {1, 3}, {4, 3}, {2, 3}, {3, 3}, {5, 3}})};
+  CHECK(Failure(MakeGif(file)) == "GIF: the file is cut off");
+}
+
 TEST_CASE("a GIF without an image is an error") {
   GifFile file = Simple(1, 1, {});
   file.images.clear();

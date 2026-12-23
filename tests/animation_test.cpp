@@ -279,6 +279,21 @@ TEST_CASE("an image is animated if it has several frames and is not too large") 
   CHECK(DecodeImage(MakeGif(large), {.measure = true})->animated);
 }
 
+TEST_CASE("a huge interlaced image is decoded for a still, but not while animating") {
+  GifFile file = Screen(1, {Dot(0, 0), Dot(0, 1)});
+  for (GifImage& image : file.images) {
+    // Beyond the screen but for its first column, and one row more than a canvas may have.
+    image.width = 4096;
+    image.height = 4097;
+    image.interlaced = true;
+    image.data = {2, PackCodes({{4, 3}, {7, 3}})};
+  }
+  const Bytes gif = MakeGif(file);
+  CHECK(DecodeImage(gif, {}).error().message == "GIF: the image data is broken");
+  CHECK(Create(gif)->Next({}).error().message ==
+        "GIF: an interlaced image is too large to be animated");
+}
+
 TEST_CASE("only a GIF or a WebP with a whole header can be animated") {
   CHECK_FALSE(CreateAnimation(std::make_shared<const Bytes>()).has_value());
   CHECK_FALSE(CreateAnimation(std::make_shared<const Bytes>(100)).has_value());

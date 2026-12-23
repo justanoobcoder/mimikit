@@ -357,7 +357,15 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   if (uint64_t{frame.width} * frame.height > kMaxImagePixels) {
     return Fail("GIF: an image is too large");
   }
-  indices_.resize(size_t{frame.width} * frame.height);
+  // Interlaced rows come out of order, so all of them are decompressed, and while animating, which
+  // does so again and again, such an image is bounded as the canvas of an animation is.
+  if (!still_ && frame.interlaced && uint64_t{frame.width} * frame.height > kMaxAnimationPixels) {
+    return Fail("GIF: an interlaced image is too large to be animated");
+  }
+  // Else only the rows that reach the screen are decompressed, and what follows is not looked at.
+  const Area area = Clip(frame);
+  const size_t rows = frame.interlaced && area.height > 0 ? frame.height : area.height;
+  indices_.resize(size_t{frame.width} * rows);
   const auto written = DecompressLzw(compressed_, min_code_size, indices_);
   if (!written) {
     return std::unexpected(written.error());
@@ -367,7 +375,7 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   }
   canvas_.resize(size_t{size_.width} * size_.height * 4);
   Dispose();
-  drawn_ = Clip(frame);
+  drawn_ = area;
   disposal_ = control.disposal;
   if (disposal_ == Disposal::kRestore && !still_) {
     Save(drawn_);

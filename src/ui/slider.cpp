@@ -32,6 +32,7 @@ class SliderWidget final : public Pressable {
         min_(options.min),
         max_(options.max),
         step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0) {
+    FollowName(std::move(options.accessible_name));
     Follow(value_effect_, Prop<double>(value_), [this](double value) {
       // Not by the place of the knob, which may be the same for two values.
       if (const double shown = usable() ? Clamped(value) : 0; shown != shown_) {

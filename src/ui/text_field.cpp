@@ -36,7 +36,7 @@ class TextFieldWidget : public TextEditBase {
            [this](std::string text) { placeholder_.Set(*this, std::move(text)); });
     Follow(hint_effect_, std::move(options.hint),
            [this](std::string text) { hint_.Set(*this, std::move(text)); });
-    Start(std::move(options.disabled), options.focus);
+    Start(std::move(options.disabled), options.focus, std::move(options.accessible_name));
   }
 
   bool password() const override { return password_; }

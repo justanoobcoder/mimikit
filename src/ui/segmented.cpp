@@ -28,6 +28,7 @@ class SegmentedWidget final : public Pressable {
     for (std::string& item : options.items) {
       Append(Text(std::move(item), {.max_lines = 1}).Take());
     }
+    FollowName(std::move(options.accessible_name));
     Follow(selected_effect_, Prop<int>(selected_), [this](int selected) {
       if (selected != shown_) {
         shown_ = selected;

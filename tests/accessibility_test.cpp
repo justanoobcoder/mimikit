@@ -353,5 +353,46 @@ TEST_CASE("a menu has its items and separators") {
   CHECK(Get(popup, Role::kMenuItem, "Close").states.disabled);
 }
 
+TEST_CASE("the app names a widget, before anything else does") {
+  const Signal<int> chosen(0);
+  TestWindow window(Column(
+    {}, Button({.label = "x", .accessible_name = "Close"}),
+    Clickable({.accessible_name = "Fold"}, Text("Folders")),
+    TextField({.placeholder = "a", .accessible_name = "Name"}),
+    TextArea({.placeholder = "b", .rows = 1, .accessible_name = "Notes"}),
+    Tooltip(Slider({.accessible_name = "Volume"}), "How loud"),
+    ProgressBar({.accessible_name = "Copying"}),
+    Select(
+      {.items = std::vector<std::string>{"Small"}, .selected = chosen, .accessible_name = "Size"}),
+    Segmented({.items = {"Left"}, .accessible_name = "Side"}),
+    Icon(kIcon, {.accessible_name = "Star"}), Button({.label = "Mail", .icon = kIcon}),
+    ListView(
+      std::vector<int>{1}, [](int item) { return item; },
+      [](const Signal<int>& item) { return Label(item); }, {.accessible_name = "Files"})));
+  CHECK(Outline(window) == Log{"button Close", "button Fold", "field Name", "field Notes",
+                               "slider Volume", "progress Copying", "select Size", "radios Side",
+                               "  radio Left", "image Star", "button Mail", "list Files",
+                               "  row row 1"});
+  CHECK(Get(window, Role::kSlider).description == "How loud");
+  CHECK(Get(window, Role::kSelect).description == "Small");
+}
+
+TEST_CASE("another name asks for a frame, and lays nothing out") {
+  const Signal<std::string> name("Play");
+  Probed probed(Button({.icon = kIcon, .accessible_name = name}));
+  TestWindow window(std::move(probed.element));
+  window.Paint();
+  const int measures = probed.probe->measures();
+  window.host.invalidations = 0;
+  name.set("Pause");
+  CHECK(window.host.invalidations == 1);
+  window.Paint();
+  CHECK(Get(window, Role::kButton).name == "Pause");
+  CHECK(probed.probe->measures() == measures);
+  window.host.invalidations = 0;
+  name.set("Pause");
+  CHECK(window.host.invalidations == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

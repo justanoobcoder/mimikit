@@ -379,8 +379,9 @@ std::vector<Account> Accounts() {
           {"travel@example.com", "Gmail · IMAP", Rgb(0xA9C1FF), Rgb(0x3F5FCB)}};
 }
 
-ui::Element IconButton(ui::ImageSource icon) {
-  return ui::Button({.icon = std::move(icon), .kind = ui::ButtonKind::kFlat});
+ui::Element IconButton(ui::ImageSource icon, std::string name) {
+  return ui::Button(
+    {.icon = std::move(icon), .kind = ui::ButtonKind::kFlat, .accessible_name = std::move(name)});
 }
 
 ui::Element AccountRow(const Account& account) {
@@ -407,9 +408,9 @@ ui::Element AccountRow(const Account& account) {
               ui::Column({.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
                          ui::Text(std::move(initial), {.size = 13, .weight = 700}))),
       ui::Grow(ui::Column({.gap = 1}, ui::Text(account.address), Note(account.kind))),
-      ui::Row({}, IconButton(kEdit), IconButton(kSignOut),
+      ui::Row({}, IconButton(kEdit, "Edit"), IconButton(kSignOut, "Sign out"),
               ui::DragHandle(ui::Box({.padding = {.left = 14, .top = 8, .right = 14, .bottom = 8}},
-                                     ui::Icon(kGrip))))));
+                                     ui::Icon(kGrip, {.accessible_name = "Move"}))))));
 }
 
 ui::Element AccountsPage(const ui::Signal<std::vector<Account>>& accounts) {

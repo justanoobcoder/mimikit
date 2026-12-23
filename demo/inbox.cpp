@@ -646,14 +646,16 @@ ui::Element DraftPanel(ui::App& app, const State& state, const std::function<voi
     {.width = kDraftWidth},
     ui::Column(
       {},
-      DraftRow(
-        "From",
-        ui::Row(
-          {.align = ui::Align::kCenter}, ui::Grow(Sender(draft)),
-          ui::Button({.icon = state.icons.window, .disabled = true, .kind = ui::ButtonKind::kFlat}),
-          ui::Button({.icon = state.icons.close,
-                      .on_click = [writing = state.writing] { writing.set(false); },
-                      .kind = ui::ButtonKind::kFlat}))),
+      DraftRow("From",
+               ui::Row({.align = ui::Align::kCenter}, ui::Grow(Sender(draft)),
+                       ui::Button({.icon = state.icons.window,
+                                   .disabled = true,
+                                   .kind = ui::ButtonKind::kFlat,
+                                   .accessible_name = "Open in a window"}),
+                       ui::Button({.icon = state.icons.close,
+                                   .on_click = [writing = state.writing] { writing.set(false); },
+                                   .kind = ui::ButtonKind::kFlat,
+                                   .accessible_name = "Close"}))),
       DraftRow(
         "To",
         ui::Row(

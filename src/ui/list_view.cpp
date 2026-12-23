@@ -16,6 +16,7 @@
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
@@ -40,12 +41,13 @@ constexpr float kRebaseStep = 120;
 class ListWidget : public Widget {
  public:
   ListWidget(std::unique_ptr<detail::ListRows> rows, bool popup, Role role, RowStyle style,
-             ScrollOptions scroll)
+             ScrollOptions scroll, Prop<std::string> accessible_name)
       : Widget(role),
         rows_(std::move(rows)),
         popup_(popup),
         style_(style),
         bar_(*this, std::move(scroll)) {
+    name_.Start(*this, std::move(accessible_name));
     if (rows_->is_constant()) {
       rows_->Update();
     } else {
@@ -203,6 +205,8 @@ class ListWidget : public Widget {
       PaintFocusRing(painter, bounds());
     }
   }
+
+  void Describe(AccessibleNode& node) const override { node.name = name_.text(); }
 
   bool DescribeItem(size_t child, AccessibleNode& node) const override {
     if (children()[child]->role() == Role::kSeparator) {
@@ -813,6 +817,7 @@ class ListWidget : public Widget {
   bool clicked_ = false;  // The selection is about to change because of a click.
   bool ring_ = false;
   TypeAhead type_ahead_;
+  AccessibleName name_;
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> items_effect_;
   std::optional<Effect> selected_effect_;
@@ -822,16 +827,17 @@ class ListWidget : public Widget {
 
 namespace detail {
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll) {
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll,
+                     Prop<std::string> accessible_name) {
   return Element(std::make_unique<ListWidget>(std::move(rows), false, Role::kList, row_style,
-                                              std::move(scroll)));
+                                              std::move(scroll), std::move(accessible_name)));
 }
 
 }  // namespace detail
 
 Element MakePopupList(std::unique_ptr<detail::ListRows> rows, Role role) {
-  return Element(
-    std::make_unique<ListWidget>(std::move(rows), true, role, RowStyle::kPlain, ScrollOptions{}));
+  return Element(std::make_unique<ListWidget>(std::move(rows), true, role, RowStyle::kPlain,
+                                              ScrollOptions{}, std::string()));
 }
 
 }  // namespace mimikit

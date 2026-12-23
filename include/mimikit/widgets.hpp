@@ -79,6 +79,10 @@ struct ButtonOptions {
   // primary button does not show it. A click does not change it: that is up to `on_click`.
   Prop<bool> selected{};
   ButtonKind kind = ButtonKind::kNormal;
+  // What assistive technology, such as a screen reader, calls the button; not shown. Without it,
+  // that is the label, or else the text of a Tooltip on the button. Give one to a button that only
+  // has an icon, unless its tooltip is as good.
+  Prop<std::string> accessible_name{};
 };
 
 // A button with its icon and label in the middle. It is clicked by a press and release of the
@@ -92,6 +96,8 @@ struct ClickableOptions {
   // As for a Button.
   std::function<void()> on_click{};
   Prop<bool> disabled{};
+  // As for a Button. Without it, all text in the child and the names of the pictures there.
+  Prop<std::string> accessible_name{};
 };
 
 // Makes all of `child` one thing to click, for what a Button cannot show, such as a heading that
@@ -159,6 +165,8 @@ struct TextFieldOptions {
   // text lines up with a label beside it and the app may put the field in a Box of its own. The
   // caret then shows the focus.
   bool frame = true;
+  // As for a Button. Without it, the placeholder. A Text beside the field does not name it.
+  Prop<std::string> accessible_name{};
 };
 
 // A field for one line of text, that input methods can compose in. It is edited with the usual keys
@@ -200,6 +208,8 @@ struct TextAreaOptions {
   // next multiple of 4 letters, or all lines of a selection of several. Shift+Tab takes that back.
   // Ctrl+Tab and Ctrl+Shift+Tab then move the focus.
   bool tab_indents = false;
+  // As for a TextField.
+  Prop<std::string> accessible_name{};
 };
 
 // A field for text of several lines, that input methods can compose in. Lines that are too long are
@@ -291,6 +301,8 @@ struct SliderOptions {
   double step = 0;
   // As for a Checkbox.
   Prop<bool> disabled{false};
+  // As for a Button. Without it, the text of a Tooltip on the slider.
+  Prop<std::string> accessible_name{};
 };
 
 // A knob on a track, to choose a number. A press anywhere on it moves the knob there, and a drag
@@ -306,6 +318,8 @@ struct ProgressBarOptions {
   // How much is done, from 0 to 1; values outside are shown at the nearer end. std::nullopt, the
   // default, means that it is unknown.
   Prop<std::optional<double>> value{};
+  // As for a Slider.
+  Prop<std::string> accessible_name{};
 };
 
 // A bar that fills up as something goes on. While the value is unknown, a part of it moves back and
@@ -329,7 +343,9 @@ struct ImageOptions {
   // the file has been read. With less width than that it keeps its shape.
   std::optional<Size> size{};
   Fit fit = Fit::kContain;
-  // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty.
+  // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty. It is
+  // also what assistive technology calls the image, which without it or a Tooltip is not told of
+  // the image at all.
   Prop<std::string> alt{};
   // Of the corners of the image's bounds, at which the picture is cut off; at most half of the
   // shorter side. A picture that does not fill the bounds, as with kContain, gets the corners
@@ -360,6 +376,9 @@ struct IconOptions {
   float size = 16;
   // As for a Text. Without it, that of the text around the icon.
   std::optional<Prop<ThemedColor>> color{};
+  // What assistive technology calls the icon, for one that tells something the text around it does
+  // not. Without it or a Tooltip, it is not told of the icon.
+  Prop<std::string> accessible_name{};
 };
 
 // A square that shows the shape of an image in one color: only its alpha counts, so the colors in
@@ -383,6 +402,8 @@ struct SegmentedOptions {
   Signal<int> selected{-1};
   // As for a Checkbox.
   Prop<bool> disabled{false};
+  // Of all of it, as for a Slider. The items have their own.
+  Prop<std::string> accessible_name{};
 };
 
 // A few choices side by side in a frame, with the chosen one marked. A click chooses one, and Left,
@@ -406,6 +427,9 @@ struct SelectOptions {
   Prop<std::string> placeholder{};
   // A disabled Select is greyed out, ignores input and cannot have the focus.
   Prop<bool> disabled{};
+  // As for a Button. The chosen item, or the placeholder, is then the description, and without it
+  // the name.
+  Prop<std::string> accessible_name{};
 };
 
 // Shows one of several texts, and lets the user choose another one from a list in a popup, which
@@ -666,7 +690,8 @@ class ListRows {
   virtual std::string Text(std::size_t index) const = 0;
 };
 
-Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll);
+Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll,
+                     Prop<std::string> accessible_name);
 
 // The std::vector that `items` of a For or a ListView gives: that of a signal, a computed, a Prop
 // or a function, or the vector itself.
@@ -926,6 +951,8 @@ struct ListOptions {
   // As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
   std::optional<Prop<ThemedColor>> scrollbar_color{};
+  // Of the list, as for a Slider. A row is named by the text in it.
+  Prop<std::string> accessible_name{};
 };
 
 namespace detail {
@@ -1041,11 +1068,12 @@ template <typename Items, typename KeyFunction, typename Builder,
 Element ListView(Items&& items, KeyFunction key, Builder builder,
                  ListOptions<T, detail::KeyOf<T, KeyFunction>> options = {}) {
   const RowStyle row_style = options.row_style;
+  Prop<std::string> accessible_name = options.accessible_name;
   ScrollOptions scroll{.scrollbar = options.scrollbar, .scrollbar_color = options.scrollbar_color};
   return detail::MakeListView(
     std::make_unique<detail::LazyRows<T, KeyFunction, Builder>>(
       std::forward<Items>(items), std::move(key), std::move(builder), std::move(options)),
-    row_style, std::move(scroll));
+    row_style, std::move(scroll), std::move(accessible_name));
 }
 
 // One choice of a context menu.

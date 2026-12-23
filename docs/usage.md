@@ -263,6 +263,27 @@ A `Tooltip` appears when the pointer rests on a widget. Give one to each button 
 ui::Tooltip(ui::Button({.icon = plus, .on_click = New}), "New file")
 ```
 
+## Accessibility
+
+Screen readers and other assistive technology learn from each widget what it is and what state it is in. What is left to
+you is a name where none can be found. A widget is called by the first of these that it has:
+
+1. `accessible_name`, which is not shown
+2. Its label, the text in it, or the `alt` of an `Image`
+3. The placeholder of a text field
+4. The text of the `Tooltip` on it, which else describes it
+
+So give one to a button that only has an icon, and to a field or a slider whose label is a `Text` of its own:
+
+```cpp
+ui::Button({.icon = plus, .on_click = New, .accessible_name = "New file"});
+ui::Row({.gap = 8}, ui::Text("Volume"), ui::Grow(ui::Slider({.value = volume, .accessible_name = "Volume"})));
+```
+
+- An `Icon` or an `Image` without a name is taken for decoration and left out.
+- A `Select` with a name of its own has the chosen item as its description.
+- The content of a password field is never told.
+
 ## Shortcuts
 
 The shortcuts of a window get the keys that nothing in it uses, so `/` is still a letter in a text field:

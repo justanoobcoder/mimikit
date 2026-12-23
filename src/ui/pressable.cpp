@@ -68,6 +68,7 @@ void Pressable::OnFocusChange(bool focused, bool ring) {
 }
 
 void Pressable::Describe(AccessibleNode& node) const {
+  node.name = name_.text();
   node.states.disabled = disabled_;
   node.clickable = true;
 }

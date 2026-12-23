@@ -58,6 +58,15 @@ In no order.
 - **Actions, languages and preedit styles of text-input-v3 version 2 are ignored.** A preedit is always underlined.
 - **No input method composes in a `ListView` or a `Select`.** Typing plain letters finds Vietnamese words all the same.
 
+## Accessibility
+
+- **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
+- **`MenuButton`, `Checkbox`, `Switch` and `ShortcutField` have no `accessible_name`.** Without a label, a `Tooltip`
+  names them.
+- **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter.
+- **The focus stays on the list**: the selected row of a `ListView`, or the marked item of a menu, is only told as
+  selected.
+
 ## Layout and drawing
 
 - **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content.

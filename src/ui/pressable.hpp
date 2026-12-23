@@ -3,10 +3,13 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <utility>
 
 #include "core/input.hpp"
 #include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -43,6 +46,9 @@ class Pressable : public Widget {
   // What to paint. A change of it asks for a repaint.
   const Look& look() const { return look_; }
 
+  // Follows what the app calls the widget. Call it once.
+  void FollowName(Prop<std::string> name) { name_.Start(*this, std::move(name)); }
+
   // Draws the background of a widget that only has one under the pointer, as it is in `state`, with
   // the focus ring.
   void PaintBehind(Painter& painter, State state) const;
@@ -64,6 +70,7 @@ class Pressable : public Widget {
   bool space_down_ = false;
   bool ring_ = false;
   Look look_;
+  AccessibleName name_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> disabled_effect_;
 };

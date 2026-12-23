@@ -35,7 +35,9 @@ float TextEditBase::PaddingX() const { return framed_ ? style::kFieldPaddingX : 
 
 float TextEditBase::PaddingY() const { return framed_ ? style::kFieldPaddingY : 0; }
 
-void TextEditBase::Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus) {
+void TextEditBase::Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus,
+                         Prop<std::string> accessible_name) {
+  name_.Start(*this, std::move(accessible_name));
   Follow(disabled_effect_, std::move(disabled), [this](bool is) { SetDisabled(is); });
   value_effect_.emplace([this] { FollowValue(value_.get()); });
   if (focus) {
@@ -93,6 +95,7 @@ void TextEditBase::OnPaste(std::string_view text) {
 
 // Without the text: that of a password must not get out, and none is part of the tree.
 void TextEditBase::Describe(AccessibleNode& node) const {
+  node.name = name_.text();
   node.states.disabled = disabled_;
   node.states.editable = true;
   node.states.multiline = multiline();

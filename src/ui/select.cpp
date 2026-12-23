@@ -46,6 +46,7 @@ class SelectWidget : public Pressable {
         return Holds(texts, index) ? std::move(texts[static_cast<size_t>(index)])
                                    : placeholder.get();
       }).Take());
+    FollowName(std::move(options.accessible_name));
     chosen_effect_.emplace([this] {
       const std::vector<std::string> items = items_.get();
       count_ = static_cast<int>(items.size());

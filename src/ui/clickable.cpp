@@ -15,7 +15,9 @@ class ClickableWidget final : public OneChild<Pressable> {
  public:
   ClickableWidget(ClickableOptions options, Element child)
       : OneChild(std::move(child), Role::kButton, std::move(options.disabled)),
-        on_click_(std::move(options.on_click)) {}
+        on_click_(std::move(options.on_click)) {
+    FollowName(std::move(options.accessible_name));
+  }
 
   void Paint(Painter& painter) override {
     PaintBehind(painter, look().state);

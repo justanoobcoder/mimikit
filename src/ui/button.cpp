@@ -18,6 +18,7 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
   if (IsGiven(options.icon)) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
   }
+  FollowName(std::move(options.accessible_name));
   Follow(selected_effect_, std::move(options.selected), [this](bool selected) {
     if (selected != selected_) {
       selected_ = selected;

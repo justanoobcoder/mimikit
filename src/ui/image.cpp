@@ -15,6 +15,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_layout.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
@@ -309,6 +310,7 @@ class ImageWidget final : public SourceWidget {
 class IconWidget final : public SourceWidget {
  public:
   IconWidget(Prop<ImageSource> source, IconOptions options) : size_(options.size) {
+    name_.Start(*this, std::move(options.accessible_name));
     if (options.color) {
       Follow(color_effect_, *std::move(options.color), [this](ThemedColor value) {
         if (value != color_) {
@@ -348,6 +350,8 @@ class IconWidget final : public SourceWidget {
                         color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
   }
 
+  void Describe(AccessibleNode& node) const override { node.name = name_.text(); }
+
  protected:
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
     return {.width = size_, .height = size_};
@@ -364,6 +368,7 @@ class IconWidget final : public SourceWidget {
  private:
   const float size_;
   std::optional<ThemedColor> color_;  // The one of the app; without it, that of the text.
+  AccessibleName name_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> color_effect_;
 };

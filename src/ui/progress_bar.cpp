@@ -9,6 +9,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
@@ -30,6 +31,7 @@ float PartPlace(std::chrono::steady_clock::time_point now) {
 class ProgressBarWidget final : public Widget {
  public:
   explicit ProgressBarWidget(ProgressBarOptions options) : Widget(Role::kProgressBar) {
+    name_.Start(*this, std::move(options.accessible_name));
     Follow(value_effect_, std::move(options.value), [this](std::optional<double> value) {
       if (value) {
         value = std::isnan(*value) ? 0 : std::clamp(*value, 0.0, 1.0);
@@ -61,6 +63,7 @@ class ProgressBarWidget final : public Widget {
   }
 
   void Describe(AccessibleNode& node) const override {
+    node.name = name_.text();
     if (value_) {
       node.value = {.now = *value_, .max = 1};
     }
@@ -74,6 +77,7 @@ class ProgressBarWidget final : public Widget {
 
  private:
   std::optional<double> value_;
+  AccessibleName name_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> value_effect_;
 };

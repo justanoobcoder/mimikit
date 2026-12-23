@@ -17,6 +17,7 @@
 #include "text/shaper.hpp"
 #include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/context_menu.hpp"
 #include "ui/painter.hpp"
 #include "ui/theme.hpp"
@@ -71,7 +72,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
 
   // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
   // overrides.
-  void Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus);
+  void Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus,
+             Prop<std::string> accessible_name);
 
   TextEditor& editor() { return editor_; }
   const TextEditor& editor() const { return editor_; }
@@ -184,6 +186,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool keep_view_ = false;             // See keeps_view().
   // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
   bool answering_ = false;
+  AccessibleName name_;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> disabled_effect_;
   std::optional<Effect> value_effect_;

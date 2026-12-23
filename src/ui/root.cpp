@@ -245,7 +245,8 @@ void Root::OnScroll(ScrollEvent event) {
   if (event.fingers && SwipeByFingers(event)) {
     return;
   }
-  if (event.delta != Point{}) {
+  // Fingers that are lifted at once only touched.
+  if (event.delta != Point{} && !event.lifted) {
     CloseSwiped();
   }
   if (event.wheel) {

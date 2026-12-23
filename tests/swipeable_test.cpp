@@ -350,6 +350,35 @@ TEST_CASE("a second click on an action hits nothing while the row closes") {
   CHECK(ran == "T");
 }
 
+TEST_CASE("a touch without a movement leaves an open row open") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.OpenTrailing();
+  row.Fingers({.x = 1});
+  row.Lift();
+  CHECK(row.AtRest() == -kOpen);
+}
+
+TEST_CASE("a row that closed under a resting pointer has the pointer again") {
+  std::string ran;
+  SwipeWindow row(Single(ran, Clickable({}, Box({.height = kHeight}, Text("m")))));
+  row.Move(5);
+  REQUIRE(row.window.host.cursors.back() == CursorShape::kPointer);
+  row.Fingers({.x = 20});
+  row.Paint();
+  REQUIRE(row.window.host.cursors.back() == CursorShape::kGrabbing);
+  row.Lift();
+  // Only the frames that are asked for.
+  int frames = 0;
+  while (std::exchange(row.window.host.invalidations, 0) > 0 && frames < 100) {
+    row.window.host.now += std::chrono::milliseconds(16);
+    row.Paint();
+    ++frames;
+  }
+  CHECK(frames < 100);
+  CHECK(row.window.host.cursors.back() == CursorShape::kPointer);
+}
+
 TEST_CASE("a layout does not cut the opening short") {
   std::string ran;
   const Signal<std::string> text("mail");

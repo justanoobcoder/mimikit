@@ -225,8 +225,9 @@ class SwipeableWidget final : public OneChild<Widget> {
 
   void Paint(Painter& painter) override {
     const auto now = painter.now();
-    shown_ = way_.At(now);
-    if (way_.IsMoving(now) || take_over_.IsMoving(now)) {
+    // Once it is closed, one more frame finds what is under a resting pointer now.
+    const bool closed = std::exchange(shown_, way_.At(now)) != 0 && shown_ == 0;
+    if (closed || way_.IsMoving(now) || take_over_.IsMoving(now)) {
       RequestPaint();
     }
     if (shown_ == 0) {

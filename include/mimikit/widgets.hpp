@@ -217,6 +217,10 @@ struct ImageOptions {
   Fit fit = Fit::kContain;
   // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty.
   Prop<std::string> alt{};
+  // Of the corners of the image's bounds, at which the picture is cut off; at most half of the
+  // shorter side. A picture that does not fill the bounds, as with kContain, gets the corners
+  // itself. The alt text is not cut.
+  float radius = 0;
 };
 
 // Shows the image of `source`: an ImageSource, or a signal, computed or function that gives one.

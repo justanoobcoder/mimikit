@@ -171,6 +171,38 @@ TEST_CASE("contain, cover and fill put the picture into the bounds") {
   }
 }
 
+TEST_CASE("the corners are those of what is seen of the picture") {
+  const Size square{.width = 40, .height = 40};
+  SUBCASE("contain") {
+    TestWindow window(InRow(Image(Wide(), {.size = square, .radius = 8})));
+    CHECK(Shown(window).clip.rect == Rect{.y = 10, .width = 40, .height = 20});
+    CHECK(Shown(window).clip.radius == 8);
+  }
+  SUBCASE("cover") {
+    TestWindow window(InRow(Image(Wide(), {.size = square, .fit = Fit::kCover, .radius = 8})));
+    CHECK(Shown(window).clip.rect == Rect{.width = 40, .height = 40});
+  }
+  SUBCASE("none without a radius") {
+    TestWindow window(InRow(Image(Wide(), {.size = square})));
+    CHECK(Shown(window).clip.radius == 0);
+  }
+}
+
+TEST_CASE("the corners scroll with the picture, on whole pixels") {
+  TestWindow window(Scroll(Column(
+    {.align = Align::kStart}, Probed(10, 30).element,
+    Image(Wide(), {.size = Size{.width = 41, .height = 41}, .fit = Fit::kCover, .radius = 8}),
+    Probed(10, 300).element)));
+  Settle(window, 200, 100, 1.25F);
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 35}});
+  const Picture picture = Shown(window, 200, 100, 1.25F);
+  // 30 and 71 are 37.5 and 88.75 pixels, and the scroll 43.75, each on its own.
+  CHECK(picture.clip.rect.y * 1.25F == doctest::Approx(38 - 44));
+  CHECK(picture.clip.rect.height * 1.25F == doctest::Approx(89 - 38));
+  CHECK(picture.clip.rect.width * 1.25F == doctest::Approx(51));
+  CHECK(picture.clip.radius == 8);
+}
+
 TEST_CASE("a PNG is reduced to what is shown of it") {
   TestWindow window(InRow(Image(Png(400, 200), {.size = Size{.width = 100, .height = 100}})));
   CHECK(Shown(window).bitmap->size() == PixelSize{100, 50});

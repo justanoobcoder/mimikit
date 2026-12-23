@@ -96,7 +96,7 @@ class SourceWidget : public Widget {
 class ImageWidget final : public SourceWidget {
  public:
   ImageWidget(Prop<ImageSource> source, ImageOptions options)
-      : size_(options.size), fit_(options.fit) {
+      : size_(options.size), fit_(options.fit), radius_(options.radius) {
     Follow(alt_effect_, std::move(options.alt), [this](std::string value) {
       if (value != alt_) {
         alt_ = std::move(value);
@@ -117,7 +117,10 @@ class ImageWidget final : public SourceWidget {
     Load(*source, painter);
     if (bitmap() && natural_) {
       painter.PushClip(bounds(), {});
-      painter.DrawPicture(bitmap(), Place());
+      const Rect place = Place();
+      // What is seen of the picture gets the corners: the bounds, unless it is smaller.
+      painter.DrawPicture(bitmap(), place, {},
+                          {.rect = Intersect(place, bounds()), .radius = radius_});
       painter.PopClip();
     } else if (failed_ && layout_) {
       const Rect place = Centered(bounds(), layout_->size());
@@ -235,6 +238,7 @@ class ImageWidget final : public SourceWidget {
 
   const std::optional<Size> size_;
   const Fit fit_;
+  const float radius_;
   std::string alt_;
   std::optional<PixelSize> natural_;  // Of the source, once it is known.
   bool failed_ = false;

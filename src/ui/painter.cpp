@@ -47,9 +47,11 @@ void Painter::DrawStroke(Stroke stroke) {
   frame_.items.emplace_back(stroke);
 }
 
-void Painter::DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color) {
+void Painter::DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color,
+                          RoundedClip clip) {
+  clip.rect = Shown(clip.rect);
   frame_.items.emplace_back(
-    Picture{.bitmap = std::move(bitmap), .rect = Shown(rect), .color = color});
+    Picture{.bitmap = std::move(bitmap), .rect = Shown(rect), .color = color, .clip = clip});
 }
 
 void Painter::DrawRingAround(const Rect& rect, float radius) {

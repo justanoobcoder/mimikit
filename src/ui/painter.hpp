@@ -55,8 +55,10 @@ class Painter {
   // Draws `stroke`. Its ends are not moved to pixels, so that its direction stays what it says.
   void DrawStroke(Stroke stroke);
   // Draws `bitmap` over `rect`, with its edges moved as by DrawRect: one of the size of
-  // Snapped(rect) in physical pixels is drawn pixel by pixel. See Picture for `color`.
-  void DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color = {});
+  // Snapped(rect) in physical pixels is drawn pixel by pixel. See Picture for `color`. The edges of
+  // `clip` are moved in the same way.
+  void DrawPicture(std::shared_ptr<const Bitmap> bitmap, const Rect& rect, Color color = {},
+                   RoundedClip clip = {});
   // Draws the focus ring around the box, pill or knob `rect`, whose corners have `radius`. It takes
   // style::kToggleRingSpace on each side.
   void DrawRingAround(const Rect& rect, float radius);

@@ -45,6 +45,8 @@ struct PictureInstance {
   std::array<float, 2> position;  // Top left, whole physical pixels.
   std::array<float, 2> size;
   std::array<float, 4> tint;  // Multiplies the texture.
+  std::array<float, 4> clip;  // x, y, width, height of the rounded rectangle that cuts it.
+  float radius;               // Of its corners; 0 to cut nothing.
 };
 
 // A mask that is in the glyph atlas is a coverage glyph.

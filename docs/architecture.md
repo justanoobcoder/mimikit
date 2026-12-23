@@ -714,6 +714,11 @@ A `Picture` stretches a `Bitmap` over a rectangle on whole physical pixels. It i
   because the UI hands over bitmaps [at most about twice the size shown](#images). A mask is tinted with the color, a
   color image only faded by its alpha.
 
+A `Picture` with a `RoundedClip` is cut off at the rounded rectangle of that, which is on whole pixels too: the fragment
+shader takes the coverage from the same signed distance as for [rectangles](#drawing). `Image` gives it what is seen of
+its picture, the intersection with its bounds, so that the corners stay round however the picture is fitted. The atlas
+has no corners, so a mask with them has a texture.
+
 The cache holds a `weak_ptr` to each bitmap. When a frame is prepared, the textures of the bitmaps that nobody else
 holds any more go into the deletion queue, as frames in flight still sample them. Each texture is one image with a
 descriptor pool of its own, and its pixels are copied through a staging buffer of its own, made with it, which is freed

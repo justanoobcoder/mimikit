@@ -108,6 +108,25 @@ void AddStroke(const Frame& frame, const Stroke& source, const VkRect2D& scissor
   AddToBatch(list, DrawBatchKind::kStroke, scissor, list.strokes.size());
 }
 
+// A rectangle on whole physical pixels.
+struct PixelRect {
+  float x;
+  float y;
+  float width;
+  float height;
+};
+
+// The UI puts the edges on whole pixels; rounding removes what the division by the scale left.
+PixelRect ToPixels(const Rect& rect, float scale) {
+  const auto edge = [scale](float length) { return std::floor((length * scale) + 0.5F); };
+  const float x = edge(rect.x);
+  const float y = edge(rect.y);
+  return {.x = x,
+          .y = y,
+          .width = edge(rect.x + rect.width) - x,
+          .height = edge(rect.y + rect.height) - y};
+}
+
 // Returns false if the atlas replaced an image, so that the list must be built again.
 std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture,
                                       const VkRect2D& scissor, GlyphAtlas& atlas,
@@ -115,16 +134,21 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
   if (!picture.bitmap || !(picture.color.alpha > 0)) {
     return true;
   }
-  // The UI puts the edges on whole pixels; rounding removes what the division by the scale left.
-  const auto edge = [&frame](float length) { return std::floor((length * frame.scale) + 0.5F); };
-  const float x = edge(picture.rect.x);
-  const float y = edge(picture.rect.y);
-  const float width = edge(picture.rect.x + picture.rect.width) - x;
-  const float height = edge(picture.rect.y + picture.rect.height) - y;
+  const auto [x, y, width, height] = ToPixels(picture.rect, frame.scale);
   // Also false for NaN.
   const bool drawable = width > 0 && height > 0;
   if (!drawable || !Overlaps(scissor, x, y, width, height)) {
     return true;
+  }
+  PixelRect clip{};
+  float radius = 0;
+  if (picture.clip.radius > 0) {
+    clip = ToPixels(picture.clip.rect, frame.scale);
+    const bool shown = clip.width > 0 && clip.height > 0;
+    if (!shown) {
+      return true;
+    }
+    radius = std::min(picture.clip.radius * frame.scale, std::min(clip.width, clip.height) / 2);
   }
   const Bitmap& bitmap = *picture.bitmap;
   const auto [bitmap_width, bitmap_height] = bitmap.size();
@@ -133,8 +157,8 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
   const std::array<float, 4> tint =
     mask ? color : std::array{color[3], color[3], color[3], color[3]};
   // A glyph quad reads one texel per fragment, so only a mask of exactly this size can be one. A
-  // larger one would take much of the atlas.
-  if (mask && width == static_cast<float>(bitmap_width) &&
+  // larger one would take much of the atlas. Its shader knows no corners.
+  if (mask && radius == 0 && width == static_cast<float>(bitmap_width) &&
       height == static_cast<float>(bitmap_height) && bitmap_width <= kMaxGlyphSide &&
       bitmap_height <= kMaxGlyphSide) {
     auto found = atlas.FindMask(bitmap);
@@ -157,7 +181,11 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
     return true;
   }
   if (VkDescriptorSet set = textures.Find(picture.bitmap); set != VK_NULL_HANDLE) {
-    list.pictures.push_back({.position = {x, y}, .size = {width, height}, .tint = tint});
+    list.pictures.push_back({.position = {x, y},
+                             .size = {width, height},
+                             .tint = tint,
+                             .clip = {clip.x, clip.y, clip.width, clip.height},
+                             .radius = radius});
     AddToBatch(list, DrawBatchKind::kPicture, scissor, list.pictures.size(), set);
   }
   return true;

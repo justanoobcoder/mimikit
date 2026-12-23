@@ -32,12 +32,20 @@ struct Stroke {
   Color color{};
 };
 
+// Cuts what it belongs to off at the round corners of `rect`, antialiased as a RoundedRect is.
+// Without a radius it cuts nothing, whatever `rect` is.
+struct RoundedClip {
+  Rect rect{};
+  float radius = 0;  // Clamped to half of the shorter side.
+};
+
 // A bitmap stretched over `rect`, smoothly. A mask is filled with `color`; a color image is drawn
 // as it is and only uses the alpha of it.
 struct Picture {
   std::shared_ptr<const Bitmap> bitmap{};
   Rect rect{};
   Color color{};
+  RoundedClip clip{};
 };
 
 // Limits the items after it to `rect`, whose edges are rounded to physical pixels, until the next

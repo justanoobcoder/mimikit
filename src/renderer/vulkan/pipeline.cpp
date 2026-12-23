@@ -53,10 +53,12 @@ constexpr std::array<VkVertexInputAttributeDescription, 4> kGlyphAttributes = {{
   {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, texel)},
   {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GlyphInstance, tint)},
 }};
-constexpr std::array<VkVertexInputAttributeDescription, 3> kPictureAttributes = {{
+constexpr std::array<VkVertexInputAttributeDescription, 5> kPictureAttributes = {{
   {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, position)},
   {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, size)},
   {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PictureInstance, tint)},
+  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PictureInstance, clip)},
+  {4, 0, VK_FORMAT_R32_SFLOAT, offsetof(PictureInstance, radius)},
 }};
 
 std::expected<UniqueShaderModule, Error> CreateShader(VkDevice device,

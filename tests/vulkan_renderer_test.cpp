@@ -886,6 +886,77 @@ TEST_CASE("a clip cuts pictures, and those outside it are not uploaded") {
   CHECK(GetAtlasStats(*renderer.get()).uploads == uploads);
 }
 
+TEST_CASE("a picture is cut at the round corners of its clip, smoothly") {
+  const ValidatedRenderer renderer;
+  const auto red = Solid({8, 8}, kRedPixel);
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    // The clip is 40x30 pixels at (10, 10) with a radius of 10. The picture reaches past it, as
+    // one that covers its bounds does.
+    const RoundedClip clip{.rect = {10 / scale, 10 / scale, 40 / scale, 30 / scale},
+                           .radius = 10 / scale};
+    Frame frame = TextFrame(
+      {Picture{.bitmap = red, .rect = {0, 0, 64 / scale, 48 / scale}, .clip = clip}}, kWhite);
+    frame.scale = scale;
+    const Snapshot image = renderer.Draw(frame);
+    CheckPixel(image, 30, 25, kRedPixel);
+    CheckPixel(image, 30, 10, kRedPixel);
+    CheckPixel(image, 10, 25, kRedPixel);
+    CheckPixel(image, 49, 25, kRedPixel);
+    CheckPixel(image, 30, 39, kRedPixel);
+    CheckPixel(image, 30, 9, kWhitePixel);
+    CheckPixel(image, 9, 25, kWhitePixel);
+    CheckPixel(image, 50, 25, kWhitePixel);
+    CheckPixel(image, 10, 10, kWhitePixel);
+    CheckPixel(image, 49, 39, kWhitePixel);
+    const Pixel edge = At(image, 12, 13);
+    CHECK(edge.at(1) > 20);
+    CHECK(edge.at(1) < 235);
+
+    // The same outline as a rectangle's.
+    const Snapshot rect = renderer.Draw([&] {
+      Frame outline =
+        TextFrame({RoundedRect{.rect = clip.rect, .radius = clip.radius, .fill = kRed}}, kWhite);
+      outline.scale = scale;
+      return outline;
+    }());
+    for (uint32_t y = 10; y < 20; ++y) {
+      for (uint32_t x = 10; x < 20; ++x) {
+        CheckPixel(image, x, y, At(rect, x, y));
+      }
+    }
+  }
+}
+
+TEST_CASE("the radius of a picture's clip is at most half of its shorter side") {
+  const ValidatedRenderer renderer;
+  const Snapshot image = renderer.Draw(TextFrame(
+    {Picture{.bitmap = Solid({8, 8}, kRedPixel),
+             .rect = {4, 4, 40, 20},
+             .clip = {.rect = {4, 4, 40, 20}, .radius = 1000}},
+     Picture{.bitmap = Solid({8, 8}, kRedPixel), .rect = {0, 40, 4, 4}, .clip = {.radius = 4}}},
+    kWhite));
+  CheckPixel(image, 24, 4, kRedPixel);
+  CheckPixel(image, 5, 14, kRedPixel);
+  CheckPixel(image, 5, 5, kWhitePixel);
+  CheckPixel(image, 1, 41, kWhitePixel);
+}
+
+TEST_CASE("a mask with round corners has a texture, also at its own size") {
+  const ValidatedRenderer renderer;
+  const auto mask = Mask({16, 16}, std::vector<uint8_t>(256, 255));
+  const Snapshot image = renderer.Draw(TextFrame({Picture{
+    .bitmap = mask,
+    .rect = {0, 0, 16, 16},
+    .color = kRed,
+    .clip = {.rect = {0, 0, 16, 16}, .radius = 8},
+  }}));
+  CheckPixel(image, 8, 8, kRedPixel);
+  CheckPixel(image, 0, 0, {0, 0, 0, 0});
+  CHECK(GetTextureStats(*renderer.get()).textures == 1);
+  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+}
+
 TEST_CASE("pictures keep their order among rectangles and text") {
   const ValidatedRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");

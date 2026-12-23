@@ -602,5 +602,46 @@ TEST_CASE("the focus goes from one window to another") {
   CHECK(ReadReference(app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 0)) == "2_0_0");
 }
 
+TEST_CASE("an open popup is active in place of its window") {
+  App app;
+  app.source.tree.active = true;
+  app.window->SetAccessibleSource(&app.source);
+  app.Start(true);
+  app.Until([&] { return app.source.reads > 0; });
+  app.compositor.Configure(300, 200);
+  app.Until([&] { return app.delegate.configured; });
+  app.Settle();
+  Delegate delegate;
+  Source menu;
+  // The compositor leaves the focus with the window.
+  menu.tree.nodes = {
+    {.role = Role::kWindow},
+    {.id = {.widget = 30}, .parent = 0, .role = Role::kMenu, .states = {.focused = true}},
+    {.id = {.widget = 31, .part = 1},
+     .parent = 1,
+     .role = Role::kMenuItem,
+     .name = "Copy",
+     .states = {.selected = true}}};
+  auto made =
+    app.platform->CreatePopup(*app.window, {.anchor = {0, 0, 10, 10}, .size = {50, 50}}, &delegate);
+  REQUIRE(made);
+  std::unique_ptr<PlatformWindow> popup = std::move(*made);
+  app.registry->events.clear();
+  popup->SetAccessibleSource(&menu);
+  app.Settle();
+  CHECK(app.registry->events ==
+        Events{"root ChildrenChanged:add:1=2_0_0", "2_0_0 Create::0=", "1_0_0 Deactivate::0=Mail",
+               "1_0_0 StateChanged:active:0", "1_7_0 StateChanged:focused:0",
+               "2_0_0 Activate::0=", "2_0_0 StateChanged:active:1", "2_30_0 StateChanged:focused:1",
+               "2_30_0 ActiveDescendantChanged::0=2_31_1"});
+  app.registry->events.clear();
+  popup.reset();
+  app.Settle();
+  CHECK(app.registry->events ==
+        Events{"2_0_0 Deactivate::0=", "2_0_0 Destroy::0=", "root ChildrenChanged:remove:1=2_0_0",
+               "1_0_0 Activate::0=Mail", "1_0_0 StateChanged:active:1",
+               "1_7_0 StateChanged:focused:1"});
+}
+
 }  // namespace
 }  // namespace mimikit

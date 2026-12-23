@@ -860,6 +860,10 @@ void AtspiBridge::EmitRootChild(const char* detail, size_t index, uint64_t windo
 void AtspiBridge::Remove(size_t index) {
   const Window window = std::move(windows_[index]);
   windows_.erase(windows_.begin() + static_cast<std::ptrdiff_t>(index));
+  if (window.popup) {
+    // One of them is active again.
+    std::ranges::for_each(windows_, [](Window& other) { other.changed = true; });
+  }
   // Nobody heard of it before it was read.
   if (!window.tree) {
     return;
@@ -885,13 +889,29 @@ void AtspiBridge::Flush() {
     bool active = false;
     std::vector<AtspiEvent> events;
   };
+  // The last popup gets the keys of the active window, also from a compositor that does not make it
+  // the active one. So whether a window is told as active depends on the others while there is a
+  // popup.
+  const auto popup = std::ranges::find_last(windows_, true, &Window::popup).begin();
+  const bool has_popup = popup != windows_.end();
+  std::vector<AccessibleTree> contents(windows_.size());
+  bool active = false;
+  for (size_t i = 0; i < windows_.size(); ++i) {
+    if (windows_[i].changed || has_popup) {
+      contents[i] = windows_[i].source->GetAccessibleTree();
+      active |= contents[i].active;
+    }
+  }
   std::vector<Update> updates;
   for (size_t i = 0; i < windows_.size(); ++i) {
     Window& window = windows_[i];
-    if (!std::exchange(window.changed, false)) {
+    if (!std::exchange(window.changed, false) && !has_popup) {
       continue;
     }
-    AccessibleTree content = window.source->GetAccessibleTree();
+    AccessibleTree& content = contents[i];
+    if (has_popup) {
+      content.active = active && &window == &*popup;
+    }
     if (!content.nodes.empty() && content.nodes[0].name.empty()) {
       content.nodes[0].name = window.title;
     }

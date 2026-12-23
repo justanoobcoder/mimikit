@@ -291,7 +291,7 @@ A request such as a click may change or close anything. So nothing keeps a point
 `AccessibleSource::Perform`.
 
 An object path holds the number of the window, the widget and the part: `/org/a11y/atspi/accessible/1_25_0`. All windows
-are children of the application, popups too.
+are children of the application, popups too. An open popup is told as the active window, as it gets the keys.
 
 ## Errors
 

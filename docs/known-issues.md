@@ -103,8 +103,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Strokes that share an end overlap there**, so a translucent tick is darker at its joint. Joined lines would need a
   path of their own.
 - **A `Box` does not cut off its child at the round corners.** Clips are rectangles; round ones would need every shader
-  to know the corners. Its padding keeps the child away from them. Only an `Image` rounds its own corners, with
-  `ImageOptions::radius`.
+  to know the corners. Its padding keeps the child away from them, or the child is a `Box` with the same `corners`. Only
+  an `Image` rounds its own corners, with `ImageOptions::radius`.
 - **A `Separator` is only horizontal.** A `Box` with a width of 1 and a fill stands in for a vertical one, but at a
   fractional scale it is one or two physical pixels wide, depending on where it is.
 - **A background of the app near white leaves buttons distinct, but not fields, cards and dialogs**: these are paler

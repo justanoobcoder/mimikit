@@ -36,6 +36,17 @@ TEST_CASE("a box puts its padding around the child, which fills it") {
   CHECK(after->bounds().y == 26);
 }
 
+TEST_CASE("a box may have another radius at each corner") {
+  const Corners corners{.top_left = 9, .bottom_left = 4};
+  TestWindow window(
+    Column({}, Box({.fill = ThemeColor::kCard, .radius = 6}, Text("a")),
+           Box({.fill = ThemeColor::kCard, .radius = 6, .corners = corners}, Text("b"))));
+  const auto rects = Rects(window.Paint());
+  REQUIRE(rects.size() == 2);
+  CHECK_FALSE(rects[0].corners);
+  CHECK(rects[1].corners == corners);
+}
+
 TEST_CASE("a fixed side of a box is neither stretched nor shrunk") {
   Probed child(10, 20);
   Probed rest(300, 20);

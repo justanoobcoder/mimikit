@@ -42,6 +42,19 @@ struct Insets {
   bool operator==(const Insets&) const = default;
 };
 
+// How round each corner of a rectangle is: the radius of its arc.
+struct Corners {
+  float top_left = 0;
+  float top_right = 0;
+  float bottom_right = 0;
+  float bottom_left = 0;
+
+  // Returns the same radius for every corner.
+  static constexpr Corners All(float radius) { return {radius, radius, radius, radius}; }
+
+  bool operator==(const Corners&) const = default;
+};
+
 // Returns whether `rect` covers no area.
 bool IsEmpty(const Rect& rect);
 

@@ -399,6 +399,10 @@ ui::Column({},
            }));
 ```
 
+`.padding` sets the space around the content. With 1, the content reaches the line around the panel, as for a settings
+dialog with a sidebar, whose `Box` then follows the round corners with `.corners = ui::Corners{.top_left = 9,
+.bottom_left = 9}`.
+
 A dialog is modal: only it gets input, and Escape closes it. The content is built anew each time it opens, like that of
 an `If`. The panel takes the width the content asks for, at least a minimum and at most the window less a margin, so a
 `ListView`, or a `Row` with a growing child, makes it as wide as the window allows; `.justify` puts buttons at the end

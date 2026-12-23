@@ -121,6 +121,29 @@ TEST_CASE("text matches the golden images") {
   }
 }
 
+// Each corner round in its own way, with and without a border, which must stay as wide along them.
+TEST_CASE("corners match the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  constexpr Color kFill{.red = 0.2F, .green = 0.4F, .blue = 0.9F, .alpha = 1};
+  for (const auto& [name, scale] : {std::pair{"corners-1.00", 1.0F}, {"corners-1.25", 1.25F}}) {
+    const auto side = [scale](float length) {
+      return static_cast<uint32_t>(std::lround(length * scale));
+    };
+    Frame frame{.pixel_size = {side(80), side(40)}, .scale = scale, .background = {1, 1, 1, 1}};
+    frame.items = {
+      RoundedRect{.rect = {4, 4, 32, 32}, .fill = kFill, .corners = Corners{0, 4, 16, 8}},
+      RoundedRect{.rect = {44, 4, 32, 32},
+                  .fill = kFill,
+                  .border_width = 2,
+                  .border_color = {.alpha = 1},
+                  .corners = Corners{12, 0, 0, 12}}};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
 // A tick and the arrow of a select, whose joints and slanted edges single pixels do not show.
 TEST_CASE("strokes match the golden images") {
   const ValidatedRenderer renderer;

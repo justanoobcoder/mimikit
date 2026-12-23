@@ -77,13 +77,18 @@ void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scis
   if (w <= 0 || h <= 0 || !Overlaps(scissor, x, y, w, h)) {
     return;
   }
-  const float radius = std::clamp(source.radius * frame.scale, 0.0F, std::min(w, h) / 2);
+  const auto radius = [&](float logical) {
+    return std::clamp(logical * frame.scale, 0.0F, std::min(w, h) / 2);
+  };
+  const Corners corners = source.corners.value_or(Corners::All(source.radius));
   list.rects.push_back({
     .rect = {x, y, w, h},
     .fill = Premultiply(source.fill),
     .border_color = Premultiply(source.border_color),
-    .shape = {radius, std::max(source.border_width * frame.scale, 0.0F)},
+    .radii = {radius(corners.top_left), radius(corners.top_right), radius(corners.bottom_right),
+              radius(corners.bottom_left)},
     .fill_end = Premultiply(source.fill_end.value_or(source.fill)),
+    .border_width = std::max(source.border_width * frame.scale, 0.0F),
   });
   AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
 }

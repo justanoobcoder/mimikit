@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -16,6 +17,7 @@ namespace {
 
 constexpr float kWidth = 400;
 constexpr float kHeight = 300;
+constexpr float kPadding = 16;  // The default.
 
 void Tab(TestWindow& window) { Down(window, Key::kTab); }
 void Escape(TestWindow& window) { Down(window, Key::kEscape); }
@@ -85,6 +87,17 @@ struct Simple {
   }
 };
 
+TEST_CASE("the content of a dialog without padding fills the panel") {
+  Probed content(300, 100);
+  const Probe* inner = content.probe;
+  std::optional<Element> element(std::move(content.element));
+  TestWindow window(
+    Dialog({.open = Signal(true), .padding = 0}, [&element] { return std::move(*element); }));
+  const Rect panel = Panel(Paint(window));
+  CHECK(panel == Rect{50, 100, 300, 100});
+  CHECK(inner->bounds() == panel);
+}
+
 TEST_CASE("a dialog takes no room, and leaves no gap in a Column") {
   const Signal<bool> open{false};
   Probed first(10, 10);
@@ -120,11 +133,11 @@ TEST_CASE("a dialog is a panel in the middle of the window, above a scrim") {
   CHECK(Scrims(frame) == 1);
   const Rect panel = Panel(frame);
   CHECK(panel.width == style::kDialogMinWidth);
-  CHECK(panel.height == 50 + (2 * style::kDialogPadding));
+  CHECK(panel.height == 50 + (2 * kPadding));
   CHECK(panel.x == (kWidth - panel.width) / 2);
   CHECK(panel.y == (kHeight - panel.height) / 2);
-  CHECK(probe->bounds().x == panel.x + style::kDialogPadding);
-  CHECK(probe->bounds().width == panel.width - (2 * style::kDialogPadding));
+  CHECK(probe->bounds().x == panel.x + kPadding);
+  CHECK(probe->bounds().width == panel.width - (2 * kPadding));
 
   // Smaller than the minimum width and the content: the margin stays.
   const Frame small = window.Paint(200, 60);
@@ -143,11 +156,11 @@ TEST_CASE("a dialog shows its title, unless it is empty") {
     Dialog({.open = open, .title = title}, [&content] { return std::move(content.element); }));
   Frame frame = Paint(window);
   CHECK(Runs(frame).size() == 1);
-  CHECK(probe->bounds().y > Panel(frame).y + style::kDialogPadding + style::kDialogGap);
+  CHECK(probe->bounds().y > Panel(frame).y + kPadding + style::kDialogGap);
   title.set("");
   frame = Paint(window);
   CHECK(Runs(frame).empty());
-  CHECK(probe->bounds().y == Panel(frame).y + style::kDialogPadding);
+  CHECK(probe->bounds().y == Panel(frame).y + kPadding);
 }
 
 TEST_CASE("a Scroll in a dialog gets the height that is left") {
@@ -158,8 +171,7 @@ TEST_CASE("a Scroll in a dialog gets the height that is left") {
     return Column({}, Grow(Scroll(Probed(10, 1000).element)), Recorder(log, "ok", &button));
   }));
   const Rect panel = Panel(Paint(window));
-  CHECK(button->bounds().y + button->bounds().height ==
-        panel.y + panel.height - style::kDialogPadding);
+  CHECK(button->bounds().y + button->bounds().height == panel.y + panel.height - kPadding);
 }
 
 TEST_CASE("nothing below a dialog gets the pointer or the wheel") {

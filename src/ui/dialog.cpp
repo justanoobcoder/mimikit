@@ -19,7 +19,8 @@ namespace {
 // with its one child in the middle.
 class DialogLayer : public Widget {
  public:
-  DialogLayer(const Signal<bool>& open, Element content) : Widget(Role::kDialog), open_(open) {
+  DialogLayer(const Signal<bool>& open, float padding, Element content)
+      : Widget(Role::kDialog), open_(open), padding_(padding) {
     Append(std::move(content).Take());
   }
 
@@ -59,28 +60,29 @@ class DialogLayer : public Widget {
 
   void OnArrange(LayoutContext& context) override {
     constexpr float kMargins = 2 * style::kDialogMargin;
-    constexpr float kPadding = 2 * style::kDialogPadding;
+    const float paddings = 2 * padding_;
     const Size most{.width = std::max(bounds().width - kMargins, 0.0F),
                     .height = std::max(bounds().height - kMargins, 0.0F)};
     // The height without a limit, so that a growing child does not fill the window.
     const Size wanted = children()[0]->Measure(
-      {.max = {.width = std::max(most.width - kPadding, 0.0F), .height = kUnbounded}}, context);
+      {.max = {.width = std::max(most.width - paddings, 0.0F), .height = kUnbounded}}, context);
     const float width =
-      std::min(std::max(wanted.width + kPadding, style::kDialogMinWidth), most.width);
-    const float height = std::min(wanted.height + kPadding, most.height);
+      std::min(std::max(wanted.width + paddings, style::kDialogMinWidth), most.width);
+    const float height = std::min(wanted.height + paddings, most.height);
     panel_ = {.x = bounds().x + ((bounds().width - width) / 2),
               .y = bounds().y + ((bounds().height - height) / 2),
               .width = width,
               .height = height};
-    children()[0]->Arrange({.x = panel_.x + style::kDialogPadding,
-                            .y = panel_.y + style::kDialogPadding,
-                            .width = std::max(width - kPadding, 0.0F),
-                            .height = std::max(height - kPadding, 0.0F)},
+    children()[0]->Arrange({.x = panel_.x + padding_,
+                            .y = panel_.y + padding_,
+                            .width = std::max(width - paddings, 0.0F),
+                            .height = std::max(height - paddings, 0.0F)},
                            context);
   }
 
  private:
   const Signal<bool> open_;
+  const float padding_;
   Rect panel_{};
 };
 
@@ -91,6 +93,7 @@ class DialogWidget : public Widget {
       : Widget(Role::kGroup),
         open_(std::move(options.open)),
         title_(std::move(options.title)),
+        padding_(options.padding),
         builder_(std::move(builder)) {
     effect_.emplace([this] {
       const bool open = open_.get();
@@ -130,7 +133,7 @@ class DialogWidget : public Widget {
       [title = title_] { return Text(title, {.size = style::kDialogTitleSize, .weight = 600}); });
     // Growing, so that a Scroll in the content gets the height that is left.
     layer_ = std::make_unique<DialogLayer>(
-      open_, Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
+      open_, padding_, Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
     if (root != nullptr) {
       root->OpenLayer(*layer_, *this);
     }
@@ -138,6 +141,7 @@ class DialogWidget : public Widget {
 
   const Signal<bool> open_;
   const Prop<std::string> title_;
+  const float padding_;
   const std::function<Element()> builder_;
   std::unique_ptr<Widget> layer_;  // While open.
   // Last, so that it stops before what it uses is destroyed.

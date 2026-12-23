@@ -98,7 +98,6 @@ inline constexpr float kListHeight = 240;
 
 inline constexpr float kDialogRadius = 10;
 inline constexpr float kDialogBorderWidth = 1;
-inline constexpr float kDialogPadding = 16;
 inline constexpr float kDialogGap = 12;  // Between the title and the content.
 // What is left of the window around a dialog that fills it.
 inline constexpr float kDialogMargin = 16;

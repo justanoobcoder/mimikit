@@ -22,8 +22,9 @@ struct RectInstance {
   std::array<float, 4> rect;  // x, y, width, height
   std::array<float, 4> fill;
   std::array<float, 4> border_color;
-  std::array<float, 2> shape;     // radius, border width
+  std::array<float, 4> radii;     // top left, top right, bottom right, bottom left
   std::array<float, 4> fill_end;  // At the bottom; `fill` is at the top.
+  float border_width;
 };
 
 // One stroke as the shaders read it: physical pixels, a premultiplied color.

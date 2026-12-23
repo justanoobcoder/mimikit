@@ -23,6 +23,8 @@ struct RoundedRect {
   Color border_color{};
   // With it, the fill goes evenly from `fill` at the top of `rect` to this color at the bottom.
   std::optional<Color> fill_end{};
+  // A radius for each corner, in place of `radius`, clamped likewise.
+  std::optional<Corners> corners{};
 };
 
 // A straight line with round ends, antialiased over one physical pixel. Without a length it is a

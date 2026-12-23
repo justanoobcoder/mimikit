@@ -593,6 +593,10 @@ struct DialogOptions {
   Signal<bool> open;
   // Shown above the content; none if empty.
   Prop<std::string> title{};
+  // The space between the edge of the panel and what is in it. The panel has round corners with a
+  // radius of 10 and a line of 1 around it, which is drawn below the content: with a padding of 1,
+  // the content reaches that line, and a Box in a corner needs a radius of 9 there.
+  float padding = 16;
 };
 
 // A modal dialog: while `open` is true, what `builder` returns is shown on a panel in the middle of
@@ -653,6 +657,9 @@ struct BoxOptions {
   std::optional<Prop<ThemedColor>> fill_end{};
   // Of the corners. The child is not cut off at them, so give it some padding.
   float radius = 0;
+  // A radius for each corner, in place of `radius`, such as for a sidebar that fills one side of a
+  // Dialog.
+  std::optional<Corners> corners{};
   // The space around the child.
   Insets padding{};
   // The size of the box, padding included. Without them it is as large as the child needs.

@@ -20,6 +20,7 @@ class BoxWidget : public Widget {
   BoxWidget(BoxOptions options, Element child)
       : Widget(Role::kGroup),
         radius_(options.radius),
+        corners_(options.corners),
         padding_(options.padding),
         width_(options.width),
         height_(options.height) {
@@ -34,7 +35,7 @@ class BoxWidget : public Widget {
   void Paint(Painter& painter) override {
     if (fill_ || border_) {
       const Theme& theme = painter.theme();
-      RoundedRect rect{.rect = Area(), .radius = radius_};
+      RoundedRect rect{.rect = Area(), .radius = radius_, .corners = corners_};
       if (fill_) {
         rect.fill = Resolve(theme, *fill_);
       }
@@ -99,6 +100,7 @@ class BoxWidget : public Widget {
   }
 
   const float radius_;
+  const std::optional<Corners> corners_;
   const Insets padding_;
   const std::optional<float> width_;
   const std::optional<float> height_;

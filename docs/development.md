@@ -114,6 +114,11 @@ scrollbar, Page Down and End; every fifth of the older ones is long enough to sc
 glide, and the touchpad follow the fingers. The scrollbars must fade a second after the pointer and the focus have left
 their view; the choice at the left says when they are shown.
 
+In that dialog, "To" has the focus at first. Type Vietnamese into the message over several lines, let it wrap and
+scroll, and correct a word across a line break. Ctrl+Enter and Ctrl+Shift+Enter close the dialog from every field and
+throw the draft away; the cross and Escape keep it for the next time. "Cc Bcc" adds two lines, for which the dialog gets
+higher as long as the window has room.
+
 Try `demo/mail_settings` at scale 1 and 1.25: the corners of the sidebar must follow those of the dialog, and the lines
 between the rows are one pixel wide, or two at places at scale 1.25. Choose with the pointer and with Tab and the arrow
 keys. Export, change some settings and import the file again; cancel both dialogs; import a file that is something else;

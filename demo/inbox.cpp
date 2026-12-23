@@ -24,6 +24,13 @@ constexpr float kToolbarHeight = 51;
 constexpr float kRowHeight = 30;  // In the sidebar.
 constexpr float kAvatarSize = 28;
 constexpr float kSmallText = 11;
+// Of the dialog that writes a message.
+constexpr float kDraftWidth = 718;
+constexpr float kDraftPadding = 20;
+constexpr float kDraftRowHeight = 44;
+constexpr float kDraftLabelWidth = 68;
+
+constexpr std::array<std::string_view, 2> kAccounts{"lan@example.org", "workshop@example.org"};
 
 // An icon of 16 by 16 made of lines.
 ui::ImageSource Lines(std::string_view path) {
@@ -50,6 +57,8 @@ struct Icons {
     Lines("M12.5 7l-5 5a2.8 2.8 0 0 1-4-4l5.5-5.5a1.9 1.9 0 0 1 2.7 2.7L6.5 10.5");
   ui::ImageSource down = Lines("M4.5 6.5L8 10l3.5-3.5");
   ui::ImageSource right = Lines("M6.5 4.5L10 8l-3.5 3.5");
+  ui::ImageSource close = Lines("M4 4l8 8M12 4l-8 8");
+  ui::ImageSource window = Lines("M9.5 2.5h4v4M13.5 2.5L8 8M7 3.5H3v9.5h9.5V9");
 };
 
 struct Message {
@@ -83,6 +92,27 @@ struct Folder {
   bool operator==(const Folder&) const = default;
 };
 
+// The message that is being written. It is kept when its dialog closes, until it is sent or thrown
+// away.
+struct Draft {
+  ui::Signal<std::string> from{"lan@example.org"};
+  ui::Signal<std::string> to{std::string()};
+  ui::Signal<bool> copies{false};  // Whether there are lines for Cc and Bcc.
+  ui::Signal<std::string> cc{std::string()};
+  ui::Signal<std::string> bcc{std::string()};
+  ui::Signal<std::string> subject{std::string()};
+  ui::Signal<std::string> text{std::string()};
+  ui::Signal<std::string> attachment{std::string()};  // The name of the file.
+  ui::FocusHandle to_field;
+
+  void Clear() const {
+    for (const auto& line : {to, cc, bcc, subject, text, attachment}) {
+      line.set("");
+    }
+    copies.set(false);
+  }
+};
+
 // What the parts of the window share.
 struct State {
   ui::Signal<std::string> query{std::string()};
@@ -91,6 +121,7 @@ struct State {
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
   ui::Signal<bool> writing{false};
+  Draft draft{};
   ui::Signal<int> scrollbars{1};  // A ui::ScrollbarMode.
   ui::FocusHandle search;
   Icons icons{};
@@ -282,6 +313,13 @@ ui::Element Avatar(const std::string& initials, ui::Color color, float size) {
                                 .color = ui::Color{.red = 0.08F, .green = 0.08F, .blue = 0.1F}})));
 }
 
+ui::Element AccountPicture(std::string_view address, float size) {
+  const ui::Color color = address == kAccounts[0]
+                            ? ui::Color{.red = 0.2F, .green = 0.55F, .blue = 0.9F}
+                            : ui::Color{.red = 0.4F, .green = 0.4F, .blue = 0.45F};
+  return Avatar({static_cast<char>(address[0] - 'a' + 'A')}, color, size);
+}
+
 ui::Element Toolbar(ui::Element content) {
   return ui::Column(
     {},
@@ -313,17 +351,12 @@ ui::Element SidebarRow(ui::Element mark, const std::string& name, ui::Prop<ui::T
 }
 
 ui::Element Accounts(const State& state) {
-  const std::vector<std::string> names{"lan@example.org", "workshop@example.org"};
   return ui::Box(
-    {.height = kRowHeight * static_cast<float>(names.size())},
-    ui::ListView(names, std::identity(),
+    {.height = kRowHeight * static_cast<float>(kAccounts.size())},
+    ui::ListView(std::vector<std::string>(kAccounts.begin(), kAccounts.end()), std::identity(),
                  [](const ui::Signal<std::string>& row) {
                    const std::string name = row.Peek();
-                   const ui::Color color = name.starts_with('l')
-                                             ? ui::Color{.red = 0.2F, .green = 0.55F, .blue = 0.9F}
-                                             : ui::Color{.red = 0.4F, .green = 0.4F, .blue = 0.45F};
-                   return SidebarRow(Avatar({static_cast<char>(name[0] - 'a' + 'A')}, color, 18),
-                                     name, ui::ThemeColor::kText);
+                   return SidebarRow(AccountPicture(name, 18), name, ui::ThemeColor::kText);
                  },
                  {.selected = state.account, .row_style = ui::RowStyle::kRounded}));
 }
@@ -500,21 +533,170 @@ ui::Element Reader(const State& state, const std::vector<Entry>& entries) {
            }));
 }
 
-ui::Element Writing(const State& state) {
-  return ui::Dialog({.open = state.writing, .title = "New message"}, [writing = state.writing] {
-    return ui::Column(
-      {.gap = 10}, ui::Box({.width = 380}, ui::TextField({.placeholder = "To"})),
-      ui::TextField({.placeholder = "Subject"}),
-      ui::Row({.justify = ui::Justify::kEnd},
-              ui::Button({.label = "Discard", .on_click = [writing] { writing.set(false); }})));
-  });
+// A line of the draft with its name at the left.
+ui::Element DraftRow(const std::string& name, ui::Element content) {
+  return ui::Column(
+    {},
+    ui::Box({.padding = {.left = kDraftPadding, .right = kDraftPadding}, .height = kDraftRowHeight},
+            ui::Row({.align = ui::Align::kCenter},
+                    ui::Box({.width = kDraftLabelWidth},
+                            ui::Text(name, {.size = 13, .color = ui::ThemeColor::kSecondaryText})),
+                    ui::Grow(std::move(content)))),
+    ui::Separator());
 }
 
-ui::Element Content(const State& state) {
+ui::Element DraftField(const ui::Signal<std::string>& value, const std::string& placeholder,
+                       std::optional<ui::FocusHandle> focus = std::nullopt) {
+  return ui::TextField(
+    {.value = value, .placeholder = placeholder, .focus = std::move(focus), .frame = false});
+}
+
+ui::Element Sender(const Draft& draft) {
+  const auto items = [from = draft.from] {
+    std::vector<ui::MenuItem> list;
+    list.reserve(kAccounts.size());
+    for (const std::string_view account : kAccounts) {
+      list.push_back({.label = std::string(account),
+                      .on_click = [from, account] { from.set(std::string(account)); }});
+    }
+    return list;
+  };
+  // Built again for another sender, for its picture.
+  return ui::Row(
+    {.align = ui::Align::kCenter},
+    ui::For([from = draft.from] { return std::vector<std::string>{from.get()}; }, std::identity(),
+            [](const ui::Signal<std::string>& from) { return AccountPicture(from.Peek(), 18); }),
+    ui::MenuButton({.label = draft.from, .items = items, .kind = ui::ButtonKind::kFlat}));
+}
+
+// The keys that do the same as the button they are on.
+ui::Element Keys(const std::string& keys, ui::ThemedColor border, ui::ThemedColor fill) {
+  return ui::Box({.fill = fill,
+                  .border = border,
+                  .radius = 4,
+                  .padding = {.left = 5, .top = 1, .right = 5, .bottom = 1}},
+                 ui::Text(keys, {.size = kSmallText, .family = "monospace"}));
+}
+
+ui::Element SendButton(const std::string& label, ui::Element keys, std::function<void()> on_click) {
+  return ui::Clickable({.on_click = std::move(on_click)},
+                       ui::Box({.padding = {.left = 12, .top = 6, .right = 12, .bottom = 6}},
+                               ui::Row({.gap = 8, .align = ui::Align::kCenter},
+                                       ui::Text(label, {.weight = 700}), std::move(keys))));
+}
+
+ui::Element DraftActions(ui::App& app, const State& state, const std::function<void()>& send) {
+  const Draft& draft = state.draft;
+  const auto attach = [&app, attachment = draft.attachment] {
+    app.OpenFile({.title = "Attach a file"}, [attachment](const ui::FileResult& file) {
+      if (file && *file) {
+        attachment.set((*file)->substr((*file)->rfind('/') + 1));
+      }
+    });
+  };
+  const auto attached = [attachment = draft.attachment] {
+    const std::string name = attachment.get();
+    return name.empty() ? std::string("Attach a file") : name;
+  };
+  constexpr ui::Color kNone{.alpha = 0};
+  return ui::Box(
+    {.padding = {.left = kDraftPadding - 6, .top = 13, .right = kDraftPadding, .bottom = 13}},
+    ui::Row(
+      {.gap = 10, .align = ui::Align::kCenter},
+      ui::Grow(ui::Row(
+        {}, ui::Clickable(
+              {.on_click = attach},
+              ui::Box({.padding = ui::Insets::All(6)},
+                      ui::Row({.gap = 10, .align = ui::Align::kCenter},
+                              ui::Icon(state.icons.clip, {.color = ui::ThemeColor::kSecondaryText}),
+                              ui::Text(attached, {.size = 13,
+                                                  .color = ui::ThemeColor::kSecondaryText,
+                                                  .max_lines = 1})))))),
+      ui::Tooltip(
+        ui::Button({.icon = state.icons.trash,
+                    .on_click =
+                      [draft, writing = state.writing] {
+                        draft.Clear();
+                        writing.set(false);
+                      },
+                    .kind = ui::ButtonKind::kFlat}),
+        "Discard"),
+      ui::Box(
+        {.fill = ui::ThemeColor::kBackground, .border = ui::ThemeColor::kBorder, .radius = 6},
+        SendButton("Send later", Keys("Ctrl+Shift+Enter", ui::ThemeColor::kBorder, kNone), send)),
+      ui::Box({.fill = ui::ThemeColor::kAccent,
+               .fill_end = ui::Color{.red = 1, .green = 0.49F, .blue = 0.71F},
+               .fill_direction = ui::GradientDirection::kRight,
+               .radius = 6},
+              SendButton("Send",
+                         Keys("Ctrl+Enter", kNone,
+                              ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.25F}),
+                         send))));
+}
+
+ui::Element DraftPanel(ui::App& app, const State& state, const std::function<void()>& send) {
+  const Draft& draft = state.draft;
+  const auto show_copies = [copies = draft.copies] { copies.set(!copies.Peek()); };
+  return ui::Box(
+    {.width = kDraftWidth},
+    ui::Column(
+      {},
+      DraftRow(
+        "From",
+        ui::Row(
+          {.align = ui::Align::kCenter}, ui::Grow(Sender(draft)),
+          ui::Button({.icon = state.icons.window, .disabled = true, .kind = ui::ButtonKind::kFlat}),
+          ui::Button({.icon = state.icons.close,
+                      .on_click = [writing = state.writing] { writing.set(false); },
+                      .kind = ui::ButtonKind::kFlat}))),
+      DraftRow(
+        "To",
+        ui::Row(
+          {.gap = 8, .align = ui::Align::kCenter},
+          ui::Grow(DraftField(draft.to, "name@example.com", draft.to_field)),
+          ui::Box({.border = ui::ThemeColor::kBorder, .radius = 5},
+                  ui::Clickable(
+                    {.on_click = show_copies},
+                    ui::Box({.padding = {.left = 8, .top = 3, .right = 8, .bottom = 3}},
+                            ui::Text("Cc Bcc",
+                                     {.size = 12, .color = ui::ThemeColor::kSecondaryText})))))),
+      ui::If(draft.copies,
+             [draft] {
+               return ui::Column({}, DraftRow("Cc", DraftField(draft.cc, "")),
+                                 DraftRow("Bcc", DraftField(draft.bcc, "")));
+             }),
+      DraftRow("Subject", DraftField(draft.subject, "Subject")),
+      ui::Grow(ui::Box({.padding = {.left = kDraftPadding, .top = 16, .right = 8, .bottom = 12}},
+                       ui::TextArea({.value = draft.text,
+                                     .placeholder = "Write your message…",
+                                     .rows = 17,
+                                     .frame = false}))),
+      ui::Separator(), DraftActions(app, state, send)));
+}
+
+// Nothing is sent: the draft is thrown away.
+ui::Element Writing(ui::App& app, const State& state) {
+  const auto send = [draft = state.draft, writing = state.writing] {
+    draft.Clear();
+    writing.set(false);
+  };
+  return ui::Dialog(
+    {.open = state.writing,
+     .padding = 1,
+     .shortcuts = {{.keys = {.control = true, .key = "Enter"}, .on_press = send},
+                   {.keys = {.control = true, .shift = true, .key = "Enter"}, .on_press = send}}},
+    [&app, state, send] {
+      // Once the dialog is there, which would otherwise start with the sender.
+      app.Post([to = state.draft.to_field] { to.Focus(); });
+      return DraftPanel(app, state, send);
+    });
+}
+
+ui::Element Content(ui::App& app, const State& state) {
   std::vector<Entry> entries = Examples();
   AddOlder(entries);
   return ui::Row({}, Sidebar(state), VerticalLine(), Messages(state, entries), VerticalLine(),
-                 ui::Grow(Reader(state, entries)), Writing(state));
+                 ui::Grow(Reader(state, entries)), Writing(app, state));
 }
 
 }  // namespace
@@ -537,6 +719,6 @@ int main() {
      .shortcuts = {{.keys = {.key = "/"}, .on_press = [state] { state.search.Focus(); }},
                    {.keys = {.control = true, .key = "n"},
                     .on_press = [state] { state.writing.set(true); }}}},
-    [&state] { return Content(state); });
+    [&app, &state] { return Content(*app, state); });
   return app->Run();
 }

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -15,6 +16,8 @@
 #include <systemd/sd-bus.h>
 
 #include "fake_compositor.hpp"
+#include "mimikit/app.hpp"
+#include "mimikit/error.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
@@ -131,7 +134,8 @@ struct App {
     RunUntil([this] { return !results.empty(); });
     RunFor(milliseconds(20));
     REQUIRE(results.size() == 1);
-    return results.front();
+    // REQUIRE goes on without exceptions.
+    return results.empty() ? std::unexpected(Error{"no answer"}) : results.front();
   }
 
   testing::FakeCompositor compositor;

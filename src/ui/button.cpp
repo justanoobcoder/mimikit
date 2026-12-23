@@ -4,6 +4,7 @@
 #include <memory>
 #include <utility>
 
+#include "ui/follow.hpp"
 #include "ui/style.hpp"
 
 namespace mimikit {
@@ -11,26 +12,33 @@ namespace mimikit {
 ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
       on_click_(std::move(options.on_click)),
-      primary_(options.kind == ButtonKind::kPrimary) {
+      kind_(options.kind) {
   Append(Text(std::move(options.label)).Take());
   if (!options.icon.is_constant() || options.icon.get() != ImageSource()) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
   }
+  Follow(selected_effect_, std::move(options.selected), [this](bool selected) {
+    if (selected != selected_) {
+      selected_ = selected;
+      RequestPaint();
+    }
+  });
 }
 
 void ButtonWidget::Paint(Painter& painter) {
   const Theme& theme = painter.theme();
+  const bool primary = kind_ == ButtonKind::kPrimary;
   const bool disabled = look().state == State::kDisabled;
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kButtonRadius,
                     .fill = Fill(theme),
                     .border_width = look().ring ? style::kRingWidth : 0,
                     // The ring has the color of a primary button.
-                    .border_color = primary_ ? theme.on_accent : theme.ring});
+                    .border_color = primary ? theme.on_accent : theme.ring});
   const Color outer = painter.text_color();
   if (disabled) {
     painter.set_text_color(theme.disabled_text);
-  } else if (primary_) {
+  } else if (primary) {
     painter.set_text_color(theme.on_accent);
   }
   Widget::Paint(painter);
@@ -83,21 +91,24 @@ ButtonWidget::Parts ButtonWidget::MeasureParts(Size max, LayoutContext& context)
 }
 
 Color ButtonWidget::Fill(const Theme& theme) const {
-  const Color pressed = primary_ ? theme.accent_pressed : theme.button_pressed;
-  if (held() && look().state != State::kDisabled) {
-    return pressed;
+  const bool primary = kind_ == ButtonKind::kPrimary;
+  const bool flat = kind_ == ButtonKind::kFlat;
+  if (look().state == State::kDisabled) {
+    return flat ? Color{.alpha = 0} : theme.button_disabled;
   }
-  switch (look().state) {
-    case State::kNormal:
-      break;
-    case State::kHovered:
-      return primary_ ? theme.accent_hovered : theme.button_hovered;
-    case State::kPressed:
-      return pressed;
-    case State::kDisabled:
-      return theme.button_disabled;
+  if (held() || look().state == State::kPressed) {
+    return primary ? theme.accent_pressed : theme.button_pressed;
   }
-  return primary_ ? theme.accent : theme.button;
+  if (selected_ && !primary) {
+    return theme.selected_row;
+  }
+  if (look().state == State::kHovered) {
+    return primary ? theme.accent_hovered : theme.button_hovered;
+  }
+  if (flat) {
+    return {.alpha = 0};
+  }
+  return primary ? theme.accent : theme.button;
 }
 
 Element Button(ButtonOptions options) {

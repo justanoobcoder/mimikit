@@ -147,6 +147,42 @@ TEST_CASE("a primary button has the accent color in each state, and a ring that 
   CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.disabled_text});
 }
 
+TEST_CASE("a flat button has a background only for the pointer, a press or being selected") {
+  const Signal<bool> disabled{false};
+  const Signal<bool> selected{false};
+  TestWindow window(Button(
+    {.label = "all", .disabled = disabled, .selected = selected, .kind = ButtonKind::kFlat}));
+  const auto fill = [&window] {
+    return std::get<RoundedRect>(window.Paint(100, 40).items.at(0)).fill;
+  };
+  const Theme& theme = kLightTheme;
+  CHECK(fill().alpha == 0);
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.text});
+  Send(window, PointerAction::kMove, 5, 5);
+  CHECK(fill() == theme.button_hovered);
+  Press(window, 5, 5);
+  CHECK(fill() == theme.button_pressed);
+  Release(window, 5, 5);
+  CHECK_FALSE(selected.Peek());
+  selected.set(true);
+  CHECK(fill() == theme.selected_row);
+  Press(window, 5, 5);
+  CHECK(fill() == theme.button_pressed);
+  Release(window, 5, 5);
+  disabled.set(true);
+  CHECK(fill().alpha == 0);
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.disabled_text});
+}
+
+TEST_CASE("a normal button shows that it is selected, a primary one does not") {
+  const auto fill = [](ButtonKind kind) {
+    TestWindow window(Button({.label = "all", .selected = true, .kind = kind}));
+    return std::get<RoundedRect>(window.Paint(100, 40).items.at(0)).fill;
+  };
+  CHECK(fill(ButtonKind::kNormal) == kLightTheme.selected_row);
+  CHECK(fill(ButtonKind::kPrimary) == kLightTheme.accent);
+}
+
 TEST_CASE("a text in a color of the theme follows the theme, and a function can choose another") {
   const Signal<bool> off{false};
   TestWindow window(Column({}, Text("note", {.color = ThemeColor::kSecondaryText}),

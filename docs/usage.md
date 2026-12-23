@@ -78,7 +78,15 @@ ui::Button({.label = "Clear",
 ```
 
 The most important button of a window or a dialog can have `.kind = ui::ButtonKind::kPrimary`, which gives it the accent
-color.
+color. `ui::ButtonKind::kFlat` has no background until the pointer is on it, as the buttons of a toolbar have. Of buttons
+that switch between views, `.selected` marks the one that is shown:
+
+```cpp
+ui::Button({.label = "Unread",
+            .on_click = [view] { view.set(View::kUnread); },
+            .selected = [view] { return view.get() == View::kUnread; },
+            .kind = ui::ButtonKind::kFlat});
+```
 
 Tab and Shift+Tab move the focus through the widgets that take input, in the order they were given, skipping disabled
 ones. A list whose rows can be selected is a stop, in which the arrow keys move, and so are the controls in its rows.

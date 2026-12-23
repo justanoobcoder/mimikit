@@ -2,9 +2,11 @@
 #define MIMIKIT_UI_BUTTON_HPP_
 
 #include <functional>
+#include <optional>
 
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/pressable.hpp"
 #include "ui/theme.hpp"
@@ -43,7 +45,9 @@ class ButtonWidget : public Pressable {
   Color Fill(const Theme& theme) const;
 
   const std::function<void()> on_click_;
-  const bool primary_;
+  const ButtonKind kind_;
+  bool selected_ = false;
+  std::optional<Effect> selected_effect_;  // Last, so that it stops first.
 };
 
 }  // namespace mimikit

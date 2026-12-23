@@ -45,6 +45,7 @@ Element Text(Prop<std::string> text, TextOptions options = {});
 enum class ButtonKind : uint8_t {
   kNormal,
   kPrimary,  // In the accent color, for the one button of a window or dialog that matters most.
+  kFlat,     // Without a background until the pointer is on it, for a toolbar.
 };
 
 struct ButtonOptions {
@@ -58,6 +59,9 @@ struct ButtonOptions {
   std::function<void()> on_click{};
   // A disabled button is greyed out, ignores input and cannot have the focus.
   Prop<bool> disabled{};
+  // Marks the button as the chosen one of several, such as those that switch between views. A
+  // primary button does not show it. A click does not change it: that is up to `on_click`.
+  Prop<bool> selected{};
   ButtonKind kind = ButtonKind::kNormal;
 };
 

@@ -33,7 +33,8 @@ struct Listing {
 };
 
 bool IsImage(const fs::path& path) {
-  constexpr std::array<std::string_view, 4> kExtensions{".png", ".jpg", ".jpeg", ".svg"};
+  constexpr std::array<std::string_view, 6> kExtensions{".png", ".jpg",  ".jpeg",
+                                                        ".gif", ".webp", ".svg"};
   std::string extension = path.extension().string();
   std::ranges::transform(extension, extension.begin(), [](char letter) {
     return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;

@@ -178,6 +178,31 @@ TEST_CASE("two clicks on either half of the last letter of a word select the wor
   CHECK(pick(Width("Hello a") - 1) == "a");
 }
 
+TEST_CASE("a drag ends where the button went up, but not where the pointer left") {
+  Shown shown("Hello world");
+  shown.Press(0, Row(0));
+  shown.Move(Width("He"), Row(0));
+  shown.Release(Width("Hello"), Row(0));
+  CHECK(shown.window->host.primary == "Hello");
+
+  shown.Press(0, Row(0));
+  shown.Move(Width("He"), Row(0));
+  shown.window->root.OnPointer({.action = PointerAction::kLeave});
+  CHECK(shown.window->host.primary == "He");
+}
+
+TEST_CASE("a click that shakes selects nothing") {
+  Shown shown("Hello world");
+  shown.window->host.primary = "before";
+  // From one side of the middle of a letter to the other.
+  const float middle = Width("H") / 2;
+  shown.Press(middle - 0.5F, Row(0));
+  shown.Move(middle + 0.5F, Row(0));
+  CHECK(shown.Selection().empty());
+  shown.Release(middle + 0.5F, Row(0));
+  CHECK(shown.window->host.primary == "before");
+}
+
 TEST_CASE("Shift and a press extend the selection") {
   Shown shown("Hello world");
   shown.Press(Width("Hello"), Row(0), 1, {.shift = true});

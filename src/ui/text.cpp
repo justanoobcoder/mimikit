@@ -165,18 +165,21 @@ class SelectableText final : public TextBase<MenuOwner> {
     if (event.action == PointerAction::kPress && primary) {
       StartDrag(event);
     } else if (event.action == PointerAction::kMove && dragging_) {
-      // In the window, as the text may scroll below a resting pointer.
-      pointer_ = ToWindow(event.position);
-      moved_ =
-        moved_ || std::hypot(pointer_.x - press_.x, pointer_.y - press_.y) >= style::kDragThreshold;
       const TextSelection before = editor_.selection();
-      DragTo(event.position);
+      DragOn(event.position);
       // A frame also has the views around scroll, if the pointer is at their edge.
       if (moved_ || editor_.selection() != before) {
         RequestPaint();
       }
-    } else if ((event.action == PointerAction::kRelease && primary) ||
-               event.action == PointerAction::kLeave) {
+    } else if (event.action == PointerAction::kRelease && primary && dragging_) {
+      // The pointer may have gone on since its last move.
+      const TextSelection before = editor_.selection();
+      DragOn(event.position);
+      if (editor_.selection() != before) {
+        RequestPaint();
+      }
+      EndDrag();
+    } else if (event.action == PointerAction::kLeave) {
       EndDrag();
     }
   }
@@ -317,6 +320,18 @@ class SelectableText final : public TextBase<MenuOwner> {
       unit_drag_.emplace().Start(editor_, paragraphs, offset);
     }
     RequestPaint();
+  }
+
+  // Takes a new place of the pointer in a drag, and selects on to it. Without words or paragraphs
+  // to hold on to, only once it has moved enough to be a drag: a click may shake.
+  void DragOn(Point point) {
+    // In the window, as the text may scroll below a resting pointer.
+    pointer_ = ToWindow(point);
+    moved_ =
+      moved_ || std::hypot(pointer_.x - press_.x, pointer_.y - press_.y) >= style::kDragThreshold;
+    if (moved_ || unit_drag_) {
+      DragTo(point);
+    }
   }
 
   void DragTo(Point point) {

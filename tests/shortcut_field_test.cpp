@@ -102,6 +102,54 @@ TEST_CASE("a recording is given up without a change") {
   CHECK(f.value.Peek() == Shortcut{.control = true, .key = "k"});
 }
 
+TEST_CASE("a click that ends after Tab moved the focus records nothing") {
+  Fixture f;
+  Press(f.window, 5, 5);
+  Down(f.window, Key::kTab);
+  Release(f.window, 5, 5);
+  CHECK_FALSE(f.Recording());
+}
+
+TEST_CASE("Tab ends the recording of a field that is alone in its window") {
+  const Signal<std::optional<Shortcut>> value{std::nullopt};
+  TestWindow window(ShortcutField({.value = value}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  Down(window, Key::kTab);
+  window.root.OnKey({.modifiers = kControl, .symbol = "a"});
+  CHECK(value.Peek() == std::nullopt);
+}
+
+TEST_CASE("the end of a recording repaints, also if the text stays the same") {
+  TestWindow window(ShortcutField({.prompt = "none", .placeholder = "none"}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  window.Paint();
+  const int before = window.host.invalidations;
+  Down(window, Key::kEscape);
+  CHECK(window.host.invalidations == before + 1);
+}
+
+TEST_CASE("Shift+F10 is recorded, and opens the menu around the field otherwise") {
+  const Signal<std::optional<Shortcut>> value{std::nullopt};
+  TestWindow window(ContextMenu(ShortcutField({.value = value}),
+                                [] { return std::vector<MenuItem>{{.label = "a"}}; }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  const KeyEvent menu{.key = Key::kF10, .modifiers = {.shift = true}, .symbol = "F10"};
+  window.root.OnKey(menu);
+  CHECK(window.host.popups.empty());
+  CHECK(value.Peek() == Shortcut{.shift = true, .key = "F10"});
+  window.root.OnKey(menu);
+  CHECK(window.host.popups.size() == 1);
+}
+
 TEST_CASE("Escape gives up the recording before it closes a dialog") {
   const Signal<bool> open{true};
   TestWindow window(Column({}, Dialog({.open = open}, [] { return ShortcutField({}); })));

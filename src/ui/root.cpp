@@ -167,7 +167,7 @@ void Root::OnKey(const KeyEvent& event) {
   if (target == nullptr && (popup_ || !layers_.empty())) {
     target = &TopTree();
   }
-  if (target != nullptr && event.pressed && AsksForMenu(event) &&
+  if (target != nullptr && event.pressed && AsksForMenu(event) && !target->takes_menu_keys() &&
       RequestContextMenu(*target,
                          {.target = target, .anchor = MenuAnchor(*target, content_->bounds())})) {
     return;

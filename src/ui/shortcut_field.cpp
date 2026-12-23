@@ -65,7 +65,7 @@ class ShortcutFieldWidget : public Pressable {
       return true;
     }
     if (event.key == Key::kEscape) {
-      recording_.set(false);
+      SetRecording(false);
       return true;
     }
     const bool function_key = event.symbol.size() > 1 && event.symbol[0] == 'F';
@@ -75,7 +75,7 @@ class ShortcutFieldWidget : public Pressable {
                           .shift = event.modifiers.shift,
                           .super = event.modifiers.super,
                           .key = event.symbol});
-      recording_.set(false);
+      SetRecording(false);
     }
     return true;
   }
@@ -83,9 +83,15 @@ class ShortcutFieldWidget : public Pressable {
   void OnFocusChange(bool focused, bool ring) override {
     Pressable::OnFocusChange(focused, ring);
     if (!focused) {
-      recording_.set(false);
+      SetRecording(false);
     }
   }
+
+  // Tab came back to the only widget that can have the focus.
+  void OnTabFocus() override { SetRecording(false); }
+
+  // For Shift+F10.
+  bool takes_menu_keys() const override { return recording_.Peek(); }
 
   void Paint(Painter& painter) override {
     const Theme& theme = painter.theme();
@@ -106,7 +112,12 @@ class ShortcutFieldWidget : public Pressable {
   }
 
  protected:
-  void OnClick() override { recording_.set(true); }
+  void OnClick() override {
+    // Tab may have moved the focus while the pointer was held down, and then no key comes here.
+    if (HasFocusWithin()) {
+      SetRecording(true);
+    }
+  }
   bool clicks_on_enter() const override { return true; }
 
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& context) override {
@@ -127,6 +138,13 @@ class ShortcutFieldWidget : public Pressable {
   }
 
  private:
+  void SetRecording(bool recording) {
+    if (recording != recording_.Peek()) {
+      recording_.set(recording);
+      RequestPaint();
+    }
+  }
+
   // One line, within the padding of a field of `width`.
   Size MeasureText(float width, LayoutContext& context) const {
     return children()[0]->Measure(
@@ -149,7 +167,7 @@ class ShortcutFieldWidget : public Pressable {
   }
 
   const Signal<std::optional<Shortcut>> value_;
-  // Also changes the text, which has a layout of its own, so nothing else asks for a repaint.
+  // Only set by SetRecording.
   const Signal<bool> recording_{false};
 };
 

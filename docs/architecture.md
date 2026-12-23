@@ -231,6 +231,7 @@ Both go through the desktop portal over sd-bus and never block.
 - **Light or dark**: the first frame waits at most 100 ms for the answer, so that a window does not start light and then
   turn dark.
 - **File dialogs**: each has a connection of its own to the bus. Closing that makes the portal close the dialog.
+  One for a directory first asks for the version of the portal, as an old one would let the user choose a file.
 
 ## Errors
 

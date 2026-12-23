@@ -158,7 +158,8 @@ struct FileFilter {
   // Shown to the user. Must not be empty.
   std::string name{};
   // A file is shown if its name matches one of them. `*` stands for any text, `?` for any character
-  // and `[jJ]` for one of those listed. Upper and lower case differ.
+  // and `[jJ]` for one of those listed. Upper and lower case differ. Must not be empty; `*` shows
+  // all files.
   std::vector<std::string> patterns{};
 };
 

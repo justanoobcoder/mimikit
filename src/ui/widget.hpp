@@ -211,6 +211,10 @@ class Widget {
   // edge, until they show the end of this widget there: something in it is dragged. The Root asks
   // in Paint, during a press on this widget or one below it.
   virtual bool scrolls_at_edges() const { return false; }
+  // For such a widget, whether the views scroll only while the pointer is past their edge, faster
+  // the further, rather than near it too: for a selection, whose drag goes along the lines at the
+  // edges.
+  virtual bool scrolls_only_past_edges() const { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}

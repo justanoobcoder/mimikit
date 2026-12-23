@@ -233,6 +233,7 @@ class SelectableText final : public TextBase<MenuOwner> {
 
   // Not for a press that stays where it was, which may be at the edge of a view by chance.
   bool scrolls_at_edges() const override { return dragging_ && moved_; }
+  bool scrolls_only_past_edges() const override { return true; }
 
   void Paint(Painter& painter) override {
     // A view around the text may have scrolled it.

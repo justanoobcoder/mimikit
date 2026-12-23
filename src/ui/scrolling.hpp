@@ -41,6 +41,10 @@ std::optional<float> KeyDistance(Key key, float height);
 float DragStep(std::optional<std::chrono::steady_clock::time_point>& last,
                std::chrono::steady_clock::time_point now);
 
+// Returns how fast a selection that is dragged `past` pixels beyond the edge of a view scrolls it,
+// in pixels per second: faster the further.
+float PastEdgeSpeed(float past);
+
 // Draws the ring of the keyboard focus inside the edges of `bounds`.
 void PaintFocusRing(Painter& painter, const Rect& bounds);
 

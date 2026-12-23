@@ -26,12 +26,6 @@ namespace {
 
 constexpr TextStyle kStyle{.size = style::kTextSize};
 
-// While a selection is dragged past the top or bottom, the text scrolls this fast, in pixels per
-// second, and faster the further past it the pointer is.
-constexpr float kDragSpeed = 60;
-constexpr float kDragSpeedPerPixel = 15;
-constexpr float kMaxDragSpeed = 2000;
-
 class TextAreaWidget : public TextEditBase {
  public:
   explicit TextAreaWidget(TextAreaOptions options)
@@ -550,7 +544,7 @@ class TextAreaWidget : public TextEditBase {
     if (past <= 0 || (above > 0 ? offset_ <= 0 : offset_ >= MaxOffset())) {
       return 0;
     }
-    const float speed = std::min(kDragSpeed + (past * kDragSpeedPerPixel), kMaxDragSpeed);
+    const float speed = PastEdgeSpeed(past);
     return above > 0 ? -speed : speed;
   }
 

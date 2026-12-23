@@ -144,10 +144,11 @@ the handler.
 A selectable `Text` is its own widget class, so that a plain one carries nothing for it. It keeps a `TextEditor` as the
 model of its selection, edits nothing with it, and lays out the editor's text, whose tabs are spaces and which has no
 control characters, so that byte offsets are the same in both. A new text makes a new editor. The widget is
-`focusable()` but no tab stop, and has no `text_input()`, so no input method turns on.
-It opens its own menu, and takes only the keys that act on the selection, so that the others reach what is around it.
-During a drag the views around it scroll at their edges (`scrolls_at_edges()`); it keeps the pointer in window
-coordinates and extends the selection while it is painted, as what is under a resting pointer changes then.
+`focusable()` but no tab stop, and has no `text_input()`, so no input method turns on. It opens its own menu, and takes
+only the keys that act on the selection, so that the others reach what is around it. During a drag the views around it
+scroll while the pointer is past their edges, as a `TextArea` does (`scrolls_at_edges()` and
+`scrolls_only_past_edges()`; a `Reorderable` scrolls near the edges too); it keeps the pointer in window coordinates and
+extends the selection while it is painted, as what is under a resting pointer changes then.
 
 ### Scrolling and long lists
 

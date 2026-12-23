@@ -51,6 +51,13 @@ Point Straighten(Point way) {
   return way;
 }
 
+// How fast a drag held `depth` zones into the edge zone of a view scrolls it, in pixels per second.
+// Squared, for a slow start and fine control.
+float ZoneSpeed(float depth) {
+  depth = std::min(depth, 1.0F);
+  return kLeastEdgeSpeed + ((kEdgeSpeed - kLeastEdgeSpeed) * depth * depth);
+}
+
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
   list.push_back(&widget);
@@ -485,7 +492,8 @@ void Root::ScrollAtEdge() {
     if (IsEmpty(seen)) {
       continue;
     }
-    const float zone = std::min(kEdgeZone, seen.height / 4);
+    const bool past_only = dragged->scrolls_only_past_edges();
+    const float zone = past_only ? 0 : std::min(kEdgeZone, seen.height / 4);
     const float above = seen.y + zone - pointer_->y;
     const float below = pointer_->y - (seen.y + seen.height - zone);
     const bool down = below > 0;
@@ -498,9 +506,8 @@ void Root::ScrollAtEdge() {
     }
     edge_scroll_ = last;
     const float time = DragStep(edge_scroll_, Now());
-    // Squared, for a slow start and fine control.
-    const float depth = std::min(std::max(above, below) / zone, 1.0F);
-    const float speed = kLeastEdgeSpeed + ((kEdgeSpeed - kLeastEdgeSpeed) * depth * depth);
+    const float speed =
+      past_only ? PastEdgeSpeed(std::max(above, below)) : ZoneSpeed(std::max(above, below) / zone);
     view->OnScroll({.y = way * std::min(speed * time, hidden)});
     return;
   }

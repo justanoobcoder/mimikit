@@ -17,6 +17,10 @@ namespace {
 constexpr std::chrono::seconds kHideDelay{1};
 // The longest time between two frames that a drag makes up for.
 constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
+// See PastEdgeSpeed.
+constexpr float kPastEdgeSpeed = 60;
+constexpr float kPastEdgeSpeedPerPixel = 15;
+constexpr float kMaxPastEdgeSpeed = 2000;
 
 }  // namespace
 
@@ -69,6 +73,10 @@ std::optional<float> KeyDistance(Key key, float height) {
     default:
       return std::nullopt;
   }
+}
+
+float PastEdgeSpeed(float past) {
+  return std::min(kPastEdgeSpeed + (past * kPastEdgeSpeedPerPixel), kMaxPastEdgeSpeed);
 }
 
 void PaintFocusRing(Painter& painter, const Rect& bounds) {

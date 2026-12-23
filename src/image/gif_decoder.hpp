@@ -106,7 +106,7 @@ class GifReader final : public FrameSource {
   // Copies the area of the canvas to saved_, or back.
   void Save(const Area& area);
   void Restore(const Area& area);
-  // Draws indices_ onto the canvas, clipped to it.
+  // Draws indices_ onto the canvas, within drawn_.
   void Draw(const Frame& frame, const Palette& palette);
 
   std::span<const std::byte> data_;

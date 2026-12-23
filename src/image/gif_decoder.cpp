@@ -416,19 +416,15 @@ void GifReader::Restore(const Area& area) {
 }
 
 void GifReader::Draw(const Frame& frame, const Palette& palette) {
-  if (frame.left >= size_.width || frame.top >= size_.height) {
-    return;
-  }
-  const size_t columns = std::min(frame.width, size_.width - frame.left);
   size_t source = 0;  // The row in indices_.
   const auto draw_rows = [&](uint32_t first, uint32_t step) {
     for (uint32_t y = first; y < frame.height; y += step, ++source) {
-      if (frame.top + y >= size_.height) {
+      if (y >= drawn_.height) {
         continue;
       }
       const size_t from = source * frame.width;
-      const size_t to = ((size_t{frame.top + y} * size_.width) + frame.left) * 4;
-      for (size_t x = 0; x < columns; ++x) {
+      const size_t to = (((drawn_.top + y) * size_.width) + drawn_.left) * 4;
+      for (size_t x = 0; x < drawn_.width; ++x) {
         const std::array<uint8_t, 4>& color = palette[indices_[from + x]];
         if (color[3] != 0) {
           std::memcpy(&canvas_[to + (x * 4)], color.data(), 4);

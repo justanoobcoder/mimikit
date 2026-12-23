@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -377,6 +378,59 @@ TEST_CASE("the menu of the text comes instead of that of a ContextMenu around it
   Choose(window, 1);
   CHECK(chosen.empty());
   CHECK(window.host.primary == "Hello");
+}
+
+// A window of 100 high that scrolls 30 lines, "00" to "29".
+struct Scrolled {
+  Scrolled() {
+    std::string text = "00";
+    for (int i = 1; i < 30; ++i) {
+      text += '\n' + std::string(i < 10 ? "0" : "") + std::to_string(i);
+    }
+    std::unique_ptr<Widget> made = Scroll(Text(std::move(text), {.selectable = true})).Take();
+    view = made.get();
+    window.emplace(Element(std::move(made)));
+    window->root.OnFocusChange(true);
+    window->Paint();
+  }
+
+  // Paints a frame after each of `count` steps of time.
+  void Run(int count) {
+    for (int i = 0; i < count; ++i) {
+      window->host.now += std::chrono::milliseconds(50);
+      window->Paint();
+    }
+  }
+
+  Widget* view = nullptr;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("a drag held at the edge of a Scroll scrolls it and selects on") {
+  Scrolled scrolled;
+  TestWindow& window = *scrolled.window;
+  Press(window, 1, Row(0));
+  Send(window, PointerAction::kMove, 150, 99);
+  scrolled.Run(3);
+  const float first = scrolled.view->scroll_offset().y;
+  CHECK(first > 0);
+  scrolled.Run(100);
+  CHECK(scrolled.view->scroll_offset().y > first);
+  Release(window, 150, 99);
+  CHECK(window.host.primary.ends_with("28\n29"));
+  scrolled.Run(1);
+  const int invalidations = window.host.invalidations;
+  scrolled.Run(5);
+  CHECK(window.host.invalidations == invalidations);
+  CHECK(window.host.wakeups.empty());
+}
+
+TEST_CASE("a press that rests at the edge of a Scroll does not scroll it") {
+  Scrolled scrolled;
+  Press(*scrolled.window, 1, 99);
+  Send(*scrolled.window, PointerAction::kMove, 2, 99);
+  scrolled.Run(10);
+  CHECK(scrolled.view->scroll_offset().y == 0);
 }
 
 TEST_CASE("a press on selectable text in a list row does not select the row") {

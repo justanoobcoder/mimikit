@@ -165,7 +165,16 @@ class SelectableText final : public TextBase<MenuOwner> {
     if (event.action == PointerAction::kPress && primary) {
       StartDrag(event);
     } else if (event.action == PointerAction::kMove && dragging_) {
+      // In the window, as the text may scroll below a resting pointer.
+      pointer_ = ToWindow(event.position);
+      moved_ =
+        moved_ || std::hypot(pointer_.x - press_.x, pointer_.y - press_.y) >= style::kDragThreshold;
+      const TextSelection before = editor_.selection();
       DragTo(event.position);
+      // A frame also has the views around scroll, if the pointer is at their edge.
+      if (moved_ || editor_.selection() != before) {
+        RequestPaint();
+      }
     } else if ((event.action == PointerAction::kRelease && primary) ||
                event.action == PointerAction::kLeave) {
       EndDrag();
@@ -222,7 +231,14 @@ class SelectableText final : public TextBase<MenuOwner> {
     }
   }
 
+  // Not for a press that stays where it was, which may be at the edge of a view by chance.
+  bool scrolls_at_edges() const override { return dragging_ && moved_; }
+
   void Paint(Painter& painter) override {
+    // A view around the text may have scrolled it.
+    if (scrolls_at_edges()) {
+      DragTo(FromWindow(pointer_));
+    }
     // The open menu has the focus of the window, and acts on the selection.
     if (focused_ || menu_open()) {
       PaintSelection(painter);
@@ -275,6 +291,8 @@ class SelectableText final : public TextBase<MenuOwner> {
 
   void StartDrag(const PointerEvent& press) {
     dragging_ = true;
+    moved_ = false;
+    press_ = ToWindow(press.position);
     unit_drag_.reset();
     if (press.clicks <= 1) {
       editor_.MoveTo(OffsetAt(press.position), press.modifiers.shift);
@@ -287,14 +305,10 @@ class SelectableText final : public TextBase<MenuOwner> {
   }
 
   void DragTo(Point point) {
-    const TextSelection before = editor_.selection();
     if (unit_drag_) {
       unit_drag_->ExtendTo(editor_, OffsetAt(point));
     } else {
       editor_.MoveTo(OffsetAt(point), true);
-    }
-    if (editor_.selection() != before) {
-      RequestPaint();
     }
   }
 
@@ -362,6 +376,9 @@ class SelectableText final : public TextBase<MenuOwner> {
   TextEditor editor_{LineMode::kSeveral};
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
   bool dragging_ = false;
+  bool moved_ = false;    // The pointer has moved far enough for the press to be a drag.
+  Point press_{};         // Where the button went down, in the window.
+  Point pointer_{};       // Where the pointer was last in a drag, in the window.
   bool focused_ = false;  // With the window.
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> text_effect_;

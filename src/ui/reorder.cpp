@@ -25,8 +25,6 @@ namespace {
 
 // How long a row takes to its new place.
 constexpr std::chrono::milliseconds kSlideTime{160};
-// How far the pointer moves before a press on a handle is a drag.
-constexpr float kDragThreshold = 3;
 
 Color Faded(Color color, float part) {
   color.alpha *= part;
@@ -49,7 +47,7 @@ class HandleWidget final : public OneChild<Pressable> {
       press_ = position;
     } else if (event.action == PointerAction::kMove && press_) {
       if (!dragging_ &&
-          std::hypot(position.x - press_->x, position.y - press_->y) >= kDragThreshold) {
+          std::hypot(position.x - press_->x, position.y - press_->y) >= style::kDragThreshold) {
         dragging_ = Tell({.action = HandleAction::kLift, .position = *press_});
       }
       if (dragging_) {

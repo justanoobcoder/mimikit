@@ -117,6 +117,9 @@ inline constexpr float kDialogMargin = 16;
 inline constexpr float kDialogMinWidth = 280;
 inline constexpr float kDialogTitleSize = 16;
 
+// How far the pointer moves before a press is a drag.
+inline constexpr float kDragThreshold = 3;
+
 }  // namespace mimikit::style
 
 #endif  // MIMIKIT_UI_STYLE_HPP_

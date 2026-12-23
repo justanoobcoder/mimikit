@@ -146,6 +146,8 @@ model of its selection, edits nothing with it, and lays out the editor's text, w
 control characters, so that byte offsets are the same in both. A new text makes a new editor. The widget is
 `focusable()` but no tab stop, and has no `text_input()`, so no input method turns on.
 It opens its own menu, and takes only the keys that act on the selection, so that the others reach what is around it.
+During a drag the views around it scroll at their edges (`scrolls_at_edges()`); it keeps the pointer in window
+coordinates and extends the selection while it is painted, as what is under a resting pointer changes then.
 
 ### Scrolling and long lists
 

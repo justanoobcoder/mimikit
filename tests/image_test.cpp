@@ -310,6 +310,35 @@ TEST_CASE("a slightly broken JPEG is shown") {
   CHECK(Near(Decode(jpeg).bitmap->pixels().first(4), {200, 100, 50, 255}));
 }
 
+TEST_CASE("a JPEG too broken to show anything is an error, not an empty picture") {
+  for (const size_t channels : {3, 4}) {
+    CAPTURE(channels);
+    const std::unique_ptr<void, decltype(&tj3Destroy)> handle(tj3Init(TJINIT_COMPRESS),
+                                                              &tj3Destroy);
+    tj3Set(handle.get(), TJPARAM_QUALITY, 90);
+    tj3Set(handle.get(), TJPARAM_SUBSAMP, TJSAMP_444);
+    tj3Set(handle.get(), TJPARAM_PROGRESSIVE, 1);
+    unsigned char* made = nullptr;
+    size_t size = 0;
+    const Pixels noise = Noise(16 * 16 * channels);
+    REQUIRE(tj3Compress8(handle.get(), noise.data(), 16, 0, 16,
+                         channels == 4 ? TJPF_CMYK : TJPF_RGB, &made, &size) == 0);
+    const auto bytes = std::as_bytes(std::span(made, size));
+    const Bytes jpeg(bytes.begin(), bytes.end());
+    tj3Free(made);
+    // Garbage in a scan is only a warning, and then a wrong table between two of them is fatal.
+    for (size_t at = 2; at < jpeg.size() - 2; ++at) {
+      Bytes broken = jpeg;
+      broken[at] ^= std::byte{0x80};
+      const std::array<std::byte, 5> garbage{std::byte{0xFF}, std::byte{0xC4}, std::byte{0},
+                                             std::byte{3}, std::byte{0x77}};
+      std::ranges::copy(garbage, broken.end() - 40);
+      CAPTURE(at);
+      CHECK_FALSE(DecodeImage(broken, {}).has_value());
+    }
+  }
+}
+
 TEST_CASE("a JPEG is turned as its EXIF orientation says") {
   // Left half white, right half black.
   Pixels pixels;

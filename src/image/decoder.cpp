@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -53,14 +54,25 @@ std::expected<DecodedImage, Error> DecodePng(std::span<const std::byte> data,
                       .natural_size = natural};
 }
 
+// Returns where in a JPEG the segment after the one at `at` starts, or `at` itself if that is the
+// image data or no segment.
+size_t NextSegment(std::span<const std::byte> data, size_t at) {
+  const auto byte = [data](size_t place) -> uint32_t {
+    return place < data.size() ? std::to_integer<uint32_t>(data[place]) : 0;
+  };
+  if (byte(at) != 0xFF || byte(at + 1) == 0xDA) {
+    return at;
+  }
+  // A marker may have more than one 0xFF before it. A big-endian length follows it.
+  return at + (byte(at + 1) == 0xFF ? 1 : 2 + (byte(at + 2) << 8 | byte(at + 3)));
+}
+
 // The orientation tag of the EXIF data of a JPEG, from 1 to 8; 1 if there is none.
 int ExifOrientation(std::span<const std::byte> data) {
   const auto byte = [data](size_t at) -> uint32_t {
     return at < data.size() ? std::to_integer<uint32_t>(data[at]) : 0;
   };
-  // The segments before the pixels, each with a marker and a big-endian length.
-  for (size_t at = 2; byte(at) == 0xFF && byte(at + 1) != 0xDA;
-       at += 2 + (byte(at + 2) << 8 | byte(at + 3))) {
+  for (size_t at = 2, next = 0; (next = NextSegment(data, at)) != at; at = next) {
     constexpr std::array<uint8_t, 6> kExif{'E', 'x', 'i', 'f', 0, 0};
     if (byte(at + 1) != 0xE1 || at + 10 > data.size() || !StartsWith(data.subspan(at + 4), kExif)) {
       continue;
@@ -120,17 +132,15 @@ Raster Orient(Raster from, int orientation, size_t channels) {
 
 // Whether the image data of a JPEG has an end. libjpeg fills what is missing with gray.
 bool HasJpegEnd(std::span<const std::byte> data) {
-  const auto byte = [data](size_t at) -> uint32_t {
-    return at < data.size() ? std::to_integer<uint32_t>(data[at]) : 0;
-  };
   // The segments before the data are passed over, as one may hold a small JPEG.
   size_t at = 2;
-  while (byte(at) == 0xFF && byte(at + 1) != 0xDA) {
-    // A marker may have more than one 0xFF before it.
-    at += byte(at + 1) == 0xFF ? 1 : 2 + ((byte(at + 2) << 8U) | byte(at + 3));
+  for (size_t next = 0; (next = NextSegment(data, at)) != at;) {
+    at = next;
   }
-  constexpr std::array<std::byte, 2> kEnd{std::byte{0xFF}, std::byte{0xD9}};
-  return !std::ranges::search(data.subspan(std::min(at, data.size())), kEnd).empty();
+  // From the back, where it is in a whole file.
+  const std::string_view text(reinterpret_cast<const char*>(data.data()), data.size());
+  const size_t end = text.rfind("\xFF\xD9");
+  return end != std::string_view::npos && end >= at;
 }
 
 // Turns CMYK, which JPEG files hold inverted as Adobe does, into opaque RGBA.
@@ -204,9 +214,16 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   raster.pixels.resize(size_t{raster.size.width} * raster.size.height * 4);
   const int colors = tj3Get(handle.get(), TJPARAM_COLORSPACE);
   const bool cmyk = colors == TJCS_CMYK || colors == TJCS_YCCK;
-  if (tj3SetScalingFactor(handle.get(), scale) != 0 ||
-      failed(tj3Decompress8(handle.get(), bytes, data.size(), raster.pixels.data(), 0,
-                            cmyk ? TJPF_CMYK : TJPF_RGBA))) {
+  if (tj3SetScalingFactor(handle.get(), scale) != 0) {
+    return fail();
+  }
+  const int result = tj3Decompress8(handle.get(), bytes, data.size(), raster.pixels.data(), 0,
+                                    cmyk ? TJPF_CMYK : TJPF_RGBA);
+  // The code is also that of a warning if something fatal came after one. Then maybe no row was
+  // written, and all is 0: transparent, or in CMYK every ink at once, which no picture is.
+  if (failed(result) || (result != 0 && std::ranges::all_of(raster.pixels, [](uint8_t value) {
+                           return value == 0;
+                         }))) {
     return fail();
   }
   if (cmyk) {

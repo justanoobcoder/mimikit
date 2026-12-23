@@ -83,10 +83,13 @@ void AnimationPlayer::Complete(std::unique_ptr<AnimationDecoder> decoder,
   running_ = false;
   if (!frame || !*frame) {
     over_ = true;  // The decoder goes with its canvas and the bytes.
-    return;
+    if (current_) {
+      return;  // The last frame stays, so there is nothing new to paint.
+    }
+  } else {
+    decoder_ = std::move(decoder);
+    next_ = *std::move(frame);
   }
-  decoder_ = std::move(decoder);
-  next_ = *std::move(frame);
   // Last, as the widget may be painted at once.
   if (std::exchange(waiting_, false)) {
     paint_();

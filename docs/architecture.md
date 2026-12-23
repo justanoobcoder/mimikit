@@ -577,8 +577,8 @@ decoder. A job holds its player weakly, and does nothing once that is gone.
 - While the frame is not due, a timer is set with `RequestPaintAt`. One that is due but not decoded leaves the old one;
   only then does the job's end ask for a paint. So an animation that is scrolled out of view or in a hidden window
   starts no jobs, timers or frames.
-- Until the first frame is there, the widget shows the still image of the `ImageState`; after that it asks it for no
-  bitmap, and lets go of the still one. At the end of the animation, or at an error, the last frame stays and the decoder
+- Until the first frame is there, the widget shows the still image that it has, if any, and asks the `ImageState` for
+  none, unless the player gives up without a frame. Once there is one, it lets go of the still image. At the end of the animation, or at an error, the last frame stays and the decoder
   is freed. An error is not one of the source, which is not `failed`.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything

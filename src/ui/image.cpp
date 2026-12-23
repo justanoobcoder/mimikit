@@ -79,6 +79,13 @@ class SourceWidget : public Widget {
     ticket_ = std::move(answer.ticket);
   }
 
+  // Takes a bitmap that was asked for and has arrived, without asking for another one.
+  void TakeArrived() {
+    if (ticket_ && ticket_->bitmap) {
+      Take(ticket_->bitmap);
+    }
+  }
+
   // Shows `bitmap` from now on, and waits for none of the source.
   void Take(std::shared_ptr<const Bitmap> bitmap) {
     bitmap_ = std::move(bitmap);
@@ -220,8 +227,8 @@ class ImageWidget final : public SourceWidget {
     }
   }
 
-  // Takes the frame of an animated image that is shown now. Returns false while there is none, so
-  // that the still image is to be shown.
+  // Takes the frame of an animated image that is shown now. Returns false if the source is not
+  // animated, or its player has no frame to give, so that the still image is to be asked for.
   bool Play(const detail::ImageState& state, const DecodeRequest& request, const Painter& painter) {
     const detail::UntrackedScope untracked;
     if (!player_) {
@@ -236,10 +243,16 @@ class ImageWidget final : public SourceWidget {
     if (step.wake) {
       RequestPaintAt(*step.wake);
     }
-    if (!step.bitmap) {
+    if (step.bitmap) {
+      Take(std::move(step.bitmap));
+      return true;
+    }
+    if (player_->gave_up()) {
       return false;
     }
-    Take(std::move(step.bitmap));
+    // The first frame is on its way, and is what a still image would show, so none is asked for.
+    // One that was asked for before is shown.
+    TakeArrived();
     return true;
   }
 

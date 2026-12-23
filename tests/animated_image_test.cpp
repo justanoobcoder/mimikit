@@ -185,11 +185,37 @@ TEST_CASE("an animated image without a size is measured, shown and played") {
   window.Paint();
   CHECK(window.host.RunJobs() == 1);  // The size.
   window.Paint();
-  CHECK(window.host.RunJobs() == 2);  // The still and the first frame.
+  CHECK(window.host.RunJobs() == 1);  // The first frame, and no still image beside it.
   CHECK(Paint(window) == 'r');
   CHECK(window.host.RunJobs() == 1);
   window.host.now += 100ms;
   CHECK(Paint(window) == 'g');
+}
+
+TEST_CASE("a player without a first frame has the still image asked for") {
+  const std::filesystem::path path =
+    std::filesystem::temp_directory_path() / "mimikit_animated_image_test_replaced.gif";
+  const auto write = [&path](const Bytes& data) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc)
+      .write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+  };
+  write(MakeFrames("rg", {10, 10}));
+  // Without a size, the source is known to be animated before the first still image of it.
+  TestWindow window(Column({.align = Align::kStart}, Image(ImageSource::File(path))));
+  window.Paint();
+  CHECK(window.host.RunJobs() == 1);  // The size.
+  write(Bytes(10));
+  CHECK(Paint(window) == '-');
+  const int invalidations = window.host.invalidations;
+  CHECK(window.host.RunJobs() == 1);  // The player's, which fails.
+  CHECK(window.host.invalidations == invalidations + 1);
+  write(MakeFrames("b", {10}));
+  CHECK(Paint(window) == '-');
+  CHECK(window.host.RunJobs() == 1);  // Now the still image.
+  CHECK(Paint(window) == 'b');
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.empty());
+  std::filesystem::remove(path);
 }
 
 TEST_CASE("an animated image out of view costs nothing, and resumes where it stopped") {

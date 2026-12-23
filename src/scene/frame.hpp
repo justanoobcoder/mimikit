@@ -28,7 +28,8 @@ struct RoundedRect {
   bool fill_across = false;  // From the left to the right.
   // A radius for each corner, in place of `radius`, clamped likewise.
   std::optional<Corners> corners{};
-  // The fill fades out from this far inside the outline to as far outside, and has no border.
+  // The fill fades out from this far inside the outline to as far outside, without a
+  // border or a gradient.
   float blur = 0;
 };
 

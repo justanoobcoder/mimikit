@@ -30,9 +30,9 @@ reaches the session bus.
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, a dragged row, checkboxes, switches, sliders,
-progress bars and scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new
-version of FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, a dragged row, checkboxes, switches,
+sliders, progress bars and scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A
+new version of FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
 
 ```sh
 nix develop -c env MIMIKIT_UPDATE_GOLDEN=1 meson test -C build vulkan_renderer

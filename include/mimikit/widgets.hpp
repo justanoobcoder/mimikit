@@ -197,6 +197,9 @@ struct TextAreaOptions {
 //
 // It has the context menu of a TextField.
 //
+// A dialog that opens with the focus on it shows the start of the text, although the caret is at
+// the end: a key brings the view to the caret.
+//
 //   const ui::Signal<std::string> notes{std::string()};
 //   ui::TextArea({.value = notes, .placeholder = "Notes", .rows = 6})
 Element TextArea(TextAreaOptions options);

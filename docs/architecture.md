@@ -231,7 +231,9 @@ before the space that the line wraps at, or without one, as in a broken word, up
 
 The area takes the wheel while it can scroll and hands it on at its ends, and has the `Scrollbar` of a `Scroll`. It can
 be higher than a view around it, so revealing it has two parts: `Widget::FocusArea` gives the line of the caret, which
-`Root` reveals instead of the whole widget in a view that the widget does not fit.
+`Root` reveals instead of the whole widget in a view that the widget does not fit, moved into the area while the caret
+is scrolled out of it. The first focus of a dialog or popup scrolls no text on purpose: the area shows its start, as
+what is there is to be read, with the caret at the end until a key moves to it.
 
 ### Without a frame
 

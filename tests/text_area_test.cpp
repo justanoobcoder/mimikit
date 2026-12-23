@@ -829,5 +829,37 @@ TEST_CASE(
   CHECK(window.host.text_input->selection().cursor == 1);
 }
 
+TEST_CASE("The caret of an area under a pixel high still has a size") {
+  TestWindow window(
+    Column({}, Grow(TextArea({.value = Signal<std::string>("a")})), Probed(10, 50).element));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 200);
+  Down(window, Key::kTab);
+  window.Paint(200, 50.5F);
+  const Rect caret = window.host.text_input->GetCaretRect();
+  CHECK(caret.y == 0);
+  CHECK(caret.height >= 0.5F);
+}
+
+TEST_CASE("The first focus shows the edge of an area nearest to a caret that is out of view") {
+  // A dialog or popup focuses without scrolling the area to the caret, at the end of the text.
+  const Signal<bool> open{true};
+  TestWindow window(Dialog({.open = open}, [] {
+    return Scroll(Column({}, Probed(10, 300).element,
+                         TextArea({.value = Signal<std::string>(Numbers(40)), .rows = 20})));
+  }));
+  window.root.OnFocusChange(true);
+  window.Paint(300, 200);
+  const Frame frame = window.Paint(300, 200);
+  // The bottom of the area, which is far higher than the Scroll, is in view.
+  // The last of that color, which the panel of the dialog has too.
+  const Rect area = Filled(frame, kLightTheme.field).back();
+  CHECK(area.y < 0);
+  CHECK(area.y + area.height > 0);
+  CHECK(area.y + area.height <= 200);
+  // The text of the area stays at its start, with the caret below what is shown.
+  CHECK(window.host.text_input->GetCaretRect().y == doctest::Approx(area.y + area.height - 1));
+}
+
 }  // namespace
 }  // namespace mimikit

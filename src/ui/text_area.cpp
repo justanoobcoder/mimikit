@@ -52,13 +52,7 @@ class TextAreaWidget : public TextEditBase {
     if (!IsEmpty(bounds())) {
       Update();
       if (layout_) {
-        rect = CaretRect();
-        // Kept in the area, also while the caret is scrolled out of view. Never without a size,
-        // which would be no place for a popup.
-        const float bottom = bounds().y + bounds().height;
-        const float end = std::clamp(rect.y + rect.height, bounds().y + 1, bottom);
-        rect.y = std::clamp(rect.y, bounds().y, bottom - 1);
-        rect.height = std::max(end - rect.y, 1.0F);
+        rect = KeptInArea(CaretRect());
       }
     }
     return PlaceInWindow(rect);
@@ -69,7 +63,7 @@ class TextAreaWidget : public TextEditBase {
       return bounds();
     }
     Update();
-    return layout_ ? Intersect(CaretRect(), bounds()) : bounds();
+    return layout_ ? KeptInArea(CaretRect()) : bounds();
   }
 
   bool PressMovesFocus(Point point) const override { return !bar_.Contains(point); }
@@ -291,6 +285,17 @@ class TextAreaWidget : public TextEditBase {
             .y = box.y + line.top - offset_,
             .width = style::kCaretWidth,
             .height = line.height};
+  }
+
+  // Returns `rect` moved into the height of the area, also while the caret is scrolled out of
+  // view. Never without a size, which would be no place for a popup, nor one to scroll to.
+  Rect KeptInArea(Rect rect) const {
+    const float bottom = bounds().y + bounds().height;
+    // Not std::clamp, as the area may be less than a pixel high.
+    const float top = std::max(std::min(rect.y, bottom - 1), bounds().y);
+    rect.height = std::max(std::min(rect.y + rect.height, bottom) - top, 1.0F);
+    rect.y = top;
+    return rect;
   }
 
   // Scrolls as little as needed to show the line of the caret. Needs a layout.

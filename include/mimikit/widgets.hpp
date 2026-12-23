@@ -443,8 +443,8 @@ struct ScrollOptions {
   // Of the indicator, as for a Text. It lies over the content, so one with an alpha below 1 leaves
   // that readable. Without it, a translucent gray of the theme.
   std::optional<Prop<ThemedColor>> scrollbar_color{};
-  // Only for a Scroll: whether it scrolls to the side too. The child then gets the width it wants,
-  // but at least that of the Scroll, so its text wraps nowhere.
+  // Whether it scrolls to the side too. The child then gets the width it wants, but at least that
+  // of the Scroll, so its text wraps nowhere.
   bool horizontal = false;
 };
 
@@ -877,11 +877,11 @@ Element Separator();
 
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
-// Scroll and any height. Widgets that get the focus by Tab are scrolled into view. A thin indicator
-// at the right shows the position when the child does not fit. It can be dragged, and a press
-// beside it scrolls by a page, neither of which moves the focus; for this it takes the pointer on a
-// strip a little wider than itself. A Scroll that does not fit and has nothing focusable in it can
-// have the focus itself.
+// Scroll, unless that is `horizontal`, and any height. Widgets that get the focus by Tab are
+// scrolled into view. A thin indicator at the right shows the position when the child does not fit.
+// It can be dragged, and a press beside it scrolls by a page, neither of which moves the focus; for
+// this it takes the pointer on a strip a little wider than itself. A Scroll that does not fit and
+// has nothing focusable in it can have the focus itself.
 //
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.

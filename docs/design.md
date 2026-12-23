@@ -305,6 +305,10 @@ With its dialog open and text in it, `demo/inbox` used no CPU and sent no reques
 opening the dialog added 0.4 MiB to its peak memory. The input method typed correctly in all four modes, at scale 1 and 1.25, over
 several and wrapped lines, across a joined line, after a click in the middle of a word, and with undo and redo.
 
+Measured at milestone 13 with a debug build in a headless compositor at 60 Hz: an app with a `TextArea` and a `Scroll`
+of 300 long lines presented no frame and used no CPU in 1 s once a fling had come to rest. Taking the last half pixel of
+a fling in one step saves 7 of 96 frames, of 10 ms each, for fingers at 900 pixels per second.
+
 Measured after `Prop` and the lists were made lighter to compile, with a debug build and with linking: rebuilding
 `demo/inbox` takes 3.5 s, against 4.4 s before, `demo/preferences` 3.1 s (4.1 s), `demo/files` 2.6 s (3.4 s),
 `demo/settings` 2.5 s (3.2 s), `demo/hello` 1.8 s (2.1 s) and `demo/form` 1.5 s (1.7 s). A clean build of the library

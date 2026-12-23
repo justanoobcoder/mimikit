@@ -117,10 +117,9 @@ class ScrollWidget : public Widget {
     // Only the part in view is left for a Scroll around this one to show.
     Rect seen = PartInView(area, bounds(), offset_.y);
     if (bottom_) {
-      const float left = std::max(area.x - offset_.x, bounds().x);
-      const float right = std::min(area.x - offset_.x + area.width, bounds().x + bounds().width);
-      seen.x = left;
-      seen.width = std::max(right - left, 0.0F);
+      const Rect side = PartInView(turned, {.y = bounds().x, .height = bounds().width}, offset_.x);
+      seen.x = side.y;
+      seen.width = side.height;
     }
     return seen;
   }

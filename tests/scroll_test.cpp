@@ -874,11 +874,28 @@ TEST_CASE("the view goes on at the speed of the fingers that left the touchpad, 
   // 10 ms at 900 pixels per second.
   CHECK(seen[0] == doctest::Approx(29).epsilon(0.01));
   CHECK(std::ranges::is_sorted(seen));
-  CHECK(seen.size() > 80);
-  CHECK(seen.size() <= 100);
+  // The last half pixel, which would take 7 more frames, is taken in one step.
+  CHECK(seen.size() == 89);
   CHECK(offset() == doctest::Approx(320).epsilon(0.001));
   // Nothing is painted after that.
   CHECK(Glide(window, offset).size() == 1);
+}
+
+TEST_CASE("a list that waits for its layout leaves what goes to the side to the view around") {
+  const auto list = [] {
+    return ListView(
+      std::vector<int>(1000, 0), [i = 0](int /*item*/) mutable { return i++; },
+      [](const Signal<int>&) { return Probed(50, 20).element; });
+  };
+  View outer(
+    Scroll(Column({}, Box({.height = 60}, list()), Probed(1000, 10).element), {.horizontal = true})
+      .Take());
+  TestWindow window(std::move(outer.element));
+  window.Paint();
+  Wheel(window, 500);
+  Lift(window, {.x = 900});
+  Glide(window, [&outer] { return outer.widget->scroll_offset().x; });
+  CHECK(outer.widget->scroll_offset().x == doctest::Approx(300).epsilon(0.001));
 }
 
 TEST_CASE("fingers that were about to rest leave the view where it is") {

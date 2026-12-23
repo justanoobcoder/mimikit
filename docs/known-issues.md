@@ -50,7 +50,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Only text in fields and areas can be selected**, so that of a `Text` can neither be copied nor become the primary
   selection.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
-  its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
+  its own text, also when another client takes the selection, until it copies again. The protocol sends no answer to
+  `set_selection`. The primary selection does not have this problem, as it goes through the compositor also then.
 - **A lost session bus is not reconnected.** The color scheme then stays as it was.
 - **A wheel is slow before `wl_seat` version 5**, because only the raw axis value is known, not the notches. It does not
   glide then either.
@@ -290,16 +291,18 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Scrolling
 
+- **After a drag that selects words up to where a line of a `TextArea` wraps, the caret is drawn at the start of the
+  next line.** The selection is right.
 - **Fingers put back on the touchpad do not stop a view that goes on by itself** until they move or press, because
   wl_pointer says nothing about fingers that rest. The hold gesture of pointer-gestures-unstable-v1 would tell.
-- **Only the wheel and a touchpad glide.** The keys and a press on the track jump, and the wheel cannot be told to jump, as the
-  desktop's setting for fewer animations is not read.
+- **Only the wheel and a touchpad glide.** The keys and a press on the track jump, and the wheel cannot be told to jump,
+  as the desktop's setting for fewer animations is not read.
 - **A glide ends early when the next notch goes to another view**, as when a page scrolls a list under the pointer: the
   page keeps what it has moved so far. Moving the rest at once would show as a jump.
 - **The first frame of a glide hardly moves**, because it is painted right after the event that starts the clock. It is
   a delay of one frame, not tried on a real wheel yet.
-- **Only a `Scroll` moves to the side**, and only with `horizontal`. A `ListView` and a `TextArea` ignore that option and
-  movements to the side.
+- **Only a `Scroll` moves to the side**, and only with `horizontal`. A `ListView` and a `TextArea` have no such option
+  and ignore movements to the side.
 - **Shift turns the wheel to the side only while the window has the keyboard**, because a compositor says which
   modifiers are held only to that window. Over a view that cannot go there, such a wheel does nothing.
 - **Home, End and the Page keys never go to the side.**

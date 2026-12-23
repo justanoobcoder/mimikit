@@ -24,6 +24,8 @@ constexpr std::chrono::milliseconds kFlingTime{1000};
 // In logical pixels per second: slower fingers were about to rest, and faster ones are held back.
 constexpr float kLeastFling = 50;
 constexpr float kMostFling = 8000;
+// The last bit of it, which is taken in one step, in logical pixels.
+constexpr float kFlingRest = 0.5F;
 // How far from the edge of a view a drag starts to scroll it, but at most a quarter of its height.
 constexpr float kEdgeZone = 32;
 // How fast it scrolls there at least, and at the edge and beyond, in logical pixels per second. A
@@ -83,7 +85,7 @@ Rect SeenPart(const Widget& widget, const std::optional<Rect>& area, const Rect&
 }
 
 // Scrolls everything around `widget` so that it can be seen: all of it, or in a view that is not
-// high enough for that, what of it matters most.
+// high or wide enough for that, what of it matters most.
 void ScrollIntoView(const Widget& widget) {
   Rect area = widget.bounds();
   Rect focus = widget.FocusArea();
@@ -450,7 +452,8 @@ void Root::AdvanceGlides() {
     }
     float at = glide->way.At(now);
     // No rest is left that is too small for the view to use, as those of many notches would add up.
-    if (std::abs(glide->target - at) < 2 * kLeastScroll) {
+    // One of the fingers would take many frames for its last pixel.
+    if (std::abs(glide->target - at) < (glide->fling ? kFlingRest : 2 * kLeastScroll)) {
       at = glide->target;
     }
     // A step too small to be used is left for the next one.

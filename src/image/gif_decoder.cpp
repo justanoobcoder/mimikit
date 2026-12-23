@@ -354,18 +354,18 @@ std::expected<void, Error> GifReader::ReadImage(const Control& control) {
   if (min_code_size < 2 || min_code_size > 8) {
     return Fail(kBrokenData);
   }
-  // An image may reach beyond the screen, but not without bound, as all of it is decompressed.
+  // An image may reach beyond the screen, but not without bound.
   if (uint64_t{frame.width} * frame.height > kMaxImagePixels) {
     return Fail("GIF: an image is too large");
   }
-  // Interlaced rows come out of order, so all of them are decompressed, and while animating, which
-  // does so again and again, such an image is bounded as the canvas of an animation is.
-  if (!still_ && frame.interlaced && uint64_t{frame.width} * frame.height > kMaxAnimationPixels) {
-    return Fail("GIF: an interlaced image is too large to be animated");
-  }
-  // Else only the rows that reach the screen are decompressed, and what follows is not looked at.
+  // Only the rows that reach the screen are decompressed, and what follows is not looked at. Those
+  // of an interlaced image come out of order, so it needs all of them.
   const Area area = Clip(frame);
   const size_t rows = frame.interlaced && area.height > 0 ? frame.height : area.height;
+  // An animation does so again and again, so it is bounded as its canvas is.
+  if (!still_ && uint64_t{frame.width} * rows > kMaxAnimationPixels) {
+    return Fail("GIF: an image is too large to be animated");
+  }
   indices_.resize(size_t{frame.width} * rows);
   const auto written = DecompressLzw(compressed_, min_code_size, indices_);
   if (!written) {

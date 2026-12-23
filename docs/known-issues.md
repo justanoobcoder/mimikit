@@ -127,8 +127,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No APNG.** An animated PNG shows its still image; its frames would need a patched libpng and `setjmp`.
 - **A GIF or WebP with a canvas of more than 4096 x 4096 pixels is not animated**, only its first frame is decoded.
 - **Some broken GIFs that other viewers show are refused**: an image whose data has fewer pixels than are needed of it,
-  and a logical screen of size 0. An image beyond the screen may have at most 8192 x 8192 pixels, and in an animation an
-  interlaced one at most 4096 x 4096, as all of its rows are decompressed for each frame.
+  and a logical screen of size 0. An image beyond the screen may have at most 8192 x 8192 pixels, and in an animation at
+  most 4096 x 4096 of them in the rows that are decompressed for each frame: those down to the bottom of the screen, or
+  all of an interlaced one.
 - **Color profiles are ignored**, so an image in a wide gamut looks pale. libpng does apply the gamma and primaries of
   a PNG without a profile.
 - **The limits** are 16384 pixels a side, 8192 x 8192 pixels in all and 64 MiB a file. Images beyond them are refused,

@@ -311,8 +311,25 @@ TEST_CASE("a huge interlaced image is decoded for a still, but not while animati
   }
   const Bytes gif = MakeGif(file);
   CHECK(DecodeImage(gif, {}).error().message == "GIF: the image data is broken");
-  CHECK(Create(gif)->Next({}).error().message ==
-        "GIF: an interlaced image is too large to be animated");
+  CHECK(Create(gif)->Next({}).error().message == "GIF: an image is too large to be animated");
+
+  // Beyond the screen nothing of it is decompressed.
+  for (GifImage& image : file.images) {
+    image.left = 1;
+  }
+  CHECK(Create(MakeGif(file))->Next({}).has_value());
+}
+
+TEST_CASE("an image that is far wider than its screen is not animated") {
+  GifFile file = Screen(1, {Dot(0, 0), Dot(0, 1)});
+  file.height = 4096;
+  for (GifImage& image : file.images) {
+    image.width = 4097;
+    image.height = 4096;
+    image.data = {2, PackCodes({{4, 3}, {7, 3}})};
+  }
+  CHECK(Create(MakeGif(file))->Next({}).error().message ==
+        "GIF: an image is too large to be animated");
 }
 
 TEST_CASE("only a GIF or a WebP with a whole header can be animated") {

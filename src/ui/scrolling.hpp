@@ -35,6 +35,12 @@ Rect PartInView(const Rect& area, const Rect& bounds, float offset);
 // Returns how far `key` scrolls a view of `height`, or nothing if it is no arrow or page key.
 std::optional<float> KeyDistance(Key key, float height);
 
+// For a drag that scrolls a view in each frame: returns the seconds since the frame at `last`, and
+// sets that to `now`. 0 for the first frame, which has none, and never so much that the view jumps
+// after a pause.
+float DragStep(std::optional<std::chrono::steady_clock::time_point>& last,
+               std::chrono::steady_clock::time_point now);
+
 // Draws the ring of the keyboard focus inside the edges of `bounds`.
 void PaintFocusRing(Painter& painter, const Rect& bounds);
 

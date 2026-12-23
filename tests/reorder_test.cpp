@@ -445,7 +445,21 @@ TEST_CASE("a Scroll moves by time, slower further from its edge, and does not ju
   CHECK(near > 0);
   CHECK(scrolled(100, std::chrono::milliseconds(20)) == doctest::Approx(2 * near));
   CHECK(scrolled(80, std::chrono::milliseconds(10)) < near / 2);
-  CHECK(scrolled(100, std::chrono::minutes(1)) < 50);
+  CHECK(scrolled(80, std::chrono::minutes(1)) < 10);
+}
+
+TEST_CASE("a pointer that is hardly in the zone at the edge still scrolls the list to its end") {
+  ListWindow list(kLongList, {}, true, [](Element rows) { return Scroll(std::move(rows)); });
+  list.window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = {.y = 20}});
+  list.window.Paint();
+  Press(list.window, 10, 10);  // The row "b", 10 from its top.
+  list.Drag(10, 75.00390625F);
+  list.Wait();
+  list.window.host.invalidations = 0;
+  list.window.Paint();
+  CHECK(list.window.host.invalidations == 0);
+  Down(list.window, Key::kEscape);
+  CHECK(list.AtRest("h").y == doctest::Approx(80));
 }
 
 TEST_CASE("a drag does not start among rows that have no place yet") {

@@ -31,8 +31,6 @@ constexpr TextStyle kStyle{.size = style::kTextSize};
 constexpr float kDragSpeed = 60;
 constexpr float kDragSpeedPerPixel = 15;
 constexpr float kMaxDragSpeed = 2000;
-// No step of it is longer than this, also after a while without a frame.
-constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
 
 class TextAreaWidget : public TextEditBase {
  public:
@@ -564,15 +562,9 @@ class TextAreaWidget : public TextEditBase {
       drag_time_.reset();
       return;
     }
-    // The first frame only starts the clock.
-    if (drag_time_) {
-      const std::chrono::duration<float> passed =
-        std::min<std::chrono::duration<float>>(now - *drag_time_, kMaxDragStep);
-      if (ScrollTo(offset_ + (speed * passed.count()))) {
-        DragOn();
-      }
+    if (ScrollTo(offset_ + (speed * DragStep(drag_time_, now)))) {
+      DragOn();
     }
-    drag_time_ = now;
     RequestPaint();
   }
 

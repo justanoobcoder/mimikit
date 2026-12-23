@@ -15,6 +15,8 @@ namespace {
 
 // How long an automatic scrollbar stays after its last use.
 constexpr std::chrono::seconds kHideDelay{1};
+// The longest time between two frames that a drag makes up for.
+constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
 
 }  // namespace
 
@@ -43,6 +45,13 @@ Rect PartInView(const Rect& area, const Rect& bounds, float offset) {
   const float shown = std::max(area.y - offset, bounds.y);
   const float end = std::min(area.y - offset + area.height, bounds.y + bounds.height);
   return {.x = area.x, .y = shown, .width = area.width, .height = std::max(end - shown, 0.0F)};
+}
+
+float DragStep(std::optional<std::chrono::steady_clock::time_point>& last,
+               std::chrono::steady_clock::time_point now) {
+  const std::chrono::duration<float> passed = now - last.value_or(now);
+  last = now;
+  return std::min(passed, kMaxDragStep).count();
 }
 
 std::optional<float> KeyDistance(Key key, float height) {

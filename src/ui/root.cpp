@@ -21,10 +21,10 @@ namespace {
 constexpr std::chrono::milliseconds kGlideTime{150};
 // How far from the edge of a view a drag starts to scroll it, but at most a quarter of its height.
 constexpr float kEdgeZone = 32;
-// How fast it scrolls at the edge and beyond, in logical pixels per second.
+// How fast it scrolls there at least, and at the edge and beyond, in logical pixels per second. A
+// slower one would draw many frames for each pixel.
+constexpr float kLeastEdgeSpeed = 30;
 constexpr float kEdgeSpeed = 900;
-// The longest time between two frames that it makes up for, so that it does not jump after a pause.
-constexpr std::chrono::milliseconds kLongestEdgeStep{50};
 
 // Adds the widgets of the tree at `widget` in tree order.
 void CollectTree(Widget& widget, std::vector<Widget*>& list) {
@@ -402,6 +402,7 @@ void Root::ScrollAtEdge() {
   if (dragged == nullptr || !pointer_) {
     return;
   }
+  const Rect list = dragged->PlaceInWindow(dragged->bounds());
   for (Widget* view = dragged->parent(); view != nullptr; view = view->parent()) {
     if (!view->clips_children()) {
       continue;
@@ -410,7 +411,6 @@ void Root::ScrollAtEdge() {
     if (IsEmpty(seen)) {
       continue;
     }
-    const Rect list = dragged->PlaceInWindow(dragged->bounds());
     const float zone = std::min(kEdgeZone, seen.height / 4);
     const float above = seen.y + zone - pointer_->y;
     const float below = pointer_->y - (seen.y + seen.height - zone);
@@ -421,13 +421,12 @@ void Root::ScrollAtEdge() {
     if (std::max(above, below) <= 0 || hidden <= kLeastScroll || !view->CanScroll(way * hidden)) {
       continue;
     }
-    const auto now = Now();
-    edge_scroll_ = now;
-    const std::chrono::duration<float> time =
-      std::min<std::chrono::steady_clock::duration>(now - last.value_or(now), kLongestEdgeStep);
+    edge_scroll_ = last;
+    const float time = DragStep(edge_scroll_, Now());
     // Squared, for a slow start and fine control.
     const float depth = std::min(std::max(above, below) / zone, 1.0F);
-    view->OnScroll({.y = way * std::min(kEdgeSpeed * depth * depth * time.count(), hidden)});
+    const float speed = kLeastEdgeSpeed + ((kEdgeSpeed - kLeastEdgeSpeed) * depth * depth);
+    view->OnScroll({.y = way * std::min(speed * time, hidden)});
     return;
   }
 }

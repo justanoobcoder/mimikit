@@ -182,7 +182,8 @@ class Widget {
   virtual void OnPointer(const PointerEvent& /*event*/) {}
   // The touchpad over this widget or one below it scrolls by `delta`. Returns whether it was used,
   // or else the parent gets it. A wheel does so in steps, only for the widget that CanScroll chose,
-  // so one that overrides this overrides that too.
+  // so one that overrides this overrides that too. So does a drag held at an edge of this widget,
+  // see scrolls_at_edges, with the pointer maybe outside of it.
   virtual bool OnScroll(Point /*delta*/) { return false; }
   // Whether OnScroll would move the view of this widget down by `delta`, or up if it is negative,
   // or a part of that.

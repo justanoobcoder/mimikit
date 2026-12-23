@@ -22,9 +22,6 @@ concept Getter = std::invocable<F&> && std::convertible_to<std::invoke_result_t<
 template <typename T>
 class Prop {
  public:
-  // A template, so that apps compile it themselves: GCC and clang give a constructor with a
-  // constraint different names, so an app built with one would not find it in a library built with
-  // the other.
   template <typename U = T>
     requires std::default_initializable<U>
   Prop() : Prop(Constant(), U()) {}
@@ -70,6 +67,10 @@ class Prop {
   bool is_constant() const;
 
  private:
+  // The members without a body here are defined below the class, so that the library can hold them
+  // for the usual types: see the end of widgets.hpp. The default constructor is a template to be
+  // left out of that: GCC and clang give a constructor with a constraint different names, so an app
+  // built with one would not find it in a library built with the other.
   struct Constant {};
   struct Function {};
   Prop(Constant tag, T value);
@@ -79,9 +80,6 @@ class Prop {
   std::optional<T> value_;       // A constant.
   std::function<T()> function_;  // Used without a constant.
 };
-
-// Not in the class, so that the library can hold these for the usual types: see the end of
-// widgets.hpp.
 
 template <typename T>
 Prop<T>::Prop(const Prop& other) = default;

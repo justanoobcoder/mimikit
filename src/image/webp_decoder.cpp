@@ -33,6 +33,8 @@ class WebpFrames final : public FrameSource {
     return {.width = info_.canvas_width, .height = info_.canvas_height};
   }
   std::span<const uint8_t> canvas() const override { return canvas_; }
+  // Straight, so that Finish premultiplies it, and rounds as for a still image.
+  bool premultiplied() const override { return false; }
   int plays() const override { return static_cast<int>(info_.loop_count); }
 
   std::expected<std::optional<std::chrono::milliseconds>, Error> Next() override {

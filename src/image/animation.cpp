@@ -42,15 +42,13 @@ class SourceAnimation final : public AnimationDecoder {
       source_.reset();  // Frees the canvas.
       return std::nullopt;
     }
-    const std::span<const uint8_t> canvas = source_->canvas();
     milliseconds duration = **shown;
     if (duration <= milliseconds(10)) {
       duration = milliseconds(100);
     }
-    return AnimationFrame{
-      .bitmap = ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = source_->size()},
-                                request),
-      .duration = duration};
+    return AnimationFrame{.bitmap = ToReducedBitmap(source_->canvas(), source_->size(),
+                                                    source_->premultiplied(), request),
+                          .duration = duration};
   }
 
  private:

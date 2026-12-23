@@ -26,6 +26,8 @@ class FrameSource {
   // Straight RGBA of size(), as the last call of Next left it, and valid until the next call of
   // Next or Rewind.
   virtual std::span<const uint8_t> canvas() const = 0;
+  // Whether the canvas has its colors premultiplied by alpha, else they are straight.
+  virtual bool premultiplied() const = 0;
   // How often all frames are played; 0 for ever. Only certain once Next has returned no frame.
   virtual int plays() const = 0;
   // Composes the next frame, and returns for how long the file says that it is shown, or nullopt

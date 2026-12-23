@@ -11,10 +11,10 @@ namespace mimikit {
 namespace {
 
 // Averages squares of four pixels. An odd last column or row is averaged with itself.
-Raster Halve(const Raster& from, size_t channels) {
-  const size_t width = from.size.width;
-  const size_t height = from.size.height;
-  Raster to{.size = {.width = (from.size.width + 1) / 2, .height = (from.size.height + 1) / 2}};
+Raster Halve(std::span<const uint8_t> from, PixelSize size, size_t channels) {
+  const size_t width = size.width;
+  const size_t height = size.height;
+  Raster to{.size = {.width = (size.width + 1) / 2, .height = (size.height + 1) / 2}};
   to.pixels.resize(size_t{to.size.width} * to.size.height * channels);
   size_t out = 0;
   for (size_t y = 0; y < to.size.height; ++y) {
@@ -25,7 +25,7 @@ Raster Halve(const Raster& from, size_t channels) {
       const size_t right = std::min((2 * x) + 1, width - 1);
       for (size_t channel = 0; channel < channels; ++channel) {
         const auto at = [&](size_t pixel) -> uint32_t {
-          return from.pixels[(pixel * channels) + channel];
+          return from[(pixel * channels) + channel];
         };
         to.pixels[out++] = static_cast<uint8_t>(
           (at(top + left) + at(top + right) + at(bottom + left) + at(bottom + right) + 2) / 4);
@@ -72,7 +72,7 @@ void Finish(std::vector<uint8_t>& pixels, bool mask) {
 
 Raster Reduce(Raster raster, PixelSize target, bool mask) {
   while (raster.size != target) {
-    raster = Halve(raster, mask ? 1 : 4);
+    raster = Halve(raster.pixels, raster.size, mask ? 1 : 4);
   }
   return raster;
 }
@@ -86,6 +86,16 @@ std::shared_ptr<const Bitmap> ToReducedBitmap(Raster straight, const DecodeReque
   Finish(straight.pixels, request.mask);
   const PixelSize target = DecodedSize(straight.size, request, false);
   return ToBitmap(Reduce(std::move(straight), target, request.mask), request.mask);
+}
+
+std::shared_ptr<const Bitmap> ToReducedBitmap(std::span<const uint8_t> canvas, PixelSize size,
+                                              bool premultiplied, const DecodeRequest& request) {
+  const PixelSize target = DecodedSize(size, request, false);
+  // The first halving can read the canvas itself, which saves a copy of all of it.
+  if (premultiplied && !request.mask && target != size) {
+    return ToBitmap(Reduce(Halve(canvas, size, 4), target, false), false);
+  }
+  return ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = size}, request);
 }
 
 }  // namespace mimikit

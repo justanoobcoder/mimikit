@@ -40,6 +40,10 @@ std::shared_ptr<const Bitmap> ToBitmap(Raster raster, bool mask);
 // Finishes straight RGBA of the natural size and reduces it as `request` says.
 std::shared_ptr<const Bitmap> ToReducedBitmap(Raster straight, const DecodeRequest& request);
 
+// The same for a canvas that stays as it is, of RGBA that may be `premultiplied` already.
+std::shared_ptr<const Bitmap> ToReducedBitmap(std::span<const uint8_t> canvas, PixelSize size,
+                                              bool premultiplied, const DecodeRequest& request);
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_IMAGE_RASTER_HPP_

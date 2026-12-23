@@ -34,6 +34,8 @@ class GifReader final : public FrameSource {
   PixelSize size() const override { return size_; }
   // Empty before the first image.
   std::span<const uint8_t> canvas() const override { return canvas_; }
+  // A pixel is either opaque or zero in all four bytes, which is premultiplied as well.
+  bool premultiplied() const override { return true; }
   // From the NETSCAPE2.0 or ANIMEXTS1.0 extension, whose count n is of repetitions after the first
   // time, so that it makes n + 1 plays, as in Chromium and Firefox. Without it once.
   int plays() const override;

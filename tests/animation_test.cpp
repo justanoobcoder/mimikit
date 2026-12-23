@@ -242,6 +242,21 @@ TEST_CASE("a first WebP frame of a part of the canvas lies on transparent pixels
   CHECK(Shown(*Create(webp)) == expected);
 }
 
+TEST_CASE("a reduced frame with transparent pixels is what DecodeImage gives") {
+  // Odd sides, whose last column and row are halved with themselves.
+  GifFile file{.width = 5, .height = 3, .palette = kColors, .images = {{.width = 5, .height = 3}}};
+  file.images[0].indices = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2};
+  file.images[0].transparent = 1;
+  const Bytes gif = MakeGif(file);
+  for (const PixelSize size : {PixelSize{3, 2}, PixelSize{1, 1}}) {
+    const auto still = DecodeImage(gif, {.size = size});
+    REQUIRE(still.has_value());
+    CHECK(still->bitmap->size() != PixelSize{5, 3});
+    CHECK(std::ranges::equal(Next(*Create(gif), {.size = size})->bitmap->pixels(),
+                             still->bitmap->pixels()));
+  }
+}
+
 TEST_CASE("each frame may be asked for in another size, on any thread") {
   for (const Bytes& data : {Gif(), Webp()}) {
     const auto decoder = Create(data);

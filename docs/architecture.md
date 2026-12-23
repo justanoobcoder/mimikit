@@ -301,6 +301,10 @@ keeps the tick and the knob in the same place in it at any scale.
 lasts, and writes the signal from the pointer and the keys only: what is painted is the value clamped to the range. A
 value of a step is computed from the number of the step, so that no rounding errors add up.
 
+A `ShortcutField` is a `Pressable` that, while it records, uses every key that reaches it, so that Escape does not also
+close a dialog. By `takes_menu_keys` it gets Shift+F10 too, which the `Root` otherwise turns into a request for a menu.
+The recording ends when the focus leaves, for whatever reason, and when Tab finds nothing else to go to.
+
 ### Layers
 
 A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it
@@ -325,9 +329,9 @@ hands that memory to the one above.
 
 The colors are in a `Theme` (`src/ui/theme.hpp`), with a light and a dark one; the sizes are in `style.hpp`. A widget
 picks its colors in `Paint`, through `Painter::theme`, and keeps none that depend on it, so `Root::set_theme` only asks
-for a repaint. An app names a color of the theme by a `ThemeColor`; a `Text` or an `Icon` keeps that name and `Resolve`
-looks it up in `Paint`. One without a color from the app takes `Painter::text_color`, which is the theme's unless the widget
-around it sets another, as a disabled `Button` does.
+for a repaint. An app names a color of the theme by a `ThemeColor`; a `Text`, an `Icon` or a `Box` keeps that name and
+`Resolve` looks it up in `Paint`. A `Text` or an `Icon` without a color from the app takes `Painter::text_color`, which
+is the theme's unless the widget around it sets another, as a disabled `Button` does.
 
 `AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,
 which is light until it says anything. That `Computed` is `App::dark`. Another one makes the theme from it and

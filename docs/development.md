@@ -29,7 +29,7 @@ point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it no
 
 ### Golden images
 
-`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, and checkboxes, switches, sliders,
+`tests/golden_test.cpp` draws whole paragraphs, a few strokes and pictures, cards, checkboxes, switches, sliders,
 progress bars and scrollbars, and compares them with the PPM files in `tests/golden`, at scale 1 and 1.25. A new version of
 FreeType, HarfBuzz or a test font may change them. After looking at the new pictures, update them:
 
@@ -64,10 +64,10 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files` and `demo/gallery` are apps written with the public headers
-only, and are linked like one. They have no options, except that `demo/files` takes the directory to start in and
-`demo/gallery` the one whose pictures it shows; see
-[validating an app](#validating-an-app). The other two use the internals.
+`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files` and `demo/gallery` are apps written with
+the public headers only, and are linked like one. They have no options, except that `demo/files` takes the directory
+to start in and `demo/gallery` the one whose pictures it shows; see [validating an app](#validating-an-app). The other
+two use the internals.
 
 `demo/boxes` and `demo/text` show what no test covers yet: presenting to a real window. On exit they print the number of
 frames, the peak memory and the CPU time. `demo/text` uses the installed fonts, and also prints how long loading the

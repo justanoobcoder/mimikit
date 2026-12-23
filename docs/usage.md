@@ -6,7 +6,8 @@ every type and function; this page shows how they fit together.
 To compile faster, precompile a header that includes `<mimikit/mimikit.hpp>`, such as with Meson's `cpp_pch`. With
 GCC in a debug build, this saves about 0.3 s of the 1.7 s that `demo/hello.cpp` takes.
 
-`demo/settings.cpp` is an app that uses most widgets. `demo/files.cpp`, a file browser that only reads, shows background
+`demo/settings.cpp` is an app that uses most widgets. `demo/preferences.cpp` is a settings window with a sidebar, cards
+and tables to edit. `demo/files.cpp`, a file browser that only reads, shows background
 jobs, context menus and typing to go to a row.
 
 ```cpp
@@ -75,6 +76,9 @@ ui::Button({.label = "Clear",
             .on_click = [name] { name.set(""); },
             .disabled = [name] { return name.get().empty(); }});
 ```
+
+The most important button of a window or a dialog can have `.kind = ui::ButtonKind::kPrimary`, which gives it the accent
+color.
 
 Tab and Shift+Tab move the focus through the widgets that take input, in the order they were given, skipping disabled
 ones. A list whose rows can be selected is a stop, in which the arrow keys move, and so are the controls in its rows.
@@ -173,7 +177,17 @@ Typing goes to the item that starts with what was typed, ignoring case and Vietn
 
 The widgets are light or dark as the user prefers, and follow when that changes. `AppOptions::color_scheme` forces
 `kLight` or `kDark`; a signal there lets the app have a setting for it. A `Text` without a color of its own follows too.
-An app that chooses colors picks them by `App::dark`:
+
+The colors of the theme have names, which a `Text`, an `Icon` and a `Box` take, and which follow the theme by
+themselves:
+
+```cpp
+ui::Text("Saved a minute ago", {.color = ui::ThemeColor::kSecondaryText});
+```
+
+`AppOptions::accent` replaces the blue of what is on, selected or focused. Choose one that stands out in light and dark.
+
+For other colors of its own, an app asks `App::dark`:
 
 ```cpp
 ui::Text("warning", {.color = [dark = app->dark()] {
@@ -204,6 +218,16 @@ ui::App::Create({.id = "dev.example.notes",
 `demo/form.cpp` is a whole form with a placeholder, a password, a field that is enabled by another, and a submit with
 Enter.
 
+## Shortcuts
+
+`ShortcutField` shows a key combination and records another one after a click. It does not act on it: that is up to the
+app.
+
+```cpp
+const ui::Signal<std::optional<ui::Shortcut>> open{ui::Shortcut{.control = true, .key = "k"}};
+ui::ShortcutField({.value = open, .prompt = "Press the keys"});
+```
+
 ## Layout
 
 `Text` wraps at the width it gets. With `.max_lines` it shows at most that many lines, and text that needs more ends
@@ -225,6 +249,23 @@ shrinks nothing.
 ui::Row({.gap = 8},
         ui::Text("Name"),
         ui::Grow(ui::Text("takes the rest")));
+```
+
+`Box` gives one child a background, a border, space around it or a fixed size, and `Separator` is a line across a
+`Column`. Together they make a card:
+
+```cpp
+ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 10},
+        ui::Column({},
+                   ui::Box({.padding = ui::Insets::All(12)}, ui::Text("First")),
+                   ui::Separator(),
+                   ui::Box({.padding = ui::Insets::All(12)}, ui::Text("Second"))));
+```
+
+A fixed width lines up the columns of a table, and makes a control narrower than it is by itself:
+
+```cpp
+ui::Box({.width = 90}, ui::TextField({.value = delay}))
 ```
 
 `Scroll(child)` shows content that may be higher than the space for it. It takes the wheel, touchpads and, while the
@@ -259,6 +300,9 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 ```
 
 A row is destroyed when it leaves the view, so what it must remember belongs in a signal of the app.
+
+For a list of pages beside the content, `.row_style = ui::RowStyle::kSidebar` marks the selected row with round corners
+and a bar. Put the list in a `Box` with the fill `ui::ThemeColor::kSidebar`.
 
 ## Dialogs
 
@@ -344,6 +388,7 @@ their state and the focus. A row reads its item through the signal it gets, whic
 `App::OpenWindow` calls the builder at once, and may be called before `Run` and from handlers, tasks and effects. The
 close button closes that window, and `Run` returns when the last one has closed, or after `Quit`. Open a window before
 `Run`: without one it returns at once. A signal captured by the builders of two windows keeps both up to date.
+`WindowOptions::min_size` keeps the user from making a window too small for its content.
 
 ## Background work
 

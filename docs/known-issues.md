@@ -93,9 +93,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **Strokes that share an end overlap there**, so a translucent tick is darker at its joint. Joined lines would need a
   path of their own.
-
-- **A `Box` does not cut off its child at the round corners.** Clips are rectangles; round ones would need the shaders to
-  know the corners. Its padding keeps the child away from them.
+- **A `Box` does not cut off its child at the round corners.** Clips are rectangles; round ones would need the shaders
+  to know the corners. Its padding keeps the child away from them.
+- **The accent of an app is used as it is**, also if it hardly stands out from the background, as a pale one does in the
+  light theme. A black or white one does not change when the pointer is on it.
 
 ## Images
 
@@ -158,7 +159,10 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **A shortcut that the compositor uses cannot be recorded**, as its keys never arrive. keyboard-shortcuts-inhibit would
   ask for them, but the user could then not leave the field with those keys either.
-- **Enter, Backspace, Delete and the arrows cannot be part of a shortcut**, as they have no character to name them by.
+- **Only characters and F1 to F12 can be recorded**, not Enter, Tab, Escape, Backspace, Insert, Delete, the arrows,
+  Home, End, Page Up, Page Down or higher function keys, as a shortcut has no names for them.
+- **Ctrl+Alt+F1 to F12 cannot be recorded** in the usual layouts, which give these keys the meaning of switching the
+  virtual terminal.
 - **A shortcut recorded in a Cyrillic layout has the Cyrillic letter**, not the Latin one of another layout.
 - **There are no shortcuts of the app**: a field records one, for a program that acts on it elsewhere.
 

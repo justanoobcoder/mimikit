@@ -295,7 +295,7 @@ its widget or one above it.
 the pointer is never on a child, handles the press, Space and, if the subclass wants it, Enter, and calls `DropInput`
 when disabled. Hover, press and focus change only what is drawn, so it asks for a repaint, and only when the look
 differs from the last one. A `Button` is a `Pressable` around a `Text` and, if it has one, an `Icon`, which it centers
-together and paints in the disabled color when disabled.
+together and paints in the disabled color when disabled. A `Clickable` (`src/ui/clickable.cpp`) is one around any child.
 
 `Checkbox` and `Switch` share a `Pressable` (`src/ui/toggle.cpp`): a box or pill, room around it for the focus ring, and
 a `Text`. The box is centred on the first line of the label, whose height the `Text` tells by `Widget::line_height`.

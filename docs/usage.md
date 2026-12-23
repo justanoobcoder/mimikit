@@ -88,6 +88,9 @@ ui::Button({.label = "Unread",
             .kind = ui::ButtonKind::kFlat});
 ```
 
+`Clickable({.on_click = ...}, child)` makes any content behave like a flat button, for what an icon and a label cannot
+show.
+
 Tab and Shift+Tab move the focus through the widgets that take input, in the order they were given, skipping disabled
 ones. A list whose rows can be selected is a stop, in which the arrow keys move, and so are the controls in its rows.
 When the focused widget is disabled or removed, the next Tab goes on from where it was.

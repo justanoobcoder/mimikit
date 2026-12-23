@@ -72,6 +72,21 @@ struct ButtonOptions {
 // leaves the window.
 Element Button(ButtonOptions options);
 
+struct ClickableOptions {
+  // As for a Button.
+  std::function<void()> on_click{};
+  Prop<bool> disabled{};
+};
+
+// Makes all of `child` one thing to click, for what a Button cannot show, such as a heading that
+// folds what is below it. It is clicked like a Button, and has a background only while the pointer
+// is on it. It adds no space around the child: use a Box for that. What is in the child gets no
+// clicks of its own.
+//
+//   ui::Clickable({.on_click = [open] { open.set(!open.Peek()); }},
+//                 ui::Text("Folders", {.size = 11}))
+Element Clickable(ClickableOptions options, Element child);
+
 struct TextFieldOptions {
   // The text, shown and written: every edit of the user sets it, and setting it changes the text.
   // Line breaks, tabs and control characters are not shown, and the signal keeps them until the

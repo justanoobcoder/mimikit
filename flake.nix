@@ -24,7 +24,8 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
-          packages = [ pkgs.clang-tools ];
+          # The major version of clice, the language server, so that the editor and ninja agree.
+          packages = [ pkgs.llvmPackages_23.clang-tools ];
           # _FORTIFY_SOURCE needs optimization, and debug builds have none.
           hardeningDisable = [ "fortify" ];
           inherit (self.packages.${pkgs.stdenv.hostPlatform.system}.default)

@@ -10,6 +10,7 @@ Checks: >
   -bugprone-exception-escape,
   -google-readability-todo,
   -google-readability-braces-around-statements,
+  -misc-explicit-constructor,
   -misc-non-private-member-variables-in-classes,
   -misc-const-correctness,
   -misc-include-cleaner,
@@ -29,11 +30,13 @@ Checks: >
   -readability-redundant-member-init,
   -readability-avoid-return-with-void-value,
   -readability-function-cognitive-complexity,
+  -readability-trailing-comma,
   -readability-convert-member-functions-to-static,
   -bugprone-narrowing-conversions,
   -bugprone-easily-swappable-parameters,
   -bugprone-inc-dec-in-conditions,
   -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-signed-bitwise,
   -bugprone-unchecked-optional-access,
   -bugprone-unused-local-non-trivial-variable
 

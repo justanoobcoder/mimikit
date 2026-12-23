@@ -7,7 +7,7 @@ settings, dialogs.
 Docs, each the source of truth for its topic. Read the relevant one before a change:
 
 - `docs/architecture.md`: how the code works: modules, threads, the life of a frame, lifetimes
-- `docs/design.md`: goals, decisions with their reasons, what is not built yet, input-method rules, milestones
+- `docs/design.md`: goals, decisions with their reasons, missing features, input-method rules, budgets
 - `docs/development.md`: building, testing, sanitizers, trying things in a private compositor
 - `docs/known-issues.md`: what is missing, and why
 
@@ -44,7 +44,7 @@ When two goals conflict, the earlier one wins:
   type and function for app authors. When a topic has enough real content, give it its own file without asking, for
   example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the others link
   to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
-- **After every large task** (a milestone, or a feature branch), before proposing a merge:
+- **After every large task** (a feature branch, or several tasks that belong together), before proposing a merge:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
   2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.
   3. Fix every finding, in small commits like any other task. Ask the user about those that need their decision, and

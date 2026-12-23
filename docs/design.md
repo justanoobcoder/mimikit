@@ -1,7 +1,7 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 12 are done: how it works is in
-[architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
+Goals, decisions, and the features that are still missing. How it works is in [architecture.md](architecture.md), and
+the gaps in what is built are in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
 possible without building for them now. The first target is a utility app: forms, lists, settings, dialogs.
@@ -208,28 +208,26 @@ These cost little now and are expensive to add later:
 No Windows or mobile code is written until someone needs it. The fake platform and renderer in the tests keep the
 interfaces honest until then.
 
-## Milestones
+## Missing features
 
-| # | Content | Done when |
-|---|---|---|
-| 0 | Flake, Meson, formatter, linter, doctest, include-rule test | `nix build` and `nix flake check` pass |
-| 1 | Wayland window, render thread, Vulkan, rounded rectangles | Resizing is smooth at scale 1.25; hiding the window does not stall; validation layers are silent |
-| 2 | Font lookup, shaping, atlas, text drawing | Golden images on lavapipe match, including Vietnamese and an emoji fallback |
-| 3 | Signals, layout, focus, `Text`, `Button`, `Column`, `Row`, `Scroll`, `If`, `For` | The example above runs; ASan and UBSan are clean |
-| 4 | `TextField`, clipboard, undo, input method | Every regression test passes; the input method works in all its modes |
-| 5 | `ListView`, `Checkbox`, `Switch`, `Select` with popup, dialog, light and dark theme | A sample settings app uses all of them |
-| 6 | `App::Spawn`, context menus, also in `TextField`, type-ahead in `Select` and `ListView`, popups that follow their anchor | A sample file browser uses all of them; the input method types correctly also when a menu opens in the middle of a word |
-| 7 | Rows that shrink, text cut with an ellipsis, `Slider`, `ProgressBar`, `MenuButton`, `Tooltip`, scrollbars to drag, `Image`, `Icon`, icons in buttons and menus | A sample image browser uses all of them; an idle window still uses no CPU |
-| 8 | Theme colors for apps, an accent color, `Box`, `Separator`, a primary button, a sidebar style for `ListView`, `ShortcutField`, a smallest window size | `demo/preferences`, a settings window with a sidebar, cards and editable tables, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
-| 9 | A hand over what can be clicked, flat and selected buttons, `Clickable`, headings in a `ListView`, shortcuts of a window, `FocusHandle`, an icon and a hint in a `TextField`, font families, a background color, round images, gradients | `demo/inbox`, a mail window in three columns, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
-| 10 | File dialogs, `Segmented`, round corners one by one, dialogs without padding | `demo/mail_settings`, the settings dialog of a mail app, uses all of them; exporting and importing go through the dialog of the desktop |
-| 11 | `Reorderable`, gradients to the right, shadows | The accounts in `demo/mail_settings` are sorted by dragging, at scale 1 and 1.25; an idle window still uses no CPU |
-| 12 | `TextArea`, fields without a frame, shortcuts of a dialog | The dialog of `demo/inbox` that writes a message uses all of them, at scale 1 and 1.25; the input method types correctly across lines; an idle window still uses no CPU |
-| 13 | The primary selection, drags that select words and paragraphs, touchpads that let the view go on, scrolling to the side | Text goes to and from another app with the middle button; a fling comes to rest and then the window uses no CPU |
+The basics are done. These are missing, in no order; [known-issues.md](known-issues.md) has the details of most.
 
-### Budgets
+- **Input**: dead keys and Compose without an input method, touch, pen
+- **Desktop**: accessibility (AT-SPI), a title bar without server-side decorations, drag and drop, a clipboard for more
+  than text, icon themes, the setting for fewer animations
+- **File dialogs**: several files, directories, file types, a directory to start in
+- **Menus**: submenus, menu bars, shortcuts shown beside the labels
+- **Lists**: selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side
+- **Text**: selecting the text of a `Text`, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG
+  color glyphs
+- **Images**: AVIF, APNG, color profiles, pausing an animation
+- **Widgets**: a checkbox with a mixed state, a vertical `Separator`
 
-Targets, not measurements. Checked from milestone 1 on the development machine:
+Remove a feature from this list when it is built.
+
+## Budgets
+
+Targets, not measurements. Checked on the development machine:
 
 - Clean debug build of the library: under 30 s.
 - Rebuild after changing one small app file, with linking: under 2 s, checked with `demo/form` and `demo/hello`. The
@@ -239,52 +237,54 @@ Targets, not measurements. Checked from milestone 1 on the development machine:
   the budget" means in the older measurements below.
 - An idle window uses no CPU and submits no frames.
 
-Measured at milestone 1 (RTX 4050, driver 620.85, debug build): clean build 5.4 s, rebuild 1.7 s with linking, idle
-window 0 CPU ticks in 1.5 s. While resizing at scale 1.25 and 144 Hz, frames were 6.9 ms apart (median, 10.6 ms at
+Measured with the first windows (RTX 4050, driver 620.85, debug build): clean build 5.4 s, rebuild 1.7 s with linking,
+idle window 0 CPU ticks in 1.5 s. While resizing at scale 1.25 and 144 Hz, frames were 6.9 ms apart (median, 10.6 ms at
 worst), and every configure was answered about one frame later.
 
-Measured at milestone 2, with a debug build in a headless compositor and the installed fonts: loading the fontconfig
-configuration took 7 to 11 ms and preparing and wrapping the text of `demo/text` for the first time 5 to 8 ms. Its first
-frame came about 15 ms after that of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold caches). A
-window without text costs the same as before.
+Measured with the first text, with a debug build in a headless compositor and the installed fonts: loading the
+fontconfig configuration took 7 to 11 ms and preparing and wrapping the text of `demo/text` for the first time 5 to 8
+ms. Its first frame came about 15 ms after that of `demo/boxes` and its peak memory was 8 MiB higher (52 MiB with cold
+caches). A window without text costs the same as before.
 
-Measured at milestone 3, with a debug build: clean build of the library 6.5 s; rebuilding `demo/hello`, an app that uses
-only the public headers, 1.8 s with linking, which leaves little room; `mimikit.hpp` alone takes 0.46 s of that. An idle
-window used no CPU in 1.5 s. Peak memory in a headless compositor was 121 MiB, against 123 MiB for `demo/text` and
-115 MiB for `demo/boxes`. A `Scroll` with 1000 rows of text (release build) took 5 to 7 ms for its first frame and about
-0.01 ms for each frame while scrolling.
+Measured with signals and the first widgets, with a debug build: clean build of the library 6.5 s; rebuilding
+`demo/hello`, an app that uses only the public headers, 1.8 s with linking, which leaves little room; `mimikit.hpp`
+alone takes 0.46 s of that. An idle window used no CPU in 1.5 s. Peak memory in a headless compositor was 121 MiB,
+against 123 MiB for `demo/text` and 115 MiB for `demo/boxes`. A `Scroll` with 1000 rows of text (release build) took 5
+to 7 ms for its first frame and about 0.01 ms for each frame while scrolling.
 
-Measured at milestone 4, with a debug build: clean build of the library 7.9 s; rebuilding `demo/form` 1.4 s with linking. A
-window with a focused text field used no CPU and sent no request in 4 s. Its peak memory was that of `demo/hello`. The input method
-typed correctly in all four of its modes (Preedit, Forward, Virtkey, Surrounding), at scale 1 and 1.25.
+Measured with text fields, with a debug build: clean build of the library 7.9 s; rebuilding `demo/form` 1.4 s with
+linking. A window with a focused text field used no CPU and sent no request in 4 s. Its peak memory was that of
+`demo/hello`. The input method typed correctly in all four of its modes (Preedit, Forward, Virtkey, Surrounding), at scale 1 and
+1.25.
 
-Measured at milestone 5, with a debug build: clean build of the library 9.4 s; rebuilding `demo/form` 1.5 s with
-linking. `demo/settings` takes 2.6 s, over the budget: each of its two `ListView`s costs about 0.5 s of templates, which
-other containers for the rows did not lower at the time. A `ListView` of 100,000 rows (release build) took 4 to 6 ms for
-its first frame and under 0.02 ms for each frame while scrolling. Asking the desktop for its color scheme took 5 ms,
-which the first window waits for, and libsystemd and the theme 1.7 MiB of memory. An open popup cost under 1 MiB, and 20
-more left nothing behind. An idle window with every widget used no CPU and sent no request in 3 s. The input method typed correctly
-in all four modes also when a popup or a dialog opened in the middle of a word.
+Measured with lists, popups and dialogs, with a debug build: clean build of the library 9.4 s; rebuilding `demo/form`
+1.5 s with linking. `demo/settings` takes 2.6 s, over the budget: each of its two `ListView`s costs about 0.5 s of
+templates, which other containers for the rows did not lower at the time. A `ListView` of 100,000 rows (release build)
+took 4 to 6 ms for its first frame and under 0.02 ms for each frame while scrolling. Asking the desktop for its color
+scheme took 5 ms, which the first window waits for, and libsystemd and the theme 1.7 MiB of memory. An open popup cost
+under 1 MiB, and 20 more left nothing behind. An idle window with every widget used no CPU and sent no request in 3 s.
+The input method typed correctly in all four modes also when a popup or a dialog opened in the middle of a word.
 
-Measured at milestone 6, with a debug build: clean build of the library 10.3 s; rebuilding `demo/form` 1.5 s with
-linking, and `demo/hello`, which includes every public header, 1.9 s. `demo/files` takes 2.8 s, over the budget like
-`demo/settings` and for the same reason. A key typed in a list of 10,000 items that matches none took 0.8 ms (release
-build). An idle window with workers that wait used no CPU and sent no request in 2 s. The input method typed correctly in all four
-modes, at scale 1 and 1.25, also when a menu opened in the middle of a word and when text was pasted from it.
+Measured with context menus and background jobs, with a debug build: clean build of the library 10.3 s; rebuilding
+`demo/form` 1.5 s with linking, and `demo/hello`, which includes every public header, 1.9 s. `demo/files` takes 2.8 s,
+over the budget like `demo/settings` and for the same reason. A key typed in a list of 10,000 items that matches none
+took 0.8 ms (release build). An idle window with workers that wait used no CPU and sent no request in 2 s. The input method typed
+correctly in all four modes, at scale 1 and 1.25, also when a menu opened in the middle of a word and when text was
+pasted from it.
 
-Measured at milestone 7, with a debug build: clean build of the library 14.8 s, against 10.3 s before; rebuilding
+Measured with images, with a debug build: clean build of the library 14.8 s, against 10.3 s before; rebuilding
 `demo/form` 1.6 s with linking. `demo/gallery` takes 3.8 s, over the budget for the same reason as `demo/files`. A
 window without images takes 11 MiB of video memory as before, and 1.3 MiB more memory for the new libraries. 100 images
 of 640 by 400 pixels, shown at 96 by 60, added 17 MiB of video memory and 15 MiB of memory, and 100 photos of 24
 megapixels the same video memory and 23 MiB. Once its pictures are decoded, `demo/gallery` used no CPU and sent no
 request in 1.5 s. The input method typed correctly in all four modes, at scale 1 and 1.25.
 
-Measured at milestone 8, with a debug build: clean build of the library 15.6 s; rebuilding `demo/form` 1.6 s with
-linking, and `demo/hello`, which includes every public header, 2.1 s, now just over the budget. `demo/preferences`, with
-three `ListView`s, takes 4.2 s. Idle at scale 1.25, it used no CPU and sent no request in 2 s, with a peak memory of
-125 MiB.
+Measured with `demo/preferences`, with a debug build: clean build of the library 15.6 s; rebuilding `demo/form` 1.6 s
+with linking, and `demo/hello`, which includes every public header, 2.1 s, now just over the budget. `demo/preferences`,
+with three `ListView`s, takes 4.2 s. Idle at scale 1.25, it used no CPU and sent no request in 2 s, with a peak memory
+of 125 MiB.
 
-Measured at milestone 9, with a debug build: clean build of the library 16.3 s; rebuilding `demo/form` 1.6 s with
+Measured with `demo/inbox`, with a debug build: clean build of the library 16.3 s; rebuilding `demo/form` 1.6 s with
 linking, and `demo/hello` 2.0 s. `demo/inbox` takes 3.9 s, over the budget for the same reason as `demo/files`. Idle at
 scale 1.25, it used no CPU and sent no request in 3 s, with a peak memory of 126 MiB. The input method typed correctly in all four
 modes in its search field, at scale 1 and 1.25.
@@ -297,17 +297,17 @@ animation that plays once had ended, the window used no CPU and sent no request 
 0.36 ms of CPU. A new texture and staging buffer for each frame cost 0.07 ms of CPU and 0.13 ms of time, measured by
 drawing offscreen, which is about 3% of what the animation used: keeping them for the next frame is not worth it.
 
-Measured at milestone 12, with a debug build: clean build of the library 19.7 s, against 19.0 s just before it;
-rebuilding `demo/form` 1.6 s with linking, and `demo/hello` 2.1 s, both as before. `demo/inbox` takes 4.4 s, against
-4.1 s without its dialog, over the budget for the same reason as `demo/files`. An inserted letter in a `TextArea` costs
+Measured with `TextArea`, with a debug build: clean build of the library 19.7 s, against 19.0 s just before it;
+rebuilding `demo/form` 1.6 s with linking, and `demo/hello` 2.1 s, both as before. `demo/inbox` takes 4.4 s, against 4.1
+s without its dialog, over the budget for the same reason as `demo/files`. An inserted letter in a `TextArea` costs
 under 0.1 ms of layout in 10 KB and 0.2 to 0.45 ms in 1 MiB (release build), where laying out all of it takes 172 ms.
 With its dialog open and text in it, `demo/inbox` used no CPU and sent no request in 3 s, at scale 1 and 1.25, and
 opening the dialog added 0.4 MiB to its peak memory. The input method typed correctly in all four modes, at scale 1 and 1.25, over
 several and wrapped lines, across a joined line, after a click in the middle of a word, and with undo and redo.
 
-Measured at milestone 13 with a debug build in a headless compositor at 60 Hz: an app with a `TextArea` and a `Scroll`
-of 300 long lines presented no frame and used no CPU in 1 s once a fling had come to rest. Taking the last half pixel of
-a fling in one step saves 7 of 96 frames, of 10 ms each, for fingers at 900 pixels per second.
+Measured with flings of a touchpad, with a debug build in a headless compositor at 60 Hz: an app with a `TextArea` and a
+`Scroll` of 300 long lines presented no frame and used no CPU in 1 s once a fling had come to rest. Taking the last half
+pixel of a fling in one step saves 7 of 96 frames, of 10 ms each, for fingers at 900 pixels per second.
 
 Measured after `Prop` and the lists were made lighter to compile, with a debug build and with linking: rebuilding
 `demo/inbox` takes 3.5 s, against 4.4 s before, `demo/preferences` 3.1 s (4.1 s), `demo/files` 2.6 s (3.4 s),
@@ -323,10 +323,12 @@ ms before, and 4 ms with integers, as before; the first time with integers takes
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend
-  fits behind the same renderer interface. Milestone 1 measured, with the driver included: 130 to 160 ms from start to
-  the first frame shown (240 to 580 ms with cold caches), 111 MiB of peak memory and 17 MiB of video memory. About 35 ms
-  and 41 MiB of that is the Vulkan loader opening every installed driver. An app must not choose a driver for its user,
-  but `VK_LOADER_DRIVERS_SELECT='*nvidia*'` in the session avoids it, and hides all other GPUs and lavapipe.
+  fits behind the same renderer interface. Measured with the first windows, driver included: 130 to 160 ms from
+  start to the first frame shown (240 to 580 ms with cold caches), 111 MiB of peak memory and 17 MiB of video memory.
+  About 35 ms and 41 MiB of that is the Vulkan loader opening every installed driver. An app must not choose a driver
+  for its user, but `VK_LOADER_DRIVERS_SELECT='*nvidia*'` in the session avoids it, and hides all other GPUs and
+  lavapipe.
 - **Compositors without server-side decorations** (GNOME) need a title bar drawn by mimikit. Umbriel does not, so v1
   only requests server-side decorations and records the gap.
-- **Swapchain resizing** can show a stale frame or stutter while dragging. Milestone 1 tests this first.
+- **Swapchain resizing** can show a stale frame or stutter while dragging. With the first windows, frames were at most
+  10.6 ms apart while resizing at 144 Hz.

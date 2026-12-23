@@ -111,7 +111,7 @@ every request with its time. An idle window must use no CPU.
 | `settings` | Open a `Select` by key and by click, also at the bottom of the window. Close it with Escape, a click beside it and a click into another app. Hold an arrow key in the long list |
 | `preferences` | Table columns line up. A row keeps its text when it is scrolled away while you type in it. Record a shortcut, and give one up with Escape and Tab |
 | `gallery` | Use a directory with large photos, SVGs and a broken file. Scroll fast, resize, open the menu while a tooltip shows |
-| `inbox` | `/` goes to the search. The wheel glides, the touchpad follows the fingers. Write a message over several lines, and send it with Ctrl+Enter |
+| `inbox` | `/` goes to the search. The wheel glides, the touchpad follows the fingers. Write a message over several lines, and send it with Ctrl+Enter. Drag over the text of a message, also past the edge of the view, copy it and paste it with the middle button |
 | `mail_settings` | Drag accounts, also to the edge of the page. Escape gives a drag up and does not close the dialog. Export and import a file with the real portal |
 
 ### Input methods

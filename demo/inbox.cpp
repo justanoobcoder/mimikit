@@ -528,7 +528,7 @@ ui::Element Reader(const State& state, const std::vector<Entry>& entries) {
                  ui::Text([message] { return message.get().subject; }, {.size = 22, .weight = 700}),
                  ui::Text([message] { return message.get().from; },
                           {.color = ui::ThemeColor::kSecondaryText}),
-                 ui::Text([message] { return message.get().text; })),
+                 ui::Text([message] { return message.get().text; }, {.selectable = true})),
                {.scrollbar = scrollbars}));
            }));
 }

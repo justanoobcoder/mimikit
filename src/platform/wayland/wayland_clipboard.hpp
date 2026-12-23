@@ -48,7 +48,7 @@ class UniqueFd {
 // manager of a kind, that kind does nothing. Belongs to the UI thread.
 class WaylandClipboard {
  public:
-  // Both are kept and must outlive this. `tasks` answers a paste of this client's own text.
+  // Both are kept and must outlive this. `tasks` answers a paste of this client's own clipboard.
   WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks) : seat_(seat), tasks_(tasks) {}
   WaylandClipboard(const WaylandClipboard&) = delete;
   WaylandClipboard& operator=(const WaylandClipboard&) = delete;
@@ -95,7 +95,7 @@ class WaylandClipboard {
   struct Receive {
     WaylandWindow* window = nullptr;
     uint64_t id = 0;
-    UniqueFd fd;  // None for this client's own text.
+    UniqueFd fd;  // None for this client's own clipboard.
     std::string text;
   };
 

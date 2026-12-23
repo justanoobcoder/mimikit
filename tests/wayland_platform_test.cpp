@@ -1822,6 +1822,25 @@ TEST_CASE("the primary selection is copied and pasted beside the clipboard") {
   CHECK(session.pasted().back() == "clipboard");
 }
 
+TEST_CASE("a primary selection that is larger than a pipe comes back whole") {
+  ClipboardSession session;
+  std::string text;
+  for (int i = 0; text.size() < 300'000; ++i) {
+    text += std::to_string(i) + " ";
+  }
+  session.window->SetClipboard(ClipboardKind::kPrimary, text);
+  session.Sync();
+  session.window->RequestPaste(ClipboardKind::kPrimary);
+  session.Flush();
+  const int fd = session.compositor.TakeReceiveFd();
+  REQUIRE(fd >= 0);
+  session.compositor.SendPrimaryTo(fd);
+  while (session.pasted().empty()) {
+    REQUIRE(Run(*session.platform));
+  }
+  CHECK(session.pasted()[0] == text);
+}
+
 TEST_CASE("a primary selection that the compositor ignored does not hide that of another client") {
   ClipboardSession session({.refuse_primary = true, .keymap = kKeymap});
   session.window->SetClipboard(ClipboardKind::kPrimary, "ignored");

@@ -163,6 +163,8 @@ class FakeCompositor {
   void OfferPrimary(const std::vector<std::string>& types);
   void CancelPrimary();
   int ReadPrimary();
+  // Has the client write its primary selection to `fd`, which this closes.
+  void SendPrimaryTo(int fd);
   // Waits for the next receive of an offer and returns its descriptor, which the caller owns,
   // or -1 if none comes.
   int TakeReceiveFd();

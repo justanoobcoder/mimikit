@@ -47,6 +47,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **No drag and drop.**
 - **The middle button moves the caret also when there is nothing to paste**, or the compositor has turned that off, as
   the answer only comes later, or never.
+- **After a drag that selects words up to where a line of a `TextArea` wraps, the caret is drawn at the start of the
+  next line.** The selection is right.
 - **Only text in fields and areas can be selected**, so that of a `Text` can neither be copied nor become the primary
   selection.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
@@ -291,8 +293,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Scrolling
 
-- **After a drag that selects words up to where a line of a `TextArea` wraps, the caret is drawn at the start of the
-  next line.** The selection is right.
 - **Fingers put back on the touchpad do not stop a view that goes on by itself** until they move or press, because
   wl_pointer says nothing about fingers that rest. The hold gesture of pointer-gestures-unstable-v1 would tell.
 - **Only the wheel and a touchpad glide.** The keys and a press on the track jump, and the wheel cannot be told to jump,

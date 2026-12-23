@@ -1051,10 +1051,14 @@ int FakeCompositor::ReadPrimary() {
   if (pipe2(ends.data(), O_CLOEXEC) != 0) {
     std::abort();
   }
-  Send(primary_source_,
-       [&] { zwp_primary_selection_source_v1_send_send(primary_source_, "text/plain", ends[1]); });
-  close(ends[1]);  // libwayland sends a duplicate.
+  SendPrimaryTo(ends[1]);
   return ends[0];
+}
+
+void FakeCompositor::SendPrimaryTo(int fd) {
+  Send(primary_source_,
+       [&] { zwp_primary_selection_source_v1_send_send(primary_source_, "text/plain", fd); });
+  close(fd);  // libwayland sends a duplicate.
 }
 
 int FakeCompositor::TakeReceiveFd() {

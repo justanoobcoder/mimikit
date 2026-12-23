@@ -727,18 +727,25 @@ TEST_CASE("fingers that leave the touchpad while they move say how fast they wer
   CHECK(session.scrolls()[25].position == Point{3, 4});
   CHECK(session.scrolls()[25].velocity.y == doctest::Approx(800));
   CHECK(session.scrolls()[25].velocity.x == doctest::Approx(200));
+  CHECK(session.scrolls()[24].fingers);
+  CHECK_FALSE(session.scrolls()[24].lifted);
+  CHECK(session.scrolls()[25].fingers);
+  CHECK(session.scrolls()[25].lifted);
 }
 
 TEST_CASE("nothing goes on after fingers that rested, one movement, another window or no fingers") {
   InputSession session;
   session.compositor.PointerEnter(3, 4);
   size_t moves = 10;
+  bool lifted = false;  // What was swiped still has to know.
   SUBCASE("rested") {
+    lifted = true;
     Swipe(session, 10, 8, 1000);
     Lift(session, 1090 + 51);
   }
   SUBCASE("one movement") {
     moves = 1;
+    lifted = true;
     Swipe(session, 1, 8, 1000);
     Lift(session, 1005);
   }
@@ -759,7 +766,8 @@ TEST_CASE("nothing goes on after fingers that rested, one movement, another wind
     Swipe(session, 10, 8, 1000, WL_POINTER_AXIS_SOURCE_CONTINUOUS);
     Lift(session, 1100);
   }
-  CHECK(session.scrolls().size() == moves);
+  REQUIRE(session.scrolls().size() == moves + (lifted ? 1 : 0));
+  CHECK(session.scrolls().back().lifted == lifted);
   CHECK(std::ranges::all_of(session.scrolls(),
                             [](const ScrollEvent& event) { return event.velocity == Point{}; }));
 }

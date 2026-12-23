@@ -271,6 +271,7 @@ void WaylandSeat::Flush() {
     .delta = {delta(axes_[WL_POINTER_AXIS_HORIZONTAL_SCROLL]),
               delta(axes_[WL_POINTER_AXIS_VERTICAL_SCROLL])},
     .wheel = std::ranges::any_of(axes_, [](const Axis& axis) { return axis.notches.has_value(); }),
+    .fingers = by_finger,
   };
   // As other toolkits do on Wayland, where the compositor leaves it to the client. Modifiers are
   // only known with the keyboard focus.
@@ -287,8 +288,10 @@ void WaylandSeat::Flush() {
     swipes_.push_back({.time = scroll_time_, .delta = event.delta});
   }
   if (stopped) {
+    // Not for the stop of the second axis.
+    event.lifted = !swipes_.empty();
     event.velocity = TakeVelocity(scroll_time_);
-    if (event.delta == Point{} && event.velocity == Point{}) {
+    if (event.delta == Point{} && !event.lifted) {
       return;
     }
   }

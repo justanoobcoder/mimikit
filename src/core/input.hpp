@@ -54,6 +54,11 @@ struct ScrollEvent {
   Point delta{};
   // It comes from a wheel, in notches, and the view glides there. Else it follows the fingers.
   bool wheel = false;
+  // It comes from fingers on a touchpad, and an event that is `lifted` will tell when they leave
+  // it, unless the pointer leaves the window before.
+  bool fingers = false;
+  // The fingers left the touchpad just now.
+  bool lifted = false;
   // How fast the fingers moved when they left the touchpad just now, in logical pixels per second.
   // The view goes on from there. Zero in all other events.
   Point velocity{};

@@ -115,9 +115,10 @@ glide, and the touchpad follow the fingers. The scrollbars must fade a second af
 their view; the choice at the left says when they are shown.
 
 Try `demo/mail_settings` at scale 1 and 1.25: the corners of the sidebar must follow those of the dialog, and the lines
-stay thin. Choose with the pointer and with Tab and the arrow keys. Export, change some settings and import the file
-again; cancel both dialogs; import a file that is something else; scroll and click while a dialog is open. The dialog
-must open over the window. A fake portal cannot show that, so do it with the portal of the desktop.
+between the rows are one pixel wide, or two at places at scale 1.25. Choose with the pointer and with Tab and the arrow
+keys. Export, change some settings and import the file again; cancel both dialogs; import a file that is something else;
+scroll and click while a dialog is open. The dialog must open over the window. A fake portal cannot show that, so do it
+with the portal of the desktop.
 
 ## Input methods
 

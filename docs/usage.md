@@ -356,9 +356,10 @@ A fixed width lines up the columns of a table, and makes a control narrower than
 ui::Box({.width = 90}, ui::TextField({.value = delay}))
 ```
 
-`Scroll(child)` shows content that may be higher than the space for it. It takes the wheel, touchpads and, while the
-focus is in it, the arrow, Page Up, Page Down, Home and End keys, and keeps the widget that Tab moves to in view. In a
-`Column`, wrap it in `Grow`, so that it gets the height that is left and not that of its content:
+`Scroll(child)` shows content that may be higher than the space for it. It takes the wheel, touchpads, after which it
+goes on for a moment, and, while the focus is in it, the arrow, Page Up, Page Down, Home and End keys, and keeps the
+widget that Tab moves to in view. In a `Column`, wrap it in `Grow`, so that it gets the height that is left and not that
+of its content:
 
 ```cpp
 ui::Column({},

@@ -38,7 +38,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   composed letter causes.
 - **An edit that the input method made from an outdated state is reported late**, with its next `done` or the next change
   by the user, as the protocol asks. Until then the input method does not know the result.
-- **No kinetic scrolling.** A touchpad scroll stops when the fingers lift.
 - **Only the first seat is used**, and no other takes its place if the compositor removes it.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it: on Wayland the owner serves every
   paste itself.
@@ -291,7 +290,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 ## Scrolling
 
-- **Only the wheel glides.** The keys and a press on the track jump, and the wheel cannot be told to jump, as the
+- **Fingers put back on the touchpad do not stop a view that goes on by itself** until they move or press, because
+  wl_pointer says nothing about fingers that rest. The hold gesture of pointer-gestures-unstable-v1 would tell.
+- **Only the wheel and a touchpad glide.** The keys and a press on the track jump, and the wheel cannot be told to jump, as the
   desktop's setting for fewer animations is not read.
 - **A glide ends early when the next notch goes to another view**, as when a page scrolls a list under the pointer: the
   page keeps what it has moved so far. Moving the rest at once would show as a jump.

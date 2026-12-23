@@ -41,7 +41,8 @@ class Root {
   void OnPointer(const PointerEvent& event);
   // Where the pointer is while a popup is open. Nothing is told about it, and nothing is hovered.
   void TrackPointer(Point position) { pointer_ = position; }
-  // Goes to the widget under the pointer, and up until one uses it. A wheel has its view glide.
+  // Goes to the widget under the pointer, and up until one uses it. A wheel has its view glide, and
+  // so do fingers that leave the touchpad while they move.
   void OnScroll(const ScrollEvent& event);
   // Tab and Shift+Tab move the focus, or with control from a widget that takes them itself; other
   // keys go to the focused widget.
@@ -107,12 +108,13 @@ class Root {
   void OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts);
 
  private:
-  // A view on its way to where the wheel scrolls it.
+  // A view on its way to where the wheel or fingers that left the touchpad scroll it.
   struct Glide {
     Widget* view = nullptr;
     float target = 0;  // From where it started, as `way` and `done` are.
     Transition way;
     float done = 0;
+    bool fling = false;  // Of the fingers.
   };
 
   // The tooltip of the widget under the pointer. It waits while `since` is set, else it is shown or
@@ -151,6 +153,9 @@ class Root {
   void Arrange(Size size, LayoutContext& context);
   // Has the view under the pointer that can go there scroll by `delta` along one axis.
   void ScrollAlong(Axis axis, float delta, const ScrollEvent& event);
+  // Has the view under `position` that can go there glide on at the `velocity` of the fingers that
+  // left the touchpad.
+  void Fling(Axis axis, float velocity, Point position);
   // Whether `view` glides along `axis`, and `delta` goes the other way.
   bool TurnsGlide(const Widget& view, Axis axis, float delta) const;
   // Has `view` glide on by `delta`, or turn around at once.

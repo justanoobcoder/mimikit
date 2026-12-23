@@ -19,6 +19,11 @@ namespace {
 
 // How long a view takes to get where a notch of the wheel scrolls it.
 constexpr std::chrono::milliseconds kGlideTime{150};
+// The same after the fingers left a touchpad while they moved.
+constexpr std::chrono::milliseconds kFlingTime{1000};
+// In logical pixels per second: slower fingers were about to rest, and faster ones are held back.
+constexpr float kLeastFling = 50;
+constexpr float kMostFling = 8000;
 // How far from the edge of a view a drag starts to scroll it, but at most a quarter of its height.
 constexpr float kEdgeZone = 32;
 // How fast it scrolls there at least, and at the edge and beyond, in logical pixels per second. A
@@ -32,6 +37,16 @@ constexpr float kStraight = 2;
 // Returns the way of `distance` along `axis`.
 Point Along(Axis axis, float distance) {
   return axis == Axis::kHorizontal ? Point{.x = distance} : Point{.y = distance};
+}
+
+// Leaves out the axis along which fingers only strayed.
+Point Straighten(Point way) {
+  if (std::abs(way.x) * kStraight < std::abs(way.y)) {
+    way.x = 0;
+  } else if (std::abs(way.y) * kStraight < std::abs(way.x)) {
+    way.y = 0;
+  }
+  return way;
 }
 
 // Adds the widgets of the tree at `widget` in tree order.
@@ -184,17 +199,20 @@ void Root::OnPointer(const PointerEvent& event) {
 void Root::OnScroll(const ScrollEvent& event) {
   const Batch batch;
   SetTooltip({.owner = TooltipOwner()});
-  Point delta = event.delta;
-  if (!event.wheel) {
-    // Fingers never move quite straight.
-    if (std::abs(delta.x) * kStraight < std::abs(delta.y)) {
-      delta.x = 0;
-    } else if (std::abs(delta.y) * kStraight < std::abs(delta.x)) {
-      delta.y = 0;
-    }
+  if (event.wheel) {
+    ScrollAlong(Axis::kHorizontal, event.delta.x, event);
+    ScrollAlong(Axis::kVertical, event.delta.y, event);
+    return;
+  }
+  const Point delta = Straighten(event.delta);
+  if (delta != Point{}) {
+    StopGlides();
   }
   ScrollAlong(Axis::kHorizontal, delta.x, event);
   ScrollAlong(Axis::kVertical, delta.y, event);
+  const Point velocity = Straighten(event.velocity);
+  Fling(Axis::kHorizontal, velocity.x, event.position);
+  Fling(Axis::kVertical, velocity.y, event.position);
 }
 
 void Root::ScrollAlong(Axis axis, float delta, const ScrollEvent& event) {
@@ -210,7 +228,24 @@ void Root::ScrollAlong(Axis axis, float delta, const ScrollEvent& event) {
       return;
     }
     if (!event.wheel && widget->OnScroll(Along(axis, delta))) {
-      StopGlide(*widget);
+      return;
+    }
+  }
+}
+
+void Root::Fling(Axis axis, float velocity, Point position) {
+  if (std::abs(velocity) < kLeastFling) {
+    return;
+  }
+  // A Transition starts at three times its mean speed, so this one goes on at that of the fingers.
+  const float distance = std::clamp(velocity, -kMostFling, kMostFling) *
+                         std::chrono::duration<float>(kFlingTime).count() / 3;
+  for (Widget* widget = TopTree().HitTest(position); widget != nullptr; widget = widget->parent()) {
+    if (widget->CanScroll(Along(axis, distance))) {
+      Glide& glide = glides_[static_cast<size_t>(axis)].emplace(
+        Glide{.view = widget, .target = distance, .way = Transition(kFlingTime), .fling = true});
+      glide.way.MoveTo(distance, Now());
+      Invalidate();
       return;
     }
   }
@@ -398,7 +433,7 @@ void Root::GlideBy(Widget& view, Axis axis, float delta) {
       return;  // It has not left its end yet.
     }
   }
-  if (!glide || glide->view != &view) {
+  if (!glide || glide->view != &view || glide->fling) {
     glide = Glide{.view = &view, .way = Transition(kGlideTime)};
   }
   glide->target += delta;

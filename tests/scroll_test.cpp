@@ -855,6 +855,86 @@ TEST_CASE("a drag of the scrollbar ends a glide") {
   CHECK(Glide(window, offset).back() == dragged);
 }
 
+void Swipe(TestWindow& window, Point delta) {
+  window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = delta});
+}
+
+void Lift(TestWindow& window, Point velocity) {
+  window.root.OnScroll({.position = {.x = 10, .y = 10}, .velocity = velocity});
+}
+
+TEST_CASE("the view goes on at the speed of the fingers that left the touchpad, and slows down") {
+  View view(Boxes(100));
+  const auto offset = [widget = &view] { return widget->offset(); };
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Wheel(window, 20);
+  Lift(window, {.x = 100, .y = 900});
+  const std::vector<float> seen = Glide(window, offset);
+  // 10 ms at 900 pixels per second.
+  CHECK(seen[0] == doctest::Approx(29).epsilon(0.01));
+  CHECK(std::ranges::is_sorted(seen));
+  CHECK(seen.size() > 80);
+  CHECK(seen.size() <= 100);
+  CHECK(offset() == doctest::Approx(320).epsilon(0.001));
+  // Nothing is painted after that.
+  CHECK(Glide(window, offset).size() == 1);
+}
+
+TEST_CASE("fingers that were about to rest leave the view where it is") {
+  View view(Boxes(100));
+  TestWindow window(std::move(view.element));
+  window.Paint();
+  Lift(window, {.y = 49});
+  CHECK(window.host.invalidations == 0);
+  // At an end neither.
+  Lift(window, {.y = -900});
+  CHECK(window.host.invalidations == 0);
+}
+
+TEST_CASE("the fingers, a press, a key and the wheel take over a view that goes on by itself") {
+  View view(Boxes(200));
+  const auto offset = [widget = &view] { return widget->offset(); };
+  TestWindow window(std::move(view.element));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Lift(window, {.y = 900});
+  window.host.now += std::chrono::milliseconds(100);
+  window.Paint();
+  const float before = offset();
+  REQUIRE(before > 50);
+  SUBCASE("the fingers") {
+    Wheel(window, 5);
+    CHECK(Glide(window, offset).back() == before + 5);
+  }
+  SUBCASE("the fingers, even across") {
+    Swipe(window, {.x = 5});
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("a press") {
+    Press(window, 10, 10);
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("a key") {
+    Down(window, Key::kEscape);
+    CHECK(Glide(window, offset).back() == before);
+  }
+  SUBCASE("the wheel, in its own time") {
+    Turn(window, 1);
+    CHECK(Glide(window, offset).size() < 20);
+    CHECK(offset() == doctest::Approx(before + 48).epsilon(0.001));
+  }
+  SUBCASE("the wheel, the other way") {
+    Turn(window, -1);
+    CHECK(Glide(window, offset).back() == doctest::Approx(before - 48).epsilon(0.001));
+  }
+  SUBCASE("faster fingers") {
+    Lift(window, {.y = 1e9F});
+    // Held back to 8000 pixels per second.
+    CHECK(Glide(window, offset).back() == doctest::Approx(before + (8000.0F / 3)).epsilon(0.001));
+  }
+}
+
 TEST_CASE("many glides there and back end where they started, whenever their frames come") {
   std::optional<View> view;
   SUBCASE("in a Scroll") { view.emplace(Boxes(100)); }
@@ -887,10 +967,6 @@ TEST_CASE("many glides there and back end where they started, whenever their fra
 View Wide(float width, float height, ScrollOptions options = {}) {
   options.horizontal = true;
   return View(Scroll(Probed(width, height).element, std::move(options)).Take());
-}
-
-void Swipe(TestWindow& window, Point delta) {
-  window.root.OnScroll({.position = {.x = 10, .y = 10}, .delta = delta});
 }
 
 TEST_CASE("a Scroll moves to the side only if told to") {

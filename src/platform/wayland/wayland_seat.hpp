@@ -89,6 +89,12 @@ class WaylandSeat {
     std::optional<float> notches;  // Of a wheel; `value` repeats them in another unit.
   };
 
+  // A movement of the fingers on a touchpad.
+  struct Swipe {
+    uint32_t time = 0;  // Of the event, in milliseconds that wrap around.
+    Point delta{};
+  };
+
   // The key that repeats while it is held.
   struct Repeating {
     uint32_t code = 0;  // Of evdev.
@@ -118,9 +124,8 @@ class WaylandSeat {
   static void HandleAxis(void* data, wl_pointer* pointer, uint32_t time, uint32_t axis,
                          wl_fixed_t value);
   static void HandleFrame(void* data, wl_pointer* pointer);
-  static void HandleAxisSource(void* /*data*/, wl_pointer* /*pointer*/, uint32_t /*source*/) {}
-  static void HandleAxisStop(void* /*data*/, wl_pointer* /*pointer*/, uint32_t /*time*/,
-                             uint32_t /*axis*/) {}
+  static void HandleAxisSource(void* data, wl_pointer* pointer, uint32_t source);
+  static void HandleAxisStop(void* data, wl_pointer* pointer, uint32_t time, uint32_t axis);
   static void HandleAxisDiscrete(void* data, wl_pointer* pointer, uint32_t axis, int32_t discrete);
   static void HandleAxisValue120(void* data, wl_pointer* pointer, uint32_t axis, int32_t value);
 
@@ -153,6 +158,9 @@ class WaylandSeat {
   // Queues `event` for the window under the pointer, if any.
   void Queue(PointerEvent event);
   void Scroll(uint32_t axis, float value, std::optional<float> notches);
+  // Returns how fast the fingers moved up to `time`, when they left the touchpad, in logical pixels
+  // per second, and forgets their movements.
+  Point TakeVelocity(uint32_t time);
   // Ends an event of a wl_pointer too old to send frames.
   void FinishUnframed();
   // Delivers what the frame collected.
@@ -177,6 +185,10 @@ class WaylandSeat {
   std::vector<Pending> pending_;
   WaylandWindow* scroll_window_ = nullptr;  // Null while the frame has not scrolled.
   std::array<Axis, 2> axes_{};              // Indexed by wl_pointer.axis.
+  uint32_t scroll_time_ = 0;                // Of the last wl_pointer.axis or axis_stop.
+  bool scroll_by_finger_ = false;           // What wl_pointer.axis_source said in this frame.
+  bool scroll_stopped_ = false;             // The fingers left the touchpad in this frame.
+  std::vector<Swipe> swipes_;               // The latest, for the speed when they leave it.
   Click last_click_{};
 
   Proxy<wl_keyboard> keyboard_;

@@ -891,8 +891,16 @@ uint32_t FakeCompositor::PointerButton(uint32_t button, bool pressed, uint32_t t
   return serial;
 }
 
-void FakeCompositor::PointerAxis(uint32_t axis, double value) {
-  Send(pointer_, [&] { wl_pointer_send_axis(pointer_, 0, axis, wl_fixed_from_double(value)); });
+void FakeCompositor::PointerAxis(uint32_t axis, double value, uint32_t time) {
+  Send(pointer_, [&] { wl_pointer_send_axis(pointer_, time, axis, wl_fixed_from_double(value)); });
+}
+
+void FakeCompositor::PointerAxisSource(uint32_t source) {
+  Send(pointer_, [&] { wl_pointer_send_axis_source(pointer_, source); });
+}
+
+void FakeCompositor::PointerAxisStop(uint32_t axis, uint32_t time) {
+  Send(pointer_, [&] { wl_pointer_send_axis_stop(pointer_, time, axis); });
 }
 
 void FakeCompositor::PointerAxisDiscrete(uint32_t axis, int32_t steps) {

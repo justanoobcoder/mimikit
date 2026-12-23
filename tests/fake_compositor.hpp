@@ -125,7 +125,9 @@ class FakeCompositor {
   void PointerLeave();
   void PointerMotion(double x, double y);
   uint32_t PointerButton(uint32_t button, bool pressed, uint32_t time = 0);
-  void PointerAxis(uint32_t axis, double value);
+  void PointerAxis(uint32_t axis, double value, uint32_t time = 0);
+  void PointerAxisSource(uint32_t source);
+  void PointerAxisStop(uint32_t axis, uint32_t time);
   void PointerAxisDiscrete(uint32_t axis, int32_t steps);
   void PointerAxisValue120(uint32_t axis, int32_t value);
   // Ends a group of pointer events. Sends nothing to a wl_pointer too old for frames.

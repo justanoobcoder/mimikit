@@ -28,6 +28,10 @@ constexpr uint32_t kSeatVersion = 8;
 
 // How far one notch of a wheel scrolls, in logical pixels: three lines of text.
 constexpr float kPixelsPerNotch = 48;
+// The time over which the speed of the fingers is taken, long enough to even out single events.
+constexpr uint32_t kSwipeMilliseconds = 100;
+// Fingers that have not moved for this long when they leave the touchpad were resting on it.
+constexpr uint32_t kRestMilliseconds = 50;
 
 // What wl_pointer.axis_value120 calls one notch.
 constexpr float kValuePerNotch = 120;
@@ -253,6 +257,8 @@ void WaylandSeat::Flush() {
   pending_.clear();
 
   WaylandWindow* window = std::exchange(scroll_window_, nullptr);
+  const bool by_finger = std::exchange(scroll_by_finger_, false);
+  const bool stopped = std::exchange(scroll_stopped_, false);
   if (window == nullptr) {
     return;
   }
@@ -271,10 +277,46 @@ void WaylandSeat::Flush() {
     std::swap(event.delta.x, event.delta.y);
   }
   axes_ = {};
+  if (event.wheel) {
+    swipes_.clear();
+  } else if (by_finger && event.delta != Point{}) {
+    std::erase_if(swipes_, [this](const Swipe& swipe) {
+      return scroll_time_ - swipe.time > kSwipeMilliseconds;
+    });
+    swipes_.push_back({.time = scroll_time_, .delta = event.delta});
+  }
+  if (stopped) {
+    event.velocity = TakeVelocity(scroll_time_);
+    if (event.delta == Point{} && event.velocity == Point{}) {
+      return;
+    }
+  }
   if (WindowDelegate* delegate = window->input_delegate()) {
     delegate->OnScroll(event);
   }
   text_input_.Flush();
+}
+
+Point WaylandSeat::TakeVelocity(uint32_t time) {
+  const std::vector<Swipe> swipes = std::exchange(swipes_, {});
+  // The subtractions of the times are right across their wrap.
+  if (swipes.empty() || time - swipes.back().time > kRestMilliseconds) {
+    return {};
+  }
+  const auto first = std::ranges::find_if(
+    swipes, [time](const Swipe& swipe) { return time - swipe.time <= kSwipeMilliseconds; });
+  const uint32_t passed = swipes.back().time - first->time;
+  if (passed == 0) {
+    return {};
+  }
+  // The first one only starts the clock: its movement was before that.
+  Point way;
+  for (const Swipe& swipe : std::span(first + 1, swipes.end())) {
+    way.x += swipe.delta.x;
+    way.y += swipe.delta.y;
+  }
+  const float seconds = static_cast<float>(passed) / 1000;
+  return {.x = way.x / seconds, .y = way.y / seconds};
 }
 
 void WaylandSeat::FinishUnframed() {
@@ -298,6 +340,7 @@ void WaylandSeat::HandlePointerEnter(void* data, wl_pointer* /*pointer*/, uint32
                                      wl_surface* surface, wl_fixed_t x, wl_fixed_t y) {
   auto* self = static_cast<WaylandSeat*>(data);
   self->pointer_focus_ = self->Find(surface);
+  self->swipes_.clear();
   // The cursor is undefined on every entry until it is set with that entry's serial.
   self->enter_serial_ = serial;
   self->SendCursorShape(self->pointer_focus_ != nullptr ? self->pointer_focus_->cursor()
@@ -337,15 +380,31 @@ void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t ser
   self->FinishUnframed();
 }
 
-void WaylandSeat::HandleAxis(void* data, wl_pointer* /*pointer*/, uint32_t /*time*/, uint32_t axis,
+void WaylandSeat::HandleAxis(void* data, wl_pointer* /*pointer*/, uint32_t time, uint32_t axis,
                              wl_fixed_t value) {
   auto* self = static_cast<WaylandSeat*>(data);
+  self->scroll_time_ = time;
   self->Scroll(axis, static_cast<float>(wl_fixed_to_double(value)), std::nullopt);
   self->FinishUnframed();
 }
 
 void WaylandSeat::HandleFrame(void* data, wl_pointer* /*pointer*/) {
   static_cast<WaylandSeat*>(data)->Flush();
+}
+
+// This and axis_stop are sent from version 5, and only with frames.
+void WaylandSeat::HandleAxisSource(void* data, wl_pointer* /*pointer*/, uint32_t source) {
+  static_cast<WaylandSeat*>(data)->scroll_by_finger_ = source == WL_POINTER_AXIS_SOURCE_FINGER;
+}
+
+// Comes for each axis, maybe in frames of their own. The first one speaks for both, so that they
+// can be compared.
+void WaylandSeat::HandleAxisStop(void* data, wl_pointer* /*pointer*/, uint32_t time,
+                                 uint32_t axis) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->Scroll(axis, 0, std::nullopt);
+  self->scroll_time_ = time;
+  self->scroll_stopped_ = true;
 }
 
 // Sent from version 5 to 7, and only with frames.

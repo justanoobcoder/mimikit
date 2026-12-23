@@ -225,6 +225,7 @@ interfaces honest until then.
 | 10 | File dialogs, `Segmented`, round corners one by one, dialogs without padding | `demo/mail_settings`, the settings dialog of a mail app, uses all of them; exporting and importing go through the dialog of the desktop |
 | 11 | `Reorderable`, gradients to the right, shadows | The accounts in `demo/mail_settings` are sorted by dragging, at scale 1 and 1.25; an idle window still uses no CPU |
 | 12 | `TextArea`, fields without a frame, shortcuts of a dialog | The dialog of `demo/inbox` that writes a message uses all of them, at scale 1 and 1.25; the input method types correctly across lines; an idle window still uses no CPU |
+| 13 | The primary selection, drags that select words and paragraphs, touchpads that let the view go on, scrolling to the side | Text goes to and from another app with the middle button; a fling comes to rest and then the window uses no CPU |
 
 ### Budgets
 

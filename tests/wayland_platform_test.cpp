@@ -670,6 +670,80 @@ TEST_CASE("continuous scrolling takes the axis values, both in one event") {
   CHECK(session.scrolls()[1].delta == Point{4, 0});
 }
 
+// Fingers that move down by `step` every 10 ms, from `time` on, for `count` frames.
+void Swipe(InputSession& session, int count, double step, uint32_t time,
+           uint32_t source = WL_POINTER_AXIS_SOURCE_FINGER) {
+  for (int i = 0; i < count; ++i) {
+    session.compositor.PointerAxisSource(source);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, step, time);
+    session.compositor.PointerAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, step / 4, time);
+    session.Frame();
+    time += 10;
+  }
+}
+
+void Lift(InputSession& session, uint32_t time) {
+  for (const uint32_t axis : {WL_POINTER_AXIS_VERTICAL_SCROLL, WL_POINTER_AXIS_HORIZONTAL_SCROLL}) {
+    session.compositor.PointerAxisSource(WL_POINTER_AXIS_SOURCE_FINGER);
+    session.compositor.PointerAxisStop(axis, time);
+    session.Frame();
+  }
+}
+
+TEST_CASE("fingers that leave the touchpad while they move say how fast they were") {
+  InputSession session;
+  session.compositor.PointerEnter(3, 4);
+  uint32_t start = 1000;
+  SUBCASE("") {}
+  SUBCASE("while the time wraps around") { start = 0U - 95; }
+  // Slow first, which is too long ago to count.
+  Swipe(session, 5, 1, start - 200);
+  Swipe(session, 20, 8, start);
+  Lift(session, start + 200);
+  // The stop of the second axis says nothing more.
+  REQUIRE(session.scrolls().size() == 26);
+  CHECK(session.scrolls()[24].velocity == Point{});
+  CHECK(session.scrolls()[25].delta == Point{});
+  CHECK(session.scrolls()[25].position == Point{3, 4});
+  CHECK(session.scrolls()[25].velocity.y == doctest::Approx(800));
+  CHECK(session.scrolls()[25].velocity.x == doctest::Approx(200));
+}
+
+TEST_CASE("nothing goes on after fingers that rested, one movement, another window or no fingers") {
+  InputSession session;
+  session.compositor.PointerEnter(3, 4);
+  size_t moves = 10;
+  SUBCASE("rested") {
+    Swipe(session, 10, 8, 1000);
+    Lift(session, 1090 + 51);
+  }
+  SUBCASE("one movement") {
+    moves = 1;
+    Swipe(session, 1, 8, 1000);
+    Lift(session, 1005);
+  }
+  SUBCASE("another window") {
+    Swipe(session, 10, 8, 1000);
+    session.compositor.PointerLeave();
+    session.compositor.PointerEnter(3, 4);
+    Lift(session, 1100);
+  }
+  SUBCASE("no window") {
+    Swipe(session, 10, 8, 1000);
+    session.compositor.PointerLeave();
+    Lift(session, 1100);
+    session.compositor.PointerEnter(3, 4);
+    session.Frame();
+  }
+  SUBCASE("no fingers") {
+    Swipe(session, 10, 8, 1000, WL_POINTER_AXIS_SOURCE_CONTINUOUS);
+    Lift(session, 1100);
+  }
+  CHECK(session.scrolls().size() == moves);
+  CHECK(std::ranges::all_of(session.scrolls(),
+                            [](const ScrollEvent& event) { return event.velocity == Point{}; }));
+}
+
 TEST_CASE("every entry sets the default cursor with its serial") {
   InputSession session;
   const uint32_t first = session.compositor.PointerEnter(1, 1);

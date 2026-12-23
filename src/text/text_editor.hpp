@@ -156,6 +156,26 @@ class TextEditor {
   bool joinable_ = false;  // Whether the next change may join the last undo step.
 };
 
+// What a drag that started with several clicks selects by, words or paragraphs, and where it
+// started. A drag by letters needs none of this: it extends the selection of the editor.
+class UnitDrag {
+ public:
+  // Selects the word or the paragraph at `offset`, and has ExtendTo go on by that unit.
+  void Start(TextEditor& editor, bool paragraphs, size_t offset) {
+    paragraphs_ = paragraphs;
+    start_ = offset;
+    ExtendTo(editor, offset);
+  }
+  // Selects from where it started to `offset`, by whole units.
+  void ExtendTo(TextEditor& editor, size_t offset) const {
+    paragraphs_ ? editor.SelectParagraphs(start_, offset) : editor.SelectWords(start_, offset);
+  }
+
+ private:
+  bool paragraphs_ = false;
+  size_t start_ = 0;
+};
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_TEXT_TEXT_EDITOR_HPP_

@@ -67,6 +67,9 @@ ui::Text([count] { return std::to_string(count.get()) + " files"; });
 ui::Button({.label = "Clear", .disabled = [name] { return name.get().empty(); }});
 ```
 
+`ui::Text(path, {.selectable = true})` lets the user select the text with the pointer and paste it with the middle
+button, such as a path or an error message.
+
 ## Layout
 
 | | |

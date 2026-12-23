@@ -139,6 +139,13 @@ as the clipboard, it asks of its `RootHost`.
 An event handler must not destroy its own widget. It changes a signal, and the effect that removes the widget runs after
 the handler.
 
+### Selectable text
+
+A selectable `Text` is its own widget class, so that a plain one carries nothing for it. It keeps a `TextEditor` as the
+model of its selection, edits nothing with it, and lays out the editor's text, whose tabs are spaces and which has no
+control characters, so that byte offsets are the same in both. A new text makes a new editor. The widget is
+`focusable()` but no tab stop, and has no `text_input()`, so no input method turns on.
+
 ### Scrolling and long lists
 
 A `Scroll` lays out its content once and only moves it while painting. So `bounds()` below a `Scroll` are not window

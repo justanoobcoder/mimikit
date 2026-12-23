@@ -2,7 +2,6 @@
 #define MIMIKIT_UI_TEXT_EDIT_BASE_HPP_
 
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -132,9 +131,6 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 
  private:
-  // What a drag selects by.
-  enum class DragUnit : uint8_t { kLetter, kWord, kParagraph };
-
   // What an edit may change.
   struct Snapshot {
     std::string text{};
@@ -182,9 +178,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool disabled_ = false;
   bool focused_ = false;
   bool dragging_ = false;
-  DragUnit drag_unit_ = DragUnit::kLetter;
-  size_t drag_start_ = 0;   // The offset of the press, for words and paragraphs.
-  bool keep_view_ = false;  // See keeps_view().
+  std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
+  bool keep_view_ = false;             // See keeps_view().
   // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
   bool answering_ = false;
   // Last, so that they stop before what they write to is destroyed.

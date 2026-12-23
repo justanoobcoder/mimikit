@@ -34,6 +34,7 @@ unit_tests = executable(
   'scrollbar_test.cpp',
   'segmented_test.cpp',
   'select_test.cpp',
+  'selectable_text_test.cpp',
   'shaper_test.cpp',
   'shelf_packer_test.cpp',
   'signal_test.cpp',

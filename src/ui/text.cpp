@@ -1,11 +1,16 @@
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
+#include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
 #include "ui/follow.hpp"
 #include "ui/style.hpp"
@@ -15,21 +20,10 @@
 namespace mimikit {
 namespace {
 
-class TextWidget : public Widget {
+// What both kinds of Text share: shaping, wrapping and painting a string. The kind follows what
+// the app gives and hands it to Show.
+class TextBase : public Widget {
  public:
-  TextWidget(Prop<std::string> text, TextOptions options)
-      : Widget(Role::kText),
-        style_{.font = {.family = std::move(options.family), .weight = options.weight},
-               .size = options.size.value_or(style::kTextSize)},
-        max_lines_(options.max_lines) {
-    // The effects only store what they read: the text is shaped when it is laid out.
-    Follow(text_effect_, std::move(text), [this](std::string value) { SetText(std::move(value)); });
-    if (options.color) {
-      Follow(color_effect_, *std::move(options.color),
-             [this](ThemedColor value) { SetColor(value); });
-    }
-  }
-
   float line_height() const override {
     if (!layout_) {
       return 0;
@@ -46,6 +40,30 @@ class TextWidget : public Widget {
   }
 
  protected:
+  explicit TextBase(TextOptions options)
+      : Widget(Role::kText),
+        style_{.font = {.family = std::move(options.family), .weight = options.weight},
+               .size = options.size.value_or(style::kTextSize)},
+        max_lines_(options.max_lines) {
+    if (options.color) {
+      Follow(color_effect_, *std::move(options.color),
+             [this](ThemedColor value) { SetColor(value); });
+    }
+  }
+
+  // Shows `text` from the next layout on. Shapes nothing: that is done when it is laid out.
+  void Show(std::string text) {
+    if (text == text_) {
+      return;
+    }
+    text_ = std::move(text);
+    outdated_ = true;
+    RequestLayout();
+  }
+
+  // As of the last layout; null if the text cannot be shaped.
+  const TextLayout* layout() const { return layout_ ? &*layout_ : nullptr; }
+
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     std::optional<float> width;
     if (std::isfinite(constraints.max.width)) {
@@ -69,15 +87,6 @@ class TextWidget : public Widget {
   void OnArrange(LayoutContext& context) override { Wrap(bounds().width, context); }
 
  private:
-  void SetText(std::string text) {
-    if (text == text_) {
-      return;
-    }
-    text_ = std::move(text);
-    outdated_ = true;
-    RequestLayout();
-  }
-
   void SetColor(ThemedColor color) {
     if (color == color_) {
       return;
@@ -118,14 +127,177 @@ class TextWidget : public Widget {
   std::optional<PreparedText> prepared_;
   std::optional<TextLayout> layout_;
   std::optional<float> wrapped_at_;
-  // Last, so that they stop before what they write to is destroyed.
-  std::optional<Effect> text_effect_;
+  // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> color_effect_;
+};
+
+class TextWidget final : public TextBase {
+ public:
+  TextWidget(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
+    Follow(text_effect_, std::move(text), [this](std::string value) { Show(std::move(value)); });
+  }
+
+ private:
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> text_effect_;
+};
+
+// A Text whose letters can be selected. A TextEditor, of which nothing is edited, has the document
+// and the selection; what is shown is its text, so that offsets are the same in both.
+class SelectableText final : public TextBase {
+ public:
+  SelectableText(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
+    Follow(text_effect_, std::move(text), [this](const std::string& value) { SetText(value); });
+  }
+
+  // For the keys that act on the selection, after a press. Tab would be of no use here, and a new
+  // dialog is not to start on its message.
+  bool focusable() const override { return true; }
+  bool tab_stop() const override { return false; }
+  CursorShape cursor(Point /*point*/) const override { return CursorShape::kText; }
+
+  void OnPointer(const PointerEvent& event) override {
+    const bool primary = event.button == PointerButton::kPrimary;
+    if (event.action == PointerAction::kPress && primary) {
+      StartDrag(event);
+    } else if (event.action == PointerAction::kMove && dragging_) {
+      DragTo(event.position);
+    } else if ((event.action == PointerAction::kRelease && primary) ||
+               event.action == PointerAction::kLeave) {
+      EndDrag();
+    }
+  }
+
+  void OnFocusChange(bool focused, bool /*ring*/) override {
+    if (focused != focused_) {
+      focused_ = focused;
+      RequestPaint();
+    }
+  }
+
+  void Paint(Painter& painter) override {
+    if (focused_) {
+      PaintSelection(painter);
+    }
+    TextBase::Paint(painter);
+  }
+
+ private:
+  // A new text has nothing selected, and a drag on the old one is over.
+  void SetText(const std::string& value) {
+    TextEditor next(value, LineMode::kSeveral);
+    if (next.text() == editor_.text()) {
+      return;
+    }
+    editor_ = std::move(next);
+    editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
+    dragging_ = false;
+    Show(editor_.text());
+  }
+
+  // Returns the caret offset nearest to `point`, in the coordinates of bounds(), on the line that
+  // is at its height, or the first or last one. Sets `line` to the index of that.
+  size_t OffsetAt(Point point, size_t* line = nullptr) const {
+    if (layout() == nullptr) {
+      return editor_.selection().cursor;
+    }
+    const std::span<const TextLine> lines = layout()->lines();
+    size_t at = 0;
+    while (at + 1 < lines.size() &&
+           point.y - bounds().y >= lines[at].baseline + lines[at].descent) {
+      ++at;
+    }
+    if (line != nullptr) {
+      *line = at;
+    }
+    return layout()->OffsetAt(point.x - bounds().x, at);
+  }
+
+  // As OffsetAt, but an offset in the letter at `point`: past the end of a wrapped or cut line,
+  // the offset there belongs to what follows.
+  size_t LetterAt(Point point) const {
+    size_t at = 0;
+    const size_t offset = OffsetAt(point, &at);
+    const std::string& text = editor_.text();
+    const bool past = layout() != nullptr && offset == layout()->lines()[at].end &&
+                      offset > layout()->lines()[at].begin && offset < text.size() &&
+                      text[offset] != '\n';
+    return past ? offset - 1 : offset;
+  }
+
+  void StartDrag(const PointerEvent& press) {
+    dragging_ = true;
+    unit_drag_.reset();
+    if (press.clicks <= 1) {
+      editor_.MoveTo(OffsetAt(press.position), press.modifiers.shift);
+    } else {
+      const bool paragraphs = press.clicks >= 3;
+      const size_t offset = paragraphs ? OffsetAt(press.position) : LetterAt(press.position);
+      unit_drag_.emplace().Start(editor_, paragraphs, offset);
+    }
+    RequestPaint();
+  }
+
+  void DragTo(Point point) {
+    const TextSelection before = editor_.selection();
+    if (unit_drag_) {
+      unit_drag_->ExtendTo(editor_, OffsetAt(point));
+    } else {
+      editor_.MoveTo(OffsetAt(point), true);
+    }
+    if (editor_.selection() != before) {
+      RequestPaint();
+    }
+  }
+
+  void EndDrag() {
+    if (std::exchange(dragging_, false)) {
+      OfferSelection();
+    }
+  }
+
+  // Lets the middle button paste what is selected, if anything is.
+  void OfferSelection() {
+    if (!editor_.selected_text().empty()) {
+      SetClipboard(ClipboardKind::kPrimary, std::string(editor_.selected_text()));
+    }
+  }
+
+  void PaintSelection(Painter& painter) const {
+    const TextRange selected = editor_.selected_range();
+    if (layout() == nullptr || selected.begin == selected.end) {
+      return;
+    }
+    const std::span<const TextLine> lines = layout()->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      const TextLine& line = lines[i];
+      if (selected.begin >= line.end || selected.end <= line.begin) {
+        continue;
+      }
+      for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
+        painter.DrawRect({.rect = {.x = bounds().x + span.left,
+                                   .y = bounds().y + line.baseline - line.ascent,
+                                   .width = span.right - span.left,
+                                   .height = line.ascent + line.descent},
+                          .fill = painter.theme().selection});
+      }
+    }
+  }
+
+  TextEditor editor_{LineMode::kSeveral};
+  std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
+  bool dragging_ = false;
+  bool focused_ = false;  // With the window.
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> text_effect_;
 };
 
 }  // namespace
 
 Element Text(Prop<std::string> text, TextOptions options) {
+  if (options.selectable) {
+    return Element(std::make_unique<SelectableText>(std::move(text), std::move(options)));
+  }
   return Element(std::make_unique<TextWidget>(std::move(text), std::move(options)));
 }
 

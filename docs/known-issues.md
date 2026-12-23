@@ -14,7 +14,7 @@ In no order.
 | File dialogs | Telling the app which of the `filters` the user picked |
 | Menus | Submenus, menu bars, shortcuts beside the labels |
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
-| Text | Selecting the text of a `Text`, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
+| Text | Selecting across several `Text`, or the text of a `Button` or a menu, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 | Widgets | A checkbox with a mixed state, a vertical `Separator` |
 
@@ -39,6 +39,14 @@ In no order.
 - **Fonts that are installed while the app runs are not noticed.** PCF, BDF, Type 1 and WOFF fonts are not used.
 - **A font file that is overwritten in place crashes the app** (`SIGBUS`), as it is mapped. Package managers replace
   files instead, which is safe.
+
+## Selectable text
+
+- **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
+- **One selection does not span several `Text`.**
+- **It cannot be selected inside what takes the pointer as a whole**, such as a `Button` or a `Clickable`.
+- **In a `ListView` row, a press on selectable text does not select the row**, nor does a double click activate it: the
+  text takes the press.
 
 ## Input methods
 

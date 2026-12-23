@@ -40,6 +40,13 @@ struct TextOptions {
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
+  // Lets the user select the text with the pointer: by dragging, by words with a double click and
+  // by paragraphs with a triple one, also with Shift to extend. The selection goes to the primary
+  // selection, so that the middle button pastes it. A press gives the text the focus, which Tab
+  // passes over. Tabs show as spaces and control characters are left out. What `max_lines` cuts
+  // off is not reached by the pointer. Not inside what takes the pointer as a whole, such as a
+  // Button or a Clickable.
+  bool selectable = false;
 };
 
 // Shows text, broken into lines at the width it gets. Every newline starts a new line. `text` is a

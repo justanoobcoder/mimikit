@@ -94,29 +94,22 @@ void TextEditBase::OnPaste(std::string_view text) {
 
 void TextEditBase::StartDrag(const PointerEvent& press) {
   dragging_ = true;
-  // The words of a password are not to be found out.
-  const bool whole = press.clicks >= 3 || (press.clicks == 2 && password());
+  unit_drag_.reset();
   if (press.clicks <= 1) {
-    drag_unit_ = DragUnit::kLetter;
     MoveToPoint(press.position, press.modifiers.shift);
     return;
   }
-  drag_unit_ = whole ? DragUnit::kParagraph : DragUnit::kWord;
-  drag_start_ = whole ? OffsetAt(press.position) : LetterAt(press.position);
-  whole ? editor_.SelectParagraph(drag_start_) : editor_.SelectWord(drag_start_);
+  // The words of a password are not to be found out.
+  const bool whole = press.clicks >= 3 || password();
+  const size_t offset = whole ? OffsetAt(press.position) : LetterAt(press.position);
+  unit_drag_.emplace().Start(editor_, whole, offset);
 }
 
 void TextEditBase::DragTo(Point point) {
-  switch (drag_unit_) {
-    case DragUnit::kLetter:
-      MoveToPoint(point, true);
-      return;
-    case DragUnit::kWord:
-      editor_.SelectWords(drag_start_, OffsetAt(point));
-      return;
-    case DragUnit::kParagraph:
-      editor_.SelectParagraphs(drag_start_, OffsetAt(point));
-      return;
+  if (unit_drag_) {
+    unit_drag_->ExtendTo(editor_, OffsetAt(point));
+  } else {
+    MoveToPoint(point, true);
   }
 }
 

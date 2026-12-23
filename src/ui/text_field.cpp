@@ -108,6 +108,37 @@ class TextFieldWidget : public TextEditBase {
     }
   }
 
+  Rect GetTextBounds(TextRange range) const override {
+    if (!UpToDate()) {
+      return {};
+    }
+    const TextRange shown = display_->ShownRange(range);
+    const Rect box = ContentBox();
+    Rect all;
+    for (const TextSpan& span : layout_->SelectionSpans(shown.begin, shown.end)) {
+      all = Unite(all, {.x = TextLeft() + span.left,
+                        .y = box.y,
+                        .width = span.right - span.left,
+                        .height = box.height});
+    }
+    return all;
+  }
+
+  TextRange GetLine(size_t /*offset*/) const override { return {.end = text().size()}; }
+
+  std::optional<size_t> FindLetter(Point point) const override {
+    if (!Contains(ContentBox(), point) || !UpToDate()) {
+      return std::nullopt;
+    }
+    const float x = point.x - TextLeft();
+    const TextLine& line = layout_->lines().front();
+    if (x < line.runs_x || x >= line.runs_x + line.advance) {
+      return std::nullopt;
+    }
+    const size_t shown = layout_->ClusterAt(x);
+    return display_->InPreedit(shown) ? std::nullopt : std::optional(display_->ToDocument(shown));
+  }
+
   void Paint(Painter& painter) override {
     PaintFrame(painter);
     const Theme& theme = painter.theme();
@@ -233,6 +264,14 @@ class TextFieldWidget : public TextEditBase {
     scroll_ = std::max(std::min(scroll_, caret_x_), caret_x_ + style::kCaretWidth - width);
     // No room is left at the right while text is hidden at the left.
     scroll_ = std::clamp(scroll_, 0.0F, std::max(line.advance + style::kCaretWidth - width, 0.0F));
+  }
+
+  // Returns whether there is a layout of the current text, for assistive technology.
+  bool UpToDate() const {
+    if (!IsEmpty(bounds())) {
+      Update();
+    }
+    return layout_ && !stale_;
   }
 
   // Where the left edge of the layout of the text is.

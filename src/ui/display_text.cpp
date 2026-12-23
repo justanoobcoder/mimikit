@@ -40,11 +40,15 @@ DisplayText::DisplayText(std::string_view document, size_t cursor, std::string_v
     text_ = document;
     preedit_begin_ = cursor;
     text_.insert(preedit_begin_, preedit);
+    preedit_size_ = preedit.size();
   }
 }
 
 size_t DisplayText::FromDocument(size_t offset) const {
-  return password_ ? DotsBefore(document_boundaries_, offset) * kDot.size() : offset;
+  if (password_) {
+    return DotsBefore(document_boundaries_, offset) * kDot.size();
+  }
+  return offset < preedit_begin_ ? offset : offset + preedit_size_;
 }
 
 size_t DisplayText::FromPreedit(size_t offset) const {
@@ -53,7 +57,17 @@ size_t DisplayText::FromPreedit(size_t offset) const {
 }
 
 size_t DisplayText::ToDocument(size_t offset) const {
-  return password_ ? document_boundaries_[offset / kDot.size()] : offset;
+  if (password_) {
+    return document_boundaries_[offset / kDot.size()];
+  }
+  return offset <= preedit_begin_
+           ? offset
+           : std::max(offset, preedit_begin_ + preedit_size_) - preedit_size_;
+}
+
+TextRange DisplayText::ShownRange(TextRange range) const {
+  return {.begin = FromDocument(range.begin),
+          .end = range.end == preedit_begin_ ? range.end : FromDocument(range.end)};
 }
 
 }  // namespace mimikit

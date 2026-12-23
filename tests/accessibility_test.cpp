@@ -174,7 +174,7 @@ TEST_CASE("a change too small to move the knob asks for a frame all the same") {
   CHECK(window.host.invalidations == 1);
 }
 
-TEST_CASE("a text field tells its placeholder, and no text, above all not that of a password") {
+TEST_CASE("a text field tells its placeholder, and no text in the tree, least of all a password") {
   const Signal<std::string> secret("hunter2");
   TestWindow window(Column({}, TextField({.placeholder = "Name"}),
                            TextField({.value = secret, .password = true}),
@@ -191,9 +191,166 @@ TEST_CASE("a text field tells its placeholder, and no text, above all not that o
   for (const AccessibleNode& node : tree.nodes) {
     CHECK(node.name.find("hunter2") == std::string::npos);
     CHECK(node.description.find("hunter2") == std::string::npos);
-    CHECK(!node.has_text);
-    CHECK(!window.root.GetAccessibleText(node.id));
   }
+}
+
+TEST_CASE("nothing tells of the text of a password, nor when it changes") {
+  const Signal<std::string> secret("hunter2");
+  TestWindow window(TextField({.value = secret, .password = true}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  const AccessibleNode node = Get(window, Role::kTextField);
+  CHECK(!node.has_text);
+  CHECK(!window.root.GetAccessibleText(node.id));
+  CHECK(window.root.GetAccessibleTextBounds(node.id, {.begin = 0, .end = 7}) == Rect{});
+  CHECK(window.root.GetAccessibleLine(node.id, 0) == TextRange{});
+  CHECK(!window.root.GetAccessibleOffsetAt(node.id, {.x = 20, .y = 15}));
+  Down(window, Key::kEnd);
+  window.root.OnTextInput({.commit = "!"});
+  CHECK(secret.get() == "hunter2!");
+  CHECK(Get(window, Role::kTextField) == node);
+}
+
+// The bounds of the letters from `begin` to `end` of the text of `node`.
+Rect Letters(TestWindow& window, const AccessibleNode& node, size_t begin, size_t end) {
+  return window.root.GetAccessibleTextBounds(node.id, {.begin = begin, .end = end});
+}
+
+Point Center(const Rect& rect) {
+  return {.x = rect.x + (rect.width / 2), .y = rect.y + (rect.height / 2)};
+}
+
+TEST_CASE("the text of a field is told without what is being composed") {
+  const Signal<std::string> value("xin bạn");
+  bool area = false;
+  SUBCASE("in a field") {}
+  SUBCASE("in an area") { area = true; }
+  TestWindow window(area ? TextArea({.value = value}) : TextField({.value = value}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Press(window, 150, 15);
+  Release(window, 150, 15);
+  for (int i = 0; i < 3; ++i) {
+    Down(window, Key::kLeft);
+  }
+  const AccessibleNode before = Get(window, Role::kTextField);
+  const Rect ban = Letters(window, before, 4, 9);
+  window.root.OnTextInput({.preedit = "chào ", .preedit_cursor = TextRange{.begin = 6, .end = 6}});
+  const AccessibleNode node = Get(window, Role::kTextField);
+  CHECK(node.has_text);
+  CHECK(node.text_revision == before.text_revision);
+  const std::optional<AccessibleText> text = window.root.GetAccessibleText(node.id);
+  REQUIRE(text);
+  CHECK(text->text == "xin bạn");
+  CHECK(text->selection == TextSelection{.cursor = 4, .anchor = 4});
+  // Its letters are after the preedit.
+  const Rect moved = Letters(window, node, 4, 9);
+  CHECK(moved.x == doctest::Approx(ban.x + Width("chào a") - Width("a")).epsilon(0.02));
+  CHECK(moved.width == doctest::Approx(ban.width).epsilon(0.02));
+  CHECK(Letters(window, node, 0, 4).width == doctest::Approx(Width("xin a") - Width("a")));
+  CHECK(window.root.GetAccessibleOffsetAt(node.id, Center(Letters(window, node, 5, 8))) == 5);
+  CHECK(window.root.GetAccessibleOffsetAt(node.id, Center(Letters(window, node, 1, 2))) == 1);
+  CHECK(!window.root.GetAccessibleOffsetAt(node.id, {.x = ban.x + 2, .y = Center(ban).y}));
+  CHECK(!window.root.GetAccessibleOffsetAt(node.id, {.x = moved.x + 90, .y = Center(ban).y}));
+  CHECK(window.root.GetAccessibleLine(node.id, 6) == TextRange{.begin = 0, .end = 9});
+  // Cut to code points and to the text.
+  CHECK(Letters(window, node, 5, 7) == Rect{});
+  CHECK(Letters(window, node, 4, 99) == moved);
+}
+
+TEST_CASE("the revision of a text changes with the text and the selection, each with a frame") {
+  const Signal<std::string> value("ab ab");
+  Element content = Separator();
+  SUBCASE("in a field") { content = TextField({.value = value}); }
+  SUBCASE("in an area") { content = TextArea({.value = value}); }
+  SUBCASE("in a selectable text") {
+    content = Text([value] { return value.get(); }, {.selectable = true});
+  }
+  TestWindow window(std::move(content));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 1, 1);
+  Release(window, 1, 1);
+  std::vector<uint64_t> seen;
+  const auto look = [&] {
+    window.Paint();
+    window.host.invalidations = 0;
+    const AccessibleTree tree = window.root.GetAccessibleTree();
+    REQUIRE(tree.nodes.size() == 2);
+    CHECK(tree.nodes[1].has_text);
+    seen.push_back(tree.nodes[1].text_revision);
+  };
+  look();
+  Down(window, Key::kRight, {.shift = true});
+  CHECK(window.host.invalidations > 0);
+  look();
+  Down(window, Key::kA, {.control = true});
+  CHECK(window.host.invalidations > 0);
+  look();
+  value.set("ab");
+  CHECK(window.host.invalidations > 0);
+  look();
+  value.set("ab ab");
+  look();
+  std::ranges::sort(seen);
+  CHECK(std::ranges::adjacent_find(seen) == seen.end());
+  // Nothing happened since.
+  const uint64_t last = seen.back();
+  look();
+  CHECK(seen.back() == last);
+}
+
+TEST_CASE("the lines of a text are those on the screen, with what ends them") {
+  const std::string text = "aaaa bbbb\ncc\n";
+  const float width = Width("aaaa bb");
+  Element content = Separator();
+  SUBCASE("in a Text") { content = Text(text); }
+  SUBCASE("in a selectable one") { content = Text(text, {.selectable = true}); }
+  SUBCASE("in an area") {
+    content = TextArea(
+      {.value = Signal<std::string>(text), .scrollbar = ScrollbarMode::kHidden, .frame = false});
+  }
+  TestWindow window(Column({}, std::move(content)));
+  window.Paint(width, 200);
+  const AccessibleTree tree = window.root.GetAccessibleTree();
+  REQUIRE(tree.nodes.size() == 2);
+  const AccessibleNode& node = tree.nodes[1];
+  const auto line = [&](size_t offset) { return window.root.GetAccessibleLine(node.id, offset); };
+  CHECK(line(0) == TextRange{.begin = 0, .end = 5});
+  CHECK(line(4) == TextRange{.begin = 0, .end = 5});
+  CHECK(line(5) == TextRange{.begin = 5, .end = 10});
+  CHECK(line(9) == TextRange{.begin = 5, .end = 10});
+  CHECK(line(12) == TextRange{.begin = 10, .end = 13});
+  CHECK(line(13) == TextRange{.begin = 13, .end = 13});
+  CHECK(line(99) == TextRange{.begin = 13, .end = 13});
+  const Rect first = Letters(window, node, 0, 4);
+  const Rect second = Letters(window, node, 5, 9);
+  CHECK(first.y + first.height <= second.y + 1);
+  CHECK(Letters(window, node, 0, 9) == Unite(Letters(window, node, 0, 5), second));
+  CHECK(window.root.GetAccessibleOffsetAt(node.id, Center(Letters(window, node, 6, 7))) == 6);
+  CHECK(!window.root.GetAccessibleOffsetAt(node.id, {.x = second.x + 1, .y = 190}));
+}
+
+TEST_CASE("what max_lines hides of a text has no place, but can be read") {
+  TestWindow window(Text("aaaa bbbb cccc", {.max_lines = 1}));
+  window.Paint(Width("aaaa bbbb"), 50);
+  const AccessibleNode node = Get(window, Role::kText);
+  CHECK(window.root.GetAccessibleText(node.id)->text == "aaaa bbbb cccc");
+  CHECK(!IsEmpty(Letters(window, node, 0, 2)));
+  CHECK(Letters(window, node, 12, 13) == Rect{});
+  CHECK(window.root.GetAccessibleLine(node.id, 12) == TextRange{});
+}
+
+TEST_CASE("the text behind a dialog can still be read, and that of no node is none") {
+  const Signal<bool> open(true);
+  TestWindow window(Column({}, Text("below"),
+                           Dialog({.open = open, .title = "t"}, [] { return Text("message"); })));
+  window.Paint(400, 300);
+  CHECK(window.root.GetAccessibleText(Get(window, Role::kText, "below").id)->text == "below");
+  CHECK(window.root.GetAccessibleText(Get(window, Role::kText, "message").id)->text == "message");
+  CHECK(!window.root.GetAccessibleText({.widget = 999999}));
+  CHECK(!window.root.GetAccessibleText({.widget = Get(window, Role::kText).id.widget, .part = 1}));
 }
 
 TEST_CASE("the items of a Segmented are radio buttons") {

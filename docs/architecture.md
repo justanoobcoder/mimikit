@@ -191,7 +191,12 @@ window and popup to the platform, and says after each paint and each change of t
   while a popup is open. `Widget::OnAction` and `OnItemAction` do the rest, by the way a click or a key takes.
 - An action is no input, so a popup that it opens is asked for with the last press of a key or button. If the
   window system refuses it, it is closed at once like any other.
-- **The content of a password field is never told.**
+- **The text of a `TextField`, `TextArea` or `Text`** can be read letter by letter, by the `WidgetText` that the widget is.
+  It is the document without a preedit, though its letters are where they are shown, after the preedit too. A node only
+  has a `text_revision`, a count of the changes of the text and the selection, so that making the tree copies no
+  documents.
+- **The content of a password field is never told**, and neither is its length or that it changed: `accessible_text` of
+  one is null.
 - **What changes a node must ask for a paint**, even if it looks the same, because the platform is told after one.
 
 ## Text

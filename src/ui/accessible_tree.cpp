@@ -5,6 +5,8 @@
 #include <string>
 #include <utility>
 
+#include "ui/widget_text.hpp"
+
 namespace mimikit {
 namespace {
 
@@ -89,6 +91,10 @@ AccessibleNode DescribeWidget(const Widget& widget) {
                       .role = widget.role(),
                       .states = {.focusable = widget.focusable()},
                       .bounds = widget.bounds()};
+  if (const WidgetText* text = widget.accessible_text()) {
+    node.has_text = true;
+    node.text_revision = text->text_revision();
+  }
   widget.Describe(node);
   return node;
 }

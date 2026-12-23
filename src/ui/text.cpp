@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -19,6 +21,7 @@
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
+#include "ui/widget_text.hpp"
 
 namespace mimikit {
 namespace {
@@ -26,7 +29,7 @@ namespace {
 // What both kinds of Text share: shaping, wrapping and painting a string. The kind follows what
 // the app gives and hands it to Show. `Base` is Widget, or MenuOwner for the kind with a menu.
 template <typename Base>
-class TextBase : public Base {
+class TextBase : public Base, public WidgetText {
  public:
   float line_height() const override {
     if (!layout_) {
@@ -44,6 +47,57 @@ class TextBase : public Base {
   }
 
   void Describe(AccessibleNode& node) const override { node.name = text_; }
+
+  const WidgetText* accessible_text() const override { return this; }
+  const std::string& text() const override { return text_; }
+  TextSelection selection() const override { return {}; }
+  uint64_t text_revision() const override { return revision_; }
+
+  Rect GetTextBounds(TextRange range) const override {
+    Rect all;
+    if (!layout_ || outdated_) {
+      return all;
+    }
+    const std::span<const TextLine> lines = layout_->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      if (range.begin >= lines[i].end || range.end <= lines[i].begin) {
+        continue;
+      }
+      for (const TextSpan& span : layout_->SelectionSpans(range.begin, range.end, i)) {
+        all = Unite(all, OnLine(lines[i], span));
+      }
+    }
+    return all;
+  }
+
+  // None for an offset that `max_lines` hides.
+  TextRange GetLine(size_t offset) const override {
+    if (!layout_ || outdated_) {
+      return {};
+    }
+    const std::span<const TextLine> lines = layout_->lines();
+    const TextLine& last = lines.back();
+    if (offset >= last.end && last.end < text_.size()) {
+      return {};
+    }
+    const auto next = std::ranges::upper_bound(lines, offset, {}, &TextLine::begin);
+    return {.begin = std::prev(next)->begin, .end = next == lines.end() ? last.end : next->begin};
+  }
+
+  std::optional<size_t> FindLetter(Point point) const override {
+    if (!layout_ || outdated_) {
+      return std::nullopt;
+    }
+    const std::span<const TextLine> lines = layout_->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      for (const TextSpan& span : layout_->SelectionSpans(lines[i].begin, lines[i].end, i)) {
+        if (Contains(OnLine(lines[i], span), point)) {
+          return layout_->ClusterAt(point.x - this->bounds().x, i);
+        }
+      }
+    }
+    return std::nullopt;
+  }
 
  protected:
   explicit TextBase(TextOptions options)
@@ -63,6 +117,7 @@ class TextBase : public Base {
       return;
     }
     text_ = std::move(text);
+    ++revision_;
     outdated_ = true;
     this->RequestLayout();
   }
@@ -93,6 +148,14 @@ class TextBase : public Base {
   void OnArrange(LayoutContext& context) override { Wrap(this->bounds().width, context); }
 
  private:
+  // Where `span` of `line` is, in the coordinates of bounds().
+  Rect OnLine(const TextLine& line, const TextSpan& span) const {
+    return {.x = this->bounds().x + span.left,
+            .y = this->bounds().y + line.baseline - line.ascent,
+            .width = span.right - span.left,
+            .height = line.ascent + line.descent};
+  }
+
   void SetColor(ThemedColor color) {
     if (color == color_) {
       return;
@@ -128,6 +191,7 @@ class TextBase : public Base {
   const TextStyle style_;
   const int max_lines_;
   std::string text_;
+  uint64_t revision_ = 0;             // Counts the texts.
   std::optional<ThemedColor> color_;  // The one of the app; without it, that of the theme.
   bool outdated_ = true;              // `prepared_` does not show `text_`.
   std::optional<PreparedText> prepared_;
@@ -161,6 +225,16 @@ class SelectableText final : public TextBase<MenuOwner> {
   bool focusable() const override { return true; }
   bool tab_stop() const override { return false; }
   CursorShape cursor(Point /*point*/) const override { return CursorShape::kText; }
+
+  TextSelection selection() const override { return editor_.selection(); }
+  // Compares with the selection when it was last asked for, as much here moves that.
+  uint64_t text_revision() const override {
+    if (editor_.selection() != counted_) {
+      counted_ = editor_.selection();
+      ++selections_;
+    }
+    return TextBase::text_revision() + selections_;
+  }
 
   // Where the cursor of the selection is, as high as its line. The text may be far higher than the
   // view it is in.
@@ -435,6 +509,8 @@ class SelectableText final : public TextBase<MenuOwner> {
   Point press_{};         // Where the button went down, in the window.
   Point pointer_{};       // Where the pointer was last in a drag, in the window.
   bool focused_ = false;  // With the window.
+  mutable TextSelection counted_{};
+  mutable uint64_t selections_ = 0;  // How often that was another one.
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> text_effect_;
 };

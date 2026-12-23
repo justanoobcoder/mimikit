@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "mimikit/signal.hpp"
+#include "text/unicode.hpp"
 #include "ui/accessible_tree.hpp"
 #include "ui/painter.hpp"
 #include "ui/scrolling.hpp"
@@ -1016,16 +1017,48 @@ AccessibleTree Root::GetAccessibleTree() const {
   return tree;
 }
 
-std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId /*id*/) const {
-  return std::nullopt;
+Root::TextNode Root::FindText(AccessibleId id) const {
+  std::vector<Widget*> all;
+  CollectTree(*content_, all);
+  for (const Layer& layer : layers_) {
+    CollectTree(*layer.top, all);
+  }
+  const auto found = std::ranges::find(all, id.widget, &Widget::id);
+  if (found == all.end() || id.part != 0) {
+    return {};
+  }
+  return {.widget = *found, .text = (*found)->accessible_text()};
 }
 
-Rect Root::GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const { return {}; }
+std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId id) const {
+  const TextNode node = FindText(id);
+  if (node.text == nullptr) {
+    return std::nullopt;
+  }
+  return AccessibleText{.text = node.text->text(), .selection = node.text->selection()};
+}
 
-TextRange Root::GetAccessibleLine(AccessibleId /*id*/, size_t /*offset*/) const { return {}; }
+Rect Root::GetAccessibleTextBounds(AccessibleId id, TextRange range) const {
+  const TextNode node = FindText(id);
+  if (node.text == nullptr) {
+    return {};
+  }
+  range = {.begin = FloorCodePoint(node.text->text(), range.begin),
+           .end = FloorCodePoint(node.text->text(), range.end)};
+  const Rect bounds = range.begin < range.end ? node.text->GetTextBounds(range) : Rect{};
+  return IsEmpty(bounds) ? Rect{} : node.widget->PlaceInWindow(bounds);
+}
 
-std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId /*id*/, Point /*point*/) const {
-  return std::nullopt;
+TextRange Root::GetAccessibleLine(AccessibleId id, size_t offset) const {
+  const TextNode node = FindText(id);
+  return node.text == nullptr ? TextRange{}
+                              : node.text->GetLine(FloorCodePoint(node.text->text(), offset));
+}
+
+std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId id, Point point) const {
+  const TextNode node = FindText(id);
+  return node.text == nullptr ? std::nullopt
+                              : node.text->FindLetter(node.widget->FromWindow(point));
 }
 
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {

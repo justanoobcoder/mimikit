@@ -2,6 +2,7 @@
 #define MIMIKIT_UI_TEXT_EDIT_BASE_HPP_
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,16 +22,18 @@
 #include "ui/context_menu.hpp"
 #include "ui/painter.hpp"
 #include "ui/theme.hpp"
+#include "ui/widget_text.hpp"
 
 namespace mimikit {
 
 // What a TextField and a TextArea share: the editing of the text in a TextEditor, the `value` of
 // the app, input methods, the clipboard, the common keys and the context menu. The widget itself
 // lays the text out, paints it and turns points into places in it.
-class TextEditBase : public MenuOwner, public TextInputClient {
+class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText {
  public:
   const std::string& text() const override { return editor_.text(); }
   TextSelection selection() const override { return editor_.selection(); }
+  uint64_t text_revision() const override { return revision_; }
 
   TextInputClient* text_input() override { return this; }
   bool focusable() const override { return !disabled_; }
@@ -47,6 +50,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   void FinishEdit() override;
   void OnPaste(std::string_view text) override;
   void Describe(AccessibleNode& node) const override;
+  const WidgetText* accessible_text() const override { return password() ? nullptr : this; }
 
  protected:
   // A text that the app gives, such as a placeholder, shaped when it is painted.
@@ -186,6 +190,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool keep_view_ = false;             // See keeps_view().
   // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
   bool answering_ = false;
+  uint64_t revision_ = 0;  // Counts the changes of the text and the selection.
   AccessibleName name_;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> disabled_effect_;

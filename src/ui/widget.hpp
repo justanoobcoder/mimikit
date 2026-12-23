@@ -21,6 +21,7 @@
 #include "mimikit/geometry.hpp"
 #include "text/shaper.hpp"
 #include "ui/painter.hpp"
+#include "ui/widget_text.hpp"
 
 namespace mimikit {
 
@@ -244,9 +245,13 @@ class Widget {
   // around that of the child. `node` has the bounds() of the child, whose texts will name it.
   // Returns whether there is one.
   virtual bool DescribeItem(std::size_t /*child*/, AccessibleNode& /*node*/) const { return false; }
+  // The text that can be read letter by letter. Null without one, and for a password.
+  virtual const WidgetText* accessible_text() const { return nullptr; }
   // Does what assistive technology asks of this widget, or of the item with the child at `child`:
-  // kClick, kSetValue or kSelect. As a handler of input. Not called while Describe says that the
-  // node is disabled, nor for kClick unless it says clickable. Returns whether it was done.
+  // what is not about the focus or scrolling. As a handler of input. Not called while Describe says
+  // that the node is disabled, nor for kClick unless it says clickable, for kSetSelection without
+  // an accessible_text(), or for kReplaceText unless that is editable. Offsets may be past the end
+  // or inside a code point. Returns whether it was done.
   virtual bool OnAction(const AccessibleAction& /*action*/) { return false; }
   virtual bool OnItemAction(std::size_t /*child*/, const AccessibleAction& /*action*/) {
     return false;

@@ -24,6 +24,7 @@
 #include "ui/theme.hpp"
 #include "ui/transition.hpp"
 #include "ui/widget.hpp"
+#include "ui/widget_text.hpp"
 
 namespace mimikit {
 
@@ -175,6 +176,13 @@ class Root final : public AccessibleSource {
   void CloseLayers(const Widget& removed);
   // Returns the widget with this id in the top tree, or null.
   Widget* Find(uint64_t id) const;
+  // A widget and its text, which is null if it has none that can be told.
+  struct TextNode {
+    const Widget* widget = nullptr;
+    const WidgetText* text = nullptr;
+  };
+  // Finds them in all trees, as what a dialog covers can still be read.
+  TextNode FindText(AccessibleId id) const;
   // Gives the focus back after the top layer has gone.
   void Restore(const Below& below, const Widget& removed);
   // Focuses the first widget of a popup or a layer that is new. Without one, tries again the next

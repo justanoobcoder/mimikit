@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
@@ -175,6 +176,48 @@ class TextAreaWidget : public TextEditBase {
     if (node.name.empty()) {
       node.name = placeholder_.text();
     }
+  }
+
+  Rect GetTextBounds(TextRange range) const override {
+    if (!Update()) {
+      return {};
+    }
+    const TextRange shown = display_->ShownRange(range);
+    Rect all;
+    for (const Rect& rect : layout_->SelectionRects(shown.begin, shown.end)) {
+      all = Unite(all, rect);
+    }
+    all.x += ContentBox().x;
+    all.y += ContentBox().y - offset_;
+    return all;
+  }
+
+  TextRange GetLine(size_t offset) const override {
+    if (!Update()) {
+      return {};
+    }
+    const size_t line = layout_->Caret(display_->FromDocument(offset)).line;
+    const size_t end =
+      line + 1 < layout_->line_count() ? layout_->Line(line + 1).begin : display_->text().size();
+    return {.begin = display_->ToDocument(layout_->Line(line).begin),
+            .end = display_->ToDocument(end)};
+  }
+
+  std::optional<size_t> FindLetter(Point point) const override {
+    const Rect box = ContentBox();
+    if (!Contains(box, point) || !Update()) {
+      return std::nullopt;
+    }
+    const Point inside{.x = point.x - box.x, .y = point.y - box.y + offset_};
+    const DocumentLine line = layout_->Line(layout_->LineAt(inside.y));
+    const std::vector<Rect> letters =
+      layout_->SelectionRects(line.begin, line.end, line.top, line.top + line.height);
+    const size_t shown = layout_->ClusterAt(inside);
+    if (display_->InPreedit(shown) ||
+        std::ranges::none_of(letters, [&](const Rect& rect) { return Contains(rect, inside); })) {
+      return std::nullopt;
+    }
+    return display_->ToDocument(shown);
   }
 
   void Paint(Painter& painter) override {

@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include "core/text_input.hpp"
+
 namespace mimikit {
 
 // What a text field shows: its document with the preedit at the cursor, or a dot for each grapheme
@@ -17,12 +19,20 @@ class DisplayText {
   DisplayText(std::string_view document, size_t cursor, std::string_view preedit, bool password);
 
   const std::string& text() const { return text_; }
-  // Where an offset of the document is shown. This and ToDocument are for a text without a preedit.
+  // Where an offset of the document is shown; that of the cursor is after the preedit. With a
+  // preedit, this and ToDocument are not for a password.
   size_t FromDocument(size_t offset) const;
   // Where an offset of the preedit is shown.
   size_t FromPreedit(size_t offset) const;
-  // The offset of the document that is shown at `offset`.
+  // The offset of the document that is shown at `offset`, or that of the cursor in the preedit.
   size_t ToDocument(size_t offset) const;
+  // Where the letters of a range of the document, which is not empty, are shown, with the preedit
+  // if that is between them. Not for a password.
+  TextRange ShownRange(TextRange range) const;
+  // Whether the letter that is shown at `offset` is one of the preedit. Not for a password.
+  bool InPreedit(size_t offset) const {
+    return offset >= preedit_begin_ && offset < preedit_begin_ + preedit_size_;
+  }
 
  private:
   const bool password_;
@@ -30,6 +40,7 @@ class DisplayText {
   std::vector<size_t> document_boundaries_;
   std::vector<size_t> preedit_boundaries_;
   size_t preedit_begin_ = 0;  // Where the preedit is shown.
+  size_t preedit_size_ = 0;   // How much it takes there; 0 for a password.
   std::string text_;
 };
 

@@ -93,7 +93,6 @@ void TextEditBase::OnPaste(std::string_view text) {
   Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
 }
 
-// Without the text: that of a password must not get out, and none is part of the tree.
 void TextEditBase::Describe(AccessibleNode& node) const {
   node.name = name_.text();
   node.states.disabled = disabled_;
@@ -221,11 +220,14 @@ TextEditBase::Snapshot TextEditBase::Observe() const {
 
 void TextEditBase::Report(TextChangeCause cause, const Snapshot& before) {
   const bool typed = editor_.text() != before.text;
-  const bool changed = typed || editor_.selection() != before.selection ||
-                       editor_.preedit() != before.preedit ||
+  const bool edited = typed || editor_.selection() != before.selection;
+  const bool changed = edited || editor_.preedit() != before.preedit ||
                        editor_.preedit_cursor() != before.preedit_cursor;
   if (!SettleCaret(changed) && !changed) {
     return;
+  }
+  if (edited) {
+    ++revision_;
   }
   Changed(cause);
   if (focused_ && !keep_view_) {
@@ -253,6 +255,7 @@ void TextEditBase::FollowValue(const std::string& value) {
     // Undo must not bring back what the app has cleared.
     editor_.ForgetHistory();
   }
+  ++revision_;
   OnValueSet(answering_);
   Changed(TextChangeCause::kOther);
 }

@@ -132,6 +132,9 @@ struct AccessibleAction {
     kShowMenu,      // Opens the context menu, which may turn out to be empty.
     kMoveUp,        // Moves the row of a list that the node is for by one place.
     kMoveDown,
+    kCopyText,   // Puts `range` of the text on the clipboard.
+    kCutText,    // Likewise, and removes it from the text.
+    kPasteText,  // Focuses the text and puts the clipboard in at the start of `range`, a bit later.
   };
 
   Kind kind = Kind::kClick;

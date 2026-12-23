@@ -58,8 +58,7 @@ In no order.
 
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **Changes of a text are only told of the node with the focus**, and what is typed within 50 ms as one piece.
-- **Assistive technology cannot use the clipboard**: the `CopyText`, `CutText` and `PasteText` of AT-SPI do nothing. It
-  can still press the keys for it.
+- **Assistive technology can only use the clipboard while the window has the focus**, as Wayland gives it to no other.
 - **No colors or fonts of a text are told**, and scrolling to a part of a text only shows its node.
 - **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
 - **Every text in a row is part of its name**, also the initials in the avatars of the demo `inbox`. Neither a row nor a

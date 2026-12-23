@@ -254,8 +254,8 @@ class Widget {
   // Does what assistive technology asks of this widget, or of the item with the child at `child`:
   // what is not about the focus or scrolling. As a handler of input. Not called while Describe says
   // that the node is disabled, nor for kClick unless it says clickable, for kMoveUp and kMoveDown
-  // unless it says movable, for kSetSelection without an accessible_text(), or for kReplaceText and
-  // kSetText unless that is editable. Offsets may be past the end or inside a code point. Returns
+  // unless it says movable, for kSetSelection without an accessible_text(), or for the others about
+  // text unless that is editable. Offsets may be past the end or inside a code point. Returns
   // whether it was done.
   virtual bool OnAction(const AccessibleAction& /*action*/) { return false; }
   virtual bool OnItemAction(std::size_t /*child*/, const AccessibleAction& /*action*/) {

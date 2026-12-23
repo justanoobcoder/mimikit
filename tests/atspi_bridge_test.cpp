@@ -647,10 +647,22 @@ TEST_CASE("text is edited in characters") {
   CHECK(app.source.text.text == "đTiếng");
   CHECK(ReadBool(app.Edit("SetTextContents", "s", "Xin chào")));
   CHECK(app.source.text.text == "Xin chào");
-  CHECK_FALSE(ReadBool(app.Edit("CutText", "ii", 0, 1)));
-  CHECK_FALSE(ReadBool(app.Edit("PasteText", "i", 0)));
-  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "CopyText", "ii", 0, 1) ==
-        "org.freedesktop.DBus.Error.NotSupported");
+}
+
+TEST_CASE("the clipboard is used in characters") {
+  using Kind = AccessibleAction::Kind;
+  TextApp app("Tiếng Việt");
+  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "CopyText", "ii", 0, 5) == "none");
+  CHECK(ReadBool(app.Edit("CutText", "ii", 6, -1)));
+  CHECK(ReadBool(app.Edit("PasteText", "i", 6)));
+  CHECK(app.ErrorOf(TextApp::kPath, TextApp::kEditableText, "PasteText", "i", 99) != "none");
+  REQUIRE(app.source.performed.size() == 3);
+  CHECK(app.source.performed[0].second.kind == Kind::kCopyText);
+  CHECK(app.source.performed[0].second.range == TextRange{.begin = 0, .end = 7});
+  CHECK(app.source.performed[1].second.kind == Kind::kCutText);
+  CHECK(app.source.performed[1].second.range == TextRange{.begin = 8, .end = 14});
+  CHECK(app.source.performed[2].second.kind == Kind::kPasteText);
+  CHECK(app.source.performed[2].second.range == TextRange{.begin = 8, .end = 8});
 }
 
 TEST_CASE("bad offsets get an error") {

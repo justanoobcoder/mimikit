@@ -103,21 +103,44 @@ void TextEditBase::Describe(AccessibleNode& node) const {
 
 bool TextEditBase::OnAction(const AccessibleAction& action) {
   using Kind = AccessibleAction::Kind;
-  if (action.kind != Kind::kSetSelection && action.kind != Kind::kReplaceText &&
-      action.kind != Kind::kSetText) {
-    return false;
+  if (action.kind == Kind::kCopyText || action.kind == Kind::kCutText) {
+    const size_t begin = FloorCodePoint(text(), action.range.begin);
+    const size_t end = FloorCodePoint(text(), action.range.end);
+    if (begin >= end) {
+      return false;
+    }
+    SetClipboard(ClipboardKind::kClipboard, text().substr(begin, end - begin));
+  } else if (action.kind == Kind::kPasteText) {
+    TakeFocus();  // Only what has the focus gets the answer.
   }
   // The editor ends a composition itself, as it knows where the offsets are then.
-  Apply(TextChangeCause::kOther, [this, &action] {
-    if (action.kind == Kind::kSetSelection) {
-      editor_.Select(action.selection);
-    } else if (action.kind == Kind::kReplaceText) {
-      editor_.ReplaceRange(action.range, action.text);
-    } else {
-      editor_.ReplaceAll(action.text);
+  const auto edit = [this, &action] {
+    switch (action.kind) {
+      case Kind::kCopyText:
+        return true;
+      case Kind::kSetSelection:
+        editor_.Select(action.selection);
+        return true;
+      case Kind::kPasteText:
+        editor_.Select({.cursor = action.range.begin, .anchor = action.range.begin});
+        return true;
+      case Kind::kReplaceText:
+      case Kind::kCutText:
+        editor_.ReplaceRange(action.range, action.text);
+        return true;
+      case Kind::kSetText:
+        editor_.ReplaceAll(action.text);
+        return true;
+      default:
+        return false;
     }
-  });
-  return true;
+  };
+  bool done = false;
+  Apply(TextChangeCause::kOther, [&done, &edit] { done = edit(); });
+  if (action.kind == Kind::kPasteText) {
+    RequestPaste(ClipboardKind::kClipboard);
+  }
+  return done;
 }
 
 void TextEditBase::StartDrag(const PointerEvent& press) {

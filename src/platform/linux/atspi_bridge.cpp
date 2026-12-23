@@ -915,9 +915,34 @@ struct AtspiBridge::Handlers {
     return range ? Replace(call, data, target, *range, "") : NoSuchText(error);
   }
 
-  // The only one that cannot answer that it did nothing.
-  static int CopyText(sd_bus_message* /*call*/, void* /*data*/, sd_bus_error* error) {
-    return sd_bus_error_set(error, SD_BUS_ERROR_NOT_SUPPORTED, "the clipboard cannot be used");
+  // The window system may still refuse an app that the user is not using.
+  static int CopyText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<TextRange> range = ReadRange(call, TextOf(target).text);
+    if (!range) {
+      return NoSuchText(error);
+    }
+    // It has no answer that tells whether anything was copied.
+    Bridge(data).Perform(target, {.kind = AccessibleAction::Kind::kCopyText, .range = *range});
+    return sd_bus_reply_method_return(call, "");
+  }
+
+  static int CutText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<TextRange> range = ReadRange(call, TextOf(target).text);
+    return range ? ReplyBool(call,
+                             Bridge(data).Perform(
+                               target, {.kind = AccessibleAction::Kind::kCutText, .range = *range}))
+                 : NoSuchText(error);
+  }
+
+  static int PasteText(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<size_t> offset = ReadOffset(call, TextOf(target).text);
+    return offset ? ReplyBool(call, Bridge(data).Perform(
+                                      target, {.kind = AccessibleAction::Kind::kPasteText,
+                                               .range = {.begin = *offset, .end = *offset}}))
+                  : NoSuchText(error);
   }
 
   // Clients ask every application for its cache, and do without one after this error only: another
@@ -1069,9 +1094,9 @@ const sd_bus_vtable AtspiBridge::Handlers::kEditableTextTable[] = {
   SD_BUS_METHOD("SetTextContents", "s", "b", &SetText, 0),
   SD_BUS_METHOD("InsertText", "isi", "b", &InsertText, 0),
   SD_BUS_METHOD("CopyText", "ii", "", &CopyText, 0),
-  SD_BUS_METHOD("CutText", "ii", "b", &Refuse, 0),
+  SD_BUS_METHOD("CutText", "ii", "b", &CutText, 0),
   SD_BUS_METHOD("DeleteText", "ii", "b", &DeleteText, 0),
-  SD_BUS_METHOD("PasteText", "i", "b", &Refuse, 0),
+  SD_BUS_METHOD("PasteText", "i", "b", &PasteText, 0),
   SD_BUS_VTABLE_END,
 };
 

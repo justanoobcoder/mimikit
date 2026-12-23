@@ -1180,6 +1180,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     case Kind::kSetSelection:
     case Kind::kReplaceText:
     case Kind::kSetText:
+    case Kind::kCopyText:
+    case Kind::kCutText:
+    case Kind::kPasteText:
       edits_text = node.has_text && (action.kind == Kind::kSetSelection || node.states.editable);
       if (!edits_text) {
         return false;

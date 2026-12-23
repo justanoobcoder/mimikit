@@ -700,6 +700,32 @@ TEST_CASE("assistive technology edits as the user does, in one step") {
   CHECK(value.get() == "một hai");
 }
 
+TEST_CASE("assistive technology copies, cuts and pastes") {
+  const Signal<std::string> value("một hai");
+  TestWindow window(Column({}, Button({.label = "a"}), TextField({.value = value}),
+                           TextField({.value = Signal<std::string>("secret"), .password = true})));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  const AccessibleTree tree = window.root.GetAccessibleTree();
+  const AccessibleNode& field = tree.nodes[2];
+  const auto use = [&window](const AccessibleNode& node, Kind kind, TextRange range) {
+    return window.root.Perform(node.id, {.kind = kind, .range = range});
+  };
+  CHECK(use(field, Kind::kCopyText, {.begin = 0, .end = 5}));
+  CHECK(window.host.clipboard == "một");
+  CHECK(!use(field, Kind::kCutText, {.begin = 3, .end = 3}));
+  CHECK(window.host.clipboard == "một");
+  CHECK(use(field, Kind::kCutText, {.begin = 5, .end = 99}));
+  CHECK(window.host.clipboard == " hai");
+  CHECK(value.get() == "một");
+  CHECK(use(field, Kind::kPasteText, {}));
+  CHECK(window.host.paste_requests == 1);
+  window.root.OnPaste("ba ");
+  CHECK(value.get() == "ba một");
+  CHECK(!use(tree.nodes[3], Kind::kCopyText, {.begin = 0, .end = 6}));
+  CHECK(window.host.clipboard == " hai");
+}
+
 TEST_CASE("the app may correct what assistive technology wrote, as part of the edit") {
   const Signal<std::string> value("a");
   const Effect upper([value] {

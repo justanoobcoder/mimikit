@@ -189,6 +189,9 @@ window and popup to the platform, and says after each paint and each change of t
 - A dialog is a node below the window. What it covers stays in the tree.
 - `Root::Perform` does what the user could do now: nothing to a disabled node, behind a dialog or, but for closing it,
   while a popup is open. `Widget::OnAction` and `OnItemAction` do the rest, by the way a click or a key takes.
+- `kSetSelection` and `kReplaceText` have offsets of the document as it was read, without a preedit. They end a
+  composition, which changes where those are, so the `TextEditor` does both at once. It is an edit like any other: one
+  undo step, told to the app by the `value` and to the input method as made by somebody else.
 - An action is no input, so a popup that it opens is asked for with the last press of a key or button. If the
   window system refuses it, it is closed at once like any other.
 - **The text of a `TextField`, `TextArea` or `Text`** can be read letter by letter, by the `WidgetText` that the widget is.

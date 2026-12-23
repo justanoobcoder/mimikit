@@ -595,6 +595,126 @@ TEST_CASE("a click by assistive technology does what one of the user does, in a 
   CHECK(clicks.Peek() == 4);
 }
 
+bool SelectText(TestWindow& window, const AccessibleNode& node, TextSelection selection) {
+  return window.root.Perform(
+    node.id, {.kind = AccessibleAction::Kind::kSetSelection, .selection = selection});
+}
+
+bool ReplaceText(TestWindow& window, const AccessibleNode& node, TextRange range,
+                 const std::string& text) {
+  return window.root.Perform(
+    node.id, {.kind = AccessibleAction::Kind::kReplaceText, .range = range, .text = text});
+}
+
+TEST_CASE("assistive technology selects in fields and in selectable text") {
+  TestWindow window(Column({}, TextField({.value = Signal<std::string>("một hai")}),
+                           Text("ba bốn", {.selectable = true}), Text("năm")));
+  window.Paint();
+  const AccessibleNode field = Get(window, Role::kTextField);
+  // Without the focus too. An offset inside a letter goes to its start.
+  CHECK(SelectText(window, field, {.cursor = 2, .anchor = 99}));
+  CHECK(window.root.GetAccessibleText(field.id)->selection ==
+        TextSelection{.cursor = 1, .anchor = 9});
+  const AccessibleNode text = Get(window, Role::kText, "ba bốn");
+  window.Paint();
+  window.host.invalidations = 0;
+  CHECK(SelectText(window, text, {.cursor = 2, .anchor = 0}));
+  CHECK(window.host.invalidations > 0);
+  CHECK(window.root.GetAccessibleText(text.id)->selection ==
+        TextSelection{.cursor = 2, .anchor = 0});
+  CHECK(!ReplaceText(window, text, {.begin = 0, .end = 2}, "x"));
+  const AccessibleNode plain = Get(window, Role::kText, "năm");
+  CHECK(!SelectText(window, plain, {.cursor = 1}));
+  CHECK(!ReplaceText(window, plain, {}, "x"));
+}
+
+TEST_CASE("assistive technology edits as the user does, in one step") {
+  const Signal<std::string> value("một hai");
+  const Signal<bool> disabled(false);
+  TestWindow window(TextField({.value = value, .disabled = disabled}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Press(window, 150, 15);
+  Release(window, 150, 15);
+  const AccessibleNode field = Get(window, Role::kTextField);
+  window.host.changes.clear();
+  CHECK(ReplaceText(window, field, {.begin = 0, .end = 5}, "a\nb"));
+  CHECK(value.get() == "a b hai");
+  CHECK(window.host.changes == std::vector{TextChangeCause::kOther});
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.get() == "một hai");
+  disabled.set(true);
+  CHECK(!ReplaceText(window, field, {.begin = 0, .end = 1}, "x"));
+  CHECK(!SelectText(window, field, {}));
+  CHECK(value.get() == "một hai");
+}
+
+TEST_CASE("the app may correct what assistive technology wrote, as part of the edit") {
+  const Signal<std::string> value("a");
+  const Effect upper([value] {
+    if (value.get() == "b") {
+      value.set("B");
+    }
+  });
+  TestWindow window(TextField({.value = value}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  CHECK(ReplaceText(window, Get(window, Role::kTextField), {.begin = 0, .end = 1}, "b"));
+  CHECK(value.get() == "B");
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.get() == "a");
+}
+
+TEST_CASE("the text of a password is neither selected nor written by assistive technology") {
+  const Signal<std::string> secret("hunter2");
+  TestWindow window(TextField({.value = secret, .password = true}));
+  window.Paint();
+  const AccessibleNode field = Get(window, Role::kTextField);
+  CHECK(!SelectText(window, field, {.cursor = 1}));
+  CHECK(!ReplaceText(window, field, {.begin = 0, .end = 7}, "x"));
+  CHECK(secret.get() == "hunter2");
+}
+
+TEST_CASE("a text replaced in the middle of a composition ends it, and a late done does no harm") {
+  const Signal<std::string> value("xin bạn");
+  TestWindow window(TextField({.value = value}));
+  window.Paint();
+  window.root.OnFocusChange(true);
+  Press(window, 150, 15);
+  Release(window, 150, 15);
+  const AccessibleNode field = Get(window, Role::kTextField);
+  REQUIRE(SelectText(window, field, {.cursor = 4, .anchor = 4}));
+  window.root.OnTextInput({.preedit = "chà", .preedit_cursor = TextRange{.begin = 4, .end = 4}});
+  window.host.changes.clear();
+  // "bạn", by its offsets without the preedit.
+  REQUIRE(ReplaceText(window, field, {.begin = 4, .end = 9}, "em"));
+  CHECK(value.get() == "xin chàem");
+  // At once, as the input method has to be reset.
+  CHECK(window.host.changes == std::vector{TextChangeCause::kOther});
+  REQUIRE(window.host.text_input != nullptr);
+  CHECK(window.host.text_input->text() == "xin chàem");
+  // What the input method sent before it knew: the next letter of the word.
+  SUBCASE("a preedit") {
+    window.root.OnTextInput({.preedit = "chào"});
+    CHECK(value.get() == "xin chàem");
+    window.root.OnTextInput({});
+    CHECK(value.get() == "xin chàem");
+  }
+  SUBCASE("a commit") {
+    const size_t cursor = window.host.text_input->selection().cursor;
+    window.root.OnTextInput({.commit = "o"});
+    CHECK(value.get() == std::string("xin chàem").insert(cursor, "o"));
+    Down(window, Key::kZ, {.control = true});
+  }
+  SUBCASE("nothing") { window.root.OnTextInput({}); }
+  CHECK(value.get() == "xin chàem");
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.get() == "xin chàbạn");
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.get() == "xin bạn");
+}
+
 TEST_CASE("an id that names no node is refused") {
   TestWindow window(Column({}, Button({.label = "a"})));
   window.Paint();

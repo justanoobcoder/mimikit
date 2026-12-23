@@ -242,6 +242,32 @@ void TextEditor::Paste(std::string_view text) {
   Replace(range, clean, {.cursor = caret, .anchor = caret}, Kind::kAlone);
 }
 
+void TextEditor::ReplaceRange(TextRange range, std::string_view text) {
+  const size_t cursor = selection_.cursor;
+  const size_t composed = preedit_.size();
+  range = {.begin = FloorCodePoint(text_, std::min(range.begin, range.end)),
+           .end = FloorCodePoint(text_, std::max(range.begin, range.end))};
+  const bool whole = range.begin == 0 && range.end == text_.size() && !text_.empty();
+  if (whole || (range.begin < cursor && cursor < range.end)) {
+    preedit_.clear();
+    preedit_cursor_.reset();
+  } else if (FinishPreedit() && range.begin >= cursor) {
+    range = {.begin = range.begin + composed, .end = range.end + composed};
+  }
+  const std::string clean = Clean(text, lines_);
+  if (clean == Part(text_, range)) {
+    return;
+  }
+  const auto moved = [&](size_t offset) {
+    if (offset >= range.end) {
+      return offset - range.end + range.begin + clean.size();
+    }
+    return offset > range.begin ? range.begin + clean.size() : offset;
+  };
+  Replace(range, clean, {.cursor = moved(selection_.cursor), .anchor = moved(selection_.anchor)},
+          Kind::kAlone);
+}
+
 void TextEditor::Delete(CaretMotion motion) {
   FinishPreedit();
   TextRange range = selected_range();
@@ -355,6 +381,20 @@ void TextEditor::MoveTo(size_t offset, bool extend) {
   const size_t caret = FloorGrapheme(text_, offset);
   selection_ = {.cursor = caret, .anchor = extend ? selection_.anchor : caret};
   joinable_ = false;
+}
+
+void TextEditor::Select(TextSelection selection) {
+  const size_t cursor = selection_.cursor;
+  const size_t composed = preedit_.size();
+  const size_t size = text_.size();
+  FinishPreedit();
+  // The place of the cursor is after the preedit, where the user sees it.
+  const auto place = [&](size_t offset) {
+    offset = std::min(offset, size);
+    return offset >= cursor ? offset + composed : offset;
+  };
+  MoveTo(place(selection.anchor), false);
+  MoveTo(place(selection.cursor), true);
 }
 
 void TextEditor::SelectWords(size_t from, size_t to) {

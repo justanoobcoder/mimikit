@@ -1100,6 +1100,7 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     DismissPopup();
     return true;
   }
+  bool edits_text = false;
   switch (action.kind) {
     case Kind::kFocus:
       if (!node.states.focusable) {
@@ -1120,10 +1121,18 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     case Kind::kSetValue:
     case Kind::kSelect:
       break;
+    case Kind::kSetSelection:
+    case Kind::kReplaceText:
+      edits_text = node.has_text && (action.kind == Kind::kSetSelection || node.states.editable);
+      if (!edits_text) {
+        return false;
+      }
+      break;
     default:
       return false;
   }
-  if (focused_ != nullptr) {
+  // Not the text that the action is for: its offsets are from before a composition ends.
+  if (focused_ != nullptr && (!edits_text || focused_ != widget)) {
     focused_->FinishEdit();  // As for a shortcut: the app may read the text now.
   }
   return list != nullptr ? list->OnItemAction(child, action) : widget->OnAction(action);

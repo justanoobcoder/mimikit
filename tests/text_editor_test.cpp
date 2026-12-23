@@ -663,5 +663,72 @@ TEST_CASE("Indenting makes the preedit part of the text first") {
   CHECK(editor.preedit().empty());
 }
 
+TEST_CASE("Replacing a range is a step of its own and moves the selection along") {
+  TextEditor editor("một hai ba");
+  const size_t hai = std::string("một ").size();
+  editor.MoveTo(1, false);
+  editor.MoveTo(editor.text().size(), true);
+  editor.ReplaceRange({.begin = hai, .end = hai + 3}, "2\n2");
+  CHECK(editor.text() == "một 2 2 ba");
+  CHECK(editor.selection() == TextSelection{.cursor = editor.text().size(), .anchor = 1});
+  editor.Insert("!");
+  CHECK(editor.Undo());
+  CHECK(editor.Undo());
+  CHECK(editor.text() == "một hai ba");
+  CHECK_FALSE(editor.CanUndo());
+  // Cut to the text and to code points: "ộ" has the bytes 1 to 4.
+  editor.ReplaceRange({.begin = 99, .end = 3}, "");
+  CHECK(editor.text() == "m");
+  editor.ReplaceRange({.begin = 0, .end = 1}, "m");
+  CHECK(editor.Undo());
+  CHECK_FALSE(editor.CanUndo());
+}
+
+TEST_CASE("A range to replace is one of the document before the preedit became part of it") {
+  TextEditor editor("ab cd");
+  editor.MoveTo(3, false);
+  editor.ApplyEdit({.preedit = "chà"});
+  SUBCASE("before it") {
+    editor.ReplaceRange({.begin = 0, .end = 2}, "x");
+    CHECK(editor.text() == "x chàcd");
+    CHECK(editor.selection() == TextSelection{.cursor = 6, .anchor = 6});
+    CHECK(editor.Undo());
+    CHECK(editor.text() == "ab chàcd");
+  }
+  SUBCASE("after it") {
+    editor.ReplaceRange({.begin = 3, .end = 5}, "x");
+    CHECK(editor.text() == "ab chàx");
+  }
+  SUBCASE("at the cursor") {
+    editor.ReplaceRange({.begin = 3, .end = 3}, "x");
+    CHECK(editor.text() == "ab chàxcd");
+    CHECK(editor.selection() == TextSelection{.cursor = 8, .anchor = 8});
+  }
+  SUBCASE("around it, which takes it away") {
+    editor.ReplaceRange({.begin = 1, .end = 4}, "x");
+    CHECK(editor.text() == "axd");
+  }
+  SUBCASE("all, also with the preedit at an end") {
+    editor.ApplyEdit({});
+    editor.MoveTo(5, false);
+    editor.ApplyEdit({.preedit = "chà"});
+    editor.ReplaceRange({.begin = 0, .end = 5}, "x");
+    CHECK(editor.text() == "x");
+  }
+  CHECK(editor.preedit().empty());
+}
+
+TEST_CASE("A selection is set as offsets of the document before the preedit became part of it") {
+  TextEditor editor("ab cd");
+  editor.MoveTo(3, false);
+  editor.ApplyEdit({.preedit = "chà"});
+  editor.Select({.cursor = 99, .anchor = 1});
+  CHECK(editor.text() == "ab chàcd");
+  CHECK(editor.selection() == TextSelection{.cursor = 9, .anchor = 1});
+  editor.ApplyEdit({});
+  editor.Select({.cursor = 2, .anchor = 6});  // 6 is inside "à".
+  CHECK(editor.selection() == TextSelection{.cursor = 2, .anchor = 5});
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -36,8 +36,8 @@ enum class LineMode : uint8_t {
 // characters left out, and invalid bytes replaced by U+FFFD. A line break, "\r\n" counting as one,
 // becomes '\n', or a space in a document of one line. A preedit is always one line.
 //
-// Every function but ApplyEdit and SetText first ends a composition by making the preedit part of
-// the document, where the user sees it.
+// Every function but ApplyEdit, SetText and AmendText first ends a composition by making the
+// preedit part of the document, where the user sees it. ReplaceRange may drop it instead.
 class TextEditor {
  public:
   TextEditor() = default;
@@ -72,6 +72,12 @@ class TextEditor {
   void Insert(std::string_view text);
   // Puts `text` over the selection as an undo step of its own.
   void Paste(std::string_view text);
+  // Puts `text` in the place of `range` as an undo step of its own, for a tool that has read the
+  // document. The range is one of the document before a composition ends. A preedit inside it goes
+  // too, as one beside a range that covers the whole document does. What is selected stays
+  // selected, but a cursor in the range or at its end goes to the end of `text`. The range is cut
+  // to the document and to code points.
+  void ReplaceRange(TextRange range, std::string_view text);
   // Deletes the selection or, without one, up to where `motion` leads.
   void Delete(CaretMotion motion);
 
@@ -88,6 +94,9 @@ class TextEditor {
   void Move(CaretMotion motion, bool extend);
   // Moves the caret to the grapheme boundary at or before `offset`.
   void MoveTo(size_t offset, bool extend);
+  // Selects what was at `selection` before this ended a composition, cut to the document and to
+  // grapheme boundaries.
+  void Select(TextSelection selection);
   // Select from the word, or what is between two words, or from the paragraph without the '\n'
   // that ends it, that contains `from`, all of it, to the caret position `to`, before or after it,
   // and up to the end of what is there. The caret goes to that side. With both the same, that is

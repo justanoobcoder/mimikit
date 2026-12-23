@@ -322,6 +322,15 @@ class SelectableText final : public TextBase<MenuOwner> {
     return true;
   }
 
+  bool OnAction(const AccessibleAction& action) override {
+    if (action.kind != AccessibleAction::Kind::kSetSelection) {
+      return false;
+    }
+    editor_.Select(action.selection);
+    RequestPaint();
+    return true;
+  }
+
   void OnFocusChange(bool focused, bool /*ring*/) override {
     if (focused != focused_) {
       focused_ = focused;

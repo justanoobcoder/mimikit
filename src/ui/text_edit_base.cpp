@@ -101,6 +101,18 @@ void TextEditBase::Describe(AccessibleNode& node) const {
   node.states.password = password();
 }
 
+bool TextEditBase::OnAction(const AccessibleAction& action) {
+  const bool replaces = action.kind == AccessibleAction::Kind::kReplaceText;
+  if (!replaces && action.kind != AccessibleAction::Kind::kSetSelection) {
+    return false;
+  }
+  // The editor ends a composition itself, as it knows where the offsets are then.
+  Apply(TextChangeCause::kOther, [this, &action, replaces] {
+    replaces ? editor_.ReplaceRange(action.range, action.text) : editor_.Select(action.selection);
+  });
+  return true;
+}
+
 void TextEditBase::StartDrag(const PointerEvent& press) {
   dragging_ = true;
   unit_drag_.reset();

@@ -51,6 +51,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void OnPaste(std::string_view text) override;
   void Describe(AccessibleNode& node) const override;
   const WidgetText* accessible_text() const override { return password() ? nullptr : this; }
+  bool OnAction(const AccessibleAction& action) override;
 
  protected:
   // A text that the app gives, such as a placeholder, shaped when it is painted.

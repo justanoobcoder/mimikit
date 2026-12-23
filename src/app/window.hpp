@@ -9,6 +9,7 @@
 #include "app/render_thread.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/platform.hpp"
@@ -80,6 +81,10 @@ class Window final : public WindowDelegate {
   void TextInputChanged(TextChangeCause cause);
   void SetClipboard(std::string text);
   void RequestPaste();
+
+  // Shows a file dialog over this window; see Platform::ShowFileDialog.
+  void ShowFileDialog(const FileDialogOptions& options,
+                      std::move_only_function<void(FileResult)> done);
 
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;

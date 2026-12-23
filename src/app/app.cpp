@@ -46,6 +46,16 @@ void App::Quit() { core_->Quit(); }
 
 void App::Post(std::move_only_function<void()> task) { core_->Post(std::move(task)); }
 
+void App::OpenFile(OpenFileOptions options, std::move_only_function<void(FileResult)> done) {
+  core_->ShowFileDialog({.title = std::move(options.title)}, std::move(done));
+}
+
+void App::SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done) {
+  core_->ShowFileDialog(
+    {.save = true, .title = std::move(options.title), .name = std::move(options.name)},
+    std::move(done));
+}
+
 void App::SpawnJob(std::unique_ptr<detail::Job> job) { core_->Spawn(std::move(job)); }
 
 }  // namespace mimikit

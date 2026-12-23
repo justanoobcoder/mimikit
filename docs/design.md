@@ -27,6 +27,7 @@ Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, them
 | Fonts lookup | fontconfig, inside the Linux backend | Each platform has its own font database |
 | Key layouts | libxkbcommon, inside the Wayland backend | Wayland sends key codes and an XKB keymap |
 | Light or dark | The desktop portal, over sd-bus from libsystemd, inside the Linux backend | The portal is what desktops share. sd-bus is small, and runs from our `poll` loop; libdbus is harder to use right, and GDBus needs GLib |
+| File dialogs | The FileChooser of the desktop portal, over the same sd-bus | The dialog is the one the user knows from other apps, also works in a sandbox, and adds no dependency |
 | First frame | Waits up to 100 ms for the portal's answer | A window that starts light and turns dark flashes. A running portal answers within milliseconds; one that does not must not keep the window away |
 | Layout | Own row/column/stack flex | Yoga is not in nixpkgs, and v1 needs a small subset |
 | Shaders | GLSL compiled to SPIR-V by glslang at build time, embedded | No shader compiler at run time |

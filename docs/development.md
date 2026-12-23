@@ -16,7 +16,7 @@ an abort checks what happens instead there, under `#ifdef NDEBUG`.
 | Test | Covers |
 |---|---|
 | `unit` | Geometry, scaling, the task queue, grapheme and word boundaries, folding for a search and type-ahead, font lookup, shaping, text layout, text editing and undo, image decoding, the text-input state machine, glyph rasterizing and packing, `Window`, `RenderThread` and `AppCore` on a fake platform and renderer, signals, props, widgets, layout, focus, `If` and `For`, scrolling, long lists, dialogs, checkboxes, switches, selects, popups, context menus, text fields and background jobs |
-| `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor, and the color scheme against a fake portal on a bus of its own |
+| `wayland` | The Wayland backend against a small server in the test (`tests/fake_compositor.hpp`), never the running compositor, and the color scheme and the file dialogs against a fake portal on a bus of its own |
 | `vulkan_renderer` | Pixels drawn without a window, and golden images of text, controls and pictures, on lavapipe, with validation; any validation message fails the test |
 | `includes` | Which headers each module may include |
 
@@ -24,8 +24,9 @@ The dev shell and the Nix package set `MIMIKIT_TEST_ICD` to lavapipe's driver fi
 everywhere. Without it the tests use the GPU. They also set `MIMIKIT_TEST_FONTS` to a directory with the fixed fonts the
 text tests use, never the installed ones.
 
-The color scheme tests (`tests/color_scheme_test.cpp`) start a `dbus-daemon` of their own in a temporary directory and
-point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it nowhere, so none reaches the session bus.
+The tests of the color scheme and the file dialogs (`tests/private_bus.hpp`) start a `dbus-daemon` of their own in a
+temporary directory and point `DBUS_SESSION_BUS_ADDRESS` at it. The other tests in `wayland` point it nowhere, so none
+reaches the session bus.
 
 ### Golden images
 

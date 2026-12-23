@@ -164,6 +164,42 @@ TEST_CASE("a click reaches the widget, and its effects run before the dispatch e
   CHECK(seen == 2);
 }
 
+TEST_CASE("a file dialog belongs to the window that had the focus last, and answers in a batch") {
+  Fixture f;
+  f.Open();
+  f.Open();
+  const auto show = [&f](std::move_only_function<void(FileResult)> done) {
+    f.app->ShowFileDialog({.save = true, .title = "Save", .name = "a"}, std::move(done));
+  };
+  show([](const FileResult& /*result*/) {});
+  CHECK(f.platform->file_dialogs[0].parent == nullptr);
+  CHECK(f.platform->file_dialogs[0].options.save);
+  CHECK(f.platform->file_dialogs[0].options.name == "a");
+
+  f.platform->delegate(1).OnFocusChange(true);
+  f.platform->delegate(1).OnFocusChange(false);
+  const Signal<int> value(0);
+  int runs = 0;
+  const Effect effect([&runs, value] {
+    static_cast<void>(value.get());
+    ++runs;
+  });
+  show([value](const FileResult& result) {
+    REQUIRE(result);
+    CHECK(*result == "/a");
+    value.set(1);
+    value.set(2);
+  });
+  CHECK(f.platform->file_dialogs[1].parent == f.platform->window(1));
+  f.platform->file_dialogs[1].done("/a");
+  CHECK(runs == 2);
+
+  f.platform->delegate(1).OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  show([](const FileResult& /*result*/) {});
+  CHECK(f.platform->file_dialogs[2].parent == nullptr);
+}
+
 TEST_CASE("the shape a widget wants for the pointer reaches its window") {
   Log log;
   const Fixture f;

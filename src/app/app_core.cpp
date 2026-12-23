@@ -185,6 +185,19 @@ void AppCore::Post(std::move_only_function<void()> task) {
   });
 }
 
+void AppCore::ShowFileDialog(const FileDialogOptions& options,
+                             std::move_only_function<void(FileResult)> done) {
+  auto in_batch = [done = std::move(done)](FileResult result) mutable {
+    const Batch batch;
+    done(std::move(result));
+  };
+  if (const auto it = windows_.find(focused_); it != windows_.end()) {
+    it->second.window->ShowFileDialog(options, std::move(in_batch));
+  } else {
+    platform_->ShowFileDialog(nullptr, options, std::move(in_batch));
+  }
+}
+
 WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // A window calls these only while it is in the list. Each one that can reach code of the app runs
   // in a Batch.
@@ -215,7 +228,12 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         (popup != nullptr ? *popup : windows_.find(id)->second).root->OnKey(event);
       },
     .on_focus_change =
-      [this, id](bool focused) { windows_.find(id)->second.root->OnFocusChange(focused); },
+      [this, id](bool focused) {
+        if (focused) {
+          focused_ = id;
+        }
+        windows_.find(id)->second.root->OnFocusChange(focused);
+      },
     .on_text_input =
       [this, id](const TextInputEdit& edit) { windows_.find(id)->second.root->OnTextInput(edit); },
     .on_text_input_lost = [this, id] { windows_.find(id)->second.root->OnTextInputLost(); },

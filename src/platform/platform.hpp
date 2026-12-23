@@ -9,6 +9,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "renderer/renderer.hpp"
@@ -28,6 +29,12 @@ struct PlatformWindowOptions {
 struct PopupOptions {
   Rect anchor{};  // In the parent's window coordinates, and within it.
   Size size{};    // Wanted; `OnConfigure` tells what it is.
+};
+
+struct FileDialogOptions {
+  bool save = false;  // For a new file, or one to replace, instead of one that exists.
+  std::string title{};
+  std::string name{};  // Suggested for a file to save.
 };
 
 struct WindowMetrics {
@@ -142,6 +149,12 @@ class Platform {
   // So that no window starts in the wrong colors, a first `OnConfigure` may wait for the first
   // answer, but only for a moment.
   virtual void WatchColorScheme(std::function<void(bool dark)> handler) = 0;
+
+  // Shows the file dialog of the system, over `parent` if it is not null, which may be destroyed
+  // meanwhile. Never waits: `done` is called in a later event, once. It is destroyed without that
+  // with the platform, which also closes the dialog.
+  virtual void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
+                              std::move_only_function<void(FileResult)> done) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;

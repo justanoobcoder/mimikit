@@ -150,6 +150,22 @@ struct WindowOptions {
   std::vector<WindowShortcut> shortcuts{};
 };
 
+// What the user chose in a file dialog: the absolute path of a file, std::nullopt if the dialog was
+// cancelled, or why there was none.
+using FileResult = std::expected<std::optional<std::string>, Error>;
+
+struct OpenFileOptions {
+  // Of the dialog. Without it, the system chooses one.
+  std::string title{};
+};
+
+struct SaveFileOptions {
+  // As for OpenFileOptions.
+  std::string title{};
+  // Suggested to the user as the name of the file, without a directory.
+  std::string name{};
+};
+
 // An application and its windows. The thread that creates it is the UI thread: it must be the main
 // thread, and apart from Post only it may use the App, its signals and its Elements. A moved-from
 // App may only be assigned to or destroyed.
@@ -216,6 +232,25 @@ class App {
     SpawnJob(std::make_unique<detail::FunctionJob<std::decay_t<Work>, std::decay_t<Done>>>(
       std::forward<Work>(work), std::forward<Done>(done)));
   }
+
+  // Shows the file dialog of the system, to choose a file that exists, over the window that had the
+  // keyboard focus last. Returns at once: `done` is called with the result later, once, on the UI
+  // thread and while Run runs. The windows can be used meanwhile, so disable what must not open a
+  // second dialog. A failure, such as a system without file dialogs, only goes to `done`. The
+  // dialog does not keep Run from returning, and closes with the App.
+  //
+  // Read the file in a job of Spawn, so that a slow disk does not hold up the windows:
+  //
+  //   app.OpenFile({.title = "Import"}, [&app](const ui::FileResult& file) {
+  //     if (file && *file) {
+  //       app.Spawn([path = **file] { return Read(path); }, [](Settings settings) { ... });
+  //     }
+  //   });
+  void OpenFile(OpenFileOptions options, std::move_only_function<void(FileResult)> done);
+
+  // As OpenFile, to choose where to save a file. It creates none. It may name a file that exists,
+  // which the dialog usually has asked about: writing replaces it.
+  void SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done);
 
  private:
   explicit App(std::unique_ptr<AppCore> core);

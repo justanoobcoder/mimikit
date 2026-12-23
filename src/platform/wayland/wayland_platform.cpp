@@ -24,6 +24,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
+#include "platform/linux/portal_file_chooser.hpp"
 #include "platform/linux/portal_settings.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
@@ -34,6 +35,7 @@
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
 namespace mimikit {
@@ -101,6 +103,8 @@ class WaylandPlatform final : public Platform {
   std::expected<std::unique_ptr<PlatformWindow>, Error> CreatePopup(
     PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) override;
   void WatchColorScheme(std::function<void(bool dark)> handler) override;
+  void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
+                      std::move_only_function<void(FileResult)> done) override;
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
@@ -116,6 +120,16 @@ class WaylandPlatform final : public Platform {
     xdg_wm_base_pong(wm_base, serial);
   }
 
+  // A file dialog that is open or about to be.
+  struct FileDialog {
+    static void HandleHandle(void* data, zxdg_exported_v2* exported, const char* handle);
+
+    FileDialogOptions options{};
+    std::move_only_function<void(FileResult)> done;
+    Proxy<zxdg_exported_v2> parent;              // Names the parent as long as it exists.
+    std::optional<PortalFileChooser> chooser{};  // Empty until the parent has its name.
+  };
+
   WindowGlobals window_globals();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
@@ -124,6 +138,10 @@ class WaylandPlatform final : public Platform {
 
   // Runs the tasks of `PostAt` whose time has come, but not those that they add.
   void RunTimers();
+
+  // Handles what came for the file dialogs, whose descriptors are the first of `fds`, and ends
+  // those that have a result.
+  void UpdateFileDialogs(std::span<const pollfd> fds);
 
   // Tells the handler of `WatchColorScheme` what is new, then lets the windows draw.
   void UpdateColorScheme();
@@ -137,6 +155,7 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_viewporter> viewporter_;
   Proxy<wp_fractional_scale_manager_v1> fractional_scale_manager_;
   Proxy<zxdg_decoration_manager_v1> decoration_manager_;
+  Proxy<zxdg_exporter_v2> exporter_;
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
   WaylandSeat seat_;
@@ -150,6 +169,8 @@ class WaylandPlatform final : public Platform {
   std::optional<bool> told_dark_;                // What `color_scheme_` was last told.
   // For the first answer, from the first turn of the event loop on, as only that reads answers.
   std::optional<WaylandSeat::Clock::time_point> scheme_deadline_;
+  // In the order they were asked for. By pointer, as the compositor calls them.
+  std::vector<std::unique_ptr<FileDialog>> file_dialogs_;
   std::vector<pollfd> fds_;  // Of the latest poll; kept to reuse its memory.
   bool quit_ = false;
 };
@@ -184,6 +205,8 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
          wp_fractional_scale_manager_v1_interface, 1);
   } else if (offered == zxdg_decoration_manager_v1_interface.name) {
     Bind(platform->decoration_manager_, registry, name, zxdg_decoration_manager_v1_interface, 1);
+  } else if (offered == zxdg_exporter_v2_interface.name) {
+    Bind(platform->exporter_, registry, name, zxdg_exporter_v2_interface, 1);
   } else if (offered == wp_cursor_shape_manager_v1_interface.name) {
     Bind(platform->cursor_shape_manager_, registry, name, wp_cursor_shape_manager_v1_interface, 1);
     platform->seat_.set_cursor_shape_manager(platform->cursor_shape_manager_.get());
@@ -270,6 +293,53 @@ void WaylandPlatform::UpdateColorScheme() {
   }
 }
 
+void WaylandPlatform::FileDialog::HandleHandle(void* data, zxdg_exported_v2* /*exported*/,
+                                               const char* handle) {
+  auto* dialog = static_cast<FileDialog*>(data);
+  dialog->chooser.emplace(dialog->options, std::string("wayland:") + handle);
+}
+
+void WaylandPlatform::ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
+                                     std::move_only_function<void(FileResult)> done) {
+  static constexpr zxdg_exported_v2_listener kListener = {.handle = &FileDialog::HandleHandle};
+  auto dialog = std::make_unique<FileDialog>(options, std::move(done));
+  if (parent != nullptr && exporter_) {
+    dialog->parent.reset(zxdg_exporter_v2_export_toplevel(
+      exporter_.get(), static_cast<wl_surface*>(parent->native_surface().surface)));
+  }
+  if (dialog->parent) {
+    zxdg_exported_v2_add_listener(dialog->parent.get(), &kListener, dialog.get());
+  } else {
+    dialog->chooser.emplace(options, "");
+  }
+  file_dialogs_.push_back(std::move(dialog));
+}
+
+void WaylandPlatform::UpdateFileDialogs(std::span<const pollfd> fds) {
+  // Others may have been added since the poll.
+  for (size_t i = 0; i < fds.size(); ++i) {
+    std::optional<PortalFileChooser>& chooser = file_dialogs_[i]->chooser;
+    if (!chooser) {
+      continue;
+    }
+    const auto due = chooser->deadline();
+    if (fds[i].revents != 0 || (due && *due <= WaylandSeat::Clock::now())) {
+      chooser->Process();
+    }
+  }
+  // Taken out first, as `done` may ask for another one.
+  const auto open = std::ranges::stable_partition(file_dialogs_, [](const auto& dialog) {
+    return !dialog->chooser || !dialog->chooser->result();
+  });
+  std::vector<std::unique_ptr<FileDialog>> closed(std::move_iterator(open.begin()),
+                                                  std::move_iterator(open.end()));
+  file_dialogs_.erase(open.begin(), open.end());
+  for (const auto& dialog : closed) {
+    dialog->done(std::move(*dialog->chooser->result()));
+    seat_.text_input().Flush();
+  }
+}
+
 void WaylandPlatform::RunTimers() {
   if (timers_.empty()) {
     return;
@@ -337,6 +407,11 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.push_back({.fd = wl_display_get_fd(display), .events = display_events, .revents = 0});
   fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
   fds_.push_back(portal_ ? portal_->poll_fd() : pollfd{.fd = -1, .events = 0, .revents = 0});
+  const size_t file_dialogs = file_dialogs_.size();
+  for (const auto& dialog : file_dialogs_) {
+    fds_.push_back(dialog->chooser ? dialog->chooser->poll_fd()
+                                   : pollfd{.fd = -1, .events = 0, .revents = 0});
+  }
   clipboard_.AddPollFds(fds_);
   std::optional<WaylandSeat::Clock::time_point> deadline = seat_.next_repeat();
   if (!timers_.empty()) {
@@ -344,6 +419,11 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   }
   if (portal_) {
     deadline = Earlier(deadline, portal_->deadline());
+  }
+  for (const auto& dialog : file_dialogs_) {
+    if (dialog->chooser) {
+      deadline = Earlier(deadline, dialog->chooser->deadline());
+    }
   }
   if (color_scheme_ && !told_dark_) {
     if (!scheme_deadline_) {
@@ -370,7 +450,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
-  clipboard_.HandlePoll(std::span(fds_).subspan(3));
+  clipboard_.HandlePoll(std::span(fds_).subspan(3 + file_dialogs));
   // What was pasted has changed the text field.
   seat_.text_input().Flush();
   if (portal_) {
@@ -380,6 +460,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     }
   }
   UpdateColorScheme();
+  UpdateFileDialogs(std::span(fds_).subspan(3, file_dialogs));
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
   RunTimers();

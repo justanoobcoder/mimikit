@@ -364,6 +364,24 @@ For a list of pages beside the content, `.row_style = ui::RowStyle::kSidebar` ma
 and a bar, and `ui::RowStyle::kRounded` with the corners alone. Put the list in a `Box` with the fill
 `ui::ThemeColor::kSidebar`.
 
+## Choosing files
+
+`App::OpenFile` and `App::SaveFile` show the file dialog of the desktop and return at once. The result comes later: a
+path, nothing if the user cancelled, or an error if the desktop has no file dialogs. Read and write the file in a job of
+`Spawn`, so that a slow disk does not hold up the window:
+
+```cpp
+app.SaveFile({.title = "Export settings", .name = "settings.json"}, [&app](const ui::FileResult& file) {
+  if (!file) {
+    std::cerr << file.error().message << '\n';
+  } else if (*file) {
+    app.Spawn([path = **file] { return Write(path); }, [](bool written) { ... });
+  }
+});
+```
+
+`SaveFile` creates no file. It may name one that exists; the dialog has then usually asked whether to replace it.
+
 ## Dialogs
 
 `Dialog` shows what its builder returns on a panel over the window while a signal is true. It takes no room where it

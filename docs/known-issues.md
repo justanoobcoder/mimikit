@@ -10,6 +10,14 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **Destroying the `App` waits for the running jobs while its windows stay on screen**, frozen, for the same reason. A
   thread cannot be stopped from outside, so a long job needs a flag of the app that ends it.
 
+## File dialogs
+
+- **One file at a time**: no choice of several, of a directory, or of file types, and the app cannot say in which
+  directory the dialog starts. The portal has all of these; no app has needed them yet.
+- **An open dialog cannot be closed by the app**, except by destroying the `App`.
+- **The windows can be used while a dialog is open**, unless the desktop prevents it, so an app that allows only one
+  dialog must see to it itself.
+
 ## Wayland
 
 - **No title bar without server-side decorations** (GNOME). mimikit only asks for server-side decorations; Umbriel

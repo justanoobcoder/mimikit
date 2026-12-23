@@ -10,6 +10,7 @@
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-foreign-unstable-v2-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 
 namespace mimikit {
@@ -71,6 +72,8 @@ struct ProxyDeleter {
   void operator()(zxdg_toplevel_decoration_v1* object) const {
     zxdg_toplevel_decoration_v1_destroy(object);
   }
+  void operator()(zxdg_exporter_v2* object) const { zxdg_exporter_v2_destroy(object); }
+  void operator()(zxdg_exported_v2* object) const { zxdg_exported_v2_destroy(object); }
   void operator()(wp_cursor_shape_manager_v1* object) const {
     wp_cursor_shape_manager_v1_destroy(object);
   }

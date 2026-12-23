@@ -97,6 +97,11 @@ class FakePlatform final : public Platform {
   void WatchColorScheme(std::function<void(bool dark)> handler) override {
     color_scheme = std::move(handler);
   }
+  // The test calls `done` itself.
+  void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
+                      std::move_only_function<void(FileResult)> done) override {
+    file_dialogs.push_back({.parent = parent, .options = options, .done = std::move(done)});
+  }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
   std::expected<void, Error> Run() override {
     ++runs;
@@ -139,6 +144,7 @@ class FakePlatform final : public Platform {
     posted_.wait(lock, [this] { return !tasks_.empty(); });
   }
 
+  PlatformWindow* window(size_t window) const { return made_.at(window); }
   // Of the windows in the order they were created, also the closed ones.
   WindowDelegate& delegate(size_t window) { return *delegates_.at(window); }
   WindowDelegate& delegate() { return *delegates_.back(); }
@@ -147,7 +153,14 @@ class FakePlatform final : public Platform {
   // The shapes that all windows were given.
   const std::vector<CursorShape>& cursors() const { return cursors_; }
 
+  struct FileDialog {
+    PlatformWindow* parent = nullptr;
+    FileDialogOptions options{};
+    std::move_only_function<void(FileResult)> done;
+  };
+
   std::vector<PopupOptions> popups;
+  std::vector<FileDialog> file_dialogs;
   std::vector<std::pair<std::chrono::steady_clock::time_point, std::move_only_function<void()>>>
     timers;
   std::function<void(bool dark)> color_scheme;  // Null until it was asked for.
@@ -165,12 +178,16 @@ class FakePlatform final : public Platform {
     }
     windows_.push_back(options);
     delegates_.push_back(delegate);
-    return std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_, std::move(name));
+    auto window =
+      std::make_unique<FakePlatformWindow>(&commits_, &cursors_, events_, std::move(name));
+    made_.push_back(window.get());
+    return window;
   }
 
   EventLog* events_;
   std::vector<PlatformWindowOptions> windows_;
   std::vector<WindowDelegate*> delegates_;
+  std::vector<PlatformWindow*> made_;
   bool quit_ = false;
   int commits_ = 0;
   std::vector<CursorShape> cursors_;

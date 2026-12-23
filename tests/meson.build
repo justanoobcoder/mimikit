@@ -75,6 +75,7 @@ wayland_tests = executable(
   'wayland_tests',
   'color_scheme_test.cpp',
   'fake_compositor.cpp',
+  'file_dialog_test.cpp',
   'test_main.cpp',
   'wayland_platform_test.cpp',
   wayland_server_sources,

@@ -44,6 +44,8 @@ class AppCore {
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);
+  void ShowFileDialog(const FileDialogOptions& options,
+                      std::move_only_function<void(FileResult)> done);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
 
  private:
@@ -107,6 +109,7 @@ class AppCore {
   bool quit_ = false;                // Quit was called since the last Run returned.
   bool last_window_closed_ = false;  // Since the platform's Run was entered.
   uint64_t last_window_id_ = 0;
+  uint64_t focused_ = 0;  // The window, not a popup, that last got the keyboard focus. 0 for none.
   // Of the one popup there can be, which is in `windows_` too, and of its window. 0 without one.
   uint64_t popup_ = 0;
   uint64_t popup_parent_ = 0;

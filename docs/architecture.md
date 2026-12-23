@@ -15,7 +15,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
 | `src/platform/wayland` | The Wayland backend | Wayland, xkbcommon and Linux input headers |
-| `src/platform/linux` | `FontconfigProvider`, `SessionBus`, `PortalSettings` | fontconfig and sd-bus headers |
+| `src/platform/linux` | `FontconfigProvider`, `SessionBus`, `PortalSettings`, `PortalFileChooser` | fontconfig and sd-bus headers |
 | `src/renderer` | `Renderer`, `RenderTarget`: a graphics API as an interface; the packer of the glyph atlas | |
 | `src/renderer/vulkan` | The Vulkan backend and its shaders | Vulkan headers |
 | `src/app` | `RenderThread` and `Window`, which connect the interfaces; `WorkerPool`; `App` and `AppCore` | |
@@ -75,7 +75,7 @@ of `Spawn`, which runs on a worker:
 | Code | Called from |
 |---|---|
 | The builder of a window | `OpenWindow`, untracked, before it creates the window |
-| A task given to `Post`, the `done` of `Spawn` | `Platform::Run` |
+| A task given to `Post`, the `done` of `Spawn`, `OpenFile` and `SaveFile` | `Platform::Run` |
 | `on_error` | Wherever the error is found: `OpenWindow`, a callback of a window, `Run` |
 | `on_warning` | `Platform::Run`, in a task that the render thread posted |
 | Effects and the functions of props | The end of the batch that changed what they read, or the call that made them |
@@ -413,6 +413,18 @@ is told first, then each waiting window hands its newest metrics to its delegate
 right colors. After 100 ms without an answer, from the first turn of the event loop on, the handler is told light, and
 a later answer is a change like any other. An unmapped window gets no input, so nothing else waits. Without a bus, or
 a portal on it, nothing waits either. Once the bus is lost, the last value stays.
+
+### File dialogs
+
+`App::OpenFile` and `SaveFile` pass the window that had the keyboard focus last to `Platform::ShowFileDialog`. The
+Wayland platform first has the compositor name that window (`zxdg_exporter_v2`), so that the desktop can put its dialog
+over it. Once the name arrives, or at once without a window or that protocol, a `PortalFileChooser` asks the FileChooser
+of the desktop portal, and the event loop drives it until it has a result.
+
+Each dialog has a connection to the session bus of its own, which only exists while it is open. The portal sends the
+`Response` to the caller alone, so any that arrives belongs to this dialog, and it can be waited for before the name of
+the request is known. Dropping the connection makes the portal close the dialog, which is how one goes with the `App`.
+The dialog also fails when the portal leaves the bus, as no answer would ever come.
 
 ## The life of a frame
 

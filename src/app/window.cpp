@@ -85,6 +85,11 @@ void Window::SetClipboard(std::string text) { platform_window_->SetClipboard(std
 
 void Window::RequestPaste() { platform_window_->RequestPaste(); }
 
+void Window::ShowFileDialog(const FileDialogOptions& options,
+                            std::move_only_function<void(FileResult)> done) {
+  platform_.ShowFileDialog(platform_window_.get(), options, std::move(done));
+}
+
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
   configured_ = true;

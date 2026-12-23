@@ -25,6 +25,7 @@
 #include "text-input-unstable-v3-server-protocol.h"
 #include "viewporter-server-protocol.h"
 #include "xdg-decoration-unstable-v1-server-protocol.h"
+#include "xdg-foreign-unstable-v2-server-protocol.h"
 #include "xdg-shell-server-protocol.h"
 
 namespace mimikit::testing {
@@ -330,6 +331,21 @@ struct FakeCompositor::Handlers {
   static constexpr struct zxdg_decoration_manager_v1_interface kDecorationManager = {
     .destroy = &Destroy, .get_toplevel_decoration = &GetDecoration};
 
+  // xdg-foreign. The handle is "window" and the number of the surface.
+  static constexpr struct zxdg_exported_v2_interface kExported = {.destroy = &Destroy};
+
+  static void ExportToplevel(wl_client* client, wl_resource* resource, uint32_t id,
+                             wl_resource* surface) {
+    FakeCompositor* self = Self(resource);
+    const int window = self->Find(&Window::surface, surface);
+    self->Update([window](FakeState& state) { state.exports.push_back(window); });
+    wl_resource* exported = Make(client, &zxdg_exported_v2_interface, 1, id, &kExported, self);
+    zxdg_exported_v2_send_handle(exported, ("window" + std::to_string(window)).c_str());
+  }
+
+  static constexpr struct zxdg_exporter_v2_interface kExporter = {
+    .destroy = &Destroy, .export_toplevel = &ExportToplevel};
+
   // viewporter
 
   static void SetDestination(wl_client* /*client*/, wl_resource* resource, int32_t width,
@@ -569,6 +585,11 @@ struct FakeCompositor::Handlers {
          &kDecorationManager, static_cast<FakeCompositor*>(data));
   }
 
+  static void BindExporter(wl_client* client, void* data, uint32_t version, uint32_t id) {
+    Make(client, &zxdg_exporter_v2_interface, static_cast<int>(version), id, &kExporter,
+         static_cast<FakeCompositor*>(data));
+  }
+
   static void BindViewporter(wl_client* client, void* data, uint32_t version, uint32_t id) {
     Make(client, &wp_viewporter_interface, static_cast<int>(version), id, &kViewporter,
          static_cast<FakeCompositor*>(data));
@@ -617,6 +638,7 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
       static_cast<int>(options.wm_base_version), &Handlers::BindWmBase);
   add(options.decoration, &zxdg_decoration_manager_v1_interface, 1,
       &Handlers::BindDecorationManager);
+  add(options.exporter, &zxdg_exporter_v2_interface, 1, &Handlers::BindExporter);
   add(options.viewporter, &wp_viewporter_interface, 1, &Handlers::BindViewporter);
   add(options.fractional_scale, &wp_fractional_scale_manager_v1_interface, 1,
       &Handlers::BindScaleManager);

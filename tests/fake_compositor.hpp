@@ -23,6 +23,7 @@ struct FakeOptions {
   bool fractional_scale = true;
   bool decoration = true;
   bool cursor_shape = true;
+  bool exporter = true;              // Of xdg-foreign.
   uint32_t text_input_version = 1;   // 0 leaves the manager out.
   uint32_t seat_version = 8;         // 0 leaves the wl_seat out.
   uint32_t data_device_version = 3;  // Of wl_data_device_manager; 0 leaves it out.
@@ -70,6 +71,7 @@ struct FakeState {
   std::vector<std::string> source_types;    // Offered by the newest wl_data_source.
   std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.
   std::vector<std::string> received_types;  // Of each wl_data_offer.receive.
+  std::vector<int> exports;                 // The surface of each export_toplevel.
   int accepts = 0;                          // wl_data_offer.accept requests.
   std::vector<FakePopup> popups;            // In the order made.
   std::vector<FakePopup> repositions;       // Of each xdg_popup.reposition.

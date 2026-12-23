@@ -436,6 +436,27 @@ TEST_CASE("a dialog is below the window, with what is behind it still there") {
   CHECK(Outline(window) == Log{"text behind"});
 }
 
+TEST_CASE("the app names a dialog, over its title, for as long as it is open") {
+  const Signal<bool> open(false);
+  const Signal<std::string> name("Settings");
+  TestWindow window(
+    Dialog({.open = open, .title = "Hello", .accessible_name = name}, [] { return Text("a"); }));
+  window.Paint(400, 300);
+  for (int i = 0; i < 2; ++i) {
+    open.set(true);
+    window.Paint(400, 300);
+    CHECK(Get(window, Role::kDialog).name == name.get());
+    window.host.invalidations = 0;
+    name.set("Preferences");
+    CHECK(window.host.invalidations == (i == 0 ? 1 : 0));
+    CHECK(Get(window, Role::kDialog).name == "Preferences");
+    open.set(false);
+  }
+  name.set("");
+  open.set(true);
+  CHECK(Get(window, Role::kDialog).name == "Hello");
+}
+
 TEST_CASE("a tooltip names what has no name, and else describes it") {
   const Signal<std::string> tip("Save the file");
   TestWindow window(Column(

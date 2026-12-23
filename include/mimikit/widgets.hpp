@@ -826,6 +826,9 @@ struct DialogOptions {
   //
   //   {.keys = {.control = true, .key = "Enter"}, .on_press = Send}
   std::vector<WindowShortcut> shortcuts{};
+  // What assistive technology calls the dialog; not shown. Without it, the title. Give one to a
+  // dialog without a title.
+  Prop<std::string> accessible_name{};
 };
 
 // A modal dialog: while `open` is true, what `builder` returns is shown on a panel in the middle of

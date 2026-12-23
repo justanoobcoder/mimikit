@@ -280,6 +280,7 @@ ui::Button({.icon = plus, .on_click = New, .accessible_name = "New file"});
 ui::Row({.gap = 8}, ui::Text("Volume"), ui::Grow(ui::Slider({.value = volume, .accessible_name = "Volume"})));
 ```
 
+- A `Dialog` is called by its title. One without needs an `accessible_name`.
 - An `Icon` or an `Image` without a name is taken for decoration and left out.
 - A `Select` with a name of its own has the chosen item as its description, and a `ShortcutField` its shortcut.
 - The content of a password field is never told.

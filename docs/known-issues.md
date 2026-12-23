@@ -183,6 +183,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   would avoid it, but has to be kept right.
 - **The code that scrolls an area repeats that of a `Scroll`**, about 25 lines. An area first has to lay out its text, so
   sharing them would save little.
+- **Indenting many lines takes much memory for undo**: each step keeps all of the lines before and after, so about 2 MiB
+  for each Tab with 1 MiB selected, and up to 200 steps are kept. Keeping only what changed in each line would make the
+  history more complex, and short texts do not notice it.
 - **There are no tab characters.** With `tab_indents` Tab types spaces, and pasted tabs become one space each, as layout
   has no tab stops. Spaces line up at the start of lines, but not after letters of different widths.
 - **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.

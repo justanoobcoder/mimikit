@@ -40,8 +40,6 @@ enum class LineMode : uint8_t {
 // the document, where the user sees it.
 class TextEditor {
  public:
-  static constexpr size_t kIndent = 4;
-
   TextEditor() = default;
   explicit TextEditor(LineMode lines) : lines_(lines) {}
   // Starts with `text`, cleaned, the caret at its end and nothing to undo.
@@ -75,9 +73,9 @@ class TextEditor {
   // Deletes the selection or, without one, up to where `motion` leads.
   void Delete(CaretMotion motion);
 
-  // For text of several lines. Indents by kIndent spaces: every line of a selection that has a line
-  // break, except empty ones, and else from the caret or over the selection to the next multiple of
-  // kIndent. Outdent takes up to as many away at the start of the lines that the caret or the
+  // For text of several lines. Indents by 4 spaces: every line of a selection that has a line
+  // break, except empty ones, and else from the caret or over the selection to the next multiple
+  // of 4. Outdent takes up to as many away at the start of the lines that the caret or the
   // selection is on. A line that only has the end of the selection at its start is not among them.
   // Each is an undo step of its own.
   void Indent();
@@ -109,6 +107,8 @@ class TextEditor {
   bool FinishPreedit();
 
  private:
+  static constexpr size_t kIndent = 4;  // What indenting goes to multiples of, in letters.
+
   // How a change goes into the history.
   enum class Kind : uint8_t {
     kTyping,  // Joins the typing before it, until a new word starts.

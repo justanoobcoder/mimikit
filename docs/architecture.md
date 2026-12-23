@@ -498,7 +498,8 @@ An SVG is drawn by lunasvg at exactly the size that is shown, in its own shape. 
   `<pattern>` makes it crash.
 - References (`href="#..."`, `url(#...)`) may not form a cycle, and counting what they point to as copied, the document
   may be 256 elements deep and hold 250,000, or lunasvg's recursion and memory are unbounded.
-- An unterminated CSS comment is refused, as lunasvg can loop on it forever.
+- An unterminated CSS comment is refused, as lunasvg can loop on it forever, and so are comments that take it too long
+  to remove: it goes through the whole text again for each one.
 
 ### Widgets
 

@@ -14,6 +14,7 @@
 #include <png.h>
 #include <turbojpeg.h>
 
+#include "image/fail.hpp"
 #include "image/svg_decoder.hpp"
 
 namespace mimikit {
@@ -24,10 +25,6 @@ struct Raster {
   std::vector<uint8_t> pixels{};
   PixelSize size{};
 };
-
-std::unexpected<Error> Fail(std::string message) {
-  return std::unexpected(Error{.message = std::move(message)});
-}
 
 bool StartsWith(std::span<const std::byte> data, std::span<const uint8_t> prefix) {
   return data.size() >= prefix.size() &&
@@ -203,7 +200,7 @@ std::expected<DecodedImage, Error> DecodeJpeg(std::span<const std::byte> data,
   // A truncated file is only a warning to libjpeg, which fills the rest with gray. The limit on
   // scans keeps a crafted progressive file from taking forever.
   if (tj3Set(handle.get(), TJPARAM_STOPONWARNING, 1) != 0 ||
-      tj3Set(handle.get(), TJPARAM_SCANLIMIT, 500) != 0 ||
+      tj3Set(handle.get(), TJPARAM_SCANLIMIT, 100) != 0 ||
       tj3DecompressHeader(handle.get(), bytes, data.size()) != 0) {
     return fail();
   }

@@ -8,14 +8,15 @@
 #include <utility>
 #include <vector>
 
+#include "image/fail.hpp"
+
 namespace mimikit {
 namespace {
 
 constexpr std::string_view kSpace = " \t\r\n";
 
-std::unexpected<Error> Fail(const char* message) {
-  return std::unexpected(Error{.message = message});
-}
+// How many bytes of CSS may be gone through to remove the comments, all of them for each comment.
+constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 
 void AppendUtf8(std::string& out, uint32_t code) {
   if (code < 0x80) {
@@ -78,18 +79,6 @@ std::string Decode(std::string_view text) {
   return out;
 }
 
-bool CommentsClosed(std::string css) {
-  // As lunasvg removes them, which loops forever on some that are not closed.
-  for (size_t start = css.find("/*"); start != std::string::npos; start = css.find("/*")) {
-    const size_t end = css.find("*/", start + 2);
-    if (end == std::string::npos) {
-      return false;
-    }
-    css.erase(start, end + 2 - start);
-  }
-  return true;
-}
-
 // An element, with what counts towards its expansion.
 struct Node {
   std::vector<size_t> children{};
@@ -135,7 +124,7 @@ class Document {
     for (size_t at = 0; at < svg.size();) {
       const size_t open = std::min(svg.find('<', at), svg.size());
       if (!CheckText(Decode(svg.substr(at, open - at)))) {
-        return "SVG has an unterminated CSS comment";
+        return "SVG has an unterminated CSS comment, or too many";
       }
       if (open == svg.size()) {
         break;
@@ -159,8 +148,22 @@ class Document {
   }
 
  private:
-  bool CheckText(std::string text) const {
-    return open_.empty() || !nodes_[open_.back()].style || CommentsClosed(std::move(text));
+  bool CheckText(std::string text) {
+    return open_.empty() || !nodes_[open_.back()].style || CheckComments(std::move(text));
+  }
+
+  // Removes the comments from `css` as lunasvg does, which loops forever on some that are not
+  // closed, and starts from the front for each one. Returns whether it gets through soon enough.
+  bool CheckComments(std::string css) {
+    for (size_t start = css.find("/*"); start != std::string::npos; start = css.find("/*")) {
+      const size_t end = css.find("*/", start + 2);
+      if (end == std::string::npos || css.size() > comment_work_) {
+        return false;
+      }
+      comment_work_ -= css.size();
+      css.erase(start, end + 2 - start);
+    }
+    return true;
   }
 
   // Reads what starts at the '<' at `open`, and returns where it ends, or npos.
@@ -238,7 +241,7 @@ class Document {
         return end;
       }
       const std::string value = Decode(svg.substr(quote + 1, end - quote - 1));
-      if (name == "style" && !CommentsClosed(value)) {
+      if (name == "style" && !CheckComments(value)) {
         return std::string_view::npos;
       }
       if (name == "id") {
@@ -301,6 +304,7 @@ class Document {
   std::vector<Node> nodes_;
   std::vector<size_t> open_;  // The elements around what is read, outermost first.
   std::unordered_multimap<std::string, size_t> ids_;
+  size_t comment_work_ = kMaxCssCommentWork;  // What is left of it.
 };
 
 }  // namespace

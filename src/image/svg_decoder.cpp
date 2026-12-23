@@ -10,14 +10,11 @@
 
 #include <lunasvg.h>
 
+#include "image/fail.hpp"
 #include "image/svg_guard.hpp"
 
 namespace mimikit {
 namespace {
-
-std::unexpected<Error> Fail(const char* message) {
-  return std::unexpected(Error{.message = message});
-}
 
 // A side of the document in its own units, as whole pixels; 0 if it has none.
 uint32_t Side(float length) {

@@ -121,7 +121,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **SVG text, `<image>` and `<pattern>` are not drawn**, see [why](architecture.md#images). An icon needs its text as
   paths. `.svgz` is not read.
 - **A crafted SVG can still keep a worker busy, or use much memory**: references that a `<style>` sheet adds are not
-  counted by the limits, and neither is the work of long dashed strokes or huge shapes.
+  counted by the limits, and neither is the work of long dashed strokes or huge shapes. There are at most 4 workers, and
+  `~App` waits for those that run, so such files can hold up other jobs and the end of the app.
 - **A bitmap wider or higher than the GPU's largest image is not drawn**: that is at least 4096 pixels, and 16384 on
   most desktop GPUs, and bitmaps go to 16384. Halving it for the upload would show it.
 - **A picture left out is not reported**, one too large for the GPU or one for which memory ran out. The count is in

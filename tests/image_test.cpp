@@ -489,6 +489,18 @@ TEST_CASE("an unterminated CSS comment is an error, not a loop") {
   CHECK(Drawn(Svg("<style>/* a */ rect { fill: black }</style><rect width='4' height='2'/>")));
 }
 
+TEST_CASE("CSS comments that take too long to remove are an error") {
+  const auto style = [](size_t comments) {
+    std::string css = "<style>";
+    for (size_t i = 0; i < comments; ++i) {
+      css += "/**/";
+    }
+    return Text(Svg(css + "</style>"));
+  };
+  CHECK(DecodeImage(style(1000), {}).has_value());
+  CHECK_FALSE(DecodeImage(style(100000), {}).has_value());
+}
+
 TEST_CASE("truncated and corrupt SVGs do not crash") {
   const std::string svg = Svg(R"~(<style>.a{fill:url(#f)}</style><defs>
     <linearGradient id="f"><stop offset="0" stop-color="red"/></linearGradient>

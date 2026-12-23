@@ -175,6 +175,10 @@ struct OpenFileOptions {
   // The user picks one of them; the first one is set at the start. Without any, all files are
   // shown. They only help to find a file: the user may still choose another one, so check it.
   std::vector<FileFilter> filters{};
+  // The place in `filters` of the one that is set, shown and written: the one at the start, or the
+  // first for a place that is not in there, and the one the user left it at, set just before `done`
+  // is called. Unchanged if the dialog was cancelled or the system does not tell.
+  std::optional<Signal<int>> filter{};
 };
 
 struct OpenDirectoryOptions {
@@ -191,8 +195,11 @@ struct SaveFileOptions {
   std::string name{};
   // As for OpenFileOptions.
   std::string directory{};
-  // As for OpenFileOptions. They do not add an extension to the name that the user types.
+  // As for OpenFileOptions. They do not add an extension to the name that the user types: `filter`
+  // tells the app which one would be right.
   std::vector<FileFilter> filters{};
+  // As for OpenFileOptions.
+  std::optional<Signal<int>> filter{};
 };
 
 // An application and its windows. The thread that creates it is the UI thread: it must be the main

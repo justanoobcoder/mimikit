@@ -32,6 +32,7 @@ using std::chrono::milliseconds;
 struct Answer {
   uint32_t response = 0;
   std::vector<std::string> uris{};  // Left out if empty.
+  std::string filter{};             // Its name; with the pattern "*". Left out if empty.
 };
 
 // The file chooser of a desktop portal, on the private bus and its own thread.
@@ -89,6 +90,11 @@ class FakePortal {
       }
       REQUIRE(sd_bus_message_exit_container(call) >= 0);
       REQUIRE(sd_bus_message_exit_container(call) >= 0);
+    } else if (option == "current_filter") {
+      const char* pattern = nullptr;
+      uint32_t type = 0;
+      REQUIRE(sd_bus_message_read(call, "v", "(sa(us))", &text, 1, &type, &pattern) > 0);
+      value = std::string(text) + "(" + pattern + ")";
     } else {
       FAIL("unknown option: " << key);
     }
@@ -129,6 +135,10 @@ class FakePortal {
     const Answer& answer = *portal->answer_;
     sd_bus_message_append(signal, "u", answer.response);
     sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (!answer.filter.empty()) {
+      sd_bus_message_append(signal, "{sv}", "current_filter", "(sa(us))", answer.filter.c_str(), 1,
+                            0U, "*");
+    }
     if (!answer.uris.empty()) {
       sd_bus_message_append(signal, "{sv}", "writable", "b", 1);
       sd_bus_message_open_container(signal, SD_BUS_TYPE_DICT_ENTRY, "sv");
@@ -183,7 +193,10 @@ struct App {
 
   void Show(PlatformWindow* parent, const FileDialogOptions& options = {.title = "Open"}) {
     platform->ShowFileDialog(parent, options,
-                             [this](FilesResult result) { results.push_back(std::move(result)); });
+                             [this](FilesResult result, std::optional<size_t> chosen) {
+                               results.push_back(std::move(result));
+                               filter = chosen;
+                             });
     CHECK(results.empty());
   }
 
@@ -202,6 +215,7 @@ struct App {
   std::unique_ptr<Platform> platform;
   Delegate delegate;
   std::vector<FilesResult> results;
+  std::optional<size_t> filter;  // Of the last result.
   std::unique_ptr<PlatformWindow> window;
 };
 
@@ -249,6 +263,36 @@ TEST_CASE("a chosen file is told, and the dialog belongs to the window") {
   CHECK(*result == std::vector<std::string>{"/tmp/ảnh 1.json"});
   CHECK(portal.calls() == std::vector{call});
   CHECK(app.compositor.state().exports.size() == exports);
+}
+
+TEST_CASE("the filter is set at the start, and the one the user picked is told") {
+  const PrivateBus bus;
+  Answer answer{.uris = {"file:///a"}, .filter = "C"};
+  std::optional<size_t> expected = 2;
+  SUBCASE("one of them") {}
+  SUBCASE("another one") {
+    answer.filter = "D";
+    expected.reset();
+  }
+  SUBCASE("none told") {
+    answer.filter.clear();
+    expected.reset();
+  }
+  SUBCASE("cancelled") {
+    answer.response = 1;
+    expected.reset();
+  }
+  FakePortal portal(answer);
+  App app;
+  app.Show(nullptr, {.title = "Open",
+                     .filters = {{.name = "A", .patterns = {"*"}},
+                                 {.name = "B", .patterns = {"*"}},
+                                 {.name = "C", .patterns = {"*"}}},
+                     .filter = 1});
+  CHECK(app.Result());
+  CHECK(app.filter == expected);
+  CHECK(portal.calls() ==
+        std::vector<std::string>{"OpenFile  Open filters=A(*;)B(*;)C(*;) current_filter=B(*)"});
 }
 
 TEST_CASE("several files come in the order of the portal") {
@@ -371,14 +415,16 @@ TEST_CASE("a dialog outlives its window, and another one can be asked for in its
   FakePortal portal(Answer{.uris = {"file:///a"}});
   App app;
   int answers = 0;
-  app.platform->ShowFileDialog(app.window.get(), {}, [&](const FilesResult& first) {
-    CHECK(first);
-    ++answers;
-    app.platform->ShowFileDialog(nullptr, {.save = true}, [&](const FilesResult& second) {
-      CHECK(second);
+  app.platform->ShowFileDialog(
+    app.window.get(), {}, [&](const FilesResult& first, std::optional<size_t> /*filter*/) {
+      CHECK(first);
       ++answers;
+      app.platform->ShowFileDialog(
+        nullptr, {.save = true}, [&](const FilesResult& second, std::optional<size_t> /*filter*/) {
+          CHECK(second);
+          ++answers;
+        });
     });
-  });
   app.window.reset();
   app.RunUntil([&] { return answers == 2; });
   CHECK(portal.calls().size() == 2);
@@ -389,8 +435,10 @@ TEST_CASE("an open dialog goes with the platform, without an answer") {
   FakePortal portal(std::nullopt);
   App app;
   const auto held = std::make_shared<int>();
-  app.platform->ShowFileDialog(app.window.get(), {},
-                               [held](const FilesResult& /*result*/) { FAIL_CHECK("answered"); });
+  app.platform->ShowFileDialog(
+    app.window.get(), {}, [held](const FilesResult& /*result*/, std::optional<size_t> /*filter*/) {
+      FAIL_CHECK("answered");
+    });
   app.RunUntil([&] { return !portal.calls().empty(); });
   app.window.reset();
   app.platform.reset();

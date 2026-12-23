@@ -1,5 +1,6 @@
 #include "mimikit/app.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -8,11 +9,33 @@
 #include "app/app_core.hpp"
 #include "app/render_thread.hpp"
 #include "platform/linux/fontconfig_provider.hpp"
+#include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 namespace mimikit {
 namespace {
+
+// Returns the place that `filter` has at the start, if it is one in `filters`.
+std::optional<size_t> PlaceOf(const std::optional<Signal<int>>& filter,
+                              const std::vector<FileFilter>& filters) {
+  const int place = filter ? filter->Peek() : -1;
+  return place >= 0 && std::cmp_less(place, filters.size())
+           ? std::optional(static_cast<size_t>(place))
+           : std::nullopt;
+}
+
+// Has `filter` set to the one the user left the dialog at, and then `done` called.
+FileDialogDone Telling(std::optional<Signal<int>> filter,
+                       std::move_only_function<void(FilesResult)> done) {
+  return [filter = std::move(filter), done = std::move(done)](FilesResult files,
+                                                              std::optional<size_t> place) mutable {
+    if (filter && place) {
+      filter->set(static_cast<int>(*place));
+    }
+    done(std::move(files));
+  };
+}
 
 // Has `done` called with the only file of a result.
 std::move_only_function<void(FilesResult)> ForOne(std::move_only_function<void(FileResult)> done) {
@@ -62,18 +85,22 @@ void App::Quit() { core_->Quit(); }
 void App::Post(std::move_only_function<void()> task) { core_->Post(std::move(task)); }
 
 void App::OpenFile(OpenFileOptions options, std::move_only_function<void(FileResult)> done) {
+  const std::optional<size_t> filter = PlaceOf(options.filter, options.filters);
   core_->ShowFileDialog({.title = std::move(options.title),
                          .directory = std::move(options.directory),
-                         .filters = std::move(options.filters)},
-                        ForOne(std::move(done)));
+                         .filters = std::move(options.filters),
+                         .filter = filter},
+                        Telling(std::move(options.filter), ForOne(std::move(done))));
 }
 
 void App::OpenFiles(OpenFileOptions options, std::move_only_function<void(FilesResult)> done) {
+  const std::optional<size_t> filter = PlaceOf(options.filter, options.filters);
   core_->ShowFileDialog({.multiple = true,
                          .title = std::move(options.title),
                          .directory = std::move(options.directory),
-                         .filters = std::move(options.filters)},
-                        std::move(done));
+                         .filters = std::move(options.filters),
+                         .filter = filter},
+                        Telling(std::move(options.filter), std::move(done)));
 }
 
 void App::OpenDirectory(OpenDirectoryOptions options,
@@ -81,16 +108,18 @@ void App::OpenDirectory(OpenDirectoryOptions options,
   core_->ShowFileDialog({.choose_directory = true,
                          .title = std::move(options.title),
                          .directory = std::move(options.directory)},
-                        ForOne(std::move(done)));
+                        Telling(std::nullopt, ForOne(std::move(done))));
 }
 
 void App::SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done) {
+  const std::optional<size_t> filter = PlaceOf(options.filter, options.filters);
   core_->ShowFileDialog({.save = true,
                          .title = std::move(options.title),
                          .name = std::move(options.name),
                          .directory = std::move(options.directory),
-                         .filters = std::move(options.filters)},
-                        ForOne(std::move(done)));
+                         .filters = std::move(options.filters),
+                         .filter = filter},
+                        Telling(std::move(options.filter), ForOne(std::move(done))));
 }
 
 void App::SpawnJob(std::unique_ptr<detail::Job> job) { core_->Spawn(std::move(job)); }

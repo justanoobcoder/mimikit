@@ -376,6 +376,9 @@ app.OpenFile({.title = "Import",
              ...);
 ```
 
+Bind `filter` to a `Signal<int>` to choose the first type that is shown and to learn which one the user picked, such as
+for the extension of a new file.
+
 The system may ignore these options, and the user may choose another type of file, so check what you get.
 
 ## Errors

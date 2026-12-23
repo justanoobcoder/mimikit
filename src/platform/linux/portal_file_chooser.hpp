@@ -3,11 +3,13 @@
 
 #include <poll.h>
 
+#include <cstddef>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <systemd/sd-bus.h>
 
@@ -35,6 +37,8 @@ class PortalFileChooser {
 
   // Empty while the dialog is open.
   std::optional<FilesResult>& result() { return result_; }
+  // The place of the filter that was set when the user chose, if the portal told.
+  std::optional<size_t> filter() const { return filter_; }
 
   // As for a SessionBus.
   pollfd poll_fd() const;
@@ -65,6 +69,8 @@ class PortalFileChooser {
   std::unique_ptr<sd_bus_message, UnrefMessage> request_;
   BusSlot version_;
   BusSlot call_;
+  const std::vector<FileFilter> filters_;
+  std::optional<size_t> filter_;
   std::optional<FilesResult> result_;
 };
 

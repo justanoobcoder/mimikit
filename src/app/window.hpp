@@ -89,8 +89,7 @@ class Window final : public WindowDelegate {
   void RequestPaste(ClipboardKind kind);
 
   // Shows a file dialog over this window; see Platform::ShowFileDialog.
-  void ShowFileDialog(const FileDialogOptions& options,
-                      std::move_only_function<void(FilesResult)> done);
+  void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
 
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;

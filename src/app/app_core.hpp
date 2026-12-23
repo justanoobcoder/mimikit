@@ -44,8 +44,7 @@ class AppCore {
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);
-  void ShowFileDialog(const FileDialogOptions& options,
-                      std::move_only_function<void(FilesResult)> done);
+  void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
 
  private:

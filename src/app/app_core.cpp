@@ -199,11 +199,11 @@ void AppCore::Post(std::move_only_function<void()> task) {
   });
 }
 
-void AppCore::ShowFileDialog(const FileDialogOptions& options,
-                             std::move_only_function<void(FilesResult)> done) {
-  auto in_batch = [done = std::move(done)](FilesResult result) mutable {
+void AppCore::ShowFileDialog(const FileDialogOptions& options, FileDialogDone done) {
+  auto in_batch = [done = std::move(done)](FilesResult result,
+                                           std::optional<size_t> filter) mutable {
     const Batch batch;
-    done(std::move(result));
+    done(std::move(result), filter);
   };
   if (const auto it = windows_.find(used_); it != windows_.end()) {
     it->second.window->ShowFileDialog(options, std::move(in_batch));

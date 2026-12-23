@@ -97,7 +97,7 @@ class WaylandPlatform final : public Platform {
     PlatformWindow& parent, const PopupOptions& options, WindowDelegate* delegate) override;
   void WatchColorScheme(std::function<void(bool dark)> handler) override;
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
-                      std::move_only_function<void(FilesResult)> done) override;
+                      FileDialogDone done) override;
   std::expected<void, Error> Run() override;
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
@@ -118,7 +118,7 @@ class WaylandPlatform final : public Platform {
     static void HandleHandle(void* data, zxdg_exported_v2* exported, const char* handle);
 
     FileDialogOptions options{};
-    std::move_only_function<void(FilesResult)> done;
+    FileDialogDone done;
     Proxy<zxdg_exported_v2> parent;              // Names the parent as long as it exists.
     std::optional<PortalFileChooser> chooser{};  // Empty until the parent has its name.
   };
@@ -298,7 +298,7 @@ void WaylandPlatform::FileDialog::HandleHandle(void* data, zxdg_exported_v2* /*e
 }
 
 void WaylandPlatform::ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
-                                     std::move_only_function<void(FilesResult)> done) {
+                                     FileDialogDone done) {
   static constexpr zxdg_exported_v2_listener kListener = {.handle = &FileDialog::HandleHandle};
   auto dialog = std::make_unique<FileDialog>(options, std::move(done));
   if (parent != nullptr && exporter_) {
@@ -330,7 +330,7 @@ void WaylandPlatform::UpdateFileDialogs(std::span<const pollfd> fds) {
                                                   std::move_iterator(open.end()));
   file_dialogs_.erase(open.begin(), open.end());
   for (const auto& dialog : closed) {
-    dialog->done(std::move(*dialog->chooser->result()));
+    dialog->done(std::move(*dialog->chooser->result()), dialog->chooser->filter());
     seat_.text_input().Flush();
   }
 }

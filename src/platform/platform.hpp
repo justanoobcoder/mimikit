@@ -41,7 +41,12 @@ struct FileDialogOptions {
   std::string name{};       // Suggested for a file to save.
   std::string directory{};  // Where to start; empty for wherever the system likes.
   std::vector<FileFilter> filters{};
+  std::optional<size_t> filter{};  // The place of the one that is set at the start.
 };
+
+// Told how a file dialog ended, with the place in `filters` of the one that was set then, if the
+// system said.
+using FileDialogDone = std::move_only_function<void(FilesResult, std::optional<size_t> filter)>;
 
 struct WindowMetrics {
   Size size{};
@@ -170,7 +175,7 @@ class Platform {
   // meanwhile. Never waits: `done` is called in a later event, once. It is destroyed without that
   // with the platform, which also closes the dialog. Without `multiple` it gets at most one file.
   virtual void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
-                              std::move_only_function<void(FilesResult)> done) = 0;
+                              FileDialogDone done) = 0;
 
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;

@@ -110,7 +110,7 @@ class FakePlatform final : public Platform {
   }
   // The test calls `done` itself.
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
-                      std::move_only_function<void(FilesResult)> done) override {
+                      FileDialogDone done) override {
     file_dialogs.push_back({.parent = parent, .options = options, .done = std::move(done)});
   }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
@@ -167,7 +167,7 @@ class FakePlatform final : public Platform {
   struct FileDialog {
     PlatformWindow* parent = nullptr;
     FileDialogOptions options{};
-    std::move_only_function<void(FilesResult)> done;
+    FileDialogDone done;
   };
 
   std::vector<PopupOptions> popups;

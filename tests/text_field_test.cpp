@@ -1022,5 +1022,32 @@ TEST_CASE("the handler that closes a dialog can give the focus to a field behind
   }
 }
 
+TEST_CASE("the handler that closes two dialogs can give the focus to a field behind both") {
+  const FocusHandle focus;
+  const Signal<bool> lower{false};
+  const Signal<bool> upper{false};
+  const auto dialog = [](const Signal<bool>& open) {
+    return Dialog({.open = open}, [] { return Button({.label = "ok"}); });
+  };
+  // Effects run in the order they were made, so the upper dialog closes first.
+  Element field = TextField({.placeholder = "a", .focus = focus});
+  Element above = dialog(upper);
+  Element below = dialog(lower);
+  TestWindow window(Column({}, std::move(field), std::move(above), std::move(below)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  lower.set(true);
+  window.Paint();
+  upper.set(true);
+  window.Paint();
+  {
+    const Batch batch;
+    lower.set(false);
+    upper.set(false);
+    focus.Focus();
+  }
+  CHECK(window.host.text_input != nullptr);
+}
+
 }  // namespace
 }  // namespace mimikit

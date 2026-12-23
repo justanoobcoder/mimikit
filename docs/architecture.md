@@ -137,11 +137,12 @@ the top left part of its bounds. Its smallest width is the fixed one too.
 A row that is too narrow for that shrinks. `Widget::MinWidth`, kept like a measurement, is the narrowest a widget can do
 with: its natural width unless it says otherwise (`OnMinWidth`). A text needs its longest word, or with a limit of lines
 the ellipsis; a column the widest of its children, a row all of them side by side; a text field, a `Select`, a slider
-and a progress bar a constant, and the field the room of its icon too; a list and an image nothing. The row measures each child that does not grow without a
-limit too, and takes what is missing from them in proportion to their natural width less their smallest one, so none
-goes below the latter. A growing child is never narrower than its smallest width: one that would be is given that, and
-the others share what is left. A row that shrinks reports all of its width, so that arranging it in that width gives the
-same result. A row that fits asks for no smallest width but those of its growing children, and measures the others once.
+and a progress bar a constant, and the field the room of its icon too; a list and an image nothing. The row measures
+each child that does not grow without a limit too, and takes what is missing from them in proportion to their natural
+width less their smallest one, so none goes below the latter. A growing child is never narrower than its smallest width:
+one that would be is given that, and the others share what is left. A row that shrinks reports all of its width, so that
+arranging it in that width gives the same result. A row that fits asks for no smallest width but those of its growing
+children, and measures the others once.
 
 ### Changing structure
 
@@ -352,8 +353,8 @@ is the theme's unless the widget around it sets another, as a disabled `Button` 
 `AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,
 which is light until it says anything. That `Computed` is `App::dark`. Another one makes the theme from it,
 `AppOptions::background` and `AppOptions::accent`: `WithBackground` moves the colors that lie on the background along
-with it, and `WithAccent` derives those that go with an accent, some of them by mixing it with the background. An effect on that gives each window its
-theme, and a window that is opened gets it before its first frame.
+with it, and `WithAccent` derives those that go with an accent, some of them by mixing it with the background. An effect
+on that gives each window its theme, and a window that is opened gets it before its first frame.
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a
 scale such as 1.25 and rectangles that share an edge still do. It leaves the origins of text to the renderer.

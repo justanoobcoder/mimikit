@@ -78,8 +78,8 @@ Rect MenuAnchor(Widget& target, const Rect& window) {
   return corner;
 }
 
-// Whether a shortcut with `key` is another one with Shift. A digit or a sign is not: which of them
-// need Shift depends on the layout.
+// Whether a shortcut with `key` is another one with Shift. An ASCII digit or sign is not: which of
+// them need Shift depends on the layout.
 bool ShiftCounts(const std::string& key) {
   const bool sign =
     key.size() == 1 && key[0] > ' ' && key[0] <= '~' && (key[0] < 'a' || key[0] > 'z');
@@ -490,11 +490,11 @@ void Root::CloseLayers(const Widget& removed) {
   layers_ = std::move(kept);
   if (below) {
     Restore(*below, removed);
-    if (const std::optional<uint64_t> id = std::exchange(focus_request_, std::nullopt)) {
-      Widget* const widget = Find(*id);
-      if (widget != nullptr && !IsWithin(widget, removed)) {
-        TakeFocus(*widget);
-      }
+    // Not found while another layer is above it, which the same handler may close next.
+    Widget* const wanted = focus_request_ ? Find(*focus_request_) : nullptr;
+    if (wanted != nullptr && !IsWithin(wanted, removed)) {
+      focus_request_.reset();
+      TakeFocus(*wanted);
     }
   }
   Invalidate();

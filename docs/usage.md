@@ -351,7 +351,8 @@ does not select the others, and the keys pass over them:
 ```
 
 For a list of pages beside the content, `.row_style = ui::RowStyle::kSidebar` marks the selected row with round corners
-and a bar, and `ui::RowStyle::kRounded` with the corners alone. Put the list in a `Box` with the fill `ui::ThemeColor::kSidebar`.
+and a bar, and `ui::RowStyle::kRounded` with the corners alone. Put the list in a `Box` with the fill
+`ui::ThemeColor::kSidebar`.
 
 ## Dialogs
 
@@ -378,7 +379,8 @@ without that. It does not scroll by itself: put content that may be higher than 
 ## Context menus
 
 `ContextMenu` puts a menu on a widget. A press of the secondary button opens it at the pointer, and the Menu key or
-Shift+F10 at the focused widget, or at its caret or selected row. Its items are asked for each time, so they can fit the state of the app:
+Shift+F10 at the focused widget, or at its caret or selected row. Its items are asked for each time, so they can fit the
+state of the app:
 
 ```cpp
 ui::ContextMenu(ui::Text(name), [name] {

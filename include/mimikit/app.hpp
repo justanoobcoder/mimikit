@@ -143,8 +143,8 @@ struct WindowOptions {
   // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
   // goes into a focused text field, and in a focused list or Select to the item that starts with
   // it, if there is one. Not while a dialog, a menu or the list of a Select is open. Of two with
-  // the same keys the first one counts. For a digit or a sign, `shift` is ignored, as it depends on
-  // the keyboard layout which of them need it.
+  // the same keys the first one counts. For an ASCII digit or sign, `shift` is ignored, as it
+  // depends on the keyboard layout which of them need it.
   //
   //   {.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }}
   std::vector<WindowShortcut> shortcuts{};

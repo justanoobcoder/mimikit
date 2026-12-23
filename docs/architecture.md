@@ -174,11 +174,11 @@ wraps again only for another width.
 A `TextField` is a widget that is its own `TextInputClient`, around a [`TextEditor`](#editing-text), which does all the
 editing. What it shares with a [`TextArea`](#text-areas) is its base class `TextEditBase`: the editor, `value`, input
 methods, the clipboard, the common keys and the menu. The widget itself lays the text out, paints it and says which
-offset is at a point. Every handler that may change the editor compares it before and after. Only a change marks the layout stale,
-is told to the input method and asks for a repaint, and only a change of the text sets `value`, last, as effects of the
-app may follow. An effect of the field gives the editor what `value` holds; for the field's own change that is the text
-it already has, so nothing comes back. A text that the app sets while the input method composes ends the composition,
-with the cause `other`.
+offset is at a point. Every handler that may change the editor compares it before and after. Only a change marks the
+layout stale, is told to the input method and asks for a repaint, and only a change of the text sets `value`, last, as
+effects of the app may follow. An effect of the field gives the editor what `value` holds; for the field's own change
+that is the text it already has, so nothing comes back. A text that the app sets while the input method composes ends
+the composition, with the cause `other`.
 
 An edit or a caret move by the user or the input method also scrolls the field into view, as Tab does.
 
@@ -219,7 +219,7 @@ when it or that width changes, when the area is arranged or the caret is asked f
 The offset of the text in its view is state of the widget. It only follows the caret after an edit or a caret move, so
 scrolling away with the wheel or the scrollbar lasts until then: such a change sets a flag, which the next layout of the
 text consumes. A value that the app sets leaves the view alone, unless it rewrites an edit. After a new size, the first
-line in view stays first, and a caret that was in view is kept in it.
+line in view stays first, and a caret that was in view is kept in it, while the area has the focus.
 
 `TextEditBase::ApplyInView` is for what leaves the view alone: a click, double or triple click, the press that opens the
 context menu and Select all. Neither the area nor a `Scroll` around it moves. A drag keeps the area still too, but what
@@ -955,8 +955,8 @@ it was; only text set by the app and an edit from the input method drop it.
 
 An undo step is one replaced piece of text. A change that touches the last step is merged into it, so typing is undone
 word by word and line by line, and a correction by the input method, whether it deletes surrounding text or forwards
-Backspace, is undone with its word. Moving the caret, pasting, deleting a selection and text set by the app are the breaks between steps. An
-edit is never split.
+Backspace, is undone with its word. Moving the caret, pasting, deleting a selection and text set by the app are the
+breaks between steps. An edit is never split.
 
 ## Errors
 

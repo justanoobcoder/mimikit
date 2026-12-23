@@ -438,6 +438,14 @@ TEST_CASE("After a resize the first line in view stays, or the caret if it was i
         doctest::Approx(60 - style::kFieldPaddingY - LineHeight()));
 }
 
+TEST_CASE("An area without the focus shows the same lines after a resize") {
+  TestWindow window(Column({}, Grow(TextArea({.value = Signal<std::string>(Numbers(8))}))));
+  window.root.OnFocusChange(true);
+  const float first = Runs(window.Paint(200, 200)).at(0).origin.y;
+  // The caret, which nobody sees, is at the end of the text.
+  CHECK(Runs(window.Paint(200, 80)).at(0).origin.y == first);
+}
+
 TEST_CASE("The pointer places the caret and selects, also across lines") {
   const std::string text = "một hai ba\nbốn năm";
   AreaWindow area({.value = Signal<std::string>(text)});

@@ -195,6 +195,9 @@ struct TextAreaOptions {
 // Ctrl to those of the text, and Up, Down, Page Up and Page Down move by such lines. A double click
 // selects a word, a triple one a paragraph.
 //
+// Edits and moves by keys bring the caret into view. A click, a context menu and Ctrl+A scroll
+// nothing, neither the area nor what is around it, and a value that the app sets does not either.
+//
 // It has the context menu of a TextField.
 //
 // A dialog that opens with the focus on it shows the start of the text, although the caret is at

@@ -870,5 +870,80 @@ TEST_CASE("A double click right of a wrapped line selects there, not on the next
   CHECK(area.caret().y == doctest::Approx(kTop + LineHeight()));
 }
 
+// A click of the pointer, of the secondary button too, at a place of a window.
+void Click(TestWindow& window, float x, float y, int clicks,
+           PointerButton button = PointerButton::kPrimary) {
+  window.root.OnPointer({.action = PointerAction::kPress,
+                         .position = {.x = x, .y = y},
+                         .button = button,
+                         .clicks = clicks});
+  window.root.OnPointer(
+    {.action = PointerAction::kRelease, .position = {.x = x, .y = y}, .button = button});
+}
+
+TEST_CASE("Neither a click, a menu nor Select all scrolls what is around an area") {
+  std::string paragraph;
+  for (int i = 0; i < 120; ++i) {
+    paragraph += "word ";
+  }
+  TestWindow window(
+    Scroll(Column({}, TextArea({.value = Signal<std::string>(paragraph + "\nb"), .rows = 30}))));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto top = [&window] { return Filled(window.Paint(), kLightTheme.field).at(0).y; };
+  // The line at the bottom edge of the window, half in view.
+  const float y = 98;
+  SUBCASE("a click") { Click(window, 50, y, 1); }
+  SUBCASE("a double click") { Click(window, 50, y, 2); }
+  SUBCASE("a triple click") { Click(window, 50, y, 3); }
+  SUBCASE("a right click") { Click(window, 50, y, 1, PointerButton::kSecondary); }
+  SUBCASE("Select all") {
+    Click(window, 50, 30, 1);
+    Down(window, Key::kHome, {.control = true});
+    window.Paint();
+    Down(window, Key::kA, {.control = true});
+  }
+  CHECK(top() == 0);
+}
+
+TEST_CASE("A drag scrolls what is around an area to the caret") {
+  TestWindow window(
+    Scroll(Column({}, TextArea({.value = Signal<std::string>(Numbers(30)), .rows = 30}))));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, kLeft, 20);
+  Send(window, PointerAction::kMove, kLeft, 140);
+  CHECK(Filled(window.Paint(), kLightTheme.field).at(0).y < 0);
+}
+
+TEST_CASE("A click in a field that is partly in view does not scroll what is around it") {
+  TestWindow window(
+    Scroll(Column({}, Probed(10, 90).element, TextField({.value = Signal<std::string>("abc")}),
+                  Probed(10, 90).element)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Click(window, kLeft, 96, 1);
+  CHECK(window.host.text_input->selection().cursor == 0);
+  CHECK(Filled(window.Paint(), kLightTheme.field).at(0).y == 90);
+}
+
+TEST_CASE("A right click and Select all leave the view of an area where it is") {
+  AreaWindow area({.value = Signal<std::string>(Numbers(40)), .rows = 4});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Paint();
+  area.Wheel(LineHeight() / 2);
+  const float first = Runs(area.Paint()).at(0).origin.y;
+  SUBCASE("a right click on the line that is half in view") {
+    Click(area.window, 30, kTop + 2, 1, PointerButton::kSecondary);
+    CHECK(area.window.host.popups.size() == 1);
+  }
+  SUBCASE("Select all") {
+    area.Ctrl(Key::kA);
+    CHECK(area.cursor() == area.client().text().size());
+  }
+  CHECK(Runs(area.Paint()).at(0).origin.y == first);
+}
+
 }  // namespace
 }  // namespace mimikit

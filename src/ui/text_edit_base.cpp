@@ -49,7 +49,7 @@ bool TextEditBase::OnContextMenu(ContextRequest& request) {
     return false;
   }
   // The composition ends now, and not only when the popup takes the focus of the window.
-  Apply(TextChangeCause::kOther, [this, &request] {
+  const auto move = [this, &request] {
     if (request.by_pointer) {
       const Point point = FromWindow({.x = request.anchor.x, .y = request.anchor.y});
       const size_t offset = OffsetAt(point);
@@ -59,7 +59,12 @@ bool TextEditBase::OnContextMenu(ContextRequest& request) {
       }
     }
     editor_.FinishPreedit();
-  });
+  };
+  if (request.by_pointer) {
+    ApplyInView(move);
+  } else {
+    Apply(TextChangeCause::kOther, move);
+  }
   OpenMenu(MenuItems(), request.anchor);
   return true;
 }
@@ -100,7 +105,7 @@ void TextEditBase::FinishPreedit() {
 }
 
 void TextEditBase::SelectAll() {
-  Apply(TextChangeCause::kOther, [this] { editor_.SelectAll(); });
+  ApplyInView([this] { editor_.SelectAll(); });
 }
 
 void TextEditBase::Insert(std::string_view text) {
@@ -167,7 +172,7 @@ void TextEditBase::Report(TextChangeCause cause, const Snapshot& before) {
     return;
   }
   Changed(cause);
-  if (focused_) {
+  if (focused_ && !keep_view_) {
     RevealFocus();
   }
   answering_ = typed;

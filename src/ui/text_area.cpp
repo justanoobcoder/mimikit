@@ -89,8 +89,7 @@ class TextAreaWidget : public TextEditBase {
       Click(event);
     } else if (event.action == PointerAction::kMove && dragging()) {
       drag_point_ = event.position;
-      // The view stays: only time scrolls further, at the next frame.
-      ApplyInView([this] { MoveToPoint(InView(drag_point_), true); });
+      DragOn();
       if (DragScrollSpeed() != 0) {
         RequestPaint();
       }
@@ -437,14 +436,6 @@ class TextAreaWidget : public TextEditBase {
     reveal_ = reveal_ || answer;
   }
 
-  // As Apply, for the pointer, which has what it points at in view: nothing is scrolled.
-  template <typename F>
-  void ApplyInView(F edit) {
-    keep_view_ = true;
-    Apply(TextChangeCause::kOther, std::move(edit));
-    keep_view_ = false;
-  }
-
   // The affinity is downstream after every change that does not say otherwise.
   bool SettleCaret(bool changed) override {
     const Affinity next =
@@ -453,7 +444,7 @@ class TextAreaWidget : public TextEditBase {
     if (changed) {
       goal_x_.reset();
     }
-    if ((changed || moved) && !keep_view_) {
+    if ((changed || moved) && !keeps_view()) {
       reveal_ = true;
     }
     return moved;
@@ -529,6 +520,16 @@ class TextAreaWidget : public TextEditBase {
     ShowCaret();
   }
 
+  // Selects on to the pointer of a drag. The view of the area stays, as only time scrolls it
+  // further, but what is around the area follows the caret.
+  void DragOn() {
+    const TextSelection before = editor().selection();
+    ApplyInView([this] { MoveToPoint(InView(drag_point_), true); });
+    if (editor().selection() != before) {
+      RevealFocus();
+    }
+  }
+
   // How fast a drag past an edge scrolls, in pixels per second, negative upwards. 0 inside, and at
   // the end of the text.
   float DragScrollSpeed() const {
@@ -557,7 +558,7 @@ class TextAreaWidget : public TextEditBase {
       const std::chrono::duration<float> passed =
         std::min<std::chrono::duration<float>>(now - *drag_time_, kMaxDragStep);
       if (ScrollTo(offset_ + (speed * passed.count()))) {
-        ApplyInView([this] { MoveToPoint(InView(drag_point_), true); });
+        DragOn();
       }
     }
     drag_time_ = now;
@@ -615,7 +616,6 @@ class TextAreaWidget : public TextEditBase {
   Point drag_point_{};     // Where the pointer of a drag last was.
   std::optional<std::chrono::steady_clock::time_point> drag_time_;  // Of its last frame.
   std::optional<float> goal_x_;  // Where Up and Down started from.
-  bool keep_view_ = false;       // During an ApplyInView.
   // What the edit of an Apply chose for `affinity_`.
   std::optional<Affinity> placed_;
   // Which of its two places the caret is at where a line wraps.

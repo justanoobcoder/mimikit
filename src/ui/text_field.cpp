@@ -58,7 +58,7 @@ class TextFieldWidget : public TextEditBase {
     if (event.action == PointerAction::kPress && primary && !disabled()) {
       // After a double or triple click, a drag would only shrink what they selected.
       set_dragging(event.clicks <= 1);
-      Apply(TextChangeCause::kOther, [this, &event] { Click(event); });
+      ApplyInView([this, &event] { Click(event); });
     } else if (event.action == PointerAction::kMove && dragging()) {
       Apply(TextChangeCause::kOther, [this, &event] { MoveToPoint(event.position, true); });
     } else if ((event.action == PointerAction::kRelease && primary) ||

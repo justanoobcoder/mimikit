@@ -91,6 +91,16 @@ class TextEditBase : public MenuOwner, public TextInputClient {
     edit();
     Report(cause, before);
   }
+  // As Apply, for what leaves the view where it is, such as a click, which has what it points at in
+  // view: neither the widget nor what is around it scrolls to the caret. A field of one line still
+  // scrolls its own text, as it always shows the caret.
+  template <typename F>
+  void ApplyInView(F edit) {
+    keep_view_ = true;
+    Apply(TextChangeCause::kOther, std::move(edit));
+    keep_view_ = false;
+  }
+  bool keeps_view() const { return keep_view_; }  // During an ApplyInView.
   void Move(CaretMotion motion, bool extend);
   void Delete(CaretMotion motion);
   void FinishPreedit();
@@ -155,6 +165,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   bool disabled_ = false;
   bool focused_ = false;
   bool dragging_ = false;
+  bool keep_view_ = false;  // See keeps_view().
   // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
   bool answering_ = false;
   // Last, so that they stop before what they write to is destroyed.

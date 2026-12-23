@@ -94,6 +94,8 @@ class AppCore {
   WindowCallbacks PopupCallbacksFor(uint64_t id);
   // What the window with this id asks of the app: where its events are wired to its Root.
   WindowCallbacks CallbacksFor(uint64_t id);
+  // Tells the Root of the window with this id whether that has the keyboard focus.
+  void ChangeFocus(uint64_t id, bool focused);
   // Closes the window in a task of its own, because a window must not be destroyed from inside its
   // callbacks.
   void CloseSoon(uint64_t id);

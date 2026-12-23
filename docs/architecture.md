@@ -175,7 +175,8 @@ A row that is dragged in a `Reorderable` keeps its place in the layout; only wha
 ### Accessibility
 
 A `Root` is an `AccessibleSource`: it tells assistive technology what the window holds, as a list of nodes. The list is
-made anew each time somebody asks and never otherwise, so widgets keep nothing for it.
+made anew each time somebody asks and never otherwise, so widgets keep nothing for it. `AppCore` gives the `Root` of each
+window and popup to the platform, and says after each paint and each change of the window's focus that it may differ.
 
 - `Widget::Describe` fills in what a widget knows of itself; the `Root` adds the place, the focus and whether it is seen.
   `Widget::DescribeItem` is for the items of a list, a menu or a `Segmented`, which have a node of their own around that

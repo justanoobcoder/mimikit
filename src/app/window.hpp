@@ -7,6 +7,7 @@
 #include <string>
 
 #include "app/render_thread.hpp"
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/app.hpp"
@@ -79,6 +80,8 @@ class Window final : public WindowDelegate {
   // These go to the platform's window as they are.
   void SetTextInput(TextInputClient* client);
   void TextInputChanged(TextChangeCause cause);
+  void SetAccessibleSource(AccessibleSource* source);
+  void AccessibleChanged();
   void SetClipboard(ClipboardKind kind, std::string text);
   void RequestPaste(ClipboardKind kind);
 

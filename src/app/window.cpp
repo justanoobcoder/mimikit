@@ -81,6 +81,12 @@ void Window::SetTextInput(TextInputClient* client) { platform_window_->SetTextIn
 
 void Window::TextInputChanged(TextChangeCause cause) { platform_window_->TextInputChanged(cause); }
 
+void Window::SetAccessibleSource(AccessibleSource* source) {
+  platform_window_->SetAccessibleSource(source);
+}
+
+void Window::AccessibleChanged() { platform_window_->AccessibleChanged(); }
+
 void Window::SetClipboard(ClipboardKind kind, std::string text) {
   platform_window_->SetClipboard(kind, std::move(text));
 }

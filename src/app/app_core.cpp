@@ -76,6 +76,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   root->set_theme(theme_.Peek());
   root->set_text_menu(options_.text_menu);
   root->set_shortcuts(std::move(options.shortcuts));
+  (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
 }
@@ -202,8 +203,13 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // A window calls these only while it is in the list. Each one that can reach code of the app runs
   // in a Batch.
   return {
-    .paint = [this, id](Size size,
-                        Frame& frame) { windows_.find(id)->second.root->Paint(size, frame); },
+    .paint =
+      [this, id](Size size, Frame& frame) {
+        const AppWindow& window = windows_.find(id)->second;
+        window.root->Paint(size, frame);
+        // Whatever assistive technology can read of a window asks for a frame when it changes.
+        window.window->AccessibleChanged();
+      },
     .on_close_requested = [this, id] { CloseSoon(id); },
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
@@ -235,7 +241,7 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         if (focused) {
           used_ = id;
         }
-        windows_.find(id)->second.root->OnFocusChange(focused);
+        ChangeFocus(id, focused);
       },
     .on_text_input =
       [this, id](const TextInputEdit& edit) { windows_.find(id)->second.root->OnTextInput(edit); },
@@ -281,6 +287,7 @@ void AppCore::OpenPopup(uint64_t parent, const PopupOptions& options, Element co
   popup_exists_ = true;
   root->set_theme(theme_.Peek());
   root->set_popup();
+  (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
   windows_.emplace(
     id, AppWindow{.host = std::move(host), .root = std::move(root), .window = std::move(*window)});
 }
@@ -292,13 +299,19 @@ AppCore::AppWindow* AppCore::PopupOf(uint64_t id) {
 WindowCallbacks AppCore::PopupCallbacksFor(uint64_t id) {
   WindowCallbacks callbacks = CallbacksFor(id);
   callbacks.on_focus_change = [this, id](bool focused) {
-    windows_.find(id)->second.root->OnFocusChange(focused);
+    ChangeFocus(id, focused);
     if (!focused) {
       CloseSoon(id);
     }
   };
   callbacks.on_gone = [this] { popup_exists_ = false; };
   return callbacks;
+}
+
+void AppCore::ChangeFocus(uint64_t id, bool focused) {
+  const AppWindow& window = windows_.find(id)->second;
+  window.root->OnFocusChange(focused);
+  window.window->AccessibleChanged();  // Which may need no frame.
 }
 
 void AppCore::CloseSoon(uint64_t id) {

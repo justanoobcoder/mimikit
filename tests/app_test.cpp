@@ -16,6 +16,7 @@
 #include <doctest/doctest.h>
 
 #include "app/app_core.hpp"
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "fakes.hpp"
@@ -277,6 +278,49 @@ TEST_CASE("a text field reaches its window, and what the window sends reaches th
   log.clear();
   window.OnPaste("late");
   CHECK(log.empty());
+}
+
+TEST_CASE("assistive technology reads and uses a window, and hears of its changes") {
+  Fixture f;
+  const Signal<std::string> label("one");
+  f.Open([label] { return Button({.label = label, .on_click = [label] { label.set("two"); }}); });
+  const auto& window = static_cast<const FakePlatformWindow&>(*f.platform->window(0));
+  REQUIRE(window.accessible != nullptr);
+  CHECK(window.accessible_changes == 0);
+  f.Show(0);
+  CHECK(window.accessible_changes == 1);
+  f.platform->delegate(0).OnFocusChange(true);
+  CHECK(window.accessible_changes == 2);
+  const AccessibleTree tree = window.accessible->GetAccessibleTree();
+  CHECK(tree.active);
+  REQUIRE(tree.nodes.size() == 2);
+  CHECK(window.accessible->Perform(tree.nodes[1].id, {}));
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(window.accessible_changes == 3);
+  CHECK(window.accessible->GetAccessibleTree().nodes[1].name == "two");
+}
+
+TEST_CASE("a popup that assistive technology opens is a window of its own to it") {
+  Fixture f;
+  f.Open([] { return Select({.items = std::vector<std::string>{"a", "b"}}); });
+  f.Show(0);
+  AccessibleSource& source = *static_cast<FakePlatformWindow&>(*f.platform->window(0)).accessible;
+  const AccessibleId select = source.GetAccessibleTree().nodes[1].id;
+  CHECK(source.Perform(select, {}));
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(1);
+  const auto& popup = static_cast<const FakePlatformWindow&>(*f.platform->window(1));
+  REQUIRE(popup.accessible != nullptr);
+  CHECK(popup.accessible->GetAccessibleTree().nodes[1].role == Role::kList);
+  CHECK(popup.accessible_changes == 1);
+  f.platform->delegate(1).OnFocusChange(true);
+  CHECK(popup.accessible_changes == 2);
+  CHECK(source.GetAccessibleTree().nodes[1].states.expanded);
+  // The window system closes it, as where no input asked for it.
+  f.platform->delegate(1).OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(!source.GetAccessibleTree().nodes[1].states.expanded);
+  CHECK(f.errors.empty());
 }
 
 TEST_CASE("a window does not open smaller than its smallest size") {

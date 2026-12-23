@@ -773,6 +773,8 @@ struct ReorderOptions {
   float gap = 0;
   // A thin line between two rows, in the middle of the gap.
   bool separators = false;
+  // What a screen reader calls the list.
+  Prop<std::string> accessible_name{};
 };
 
 namespace detail {

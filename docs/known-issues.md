@@ -64,7 +64,6 @@ In no order.
 - **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
 - **Every text in a row is part of its name**, also the initials in the avatars of the demo `inbox`. Neither a row nor a
   text can say otherwise.
-- **A `Reorderable` has no `accessible_name`.**
 - **Assistive technology cannot open a context menu**, other than with the keys, nor move the row of a `Reorderable`.
 - **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
   something, such as a magnifier, miss it unless the window is in the corner.

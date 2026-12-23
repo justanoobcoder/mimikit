@@ -13,6 +13,7 @@
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/accessible_name.hpp"
 #include "ui/keyed_rows.hpp"
 #include "ui/one_child.hpp"
 #include "ui/pressable.hpp"
@@ -132,6 +133,7 @@ class ReorderableWidget final : public Widget {
  public:
   ReorderableWidget(std::unique_ptr<detail::KeyedRows> rows, ReorderOptions options)
       : Widget(Role::kList), rows_(std::move(rows)), options_(std::move(options)) {
+    name_.Start(*this, options_.accessible_name);
     if (rows_->is_constant()) {
       Sync();
     } else {
@@ -197,6 +199,8 @@ class ReorderableWidget final : public Widget {
       RequestPaint();
     }
   }
+
+  void Describe(AccessibleNode& node) const override { node.name = name_.text(); }
 
   bool DescribeItem(std::size_t child, AccessibleNode& node) const override {
     node.role = Role::kListItem;
@@ -464,6 +468,7 @@ class ReorderableWidget final : public Widget {
   std::optional<Drag> drag_;
   // The row that a key asked the app to move, until the next frame.
   std::optional<std::size_t> stepped_;
+  AccessibleName name_;
   // Last, so that it stops before what it uses is destroyed.
   std::optional<Effect> effect_;
 };

@@ -411,8 +411,8 @@ TEST_CASE("the rows of a list are told with their places among all") {
 TEST_CASE("the rows of a Reorderable are those of a list") {
   TestWindow window(Reorderable(
     std::vector<int>{1, 2}, [](int item) { return item; },
-    [](const Signal<int>& item) { return Label(item); }, {}));
-  CHECK(Outline(window) == Log{"list", "  row row 1", "  row row 2"});
+    [](const Signal<int>& item) { return Label(item); }, {.accessible_name = "Pages"}));
+  CHECK(Outline(window) == Log{"list Pages", "  row row 1", "  row row 2"});
   CHECK(Get(window, Role::kListItem, "row 2").index == 1);
   CHECK(Get(window, Role::kListItem, "row 2").count == 2);
 }

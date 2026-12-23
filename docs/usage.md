@@ -489,9 +489,7 @@ ui::Reorderable(
   },
   {.on_move = [names](std::size_t from, std::size_t to) {
      std::vector<std::string> list = names.Peek();
-     std::string moved = std::move(list[from]);
-     list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
-     list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+     ui::MoveItem(list, from, to);
      names.set(std::move(list));
    },
    .separators = true})

@@ -608,10 +608,19 @@ Element For(Items&& items, KeyFunction key, Builder builder) {
     std::forward<Items>(items), std::move(key), std::move(builder)));
 }
 
+// Takes the item at `from` out of `list` and puts it in again so that it is at `to`, as for
+// ReorderOptions::on_move. Both must be places in the list.
+template <typename T>
+void MoveItem(std::vector<T>& list, std::size_t from, std::size_t to) {
+  T moved = std::move(list[from]);
+  list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
+  list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+}
+
 struct ReorderOptions {
   // Called when the user moved a row: takes the item out at `from` and puts it in again at `to`,
-  // the place it then has, in the list that the rows come from. A row that was moved in vain goes
-  // back.
+  // the place it then has, in the list that the rows come from: see MoveItem. A row that was moved
+  // in vain goes back.
   std::function<void(std::size_t from, std::size_t to)> on_move{};
   // The space between two rows.
   float gap = 0;
@@ -635,9 +644,7 @@ Element MakeReorderable(std::unique_ptr<KeyedRows> rows, ReorderOptions options)
 //   ui::Reorderable(names, [](const std::string& name) { return name; }, NameRow,
 //                   {.on_move = [names](std::size_t from, std::size_t to) {
 //                      std::vector<std::string> list = names.Peek();
-//                      std::string moved = std::move(list[from]);
-//                      list.erase(list.begin() + from);
-//                      list.insert(list.begin() + to, std::move(moved));
+//                      ui::MoveItem(list, from, to);
 //                      names.set(std::move(list));
 //                    }})
 template <typename Items, typename KeyFunction, typename Builder,

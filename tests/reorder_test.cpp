@@ -37,9 +37,7 @@ struct ListWindow {
       moves.emplace_back(from, to);
       if (obeys) {
         Names list = names.Peek();
-        std::string moved = std::move(list[from]);
-        list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
-        list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+        MoveItem(list, from, to);
         names.set(std::move(list));
       }
     };
@@ -88,6 +86,18 @@ bool HasShadow(const Frame& frame) {
     const auto* rect = std::get_if<RoundedRect>(&item);
     return rect != nullptr && rect->blur > 0 && rect->fill.alpha > 0;
   });
+}
+
+TEST_CASE("MoveItem puts an item at the place it is given") {
+  const auto moved = [](std::size_t from, std::size_t to) {
+    Names list{"a", "b", "c", "d"};
+    MoveItem(list, from, to);
+    return list;
+  };
+  CHECK(moved(0, 2) == Names{"b", "c", "a", "d"});
+  CHECK(moved(0, 3) == Names{"b", "c", "d", "a"});
+  CHECK(moved(3, 1) == Names{"a", "d", "b", "c"});
+  CHECK(moved(1, 1) == Names{"a", "b", "c", "d"});
 }
 
 TEST_CASE("a dragged row follows the pointer, and those it passes slide to make room") {

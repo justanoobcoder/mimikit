@@ -402,9 +402,7 @@ ui::Element AccountRow(const Account& account) {
 ui::Element AccountsPage(const ui::Signal<std::vector<Account>>& accounts) {
   const auto move = [accounts](std::size_t from, std::size_t to) {
     std::vector<Account> list = accounts.Peek();
-    Account moved = std::move(list[from]);
-    list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
-    list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+    ui::MoveItem(list, from, to);
     accounts.set(std::move(list));
   };
   return ui::Column(

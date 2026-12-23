@@ -175,8 +175,7 @@ class TextAreaWidget : public TextEditBase {
 
   void Paint(Painter& painter) override {
     PaintFrame(painter);
-    Update();
-    if (!layout_) {
+    if (!Update()) {
       return;
     }
     ScrollByDrag(painter.now());
@@ -301,16 +300,17 @@ class TextAreaWidget : public TextEditBase {
   }
 
   // Lays the text out if it or the size changed, and scrolls to the caret if that was asked for.
-  // Needs no Paint, as the caret is asked for before one.
-  void Update() const {
+  // Needs no Paint, as the caret is asked for before one. Returns whether `layout_` is of the
+  // current text: not without one, nor while an area without room to lay out has a changed text.
+  bool Update() const {
     Shaper* const shaping = shaper();
     if (shaping == nullptr || IsEmpty(bounds())) {
-      return;
+      return layout_ && !stale_;
     }
     const Rect box = ContentBox();
     const bool resized = box.width != width_ || box.height != height_;
     if (!stale_ && !resized && !reveal_) {
-      return;
+      return layout_.has_value();
     }
     const float before = offset_;
     // After another size, the first line in view stays first, and a caret in view stays there.
@@ -331,7 +331,7 @@ class TextAreaWidget : public TextEditBase {
     width_ = box.width;
     height_ = box.height;
     if (!layout_) {
-      return;
+      return false;
     }
     if (first) {
       const DocumentLine top = layout_->Line(layout_->Caret(*first).line);
@@ -345,6 +345,7 @@ class TextAreaWidget : public TextEditBase {
     if (offset_ != before) {
       bar_.OnMove();
     }
+    return true;
   }
 
   void Lay(Shaper& shaper, float width) const {
@@ -397,16 +398,16 @@ class TextAreaWidget : public TextEditBase {
   }
 
   // Ends a composition, so that positions are those of the document, which looks the same.
-  void Settle() {
+  // Returns what Update does.
+  bool Settle() {
     if (editor().FinishPreedit()) {
       stale_ = true;
     }
-    Update();
+    return Update();
   }
 
   DocumentPosition PositionAt(Point point) {
-    Settle();
-    if (!layout_) {
+    if (!Settle()) {
       return {.offset = editor().selection().cursor, .affinity = affinity_};
     }
     const Rect box = ContentBox();
@@ -469,8 +470,7 @@ class TextAreaWidget : public TextEditBase {
   // Home and End, by the lines as they are wrapped.
   void MoveToLineEnd(bool end, bool extend) {
     Apply(TextChangeCause::kOther, [this, end, extend] {
-      Settle();
-      if (!layout_) {
+      if (!Settle()) {
         return;
       }
       const size_t index = layout_->Caret(editor().selection().cursor, affinity_).line;
@@ -495,8 +495,7 @@ class TextAreaWidget : public TextEditBase {
     const bool page = key == Key::kPageUp || key == Key::kPageDown;
     std::optional<float> x = goal_x_;
     Apply(TextChangeCause::kOther, [this, up, page, extend, &x] {
-      Settle();
-      if (!layout_) {
+      if (!Settle()) {
         return;
       }
       const DocumentCaret caret = layout_->Caret(editor().selection().cursor, affinity_);

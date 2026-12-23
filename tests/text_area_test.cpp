@@ -810,5 +810,24 @@ TEST_CASE("An area without a window or a font does not crash") {
   CHECK(area.client().text().size() == 4);
 }
 
+TEST_CASE(
+  "A key does not act on the layout of a text that was replaced without room to lay it out") {
+  const Signal<std::string> value{std::string(200, 'm')};
+  TestWindow window(Column({}, Grow(TextArea({.value = value})), Probed(10, 50).element));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 200);
+  Down(window, Key::kTab);
+  Down(window, Key::kHome, {.control = true});
+  window.Paint(200, 200);
+  window.Paint(200, 50);  // No height is left for the area.
+  value.set("a");
+  Down(window, Key::kEnd);
+  Down(window, Key::kDown);
+  window.Paint(200, 50);
+  window.Paint(200, 200);
+  Down(window, Key::kEnd);
+  CHECK(window.host.text_input->selection().cursor == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

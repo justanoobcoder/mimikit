@@ -1,6 +1,6 @@
 # mimikit design
 
-Goals, decisions, and the design of what is not built yet. Milestones 0 to 9 are done: how it works is in
+Goals, decisions, and the design of what is not built yet. Milestones 0 to 11 are done: how it works is in
 [architecture.md](architecture.md), what is missing in [known-issues.md](known-issues.md).
 
 mimikit is a C++23 GUI library for native desktop apps. Linux on Wayland comes first; the design keeps other platforms
@@ -13,7 +13,7 @@ possible without building for them now. The first target is a utility app: forms
 3. The UI thread never waits for the GPU or the compositor.
 4. A new platform is a new directory, not a rewrite.
 
-Not goals for v1: X11, multi-line or rich text editing, layer-shell, video, theming by CSS, a C ABI, API stability.
+Not goals for v1: X11, rich text editing, layer-shell, video, theming by CSS, a C ABI, API stability.
 
 ## Decisions
 
@@ -223,6 +223,7 @@ interfaces honest until then.
 | 9 | A hand over what can be clicked, flat and selected buttons, `Clickable`, headings in a `ListView`, shortcuts of a window, `FocusHandle`, an icon and a hint in a `TextField`, font families, a background color, round images, gradients | `demo/inbox`, a mail window in three columns, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
 | 10 | File dialogs, `Segmented`, round corners one by one, dialogs without padding | `demo/mail_settings`, the settings dialog of a mail app, uses all of them; exporting and importing go through the dialog of the desktop |
 | 11 | `Reorderable`, gradients to the right, shadows | The accounts in `demo/mail_settings` are sorted by dragging, at scale 1 and 1.25; an idle window still uses no CPU |
+| 12 | `TextArea`, fields without a frame, shortcuts of a dialog | The dialog of `demo/inbox` that writes a message uses all of them, at scale 1 and 1.25; the input method types correctly across lines; an idle window still uses no CPU |
 
 ### Budgets
 

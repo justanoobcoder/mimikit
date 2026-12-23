@@ -270,6 +270,9 @@ class Widget {
   // Asks for a new frame. While the widget is painted, for the one after it: an animation does so
   // until it ends. The window system says when that comes, which is never for a hidden window.
   void RequestPaint();
+  // For a change of what Describe tells that does not show: has the platform look again, without a
+  // new frame. Costs nothing while nobody reads it.
+  void AccessibleChanged();
   // Asks for a new frame at `when`, without one until then.
   void RequestPaintAt(std::chrono::steady_clock::time_point when);
 
@@ -325,6 +328,8 @@ class Widget {
   // while there is another one, and then OnPopupClosed is not called.
   bool OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
+  // The text of tooltip() changed.
+  void TooltipChanged();
   // The time, for a handler; Painter::now is that of a frame. The epoch while no Root shows the
   // widget.
   std::chrono::steady_clock::time_point Now() const;

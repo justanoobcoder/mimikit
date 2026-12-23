@@ -170,6 +170,18 @@ void Widget::RequestLayout() {
   RequestPaint();
 }
 
+void Widget::TooltipChanged() {
+  if (Root* root = FindRoot()) {
+    root->TooltipChanged(*this);
+  }
+}
+
+void Widget::AccessibleChanged() {
+  if (Root* root = FindRoot()) {
+    root->AccessibleChanged();
+  }
+}
+
 void Widget::RequestPaint() {
   if (Root* root = FindRoot()) {
     root->Invalidate();

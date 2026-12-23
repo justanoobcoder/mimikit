@@ -122,6 +122,12 @@ void AppCore::WindowHost::TextInputChanged(TextChangeCause cause) {
   }
 }
 
+void AppCore::WindowHost::AccessibleChanged() {
+  if (Window* shown = window()) {
+    shown->AccessibleChanged();
+  }
+}
+
 void AppCore::WindowHost::SetClipboard(ClipboardKind kind, std::string text) {
   if (Window* shown = window()) {
     shown->SetClipboard(kind, std::move(text));
@@ -207,7 +213,8 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
       [this, id](Size size, Frame& frame) {
         const AppWindow& window = windows_.find(id)->second;
         window.root->Paint(size, frame);
-        // Whatever assistive technology can read of a window asks for a frame when it changes.
+        // Whatever assistive technology can read of a window asks for a frame when it changes, or
+        // tells it by itself.
         window.window->AccessibleChanged();
       },
     .on_close_requested = [this, id] { CloseSoon(id); },

@@ -175,6 +175,7 @@ class TestHost final : public RootHost {
   void SetCursor(CursorShape shape) override { cursors.push_back(shape); }
   void SetTextInput(TextInputClient* client) override { text_input = client; }
   void TextInputChanged(TextChangeCause cause) override { changes.push_back(cause); }
+  void AccessibleChanged() override { ++accessible_changes; }
   void SetClipboard(ClipboardKind kind, std::string text) override {
     (kind == ClipboardKind::kPrimary ? primary : clipboard) = std::move(text);
   }
@@ -206,6 +207,7 @@ class TestHost final : public RootHost {
   std::vector<std::unique_ptr<detail::Job>> jobs;
 
   int invalidations = 0;
+  int accessible_changes = 0;                   // Without a paint.
   std::chrono::steady_clock::time_point now{};  // Moved on by the test.
   std::vector<std::chrono::steady_clock::time_point> wakeups;
   std::vector<CursorShape> cursors;

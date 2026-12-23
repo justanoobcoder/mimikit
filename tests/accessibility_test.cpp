@@ -446,9 +446,9 @@ TEST_CASE("the app names a dialog, over its title, for as long as it is open") {
     open.set(true);
     window.Paint(400, 300);
     CHECK(Get(window, Role::kDialog).name == name.get());
-    window.host.invalidations = 0;
+    window.host.accessible_changes = 0;
     name.set("Preferences");
-    CHECK(window.host.invalidations == (i == 0 ? 1 : 0));
+    CHECK(window.host.accessible_changes == (i == 0 ? 1 : 0));
     CHECK(Get(window, Role::kDialog).name == "Preferences");
     open.set(false);
   }
@@ -469,9 +469,9 @@ TEST_CASE("a tooltip names what has no name, and else describes it") {
   CHECK(Get(window, Role::kButton, "Save").description == "Save the file");
   CHECK(Get(window, Role::kButton, "Same").description.empty());
   CHECK(Get(window, Role::kText, "a").description == "inner");
-  window.host.invalidations = 0;
+  window.host.accessible_changes = 0;
   tip.set("Save all");
-  CHECK(window.host.invalidations == 1);
+  CHECK(window.host.accessible_changes == 1);
 }
 
 TEST_CASE("the tooltip of a row belongs to the row, and that of a control in it to the control") {
@@ -574,21 +574,23 @@ TEST_CASE("the app names a checkbox, a switch, a menu button and a shortcut, ove
   CHECK(Get(window, Role::kButton, "Search").description == "None");
 }
 
-TEST_CASE("another name asks for a frame, and lays nothing out") {
+TEST_CASE("another name is told without a frame") {
   const Signal<std::string> name("Play");
   Probed probed(Button({.icon = kIcon, .accessible_name = name}));
   TestWindow window(std::move(probed.element));
   window.Paint();
   const int measures = probed.probe->measures();
+  window.host.accessible_changes = 0;
   window.host.invalidations = 0;
   name.set("Pause");
-  CHECK(window.host.invalidations == 1);
+  CHECK(window.host.accessible_changes == 1);
+  CHECK(window.host.invalidations == 0);
   window.Paint();
   CHECK(Get(window, Role::kButton).name == "Pause");
   CHECK(probed.probe->measures() == measures);
-  window.host.invalidations = 0;
+  window.host.accessible_changes = 0;
   name.set("Pause");
-  CHECK(window.host.invalidations == 0);
+  CHECK(window.host.accessible_changes == 0);
 }
 
 using Kind = AccessibleAction::Kind;
@@ -911,8 +913,6 @@ TEST_CASE("a ShortcutField records after a click by assistive technology") {
   CHECK(value.Peek() == Shortcut{.control = true, .key = "k"});
 }
 
-}  // namespace
-}  // namespace mimikit
 TEST_CASE("setting the whole text drops what is being composed, also in an empty field") {
   const Signal<std::string> value("");
   TestWindow window(TextField({.value = value}));
@@ -932,3 +932,5 @@ TEST_CASE("setting the whole text drops what is being composed, also in an empty
   CHECK(value.get().empty());
 }
 
+}  // namespace
+}  // namespace mimikit

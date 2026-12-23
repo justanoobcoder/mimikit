@@ -157,12 +157,15 @@ TEST_CASE("an empty text shows nothing, and a text is followed") {
   const std::optional<Rect> wider = TipIn(f.Paint());
   REQUIRE(wider);
   CHECK(wider->width > box->width);
-  // Also while it is not shown, as assistive technology hears of a change after a paint.
+  // While it is not shown, a change paints nothing, but assistive technology reads it. The same
+  // text is no change.
   f.Move(100, 100);
   f.Paint();
   invalidations = f.window.host.invalidations;
+  const int changes = f.window.host.accessible_changes;
   text.set("unseen");
-  CHECK(f.window.host.invalidations == invalidations + 1);
+  CHECK(f.window.host.invalidations == invalidations);
+  CHECK(f.window.host.accessible_changes == changes + 1);
 }
 
 TEST_CASE("a tooltip takes no input and leaves the hover below it") {

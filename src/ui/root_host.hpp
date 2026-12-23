@@ -43,6 +43,10 @@ class RootHost {
   // event or task ends.
   virtual void TextInputChanged(TextChangeCause cause) = 0;
 
+  // What assistive technology reads may have changed, though the window looks the same. A Paint
+  // changes it too, without this.
+  virtual void AccessibleChanged() = 0;
+
   virtual void SetClipboard(ClipboardKind kind, std::string text) = 0;
   // Asks for the text of the clipboard, which comes later through Root::OnPaste, or never.
   virtual void RequestPaste(ClipboardKind kind) = 0;

@@ -21,8 +21,10 @@ class TooltipWidget : public OneChild<Widget> {
  public:
   TooltipWidget(Element child, Prop<std::string> text) : OneChild(std::move(child), Role::kGroup) {
     Follow(text_effect_, std::move(text), [this](std::string value) {
-      text_ = std::move(value);
-      RequestPaint();  // Also while it is not shown, as assistive technology reads it.
+      if (value != text_) {
+        text_ = std::move(value);
+        TooltipChanged();
+      }
     });
   }
 

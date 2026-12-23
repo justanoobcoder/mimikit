@@ -883,6 +883,14 @@ void Root::PaintTooltipLayer(Painter& painter, Size window) {
   }
 }
 
+void Root::TooltipChanged(const Widget& widget) {
+  if (&widget == tooltip_.owner && tooltip_.shown) {
+    Invalidate();
+  } else {
+    AccessibleChanged();
+  }
+}
+
 void Root::SetHover(Widget* widget) {
   if (widget == hovered_) {
     return;
@@ -1128,6 +1136,7 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
       break;
     case Kind::kSetSelection:
     case Kind::kReplaceText:
+    case Kind::kSetText:
       edits_text = node.has_text && (action.kind == Kind::kSetSelection || node.states.editable);
       if (!edits_text) {
         return false;
@@ -1136,7 +1145,6 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     default:
       return false;
   }
-    case Kind::kSetText:
   // Not the text that the action is for: its offsets are from before a composition ends.
   if (focused_ != nullptr && (!edits_text || focused_ != widget)) {
     focused_->FinishEdit();  // As for a shortcut: the app may read the text now.

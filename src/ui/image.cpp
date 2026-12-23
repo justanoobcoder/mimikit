@@ -119,7 +119,7 @@ class ImageWidget final : public SourceWidget {
         if (failed_) {
           RequestLayout();
         }
-        RequestPaint();  // Assistive technology reads it also when it is not shown.
+        AccessibleChanged();
       }
     });
     Show(std::move(source));

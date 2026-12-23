@@ -89,6 +89,10 @@ class Root final : public AccessibleSource {
   void RequestPaste(const Widget& widget, ClipboardKind kind);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
+  // For the widgets: see Widget::AccessibleChanged.
+  void AccessibleChanged() { host_.AccessibleChanged(); }
+  // For the widgets: the text of the tooltip of `widget` changed.
+  void TooltipChanged(const Widget& widget);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
   // For the widgets: see Widget::IsInUse.

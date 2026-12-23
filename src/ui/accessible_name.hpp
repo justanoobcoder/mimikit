@@ -15,13 +15,13 @@ namespace mimikit {
 // The `accessible_name` that the app gives a widget. A member of that widget. UI thread only.
 class AccessibleName {
  public:
-  // Follows `name`, and asks for a frame of `widget`, the owner of this, when it changes. Call it
-  // once.
+  // Follows `name`, and tells the platform when that of `widget`, the owner of this, changes. Call
+  // it once.
   void Start(Widget& widget, Prop<std::string> name) {
     Follow(effect_, std::move(name), [this, &widget](std::string value) {
       if (value != text_) {
         text_ = std::move(value);
-        widget.RequestPaint();  // After which assistive technology is told.
+        widget.AccessibleChanged();
       }
     });
   }

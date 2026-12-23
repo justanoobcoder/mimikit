@@ -86,6 +86,9 @@ enum class SwipePhase : uint8_t {
 struct SwipeEvent {
   SwipePhase phase = SwipePhase::kMove;
   float distance = 0;  // For kMove: how far since the start, more than 0 to the right.
+  // For kMove: by fingers, which can go on past the end. Their way back then counts from there,
+  // while a pointer first has to come back to where it reached the end.
+  bool fingers = false;
   float velocity = 0;  // For kEnd: that of the fingers, in logical pixels per second.
 };
 
@@ -135,7 +138,8 @@ class Widget {
   void Enclose();
 
   // Scrolling. A widget may show its children moved, without arranging them again; their bounds()
-  // and the points they are given are then not window coordinates. A Scroll and a ListView do.
+  // and the points they are given are then not window coordinates. A Scroll, a ListView and a
+  // Swipeable do.
 
   // How far above and left of their bounds() the children are shown and hit.
   virtual Point scroll_offset() const { return {}; }
@@ -230,8 +234,10 @@ class Widget {
   // Whether a swipe to the right, or to the left for a `distance` below 0, would move this widget.
   // One that starts on it or below it then goes to OnSwipe, until it ends.
   virtual bool CanSwipe(float /*distance*/) const { return false; }
+  // A swipe moves this widget or ends. As a handler of input.
   virtual void OnSwipe(const SwipeEvent& /*event*/) {}
-  // Whether a swipe has left this widget open: moved aside, to show something beside it.
+  // Whether a swipe has left this widget open: moved aside, to show something beside it. Also while
+  // it is still closing.
   virtual bool swiped_open() const { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.

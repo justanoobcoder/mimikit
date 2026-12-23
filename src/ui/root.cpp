@@ -239,7 +239,7 @@ void Root::OnPointer(const PointerEvent& event) {
   }
 }
 
-void Root::OnScroll(const ScrollEvent& event) {
+void Root::OnScroll(ScrollEvent event) {
   const Batch batch;
   SetTooltip({.owner = TooltipOwner()});
   if (event.fingers && SwipeByFingers(event)) {
@@ -1109,14 +1109,14 @@ Widget* Root::FindSwipeable(Point point, float distance, bool fingers) const {
   return nullptr;
 }
 
-void Root::StartSwipe(Widget& widget, bool fingers) {
+void Root::StartSwipe(const Swipe& swipe) {
   CancelPress();
-  if (swiped_ != &widget) {
+  if (swiped_ != swipe.widget) {
     CloseSwiped();
   }
   StopGlides();
-  swipe_ = Swipe{.widget = &widget, .fingers = fingers};
-  swiped_ = &widget;
+  swipe_ = swipe;
+  swiped_ = swipe.widget;
 }
 
 void Root::SwipeByPointer(Point position) {
@@ -1133,32 +1133,33 @@ void Root::SwipeByPointer(Point position) {
     if (widget == nullptr) {
       return;
     }
-    StartSwipe(*widget, false);
+    StartSwipe({.widget = widget, .from = from.x});
     // It has the pointer from now on, and what was pressed gets no click.
     pressed_ = widget;
-    swipe_from_ = from.x;
     TellUseChange(widget);
     UpdateHover();
   }
   if (swipe_) {
-    swipe_->distance = position.x - swipe_from_;
-    swipe_->widget->OnSwipe({.phase = SwipePhase::kMove, .distance = swipe_->distance});
+    swipe_->widget->OnSwipe({.phase = SwipePhase::kMove, .distance = position.x - swipe_->from});
   }
 }
 
-bool Root::SwipeByFingers(const ScrollEvent& event) {
-  if (!swipe_ && pressed_ == nullptr && fingers_way_) {
-    fingers_way_->x += event.delta.x;
-    fingers_way_->y += event.delta.y;
-    const Point way = *fingers_way_;
-    if (std::hypot(way.x, way.y) >= style::kDragThreshold) {
-      fingers_way_.reset();
-      Widget* const widget =
-        Straighten(way).y == 0 ? FindSwipeable(event.position, -way.x, true) : nullptr;
-      if (widget != nullptr) {
-        StartSwipe(*widget, true);
-        // The rest of it comes with this event.
-        swipe_->distance = event.delta.x - way.x;
+bool Root::SwipeByFingers(ScrollEvent& event) {
+  if (!swipe_ && fingers_way_) {
+    const Point way{.x = fingers_way_->x + event.delta.x, .y = fingers_way_->y + event.delta.y};
+    const bool possible =
+      pressed_ == nullptr && (FindSwipeable(event.position, 1, true) != nullptr ||
+                              FindSwipeable(event.position, -1, true) != nullptr);
+    if (possible && !event.lifted && std::hypot(way.x, way.y) < style::kDragThreshold) {
+      fingers_way_ = way;
+      StopGlides();
+      return true;
+    }
+    fingers_way_.reset();
+    event.delta = way;  // With what was held back.
+    if (possible && Straighten(way).y == 0 && std::hypot(way.x, way.y) >= style::kDragThreshold) {
+      if (Widget* const widget = FindSwipeable(event.position, -way.x, true)) {
+        StartSwipe({.widget = widget, .fingers = true});
       }
     }
   }
@@ -1169,7 +1170,8 @@ bool Root::SwipeByFingers(const ScrollEvent& event) {
     return false;
   }
   swipe_->distance -= event.delta.x;
-  swipe_->widget->OnSwipe({.phase = SwipePhase::kMove, .distance = swipe_->distance});
+  swipe_->widget->OnSwipe(
+    {.phase = SwipePhase::kMove, .distance = swipe_->distance, .fingers = true});
   if (event.lifted) {
     EndSwipe(SwipePhase::kEnd, -event.velocity.x);
   }

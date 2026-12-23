@@ -138,11 +138,10 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
   there, and after the focused widget went away, Tab goes on from its place.
 - **Wheel**: goes to the innermost widget that can still scroll that way. A wheel glides, a touchpad scrolls at once and
   the view goes on for a moment when the fingers leave.
-
 - **Swipe**: once a press has moved to the side, the `Root` looks for the innermost widget that `CanSwipe` that way,
   unless what is pressed `drags()` itself. That widget takes over the press, whose first owner gets a `kLeave` and so no
-  click. Fingers on a touchpad do the same without a press. Their first few pixels decide between a swipe and
-  scrolling, for as long as they stay on the touchpad. The `Root` remembers the one widget that a swipe left open, and
+  click. Fingers on a touchpad do the same without a press. Over a widget that can be swiped, their first few
+  pixels are held back and decide between a swipe and scrolling, for as long as they stay on the touchpad. The `Root` remembers the one widget that a swipe left open, and
   closes it.
 
 An event handler must not destroy its own widget. It changes a signal, and the effect that removes the widget runs after
@@ -161,8 +160,8 @@ extends the selection while it is painted, as what is under a resting pointer ch
 
 ### Scrolling and long lists
 
-A `Scroll` lays out its content once and only moves it while painting. So `bounds()` below a `Scroll` are not window
-coordinates: use `FromWindow` and `ToWindow`.
+A `Scroll` lays out its content once and only moves it while painting. So `bounds()` below a `Scroll`, a `ListView` or
+a `Swipeable` are not window coordinates: use `FromWindow` and `ToWindow`.
 
 A `ListView` has only the rows in view, one more on each side, and the focused one. Rows can have any height, so its
 position is not a distance from the top but a row and an offset from it. Scrolling therefore costs the same however long

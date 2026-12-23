@@ -1,6 +1,7 @@
 // Swipeable, by the pointer and by fingers on a touchpad.
 
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <string>
@@ -279,6 +280,135 @@ TEST_CASE("fingers on the touchpad swipe until they are lifted") {
     Press(row.window, 200, 30);
     CHECK(row.AtRest() == 0);
     row.Lift();
+  }
+}
+
+TEST_CASE("slow fingers take an open row on from where it is") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.OpenTrailing();
+  for (int i = 0; i < 4; ++i) {
+    row.Fingers({.x = -1});
+    row.window.host.now += std::chrono::milliseconds(100);
+    row.Paint();
+  }
+  CHECK(row.At() == 4 - kOpen);
+  row.Fingers({.x = -300});
+  CHECK(row.At() == 0);
+}
+
+TEST_CASE("the first bit of the way of fingers that scroll is not lost") {
+  std::string ran;
+  SwipeWindow row(Scroll(Column({}, Swipeable(Actions(ran), Colored(Text("mail"))),
+                                Box({.height = 400}, Text("below")))));
+  const auto top = [&row] { return Filled(row.Paint(), kContent).at(0).y; };
+  row.Fingers({.y = 2});
+  CHECK(top() == 0);
+  row.Fingers({.y = 2});
+  CHECK(top() == -4);
+  row.Lift();
+  row.Fingers({.y = 1});
+  row.Lift();
+  CHECK(top() == -5);
+}
+
+TEST_CASE("fingers that went past the end come back from there, and draw nothing beyond") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.Fingers({.x = 900});
+  row.Paint();
+  row.window.host.now += kLong;
+  row.Paint();
+  row.window.host.invalidations = 0;
+  row.Fingers({.x = 50});
+  CHECK(row.window.host.invalidations == 0);
+  row.Fingers({.x = -300});
+  CHECK(row.At() == -100);
+}
+
+TEST_CASE("a flick back gives the action up") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.Fingers({.x = 340});
+  row.Fingers({.x = -60});
+  row.Lift({.x = -2000});
+  CHECK(ran.empty());
+  CHECK(row.AtRest() == 0);
+}
+
+TEST_CASE("a second click on an action hits nothing while the row closes") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.OpenTrailing();
+  row.Move(390);
+  for (int i = 0; i < 2; ++i) {
+    Press(row.window, 340, 30);
+    Release(row.window, 340, 30);
+    row.window.host.now += std::chrono::milliseconds(60);
+    row.Paint();
+  }
+  CHECK(ran == "T");
+}
+
+TEST_CASE("a layout does not cut the opening short") {
+  std::string ran;
+  const Signal<std::string> text("mail");
+  SwipeWindow row(Single(ran, Text(text)));
+  row.Fingers({.x = kOpen - 40});
+  row.Lift();
+  text.set("other mail");
+  CHECK(row.At() == 40 - kOpen);
+  CHECK(row.AtRest() == -kOpen);
+}
+
+TEST_CASE("an action shows what fits of its label and icon") {
+  const float height = 24;
+  SwipeAction action{.label = "Trash", .color = kRed};
+  std::size_t labels = 1;
+  SUBCASE("a label alone") {}
+  SUBCASE("not a label below an icon") {
+    action.icon = ImageSource::Bytes("<svg/>");
+    labels = 0;
+  }
+  SwipeWindow row(Column(
+    {}, Swipeable({.trailing = {action}}, Box({.fill = kContent, .height = height}, Text("")))));
+  row.Fingers({.x = kSlot}, 10);
+  const std::vector<GlyphRun> runs = Runs(row.Paint());
+  CHECK(runs.size() == labels);
+}
+
+TEST_CASE("showing what is in a swiped row scrolls to it") {
+  std::string ran;
+  std::string clicked;
+  SwipeWindow row(Scroll(Column(
+    {}, Box({.height = 600}, Text("above")),
+    Swipeable(Actions(ran),
+              Colored(Button({.label = "in it", .on_click = [&clicked] { clicked += 'c'; }}))),
+    Box({.height = 600}, Text("below")))));
+  SUBCASE("the focus") {
+    Down(row.window, Key::kTab);
+    row.Paint();
+    CHECK(Filled(row.Paint(), kContent).at(0).y > 0);
+    // The focus closes the row that hides it.
+    row.window.root.OnScroll(
+      {.position = {.x = 200, .y = 190}, .delta = {.x = kOpen}, .fingers = true});
+    row.Lift();
+    row.AtRest();
+    REQUIRE(row.At() == -kOpen);
+    Down(row.window, Key::kTab);
+    CHECK(row.AtRest() == 0);
+  }
+  SUBCASE("an action") {
+    for (const AccessibleNode& node : row.window.root.GetAccessibleTree().nodes) {
+      if (node.name == "T") {
+        row.window.root.Perform(node.id, {.kind = AccessibleAction::Kind::kScrollTo});
+      }
+    }
+    row.Paint();
+    const std::vector<Rect> shown = Filled(row.Paint(), kContent);
+    REQUIRE(shown.size() == 1);
+    CHECK(shown[0].y >= 0);
+    CHECK(shown[0].y < 200);
   }
 }
 

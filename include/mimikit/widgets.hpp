@@ -844,8 +844,9 @@ struct SwipeOptions {
 // its width, the outermost action takes all the space, and letting go runs it; dragging back first
 // gives that up.
 //
-// One is open at a time in a window. It closes after an action, and on Escape, scrolling or a press
-// elsewhere, also on its own child, which gets no click then.
+// One is open at a time in a window. It closes after an action, on Escape, on scrolling with the
+// wheel or a touchpad, when the keyboard moves the focus into the child, and on a press elsewhere,
+// also on the child, which gets no click then.
 //
 // A drag that starts on what uses drags itself, such as a TextField, a Slider, a DragHandle or a
 // selectable Text, does not swipe. In a ListView the press that starts a drag selects the row, as

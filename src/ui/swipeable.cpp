@@ -13,6 +13,7 @@
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/follow.hpp"
 #include "ui/one_child.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
@@ -41,9 +42,15 @@ class ActionWidget final : public Pressable {
  public:
   ActionWidget(SwipeAction action, std::function<void()> on_click)
       : Pressable(Role::kButton, false), color_(action.color), on_click_(std::move(on_click)) {
-    Append(
-      Text(std::move(action.label), {.size = style::kSwipeActionLabelSize, .max_lines = 1}).Take());
-    Append(Icon(std::move(action.icon), {.size = style::kIconSize}).Take());
+    if (IsGiven(action.label)) {
+      const TextOptions options{.size = style::kSwipeActionLabelSize, .max_lines = 1};
+      Append(Text(std::move(action.label), options).Take());
+      label_ = children().back().get();
+    }
+    if (IsGiven(action.icon)) {
+      Append(Icon(std::move(action.icon), {.size = style::kIconSize}).Take());
+      icon_ = children().back().get();
+    }
   }
 
   bool tab_stop() const override { return false; }
@@ -69,10 +76,12 @@ class ActionWidget final : public Pressable {
     painter.set_text_color(on);
     // In the middle of what is shown.
     painter.PushClip(shown, {.x = bounds().x + (bounds().width / 2) - shown.x - (shown.width / 2)});
-    if (label_fits_) {
-      PaintChild(painter, *children()[0]);
+    if (label_ != nullptr && label_fits_) {
+      PaintChild(painter, *label_);
     }
-    PaintChild(painter, *children()[1]);
+    if (icon_ != nullptr) {
+      PaintChild(painter, *icon_);
+    }
     painter.PopClip();
     painter.set_text_color(outer);
   }
@@ -81,36 +90,53 @@ class ActionWidget final : public Pressable {
   void OnClick() override { on_click_(); }
 
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& context) override {
-    const Size label = children()[0]->Measure({}, context);
+    const Size label = LabelSize(kUnbounded, context);
     return {.width =
               std::max(label.width + (2 * style::kSwipeActionPadding), style::kSwipeActionMinWidth),
-            .height = label.height + style::kSwipeActionLabelGap + style::kIconSize};
+            .height = label.height + IconRoom()};
   }
 
   // The icon above the label, or alone in a row that is too low for both.
   void OnArrange(LayoutContext& context) override {
-    const Size label =
-      children()[0]->Measure({.max = {.width = bounds().width, .height = kUnbounded}}, context);
-    const float both = style::kIconSize + style::kSwipeActionLabelGap + label.height;
-    label_fits_ = both <= bounds().height;
+    const Size label = LabelSize(bounds().width, context);
+    label_fits_ = icon_ == nullptr || label.height + IconRoom() <= bounds().height;
+    const float height = label_fits_ ? label.height + IconRoom() : style::kIconSize;
     const float middle = bounds().x + (bounds().width / 2);
-    const float top =
-      bounds().y + ((bounds().height - (label_fits_ ? both : style::kIconSize)) / 2);
-    children()[0]->Arrange({.x = middle - (label.width / 2),
-                            .y = top + style::kIconSize + style::kSwipeActionLabelGap,
-                            .width = label.width,
-                            .height = label.height},
-                           context);
-    children()[1]->Arrange({.x = middle - (style::kIconSize / 2),
-                            .y = top,
-                            .width = style::kIconSize,
-                            .height = style::kIconSize},
-                           context);
+    const float top = bounds().y + ((bounds().height - height) / 2);
+    if (label_ != nullptr) {
+      label_->Arrange({.x = middle - (label.width / 2),
+                       .y = top + IconRoom(),
+                       .width = label.width,
+                       .height = label.height},
+                      context);
+    }
+    if (icon_ != nullptr) {
+      icon_->Arrange({.x = middle - (style::kIconSize / 2),
+                      .y = top,
+                      .width = style::kIconSize,
+                      .height = style::kIconSize},
+                     context);
+    }
   }
 
  private:
+  Size LabelSize(float width, LayoutContext& context) const {
+    return label_ != nullptr
+             ? label_->Measure({.max = {.width = width, .height = kUnbounded}}, context)
+             : Size{};
+  }
+  // The height of the icon, with the gap to the label.
+  float IconRoom() const {
+    if (icon_ == nullptr) {
+      return 0;
+    }
+    return style::kIconSize + (label_ != nullptr ? style::kSwipeActionLabelGap : 0);
+  }
+
   const ThemedColor color_;
   const std::function<void()> on_click_;
+  Widget* label_ = nullptr;  // Null if the app gave none, as for the icon.
+  Widget* icon_ = nullptr;
   bool label_fits_ = true;
 };
 
@@ -133,11 +159,16 @@ class SwipeableWidget final : public OneChild<Widget> {
 
   Point scroll_offset() const override { return {.x = -shown_}; }
   bool clips_children() const override { return true; }
-  bool swiped_open() const override { return open_; }
+  bool swiped_open() const override { return open_ || shown_ != 0; }
 
   Widget* HitTest(Point point) override {
     if (!Contains(bounds(), point)) {
       return nullptr;
+    }
+    // Until it is closed again, a press does nothing: a second click would hit another action, or
+    // the content.
+    if (!open_ && shown_ != 0) {
+      return this;
     }
     const Point inner{.x = point.x - shown_, .y = point.y};
     for (const Side* side : {&leading_, &trailing_}) {
@@ -156,19 +187,31 @@ class SwipeableWidget final : public OneChild<Widget> {
     return held_ ? CursorShape::kGrabbing : CursorShape::kDefault;
   }
 
+  // Closes to show something in the content. The actions only show by a swipe.
   Rect Reveal(const Rect& area) override {
-    return Intersect(
-      {.x = area.x + shown_, .y = area.y, .width = area.width, .height = area.height}, bounds());
+    const bool in_content =
+      area.x < bounds().x + bounds().width && area.x + area.width > bounds().x;
+    if (in_content && !held_) {
+      if (open_) {
+        Settle(0);
+      }
+      return area;
+    }
+    // Something out of sight keeps its height, for the views around this one.
+    const float left = std::clamp(area.x + shown_, bounds().x, bounds().x + bounds().width);
+    const float right =
+      std::clamp(area.x + shown_ + area.width, bounds().x, bounds().x + bounds().width);
+    return {.x = left, .y = area.y, .width = right - left, .height = area.height};
   }
 
   bool CanSwipe(float distance) const override {
-    return open_ || !(distance > 0 ? leading_ : trailing_).actions.empty();
+    return swiped_open() || !(distance > 0 ? leading_ : trailing_).actions.empty();
   }
 
   void OnSwipe(const SwipeEvent& event) override {
     switch (event.phase) {
       case SwipePhase::kMove:
-        Follow(event.distance);
+        Drag(event.distance, event.fingers);
         break;
       case SwipePhase::kEnd:
         End(event.velocity);
@@ -199,11 +242,14 @@ class SwipeableWidget final : public OneChild<Widget> {
  protected:
   void OnArrange(LayoutContext& context) override {
     children()[0]->Arrange(bounds(), context);
+    const float way = way_.At(Now());
+    const float before = SideAt(way).open;
     ArrangeSide(leading_, true, context);
     ArrangeSide(trailing_, false, context);
-    if (open_ && !held_) {
-      way_.Jump(way_.At(Now()) > 0 ? leading_.open : -trailing_.open);
-      shown_ = way_.At(Now());
+    const float open = SideAt(way).open;
+    if (open_ && !held_ && open != before) {
+      shown_ = way > 0 ? open : -open;
+      way_.Jump(shown_);
     }
   }
 
@@ -249,16 +295,23 @@ class SwipeableWidget final : public OneChild<Widget> {
   }
   bool IsFull(float way) const { return way != 0 && std::abs(way) >= FullAt(SideAt(way)); }
 
-  void Follow(float distance) {
-    if (!held_) {
-      held_ = true;
-      from_ = way_.At(Now());
+  void Drag(float distance, bool fingers) {
+    const float before = way_.At(Now());
+    const bool starts = !std::exchange(held_, true);
+    if (starts) {
+      from_ = before;
+      // One that starts open does not go on to the actions of the other side.
+      const float width = bounds().width;
+      least_ = from_ > 0 || trailing_.actions.empty() ? 0 : -width;
+      most_ = from_ < 0 || leading_.actions.empty() ? 0 : width;
     }
-    // One that starts open does not go on to the actions of the other side.
-    const float width = bounds().width;
-    const float least = from_ > 0 || trailing_.actions.empty() ? 0 : -width;
-    const float most = from_ < 0 || leading_.actions.empty() ? 0 : width;
-    const float way = std::clamp(from_ + distance, least, most);
+    const float way = std::clamp(from_ + distance, least_, most_);
+    if (fingers) {
+      from_ = way - distance;
+    }
+    if (way == before && !starts) {
+      return;
+    }
     way_.Jump(way);
     shown_ = way;
     Slide(take_over_, IsFull(way) ? 1 : 0);
@@ -268,16 +321,15 @@ class SwipeableWidget final : public OneChild<Widget> {
   void End(float velocity) {
     const float way = way_.At(Now());
     const Side& side = SideAt(way);
-    if (IsFull(way)) {
+    const bool flick = std::abs(velocity) >= kFlick;
+    const bool back = flick && velocity * way <= 0;
+    if (IsFull(way) && !back) {
       Run(side, &side == &leading_ ? 0 : side.actions.size() - 1);
       return;
     }
-    bool open = std::abs(way) >= side.open / 2;
-    if (std::abs(velocity) >= kFlick) {
-      open = velocity * way > 0;
-    }
+    const bool open = flick ? !back : std::abs(way) >= side.open / 2;
     const float rest = way > 0 ? side.open : -side.open;
-    Settle(open && way != 0 ? rest : 0);
+    Settle(open ? rest : 0);
   }
 
   void Settle(float way) {
@@ -329,8 +381,11 @@ class SwipeableWidget final : public OneChild<Widget> {
   float shown_ = 0;                      // The same as it was last painted, which input goes by.
   Transition take_over_{kTakeOverTime};  // 1 while letting go would run the outermost action.
   bool held_ = false;                    // During a swipe.
-  float from_ = 0;                       // Where that started.
-  bool open_ = false;                    // It rests open, or is on its way there.
+  // Of the swipe: where it started, and how far it can go to each side.
+  float from_ = 0;
+  float least_ = 0;
+  float most_ = 0;
+  bool open_ = false;  // It rests open, or is on its way there.
 };
 
 }  // namespace

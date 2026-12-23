@@ -179,6 +179,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A Tab cannot be typed**, as Tab moves the focus. Pasted ones become spaces.
 - **The caret moves in the order of the text**, as in a `TextField`, also with Home and End on right-to-left lines.
 - **A drag after a double or triple click does nothing**, instead of extending by words or paragraphs.
+- **Without a frame, the strip that takes the pointer for the scrollbar is wider than the room left for it**, so a
+  click on the last 4 pixels of the text goes to the scrollbar while the text does not fit.
 - **No signal or callback for Ctrl+Enter.** It goes to the widgets around the area and the shortcuts of the window.
 
 ## Checkboxes and switches

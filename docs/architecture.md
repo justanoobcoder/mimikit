@@ -233,6 +233,13 @@ The area takes the wheel while it can scroll and hands it on at its ends, and ha
 be higher than a view around it, so revealing it has two parts: `Widget::FocusArea` gives the line of the caret, which
 `Root` reveals instead of the whole widget in a view that the widget does not fit.
 
+### Without a frame
+
+With `frame` off, `TextEditBase` draws no background or ring and the padding of both widgets is 0, so a field is as high
+as its line and an area as its rows. They still draw as far above and below as the padding would reach, for marks of
+tall letters; a scrolled area only at the end of the text that has nothing scrolled away. An area leaves a strip at the
+right for its scrollbar, whether or not the text fits, so that typing never wraps the text anew.
+
 ### Scrolling
 
 A `Scroll` arranges its child once, as if not scrolled, in the child's own height. The offset is state of the widget,

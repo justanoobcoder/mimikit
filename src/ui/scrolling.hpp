@@ -54,6 +54,7 @@ class Scrollbar {
   // `view` is the widget that has the scrollbar, whose bounds it is in.
   Scrollbar(Widget& view, ScrollOptions options);
 
+  ScrollbarMode mode() const { return mode_; }
   // Whether `point`, in the coordinates of bounds() of the view, is on the strip. Not if the
   // content fit when it was last painted.
   bool Contains(Point point) const;

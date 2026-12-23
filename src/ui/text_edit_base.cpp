@@ -28,8 +28,12 @@ const TextLayout* TextEditBase::Note::Layout(Shaper& shaper, std::optional<float
   return layout_ ? &*layout_ : nullptr;
 }
 
-TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines)
-    : MenuOwner(Role::kTextField), value_(value), editor_(value_.Peek(), lines) {}
+TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed)
+    : MenuOwner(Role::kTextField), value_(value), editor_(value_.Peek(), lines), framed_(framed) {}
+
+float TextEditBase::PaddingX() const { return framed_ ? style::kFieldPaddingX : 0; }
+
+float TextEditBase::PaddingY() const { return framed_ ? style::kFieldPaddingY : 0; }
 
 void TextEditBase::Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus) {
   Follow(disabled_effect_, std::move(disabled), [this](bool is) { SetDisabled(is); });
@@ -136,6 +140,9 @@ bool TextEditBase::PreeditCaretShown() const {
 
 void TextEditBase::PaintFrame(Painter& painter) {
   answering_ = false;
+  if (!framed_) {
+    return;
+  }
   const Theme& theme = painter.theme();
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kFieldRadius,

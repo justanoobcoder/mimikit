@@ -37,7 +37,7 @@ constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
 class TextAreaWidget : public TextEditBase {
  public:
   explicit TextAreaWidget(TextAreaOptions options)
-      : TextEditBase(options.value, LineMode::kSeveral),
+      : TextEditBase(options.value, LineMode::kSeveral, options.frame),
         rows_(std::max(options.rows, 1)),
         bar_(*this, {.scrollbar = std::move(options.scrollbar)}) {
     Follow(placeholder_effect_, std::move(options.placeholder),
@@ -201,7 +201,7 @@ class TextAreaWidget : public TextEditBase {
  protected:
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& context) override {
     MeasureRows(context);
-    return {.width = style::kFieldWidth, .height = rows_height_ + (2 * style::kFieldPaddingY)};
+    return {.width = style::kFieldWidth, .height = rows_height_ + (2 * PaddingY())};
   }
 
   float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
@@ -227,21 +227,42 @@ class TextAreaWidget : public TextEditBase {
     rows_height_ = layout->size().height;
   }
 
+  // The room that the indicator of the position takes from the text, where no padding is there
+  // for it.
+  float ScrollbarRoom() const {
+    return framed() || bar_.mode() == ScrollbarMode::kHidden
+             ? 0
+             : style::kScrollbarWidth + (2 * style::kScrollbarMargin);
+  }
+
   // Where the text is seen: inside the padding.
   Rect ContentBox() const {
-    return {.x = bounds().x + style::kFieldPaddingX,
-            .y = bounds().y + style::kFieldPaddingY,
-            .width = std::max(bounds().width - (2 * style::kFieldPaddingX), 0.0F),
-            .height = std::max(bounds().height - (2 * style::kFieldPaddingY), 0.0F)};
+    return {.x = bounds().x + PaddingX(),
+            .y = bounds().y + PaddingY(),
+            .width = std::max(bounds().width - (2 * PaddingX()) - ScrollbarRoom(), 0.0F),
+            .height = std::max(bounds().height - (2 * PaddingY()), 0.0F)};
   }
 
   // Where text is drawn: inside the border and the focus ring, past the padding, as marks may
-  // reach above the first line.
+  // reach above the first line. Without a frame, they reach out of the area, at the ends of the
+  // text only, where no line that is scrolled away would show too.
   Rect ClipBox() const {
-    return {.x = bounds().x + style::kRingWidth,
-            .y = bounds().y + style::kRingWidth,
-            .width = std::max(bounds().width - (2 * style::kRingWidth), 0.0F),
-            .height = std::max(bounds().height - (2 * style::kRingWidth), 0.0F)};
+    Rect clip = bounds();
+    if (framed()) {
+      clip.x += style::kRingWidth;
+      clip.y += style::kRingWidth;
+      clip.width = std::max(clip.width - (2 * style::kRingWidth), 0.0F);
+      clip.height = std::max(clip.height - (2 * style::kRingWidth), 0.0F);
+      return clip;
+    }
+    if (offset_ <= 0) {
+      clip.y -= style::kFieldPaddingY;
+      clip.height += style::kFieldPaddingY;
+    }
+    if (offset_ >= MaxOffset()) {
+      clip.height += style::kFieldPaddingY;
+    }
+    return clip;
   }
 
   float MaxOffset() const {
@@ -264,8 +285,10 @@ class TextAreaWidget : public TextEditBase {
     const Rect box = ContentBox();
     const DocumentCaret caret = layout_->Caret(ShownCaret(), affinity_);
     const DocumentLine line = layout_->Line(caret.line);
-    // Spaces that hang past a wrapped line would take it out of the area.
-    return {.x = box.x + std::clamp(caret.x, 0.0F, box.width),
+    // Spaces that hang past a wrapped line would take it out of the area. Without padding, it
+    // stays inside the text too.
+    const float right = framed() ? box.width : std::max(box.width - style::kCaretWidth, 0.0F);
+    return {.x = box.x + std::clamp(caret.x, 0.0F, right),
             .y = box.y + line.top - offset_,
             .width = style::kCaretWidth,
             .height = line.height};

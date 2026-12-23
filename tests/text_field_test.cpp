@@ -882,6 +882,48 @@ TEST_CASE("The labels of the menu of a field can be changed") {
   CHECK(field.window.host.popups.back().size.width == style::kMenuMaxWidth);
 }
 
+TEST_CASE("A field without a frame is its line of text, with no padding") {
+  FieldWindow field({.value = Signal<std::string>("abc"), .frame = false});
+  field.window.root.OnKey({.key = Key::kTab});
+  const Frame frame = field.window.Paint();
+  // Only the selection and the caret: no background, border or ring.
+  CHECK(Filled(frame, kLightTheme.field).empty());
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+      CHECK(rect->border_width == 0);
+    }
+  }
+  CHECK(Runs(frame).at(0).origin.x == 0);
+  CHECK(Carets(frame).size() == 1);
+  field.Key(Key::kHome);
+  CHECK(field.client().GetCaretRect() ==
+        Rect{.x = 0, .y = 0, .width = style::kCaretWidth, .height = LineHeight()});
+  // The widget below starts where the line ends.
+  field.window.root.OnPointer({.action = PointerAction::kPress,
+                               .position = {.x = 1, .y = LineHeight() - 1},
+                               .button = PointerButton::kPrimary,
+                               .clicks = 1});
+  CHECK(field.window.host.text_input != nullptr);
+  Release(field.window, 1, LineHeight() - 1);
+  field.log.clear();
+  Press(field.window, 1, LineHeight() + 1);
+  CHECK(field.window.host.text_input == nullptr);
+}
+
+TEST_CASE("The icon and the hint of a field without a frame reach its edges") {
+  FieldWindow field({.icon = ImageSource::Bytes("<svg/>"), .hint = "/", .frame = false});
+  const Frame frame = field.window.Paint();
+  float right = 0;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item); rect && rect->border_width > 0) {
+      right = rect->rect.x + rect->rect.width;
+    }
+  }
+  CHECK(right == 200);
+  field.Click(1);
+  CHECK(field.client().GetCaretRect().x == doctest::Approx(style::kIconSize + style::kIconGap));
+}
+
 TEST_CASE("an icon moves the text, the caret and what a click hits to the right") {
   constexpr float kMoved = kLeft + style::kIconSize + style::kIconGap;
   const Signal<std::string> value{std::string("nguyễn")};

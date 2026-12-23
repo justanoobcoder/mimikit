@@ -26,7 +26,7 @@ constexpr TextStyle kHintStyle{.size = style::kFieldHintSize};
 class TextFieldWidget : public TextEditBase {
  public:
   explicit TextFieldWidget(TextFieldOptions options)
-      : TextEditBase(options.value, LineMode::kOne),
+      : TextEditBase(options.value, LineMode::kOne, options.frame),
         password_(options.password),
         on_submit_(std::move(options.on_submit)) {
     if (IsGiven(options.icon)) {
@@ -115,8 +115,13 @@ class TextFieldWidget : public TextEditBase {
     if (empty && !focused() && !menu_open()) {
       box.width = std::max(box.width - PaintHint(painter, box), 0.0F);
     }
-    // Not clipped above and below, where a fallback font may reach past the line.
-    painter.PushClip({.x = box.x, .y = bounds().y, .width = box.width, .height = bounds().height},
+    // Not clipped above and below, where a fallback font may reach past the line. Without a frame
+    // the field is only as high as the line, so it draws as far out as the padding would reach.
+    const float beyond = style::kFieldPaddingY - PaddingY();
+    painter.PushClip({.x = box.x,
+                      .y = bounds().y - beyond,
+                      .width = box.width,
+                      .height = bounds().height + (2 * beyond)},
                      {});
     if (empty) {
       PaintPlaceholder(painter, box);
@@ -136,8 +141,7 @@ class TextFieldWidget : public TextEditBase {
  protected:
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& context) override {
     MeasureLine(context);
-    return {.width = style::kFieldWidth,
-            .height = ascent_ + descent_ + (2 * style::kFieldPaddingY)};
+    return {.width = style::kFieldWidth, .height = ascent_ + descent_ + (2 * PaddingY())};
   }
 
   float OnMinWidth(LayoutContext& /*context*/) override {
@@ -148,7 +152,7 @@ class TextFieldWidget : public TextEditBase {
   void OnArrange(LayoutContext& context) override {
     MeasureLine(context);
     if (!children().empty()) {
-      children()[0]->Arrange({.x = bounds().x + style::kFieldPaddingX,
+      children()[0]->Arrange({.x = bounds().x + PaddingX(),
                               .y = bounds().y + ((bounds().height - style::kIconSize) / 2),
                               .width = style::kIconSize,
                               .height = style::kIconSize},
@@ -178,9 +182,9 @@ class TextFieldWidget : public TextEditBase {
   // Where the line of text is: inside the padding, after the icon, in the middle of the height.
   Rect ContentBox() const {
     const float height = ascent_ + descent_;
-    return {.x = bounds().x + style::kFieldPaddingX + IconRoom(),
+    return {.x = bounds().x + PaddingX() + IconRoom(),
             .y = bounds().y + ((bounds().height - height) / 2),
-            .width = std::max(bounds().width - (2 * style::kFieldPaddingX) - IconRoom(), 0.0F),
+            .width = std::max(bounds().width - (2 * PaddingX()) - IconRoom(), 0.0F),
             .height = height};
   }
 

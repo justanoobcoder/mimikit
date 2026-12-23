@@ -143,6 +143,10 @@ struct TextFieldOptions {
   std::function<void()> on_submit{};
   // Lets the app give the field the focus.
   std::optional<FocusHandle> focus{};
+  // Without it, no background, border or focus ring is drawn, and there is no padding, so that the
+  // text lines up with a label beside it and the app may put the field in a Box of its own. The
+  // caret then shows the focus.
+  bool frame = true;
 };
 
 // A field for one line of text, that input methods can compose in. It is edited with the usual keys
@@ -176,6 +180,9 @@ struct TextAreaOptions {
   int rows = 4;
   // When the indicator of the position is shown, while the text does not fit. As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAuto};
+  // As for a TextField. Without a frame the indicator of the position has a narrow strip of its
+  // own at the right, unless `scrollbar` is kHidden.
+  bool frame = true;
 };
 
 // A field for text of several lines, that input methods can compose in. Lines that are too long are

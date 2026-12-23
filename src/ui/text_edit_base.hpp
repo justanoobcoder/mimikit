@@ -65,7 +65,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
     std::optional<TextLayout> layout_;
   };
 
-  TextEditBase(const Signal<std::string>& value, LineMode lines);
+  // Without `framed`, the widget has no background, border or padding.
+  TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed);
 
   // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
   // overrides.
@@ -73,6 +74,10 @@ class TextEditBase : public MenuOwner, public TextInputClient {
 
   TextEditor& editor() { return editor_; }
   const TextEditor& editor() const { return editor_; }
+  bool framed() const { return framed_; }
+  // The space around the text.
+  float PaddingX() const;
+  float PaddingY() const;
   bool disabled() const { return disabled_; }
   bool focused() const { return focused_; }  // With the window.
   // Whether a press on the text selects on while the pointer moves.
@@ -99,7 +104,8 @@ class TextEditBase : public MenuOwner, public TextInputClient {
 
   // Whether the input method has a caret in its preedit, rather than a selection or nothing.
   bool PreeditCaretShown() const;
-  // Draws the background and the border or focus ring. To be called by every Paint.
+  // Draws the background and the border or focus ring of a widget that is framed. To be called by
+  // every Paint.
   void PaintFrame(Painter& painter);
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 
@@ -144,6 +150,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
 
   const Signal<std::string> value_;
   TextEditor editor_;
+  const bool framed_;
   int focus_requests_ = 0;
   bool disabled_ = false;
   bool focused_ = false;

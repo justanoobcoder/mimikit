@@ -723,6 +723,43 @@ TEST_CASE("A settled area asks for no frame") {
   CHECK(area.window.host.changes.empty());
 }
 
+TEST_CASE("An area without a frame is its rows of text, with no padding") {
+  AreaWindow area({.value = Signal<std::string>("ab\ncd"), .rows = 2, .frame = false});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  const Frame frame = area.Paint();
+  CHECK(Filled(frame, kLightTheme.field).empty());
+  CHECK(Carets(frame).size() == 1);
+  CHECK(Runs(frame).at(0).origin.x == 0);
+  CHECK(area.caret() == Rect{.x = 0, .y = 0, .width = style::kCaretWidth, .height = LineHeight()});
+  area.Click(Width("c") + 1, LineHeight() * 1.5F);
+  CHECK(area.cursor() == 4);
+  // The widget below starts where the rows end.
+  Press(area.window, 1, (2 * LineHeight()) + 1);
+  CHECK(area.window.host.text_input == nullptr);
+}
+
+TEST_CASE("The indicator of an area without a frame has room beside the text") {
+  const std::string text(100, 'm');
+  const auto right_of_text = [](const AreaWindow& area) { return area.caret().x; };
+  const Signal<ScrollbarMode> mode{ScrollbarMode::kAlways};
+  AreaWindow area(
+    {.value = Signal<std::string>(text), .rows = 2, .scrollbar = mode, .frame = false});
+  area.Focus();
+  area.Ctrl(Key::kHome);
+  area.Key(Key::kEnd);
+  constexpr float kStrip = style::kScrollbarWidth + (2 * style::kScrollbarMargin);
+  CHECK(right_of_text(area) < 200 - kStrip);
+  const size_t with_bar = area.cursor();
+  // Hidden, the text has all of the width, and the caret stays inside of it.
+  mode.set(ScrollbarMode::kHidden);
+  area.Paint();
+  area.Key(Key::kHome);
+  area.Key(Key::kEnd);
+  CHECK(area.cursor() >= with_bar);
+  CHECK(right_of_text(area) <= 200 - style::kCaretWidth);
+}
+
 TEST_CASE("An area without a window or a font does not crash") {
   Element element = TextArea({.value = Signal<std::string>("a\nb")});
   const std::unique_ptr<Widget> widget = std::move(element).Take();

@@ -273,6 +273,13 @@ ui::TextArea({.value = message, .placeholder = "Your message", .rows = 8});
 ui::Grow(ui::TextArea({.value = message}));
 ```
 
+Both have `.frame = false` to drop the background, border, focus ring and padding, for a field that lines up with labels
+or sits in a `Box` of the app's own:
+
+```cpp
+ui::Row({.gap = 8}, ui::Text("Subject:"), ui::Grow(ui::TextField({.value = subject, .frame = false})));
+```
+
 Enter starts a new line, so a form is submitted by a button or a shortcut: Ctrl+Enter is left to what is around the
 area. Tab moves the focus, and does not select the text as it does in a field.
 

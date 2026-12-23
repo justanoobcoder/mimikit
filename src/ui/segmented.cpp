@@ -114,6 +114,23 @@ class SegmentedWidget final : public Pressable {
     painter.set_text_color(outer);
   }
 
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    node.clickable = false;  // The items are.
+  }
+
+  bool DescribeItem(std::size_t child, AccessibleNode& node) const override {
+    node.role = Role::kRadioButton;
+    node.states.disabled = look().state == State::kDisabled;
+    node.states.checkable = true;
+    node.states.checked = std::cmp_equal(child, shown_);
+    node.clickable = true;
+    if (child < segments_.size()) {  // Not before the first layout.
+      node.bounds = segments_[child];
+    }
+    return true;
+  }
+
  protected:
   void OnClick() override {
     if (under_ && under_ == pressed_) {

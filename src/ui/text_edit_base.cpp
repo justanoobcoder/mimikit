@@ -91,6 +91,14 @@ void TextEditBase::OnPaste(std::string_view text) {
   Apply(TextChangeCause::kOther, [this, text] { editor_.Paste(text); });
 }
 
+// Without the text: that of a password must not get out, and none is part of the tree.
+void TextEditBase::Describe(AccessibleNode& node) const {
+  node.states.disabled = disabled_;
+  node.states.editable = true;
+  node.states.multiline = multiline();
+  node.states.password = password();
+}
+
 void TextEditBase::StartDrag(const PointerEvent& press) {
   dragging_ = true;
   unit_drag_.reset();

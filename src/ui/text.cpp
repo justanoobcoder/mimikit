@@ -43,6 +43,8 @@ class TextBase : public Base {
     }
   }
 
+  void Describe(AccessibleNode& node) const override { node.name = text_; }
+
  protected:
   explicit TextBase(TextOptions options)
       : Base(Role::kText),

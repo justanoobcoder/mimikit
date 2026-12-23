@@ -17,7 +17,8 @@ namespace {
 // Its child is arranged as if not scrolled; the offset is applied when painting and hit testing.
 class ScrollWidget : public Widget {
  public:
-  ScrollWidget(Element child, ScrollOptions options) : Widget(Role::kGroup), side_(*this, options) {
+  ScrollWidget(Element child, ScrollOptions options)
+      : Widget(Role::kScrollView), side_(*this, options) {
     Append(std::move(child).Take());
     if (options.horizontal) {
       bottom_.emplace(*this, std::move(options), Axis::kHorizontal);

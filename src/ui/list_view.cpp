@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -38,11 +39,11 @@ constexpr float kRebaseStep = 120;
 // anchor, the first row in view. All else is placed from there.
 class ListWidget : public Widget {
  public:
-  ListWidget(std::unique_ptr<detail::ListRows> rows, bool menu, RowStyle style,
+  ListWidget(std::unique_ptr<detail::ListRows> rows, bool popup, Role role, RowStyle style,
              ScrollOptions scroll)
-      : Widget(Role::kList),
+      : Widget(role),
         rows_(std::move(rows)),
-        menu_(menu),
+        popup_(popup),
         style_(style),
         bar_(*this, std::move(scroll)) {
     if (rows_->is_constant()) {
@@ -99,7 +100,7 @@ class ListWidget : public Widget {
 
   // A hand over the rows that a click chooses.
   CursorShape cursor(Point point) const override {
-    if ((!menu_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
+    if ((!popup_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
         !Contains(bounds(), point)) {
       return CursorShape::kDefault;
     }
@@ -121,10 +122,10 @@ class ListWidget : public Widget {
       return;
     }
     const bool primary = event.button == PointerButton::kPrimary;
-    const bool selects = menu_ ? event.action == PointerAction::kMove
-                               : primary && event.action == PointerAction::kPress;
+    const bool selects = popup_ ? event.action == PointerAction::kMove
+                                : primary && event.action == PointerAction::kPress;
     const bool activates =
-      menu_ ? primary && event.action == PointerAction::kRelease : selects && event.clicks == 2;
+      popup_ ? primary && event.action == PointerAction::kRelease : selects && event.clicks == 2;
     // A press moves the pointer out of the list too.
     if ((!selects && !activates) || !Contains(bounds(), event.position)) {
       return;
@@ -163,7 +164,7 @@ class ListWidget : public Widget {
   // Passes a request for the list itself on to a row: the one at the pointer, which it selects
   // first, or for a key the selected one. A menu has no menus of its own.
   bool OnContextMenu(ContextRequest& request) override {
-    if (menu_ || request.target != this) {
+    if (popup_ || request.target != this) {
       return false;
     }
     return request.by_pointer ? AskRowAt(request) : AskSelectedRow(request);
@@ -201,6 +202,26 @@ class ListWidget : public Widget {
     if (ring_) {
       PaintFocusRing(painter, bounds());
     }
+  }
+
+  bool DescribeItem(size_t child, AccessibleNode& node) const override {
+    if (children()[child]->role() == Role::kSeparator) {
+      return false;
+    }
+    const size_t index = indices_[child];
+    const bool enabled = rows_->enabled(index);
+    if (role() == Role::kMenu) {
+      node.role = Role::kMenuItem;
+      node.states.disabled = !enabled;
+    } else {
+      node.role = Role::kListItem;
+      node.index = static_cast<int64_t>(index);
+      node.count = static_cast<int64_t>(rows_->count());
+    }
+    node.states.selectable = enabled && rows_->selectable();
+    node.states.selected = index == selected_;
+    node.clickable = enabled && rows_->selectable();
+    return true;
   }
 
  protected:
@@ -773,7 +794,7 @@ class ListWidget : public Widget {
   }
 
   const std::unique_ptr<detail::ListRows> rows_;
-  const bool menu_;  // See MakeMenu.
+  const bool popup_;  // See MakePopupList.
   const RowStyle style_;
   std::vector<size_t> indices_;  // Of the items that the children show, ascending.
   // The first and last child of those that follow each other; the others are kept for their focus.
@@ -802,15 +823,15 @@ class ListWidget : public Widget {
 namespace detail {
 
 Element MakeListView(std::unique_ptr<ListRows> rows, RowStyle row_style, ScrollOptions scroll) {
-  return Element(
-    std::make_unique<ListWidget>(std::move(rows), false, row_style, std::move(scroll)));
+  return Element(std::make_unique<ListWidget>(std::move(rows), false, Role::kList, row_style,
+                                              std::move(scroll)));
 }
 
 }  // namespace detail
 
-Element MakeMenu(std::unique_ptr<detail::ListRows> rows) {
+Element MakePopupList(std::unique_ptr<detail::ListRows> rows, Role role) {
   return Element(
-    std::make_unique<ListWidget>(std::move(rows), true, RowStyle::kPlain, ScrollOptions{}));
+    std::make_unique<ListWidget>(std::move(rows), true, role, RowStyle::kPlain, ScrollOptions{}));
 }
 
 }  // namespace mimikit

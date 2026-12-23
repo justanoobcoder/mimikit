@@ -128,6 +128,9 @@ class Widget {
   Point ToWindow(Point point) const;
   // Returns where `area`, in the coordinates of bounds(), is in the window.
   Rect PlaceInWindow(const Rect& area) const;
+  // Returns what is left of `area`, a part of this widget in the window, by the widgets around it
+  // that clip their children. Empty if nothing.
+  Rect ClipInWindow(Rect area) const;
   // Whether no child is shown outside bounds().
   virtual bool clips_children() const { return false; }
   // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
@@ -230,6 +233,18 @@ class Widget {
   // The popup of this widget is gone, but not because of ClosePopup.
   virtual void OnPopupClosed() {}
 
+  // Assistive technology. The Root asks for this while something reads its AccessibleTree.
+
+  // Says what this widget is: `node` has its role and bounds(), which this may change, and whether
+  // it is focusable. The Root finds the place in the window and the focus. If the name stays empty,
+  // the texts in a control name it, or else its tooltip.
+  virtual void Describe(AccessibleNode& /*node*/) const {}
+  // For a widget whose children are items, such as the rows of a list, or are in ones, such as the
+  // labels of a Segmented: says what the item with the child at `child` is, in a node of its own
+  // around that of the child. `node` has the bounds() of the child, whose texts will name it.
+  // Returns whether there is one.
+  virtual bool DescribeItem(std::size_t /*child*/, AccessibleNode& /*node*/) const { return false; }
+
   // Whether this widget or one below it is the focused one of its window.
   bool HasFocusWithin() const;
 
@@ -298,8 +313,6 @@ class Widget {
   // while there is another one, and then OnPopupClosed is not called.
   bool OpenPopup(Size size, Element content, std::optional<Rect> anchor = std::nullopt);
   void ClosePopup();
-  // The text of tooltip() changed.
-  void TooltipChanged();
   // The time, for a handler; Painter::now is that of a frame. The epoch while no Root shows the
   // widget.
   std::chrono::steady_clock::time_point Now() const;

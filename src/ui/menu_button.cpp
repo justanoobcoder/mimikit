@@ -60,6 +60,12 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
         look().state == State::kDisabled ? painter.theme().disabled_text : painter.text_color());
     }
 
+    void Describe(AccessibleNode& node) const override {
+      ButtonWidget::Describe(node);
+      node.states.expandable = true;
+      node.states.expanded = owner_.menu_open();
+    }
+
    protected:
     void OnClick() override { owner_.Open(); }
     bool held() const override { return owner_.menu_open(); }

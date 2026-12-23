@@ -56,6 +56,12 @@ class ToggleWidget : public Pressable {
     painter.set_text_color(outer);
   }
 
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    node.states.checkable = true;
+    node.states.checked = on_;
+  }
+
  protected:
   void OnClick() override { value_.set(!value_.Peek()); }
 

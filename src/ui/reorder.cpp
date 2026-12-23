@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -92,6 +93,11 @@ class HandleWidget final : public OneChild<Pressable> {
     // The pointer is on it for the whole drag, though not on its bounds().
     PaintBehind(painter, dragging_ ? State::kPressed : look().state);
     Widget::Paint(painter);
+  }
+
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    node.clickable = false;
   }
 
  protected:
@@ -190,6 +196,13 @@ class ReorderableWidget final : public Widget {
     if (moving) {
       RequestPaint();
     }
+  }
+
+  bool DescribeItem(std::size_t child, AccessibleNode& node) const override {
+    node.role = Role::kListItem;
+    node.index = static_cast<std::int64_t>(child);
+    node.count = static_cast<std::int64_t>(children().size());
+    return true;
   }
 
  protected:

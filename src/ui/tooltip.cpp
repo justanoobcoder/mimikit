@@ -22,7 +22,7 @@ class TooltipWidget : public OneChild<Widget> {
   TooltipWidget(Element child, Prop<std::string> text) : OneChild(std::move(child), Role::kGroup) {
     Follow(text_effect_, std::move(text), [this](std::string value) {
       text_ = std::move(value);
-      TooltipChanged();
+      RequestPaint();  // Also while it is not shown, as assistive technology reads it.
     });
   }
 

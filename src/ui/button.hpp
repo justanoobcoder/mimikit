@@ -20,6 +20,7 @@ class ButtonWidget : public Pressable {
   explicit ButtonWidget(ButtonOptions options);
 
   void Paint(Painter& painter) override;
+  void Describe(AccessibleNode& node) const override;
 
  protected:
   void OnClick() override;
@@ -46,6 +47,7 @@ class ButtonWidget : public Pressable {
 
   const std::function<void()> on_click_;
   const ButtonKind kind_;
+  const bool selectable_;  // The app says whether it is selected.
   bool selected_ = false;
   std::optional<Effect> selected_effect_;  // Last, so that it stops first.
 };

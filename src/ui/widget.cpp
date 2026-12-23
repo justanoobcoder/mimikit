@@ -135,6 +135,15 @@ Rect Widget::PlaceInWindow(const Rect& area) const {
   return {.x = corner.x, .y = corner.y, .width = area.width, .height = area.height};
 }
 
+Rect Widget::ClipInWindow(Rect area) const {
+  for (const Widget* above = parent_; above != nullptr; above = above->parent_) {
+    if (above->clips_children()) {
+      area = Intersect(area, above->PlaceInWindow(above->bounds_));
+    }
+  }
+  return area;
+}
+
 Widget* Widget::HitTest(Point point) {
   for (const std::unique_ptr<Widget>& child : std::views::reverse(children_)) {
     // Nothing of a child is outside of its extent.
@@ -159,12 +168,6 @@ void Widget::RequestLayout() {
     widget->min_width_.reset();
   }
   RequestPaint();
-}
-
-void Widget::TooltipChanged() {
-  if (Root* root = FindRoot()) {
-    root->TooltipChanged(*this);
-  }
 }
 
 void Widget::RequestPaint() {

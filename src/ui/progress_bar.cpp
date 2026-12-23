@@ -60,6 +60,12 @@ class ProgressBarWidget final : public Widget {
     painter.DrawRect({.rect = track, .radius = radius, .fill = theme.accent});
   }
 
+  void Describe(AccessibleNode& node) const override {
+    if (value_) {
+      node.value = {.now = *value_, .max = 1};
+    }
+  }
+
  protected:
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
     return {.width = style::kProgressBarWidth, .height = style::kTrackHeight};

@@ -12,7 +12,8 @@ namespace mimikit {
 ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
       on_click_(std::move(options.on_click)),
-      kind_(options.kind) {
+      kind_(options.kind),
+      selectable_(IsGiven(options.selected)) {
   Append(Text(std::move(options.label)).Take());
   if (IsGiven(options.icon)) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
@@ -43,6 +44,12 @@ void ButtonWidget::Paint(Painter& painter) {
   }
   Widget::Paint(painter);
   painter.set_text_color(outer);
+}
+
+void ButtonWidget::Describe(AccessibleNode& node) const {
+  Pressable::Describe(node);
+  node.states.selectable = selectable_;
+  node.states.selected = selected_;
 }
 
 void ButtonWidget::OnClick() {

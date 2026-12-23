@@ -172,6 +172,22 @@ than that widget, so it must only share signals with it.
 
 A row that is dragged in a `Reorderable` keeps its place in the layout; only what is painted moves.
 
+### Accessibility
+
+A `Root` is an `AccessibleSource`: it tells assistive technology what the window holds, as a list of nodes. The list is
+made anew each time somebody asks and never otherwise, so widgets keep nothing for it.
+
+- `Widget::Describe` fills in what a widget knows of itself; the `Root` adds the place, the focus and whether it is seen.
+  `Widget::DescribeItem` is for the items of a list, a menu or a `Segmented`, which have a node of their own around that
+  of the widget they hold. Their id is that of this widget with a `part` of 1, so it stays when items come and go.
+- A group without a name is left out, and so are an empty text and a picture without a name. What is in them goes to the
+  next node above. What can have the focus is always there.
+- A name comes from the widget, then from the texts and pictures in a control or an item, which then have no node, then
+  from the placeholder, and at last from the tooltip. A tooltip that is not needed as a name is the description.
+- A dialog is a node below the window. What it covers stays in the tree.
+- **The content of a password field is never told.**
+- **What changes a node must ask for a paint**, even if it looks the same, because the platform is told after one.
+
 ## Text
 
 ```

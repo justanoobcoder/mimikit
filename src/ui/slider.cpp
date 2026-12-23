@@ -33,8 +33,9 @@ class SliderWidget final : public Pressable {
         max_(options.max),
         step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0) {
     Follow(value_effect_, Prop<double>(value_), [this](double value) {
-      if (const float way = WayOf(value); way != way_) {
-        way_ = way;
+      // Not by the place of the knob, which may be the same for two values.
+      if (const double shown = usable() ? Clamped(value) : 0; shown != shown_) {
+        shown_ = shown;
         RequestPaint();
       }
     });
@@ -104,7 +105,7 @@ class SliderWidget final : public Pressable {
     const Theme& theme = painter.theme();
     const float travel = std::max(bounds().width - kSlot, 0.0F);
     const Rect knob = painter.Snapped(
-      {.x = bounds().x + style::kToggleRingSpace + (way_ * travel),
+      {.x = bounds().x + style::kToggleRingSpace + (WayOf(shown_) * travel),
        .y = bounds().y + std::max((bounds().height - kSlot) / 2, 0.0F) + style::kToggleRingSpace,
        .width = style::kSliderKnobSize,
        .height = style::kSliderKnobSize});
@@ -126,6 +127,14 @@ class SliderWidget final : public Pressable {
     painter.DrawRect({.rect = knob, .radius = knob.width / 2, .fill = KnobColor(theme)});
     if (look().ring) {
       painter.DrawRingAround(knob, knob.width / 2);
+    }
+  }
+
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    node.clickable = false;
+    if (usable()) {
+      node.value = {.now = shown_, .min = min_, .max = max_, .step = step_};
     }
   }
 
@@ -202,7 +211,7 @@ class SliderWidget final : public Pressable {
   const double min_;
   const double max_;
   const double step_;  // 0 for none.
-  float way_ = 0;      // Of the knob, from 0 to 1.
+  double shown_ = 0;   // The value within the range; 0 without one.
   bool dragging_ = false;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> value_effect_;

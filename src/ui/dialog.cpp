@@ -20,9 +20,15 @@ namespace {
 // with its one child in the middle.
 class DialogLayer : public Widget {
  public:
-  DialogLayer(const Signal<bool>& open, float padding, Element content)
-      : Widget(Role::kDialog), open_(open), padding_(padding) {
+  DialogLayer(const Signal<bool>& open, Prop<std::string> title, float padding, Element content)
+      : Widget(Role::kDialog), open_(open), title_(std::move(title)), padding_(padding) {
     Append(std::move(content).Take());
+  }
+
+  void Describe(AccessibleNode& node) const override {
+    node.name = title_.get();
+    node.bounds = panel_;
+    node.states.modal = true;
   }
 
   // Null beside the panel.
@@ -83,6 +89,7 @@ class DialogLayer : public Widget {
 
  private:
   const Signal<bool> open_;
+  const Prop<std::string> title_;
   const float padding_;
   Rect panel_{};
 };
@@ -135,7 +142,8 @@ class DialogWidget : public Widget {
       [title = title_] { return Text(title, {.size = style::kDialogTitleSize, .weight = 600}); });
     // Growing, so that a Scroll in the content gets the height that is left.
     layer_ = std::make_unique<DialogLayer>(
-      open_, padding_, Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
+      open_, title_, padding_,
+      Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
     if (root != nullptr) {
       root->OpenLayer(*layer_, *this, shortcuts_);
     }

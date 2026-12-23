@@ -118,6 +118,7 @@ class ImageWidget final : public SourceWidget {
         if (failed_) {
           RequestLayout();
         }
+        RequestPaint();  // Assistive technology reads it also when it is not shown.
       }
     });
     Show(std::move(source));
@@ -143,6 +144,8 @@ class ImageWidget final : public SourceWidget {
       painter.PopClip();
     }
   }
+
+  void Describe(AccessibleNode& node) const override { node.name = alt_; }
 
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {

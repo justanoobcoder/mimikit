@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "mimikit/signal.hpp"
+#include "ui/accessible_tree.hpp"
 #include "ui/painter.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/tooltip.hpp"
@@ -82,13 +83,7 @@ Rect PlaceOfArea(const Widget& widget, const std::optional<Rect>& area) {
 // Returns the part of `area` of `widget` that is seen in `window`: cut by all that clips it. Empty
 // if none.
 Rect SeenPart(const Widget& widget, const std::optional<Rect>& area, const Rect& window) {
-  Rect seen = Intersect(PlaceOfArea(widget, area), window);
-  for (const Widget* above = widget.parent(); above != nullptr; above = above->parent()) {
-    if (above->clips_children()) {
-      seen = Intersect(seen, above->PlaceInWindow(above->bounds()));
-    }
-  }
-  return seen;
+  return widget.ClipInWindow(Intersect(PlaceOfArea(widget, area), window));
 }
 
 // Scrolls everything around `widget` so that it can be seen: all of it, or in a view that is not
@@ -877,12 +872,6 @@ void Root::PaintTooltipLayer(Painter& painter, Size window) {
   }
 }
 
-void Root::TooltipChanged(const Widget& widget) {
-  if (&widget == tooltip_.owner && tooltip_.shown) {
-    Invalidate();
-  }
-}
-
 void Root::SetHover(Widget* widget) {
   if (widget == hovered_) {
     return;
@@ -917,6 +906,9 @@ void Root::SetFocus(Widget* widget, bool ring) {
   }
   if (old != widget) {
     TellUseChange(old);
+    // Not every widget shows whether it has the focus, but assistive technology is told after a
+    // Paint.
+    Invalidate();
   }
   TellUseChange(focused_);
 }
@@ -1005,5 +997,26 @@ void Root::CancelPress() {
     TellUseChange(widget);
   }
 }
+
+AccessibleTree Root::GetAccessibleTree() const {
+  const detail::UntrackedScope untracked;
+  const Rect& window = content_->bounds();
+  AccessibleTree tree{.active = window_focused_};
+  tree.nodes.push_back({.role = Role::kWindow, .states = {.visible = true}, .bounds = window});
+  AccessibleTreeBuilder builder(window, focused_, tree);
+  builder.Add(*content_, 0);
+  for (const Layer& layer : layers_) {
+    builder.Add(*layer.top, 0);
+  }
+  return tree;
+}
+
+std::optional<AccessibleText> Root::GetAccessibleText(AccessibleId /*id*/) const {
+  return std::nullopt;
+}
+
+Rect Root::GetAccessibleTextBounds(AccessibleId /*id*/, TextRange /*range*/) const { return {}; }
+
+bool Root::Perform(AccessibleId /*id*/, const AccessibleAction& /*action*/) { return false; }
 
 }  // namespace mimikit

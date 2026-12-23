@@ -101,6 +101,13 @@ class TextFieldWidget : public TextEditBase {
 
   void OnTabFocus() override { SelectAll(); }
 
+  void Describe(AccessibleNode& node) const override {
+    TextEditBase::Describe(node);
+    if (node.name.empty()) {
+      node.name = placeholder_.text();
+    }
+  }
+
   void Paint(Painter& painter) override {
     PaintFrame(painter);
     const Theme& theme = painter.theme();

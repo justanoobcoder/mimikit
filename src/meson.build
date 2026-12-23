@@ -27,6 +27,7 @@ mimikit_sources = files(
   'text/text_editor.cpp',
   'text/text_layout.cpp',
   'text/unicode.cpp',
+  'ui/accessible_tree.cpp',
   'ui/box.cpp',
   'ui/button.cpp',
   'ui/clickable.cpp',

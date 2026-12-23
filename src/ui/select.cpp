@@ -109,6 +109,12 @@ class SelectWidget : public Pressable {
       text);
   }
 
+  void Describe(AccessibleNode& node) const override {
+    Pressable::Describe(node);
+    node.states.expandable = true;
+    node.states.expanded = open_.Peek();
+  }
+
  protected:
   void OnClick() override {
     LayoutContext context{.shaper = *shaper()};  // There is one, as the click came through a Root.
@@ -196,7 +202,8 @@ class SelectWidget : public Pressable {
                                    open.set(false);
                                  },
                                .text = [](const Option& option) { return option.text; }});
-    return Element(std::make_unique<PopupPanel>(MakeMenu(std::move(rows)), open_));
+    return Element(
+      std::make_unique<PopupPanel>(MakePopupList(std::move(rows), Role::kList), open_));
   }
 
   const Prop<std::vector<std::string>> items_;

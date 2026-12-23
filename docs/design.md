@@ -115,7 +115,7 @@ No code is written for other platforms yet, but these keep the way open:
 - Pointer events have a kind (mouse, touch, pen) and an id.
 - Popups are described by an anchor, not by screen coordinates.
 - Lengths are logical pixels; only the renderer sees physical ones.
-- Every widget has an id and a role, for accessibility.
+- The accessible tree of a window says nothing of AT-SPI: see `src/core/accessibility.hpp`.
 
 ## Budgets
 

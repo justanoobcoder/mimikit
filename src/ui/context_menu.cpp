@@ -33,7 +33,7 @@ struct MenuRow {
 
 class SeparatorLine : public Widget {
  public:
-  SeparatorLine() : Widget(Role::kGroup) {}
+  SeparatorLine() : Widget(Role::kSeparator) {}
 
   void Paint(Painter& painter) override {
     painter.DrawSeparator({.x = bounds().x + style::kOptionPadding,
@@ -177,7 +177,7 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
       on_click();  // Last, as it may destroy the widget.
     }
   });
-  auto menu = MakeMenu(std::make_unique<MenuRows>(std::move(rows), chosen, open));
+  auto menu = MakePopupList(std::make_unique<MenuRows>(std::move(rows), chosen, open), Role::kMenu);
   menu_open_ = OpenPopup(size, Element(std::make_unique<PopupPanel>(std::move(menu), open)),
                          Rect{.x = at.x - bounds().x,
                               .y = at.y - bounds().y,

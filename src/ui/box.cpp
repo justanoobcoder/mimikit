@@ -120,7 +120,7 @@ class BoxWidget : public Widget {
 
 class SeparatorWidget : public Widget {
  public:
-  SeparatorWidget() : Widget(Role::kGroup) {}
+  SeparatorWidget() : Widget(Role::kSeparator) {}
 
   void Paint(Painter& painter) override {
     painter.DrawSeparator({.x = bounds().x, .y = bounds().y}, bounds().width,

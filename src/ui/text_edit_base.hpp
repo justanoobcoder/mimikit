@@ -45,6 +45,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   void OnTextInputLost() override { FinishPreedit(); }
   void FinishEdit() override;
   void OnPaste(std::string_view text) override;
+  void Describe(AccessibleNode& node) const override;
 
  protected:
   // A text that the app gives, such as a placeholder, shaped when it is painted.
@@ -53,6 +54,7 @@ class TextEditBase : public MenuOwner, public TextInputClient {
     explicit Note(TextStyle style) : style_(std::move(style)) {}
 
     void Set(Widget& widget, std::string text);
+    const std::string& text() const { return text_; }
     bool empty() const { return text_.empty(); }
     // Wrapped to `max_width`, if one is given. Null if the text cannot be shaped.
     const TextLayout* Layout(Shaper& shaper, std::optional<float> max_width = std::nullopt);

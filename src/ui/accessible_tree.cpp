@@ -1,0 +1,157 @@
+#include "ui/accessible_tree.hpp"
+
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace mimikit {
+namespace {
+
+// Whether what has this role is named by the texts in it, which then are no nodes of their own.
+bool NamedByText(Role role) {
+  switch (role) {
+    case Role::kButton:
+    case Role::kListItem:
+    case Role::kCheckbox:
+    case Role::kSwitch:
+    case Role::kSelect:
+    case Role::kRadioButton:
+    case Role::kMenuItem:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Whether what has this role has nothing to tell without a name.
+bool NeedsName(Role role) {
+  return role == Role::kGroup || role == Role::kText || role == Role::kImage;
+}
+
+// Returns the text of `widget`, the name of a picture, or for a group all of these in it. Empty for
+// a control, which has them for itself.
+std::string TextOf(const Widget& widget);
+
+// Returns the texts of the children of `widget`.
+std::string TextIn(const Widget& widget) {
+  std::string all;
+  for (const std::unique_ptr<Widget>& child : widget.children()) {
+    const std::string text = TextOf(*child);
+    if (!all.empty() && !text.empty()) {
+      all += ' ';
+    }
+    all += text;
+  }
+  return all;
+}
+
+std::string TextOf(const Widget& widget) {
+  if (!NeedsName(widget.role())) {
+    return {};
+  }
+  return widget.role() == Role::kGroup ? TextIn(widget) : DescribeWidget(widget).name;
+}
+
+void SetTooltip(AccessibleNode& node, const std::string* tooltip) {
+  if (tooltip == nullptr) {
+    return;
+  }
+  if (node.name.empty()) {
+    node.name = *tooltip;
+  } else if (node.description.empty() && node.name != *tooltip) {
+    node.description = *tooltip;
+  }
+}
+
+struct Inner {
+  const Widget* widget = nullptr;
+  const std::string* tooltip = nullptr;  // The innermost one around it.
+};
+
+// Goes down through what only holds one other widget.
+Inner Unwrap(const Widget& widget) {
+  Inner inner{.widget = &widget, .tooltip = widget.tooltip()};
+  while (inner.widget->role() == Role::kGroup && !inner.widget->focusable() &&
+         inner.widget->children().size() == 1) {
+    inner.widget = inner.widget->children()[0].get();
+    if (const std::string* tooltip = inner.widget->tooltip()) {
+      inner.tooltip = tooltip;
+    }
+  }
+  return inner;
+}
+
+}  // namespace
+
+AccessibleNode DescribeWidget(const Widget& widget) {
+  AccessibleNode node{.id = {.widget = widget.id()},
+                      .role = widget.role(),
+                      .states = {.focusable = widget.focusable()},
+                      .bounds = widget.bounds()};
+  widget.Describe(node);
+  return node;
+}
+
+void AccessibleTreeBuilder::AddWidget(const Widget& widget, size_t parent, bool named_by_text) {
+  const Inner inner = Unwrap(widget);
+  AddInner(*inner.widget, inner.tooltip, parent, named_by_text);
+}
+
+void AccessibleTreeBuilder::AddInner(const Widget& widget, const std::string* tooltip,
+                                     size_t parent, bool named_by_text) {
+  AccessibleNode node = DescribeWidget(widget);
+  // As TextOf found it.
+  const bool told = named_by_text && NeedsName(node.role) && !node.name.empty();
+  if (NamedByText(node.role)) {
+    std::string text = TextIn(widget);
+    if (node.name.empty()) {
+      node.name = std::move(text);
+    } else if (node.role == Role::kSelect) {
+      node.description = std::move(text);  // The chosen item, which a name of its own hides.
+    }
+  }
+  if (!widget.transparent()) {
+    SetTooltip(node, tooltip);
+  }
+  const bool tells = told ? !node.description.empty() : !NeedsName(node.role) || !node.name.empty();
+  // What can have the focus is always there to have it.
+  if (tells || node.states.focusable) {
+    if (node.role != Role::kGroup) {
+      named_by_text = NamedByText(node.role);
+    }
+    parent = Keep(std::move(node), widget, parent);
+  }
+  for (size_t child = 0; child < widget.children().size(); ++child) {
+    AddChild(widget, child, parent, named_by_text);
+  }
+}
+
+void AccessibleTreeBuilder::AddChild(const Widget& widget, size_t child, size_t parent,
+                                     bool named_by_text) {
+  const Widget& held = *widget.children()[child];
+  AccessibleNode item{.id = {.widget = held.id(), .part = kItemPart}, .bounds = held.bounds()};
+  if (!widget.DescribeItem(child, item)) {
+    AddWidget(held, parent, named_by_text);
+    return;
+  }
+  Inner inner = Unwrap(held);
+  item.name = TextOf(held);
+  // A tooltip on a control that is all there is in the item belongs to the control.
+  if (NeedsName(inner.widget->role())) {
+    SetTooltip(item, std::exchange(inner.tooltip, nullptr));
+  }
+  parent = Keep(std::move(item), held, parent);
+  AddInner(*inner.widget, inner.tooltip, parent, true);
+}
+
+size_t AccessibleTreeBuilder::Keep(AccessibleNode node, const Widget& widget, size_t parent) {
+  node.parent = parent;
+  node.bounds = widget.PlaceInWindow(node.bounds);
+  node.states.visible = !IsEmpty(widget.ClipInWindow(Intersect(node.bounds, window_)));
+  node.states.focused = &widget == focused_ && node.id.part == 0;
+  tree_.nodes.push_back(std::move(node));
+  return tree_.nodes.size() - 1;
+}
+
+}  // namespace mimikit

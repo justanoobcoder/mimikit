@@ -67,6 +67,11 @@ void Pressable::OnFocusChange(bool focused, bool ring) {
   Restyle();
 }
 
+void Pressable::Describe(AccessibleNode& node) const {
+  node.states.disabled = disabled_;
+  node.clickable = true;
+}
+
 void Pressable::PaintBehind(Painter& painter, State state) const {
   const Theme& theme = painter.theme();
   if (!look_.ring && state != State::kHovered && state != State::kPressed) {

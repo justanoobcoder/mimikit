@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/app.hpp"
@@ -27,13 +28,10 @@
 namespace mimikit {
 
 // The widgets of one window. UI thread only.
-class Root {
+class Root final : public AccessibleSource {
  public:
   // `shaper` and `host` must outlive the root. The host is not called while the root is made.
   Root(Shaper& shaper, RootHost& host, Element content);
-  Root(const Root&) = delete;
-  Root& operator=(const Root&) = delete;
-  ~Root() = default;
 
   // Input of the window, after which the host may have been asked to invalidate. Each runs in a
   // Batch, so that effects run once the widgets have handled it.
@@ -90,8 +88,6 @@ class Root {
   void RequestPaste(const Widget& widget, ClipboardKind kind);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
-  // For the widgets: the text of the tooltip of `widget` changed.
-  void TooltipChanged(const Widget& widget);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
   // For the widgets: see Widget::IsInUse.
@@ -106,6 +102,12 @@ class Root {
   // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to,
   // and `shortcuts`, which must live as long, are what keys do that no widget in the layer uses.
   void OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts);
+
+  // For assistive technology. Of the last Paint, but for what has changed since.
+  AccessibleTree GetAccessibleTree() const override;
+  std::optional<AccessibleText> GetAccessibleText(AccessibleId id) const override;
+  Rect GetAccessibleTextBounds(AccessibleId id, TextRange range) const override;
+  bool Perform(AccessibleId id, const AccessibleAction& action) override;
 
  private:
   // A view on its way to where the wheel or fingers that left the touchpad scroll it.

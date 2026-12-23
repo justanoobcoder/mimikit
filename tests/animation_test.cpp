@@ -1,3 +1,5 @@
+#include "image/animation.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -13,7 +15,6 @@
 
 #include "core/pixel_size.hpp"
 #include "gif_builder.hpp"
-#include "image/animation.hpp"
 #include "image/decoder.hpp"
 #include "scene/bitmap.hpp"
 #include "webp_builder.hpp"
@@ -91,8 +92,8 @@ TEST_CASE("a cleared image leaves its area transparent") {
 }
 
 TEST_CASE("a restored image gives back what was under it") {
-  const auto decoder = Create(MakeGif(
-    Screen(4, {Dot(0, 0, 0, 4), Dot(1, 1, 3, 2), Dot(2, 2, 3, 9), Dot(0, 3), Dot(3, 1)})));
+  const auto decoder = Create(
+    MakeGif(Screen(4, {Dot(0, 0, 0, 4), Dot(1, 1, 3, 2), Dot(2, 2, 3, 9), Dot(0, 3), Dot(3, 1)})));
   CHECK(Shown(*decoder) == GifPixels("rrrr"));
   CHECK(Shown(*decoder) == GifPixels("rggr"));
   CHECK(Shown(*decoder) == GifPixels("rrbb"));
@@ -336,7 +337,8 @@ TEST_CASE("truncated and corrupt animations do not crash") {
       }
       // Large canvases would only slow the test down.
       const auto measured = DecodeImage(broken, {.measure = true});
-      if (measured && uint64_t{measured->natural_size.width} * measured->natural_size.height > 4096) {
+      if (measured &&
+          uint64_t{measured->natural_size.width} * measured->natural_size.height > 4096) {
         continue;
       }
       Play(broken);

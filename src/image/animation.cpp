@@ -48,8 +48,8 @@ class SourceAnimation final : public AnimationDecoder {
       duration = milliseconds(100);
     }
     return AnimationFrame{
-      .bitmap = ToReducedBitmap(
-        {.pixels = {canvas.begin(), canvas.end()}, .size = source_->size()}, request),
+      .bitmap = ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = source_->size()},
+                                request),
       .duration = duration};
   }
 

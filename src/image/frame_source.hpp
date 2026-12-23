@@ -12,8 +12,9 @@
 
 namespace mimikit {
 
-// The frames of one image format, composed one after another on a canvas: what DecodeImage takes the
-// first frame from, and what an AnimationDecoder plays. Not thread-safe, but bound to no thread.
+// The frames of one image format, composed one after another on a canvas: what DecodeImage takes
+// the first frame from, and what an AnimationDecoder plays. Not thread-safe, but bound to no
+// thread.
 class FrameSource {
  public:
   FrameSource() = default;
@@ -22,8 +23,8 @@ class FrameSource {
   virtual ~FrameSource() = default;
 
   virtual PixelSize size() const = 0;
-  // Straight RGBA of size(), as the last call of Next left it, and valid until the next call of Next
-  // or Rewind.
+  // Straight RGBA of size(), as the last call of Next left it, and valid until the next call of
+  // Next or Rewind.
   virtual std::span<const uint8_t> canvas() const = 0;
   // How often all frames are played; 0 for ever. Only certain once Next has returned no frame.
   virtual int plays() const = 0;

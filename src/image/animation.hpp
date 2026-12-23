@@ -24,8 +24,8 @@ struct AnimationFrame {
 };
 
 // The frames of an animation in the order in which they are shown, one pass after another, as often
-// as the file says. Holds the compressed bytes and a canvas, never all frames. Not thread-safe: used
-// by one thread at a time, which need not be the same one for every call.
+// as the file says. Holds the compressed bytes and a canvas, never all frames. Not thread-safe:
+// used by one thread at a time, which need not be the same one for every call.
 class AnimationDecoder {
  public:
   AnimationDecoder() = default;

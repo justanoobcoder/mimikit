@@ -2,6 +2,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "mimikit/signal.hpp"
@@ -47,13 +48,14 @@ class ShortcutFieldWidget : public Pressable {
       SetRecording(false);
       return true;
     }
+    const std::string_view key = ShortcutKey(event);
     const bool function_key = event.symbol.size() > 1 && event.symbol[0] == 'F';
-    if (!event.symbol.empty() && (function_key || HasCommandModifier(event.modifiers))) {
+    if (!key.empty() && (function_key || HasCommandModifier(event.modifiers))) {
       value_.set(Shortcut{.control = event.modifiers.control,
                           .alt = event.modifiers.alt,
                           .shift = event.modifiers.shift,
                           .super = event.modifiers.super,
-                          .key = event.symbol});
+                          .key = std::string(key)});
       SetRecording(false);
     }
     return true;

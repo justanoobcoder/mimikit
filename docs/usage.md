@@ -301,7 +301,8 @@ app->OpenWindow({.title = "Notes",
                 build);
 ```
 
-The key is the character it types, "F1" to "F12", or "Enter". A `Dialog` has `shortcuts` of its own; those of the window
+The key is the character it types, "F1" to "F12", or the name of another one, such as "Enter", "Delete" or "PageUp":
+see `Shortcut`. A `Dialog` has `shortcuts` of its own; those of the window
 rest while it is open.
 
 ## Colors

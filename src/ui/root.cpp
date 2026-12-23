@@ -15,6 +15,7 @@
 #include "ui/accessible_tree.hpp"
 #include "ui/painter.hpp"
 #include "ui/scrolling.hpp"
+#include "ui/shortcut_label.hpp"
 #include "ui/tooltip.hpp"
 
 namespace mimikit {
@@ -326,8 +327,7 @@ void Root::OnKey(const KeyEvent& event) {
 }
 
 void Root::RunShortcut(const KeyEvent& event) {
-  // Enter types no character, so `symbol` does not name it.
-  const std::string_view key = event.key == Key::kEnter ? "Enter" : std::string_view(event.symbol);
+  const std::string_view key = ShortcutKey(event);
   if (!event.pressed || event.repeated || key.empty()) {
     return;
   }

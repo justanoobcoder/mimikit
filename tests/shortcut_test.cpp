@@ -189,6 +189,19 @@ TEST_CASE("Enter is a key of a shortcut, and Shift counts for it") {
   CHECK(seen == std::vector<std::string>{"plain", "send", "all"});
 }
 
+TEST_CASE("a key that types nothing is one of a shortcut, unless a widget uses it") {
+  int deletes = 0;
+  TestWindow window(TextField({}));
+  window.root.set_shortcuts({{.keys = {.key = "Delete"}, .on_press = [&deletes] { ++deletes; }}});
+  window.Paint();
+  window.root.OnKey({.key = Key::kDelete});
+  CHECK(deletes == 1);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  Down(window, Key::kDelete);
+  CHECK(deletes == 1);
+}
+
 TEST_CASE("Ctrl+Enter reaches the shortcuts from fields, areas and buttons") {
   const Signal<std::string> value{std::string()};
   const Signal<bool> open{false};
@@ -308,7 +321,7 @@ TEST_CASE("a shortcut may close its dialog, and its held key does nothing below"
   CHECK(clicks == 1);
 }
 
-TEST_CASE("a ShortcutField shows Enter, and does not record it") {
+TEST_CASE("a ShortcutField shows Enter, and records it with a modifier") {
   const Signal<std::optional<Shortcut>> value{Shortcut{.control = true, .key = "Enter"}};
   TestWindow window(ShortcutField({.value = value}));
   window.root.OnFocusChange(true);
@@ -328,7 +341,7 @@ TEST_CASE("a ShortcutField shows Enter, and does not record it") {
   Down(window, Key::kTab);
   Enter(window);  // Starts recording.
   Enter(window, kControl);
-  CHECK(!value.Peek().has_value());
+  CHECK(value.Peek() == Shortcut{.control = true, .key = "Enter"});
 }
 
 }  // namespace

@@ -7,6 +7,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/shortcut_label.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui_test.hpp"
@@ -67,6 +68,16 @@ TEST_CASE("a function key needs no modifier") {
   f.Click();
   f.Type("F5");
   CHECK(f.value.Peek() == Shortcut{.key = "F5"});
+}
+
+TEST_CASE("a key that types nothing is recorded by its name, with a modifier") {
+  Fixture f;
+  f.Click();
+  f.Type("", {}, Key::kDelete);
+  CHECK(f.Recording());
+  f.Type("", {.shift = true, .control = true}, Key::kPageUp);
+  CHECK(f.value.Peek() == Shortcut{.control = true, .shift = true, .key = "PageUp"});
+  CHECK(ShortcutLabel(*f.value.Peek()) == "Ctrl + Shift + Page Up");
 }
 
 TEST_CASE("the keys that start a recording do not end it, and those recorded start none") {

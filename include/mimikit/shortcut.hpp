@@ -14,8 +14,9 @@ struct Shortcut {
   bool super = false;
   // The character that the key types, in UTF-8, or "F1" to "F12". Letters are in lower case, and
   // other characters as Shift makes them: Ctrl+Shift+K has "k", and Ctrl+Shift+= has "+" on a US
-  // keyboard. Or "Enter", for Enter and that of the keypad, which types none: Ctrl+Enter and
-  // Ctrl+Shift+Enter are two shortcuts.
+  // keyboard. Or one of those that type none, for which Ctrl and Ctrl+Shift are two shortcuts:
+  // "Enter", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Left", "Right", "Up" and
+  // "Down", also for those of the keypad.
   std::string key{};
 
   bool operator==(const Shortcut&) const = default;

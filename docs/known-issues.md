@@ -37,7 +37,6 @@ In no order.
 - **Fonts that are installed while the app runs are not noticed.** PCF, BDF, Type 1 and WOFF fonts are not used.
 - **A font file that is overwritten in place crashes the app** (`SIGBUS`), as it is mapped. Package managers replace
   files instead, which is safe.
-
 - **A dead key or Compose shows nothing** until the keys after it make a letter, without an input method.
 
 ## Selectable text
@@ -87,8 +86,7 @@ In no order.
 - **The rows of a `Reorderable` all exist**, as in a `For`, and cannot be dragged to another list.
 - **A dialog cannot be moved or be larger than its window.**
 - **The shortcuts of a window cannot change while it is open.**
-- **A `ShortcutField` cannot record** what the compositor uses itself, nor keys without a character other than F1 to
-  F12.
+- **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
 
 ## Images
 

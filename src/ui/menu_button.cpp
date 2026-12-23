@@ -45,8 +45,10 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
   class Face : public ButtonWidget {
    public:
     Face(MenuButtonWidget& owner, const MenuButtonOptions& options)
-        : ButtonWidget(
-            {.label = options.label, .icon = options.icon, .disabled = options.disabled}),
+        : ButtonWidget({.label = options.label,
+                        .icon = options.icon,
+                        .disabled = options.disabled,
+                        .kind = options.kind}),
           owner_(owner) {}
 
     void Paint(Painter& painter) override {

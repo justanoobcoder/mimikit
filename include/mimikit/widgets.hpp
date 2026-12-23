@@ -1007,6 +1007,7 @@ struct MenuButtonOptions {
   std::function<std::vector<MenuItem>()> items{};
   // A disabled button is greyed out, ignores input, cannot have the focus and closes its menu.
   Prop<bool> disabled{};
+  ButtonKind kind = ButtonKind::kNormal;
 };
 
 // A button with a small arrow after its label, which opens a menu below itself. It looks and is

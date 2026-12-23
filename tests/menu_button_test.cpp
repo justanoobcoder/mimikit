@@ -90,6 +90,18 @@ TEST_CASE("a menu button is a button with room for an arrow") {
   CHECK(strokes == 2);
 }
 
+TEST_CASE("a flat menu button has no background until the pointer is on it") {
+  TestWindow window(
+    Column({.align = Align::kStart}, MenuButton({.label = "File", .kind = ButtonKind::kFlat})));
+  const auto fill = [&window] {
+    const Frame frame = window.Paint();
+    return std::get<RoundedRect>(frame.items.at(0)).fill;
+  };
+  CHECK(fill() == Color{.alpha = 0});
+  Send(window, PointerAction::kMove, 10, 10);
+  CHECK(fill() == kLightTheme.button_hovered);
+}
+
 TEST_CASE("a click, Space, Enter and Down open the menu below the button") {
   Fixture f;
   SUBCASE("click") { f.Click(); }

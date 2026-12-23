@@ -219,6 +219,7 @@ interfaces honest until then.
 | 6 | `App::Spawn`, context menus, also in `TextField`, type-ahead in `Select` and `ListView`, popups that follow their anchor | A sample file browser uses all of them; the input method types correctly also when a menu opens in the middle of a word |
 | 7 | Rows that shrink, text cut with an ellipsis, `Slider`, `ProgressBar`, `MenuButton`, `Tooltip`, scrollbars to drag, `Image`, `Icon`, icons in buttons and menus | A sample image browser uses all of them; an idle window still uses no CPU |
 | 8 | Theme colors for apps, an accent color, `Box`, `Separator`, a primary button, a sidebar style for `ListView`, `ShortcutField`, a smallest window size | `demo/preferences`, a settings window with a sidebar, cards and editable tables, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
+| 9 | A hand over what can be clicked, flat and selected buttons, `Clickable`, headings in a `ListView`, shortcuts of a window, `FocusHandle`, an icon and a hint in a `TextField`, font families, a background color, round images, gradients | `demo/inbox`, a mail window in three columns, uses all of them at scale 1 and 1.25; an idle window still uses no CPU |
 
 ### Budgets
 

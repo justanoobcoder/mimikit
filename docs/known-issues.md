@@ -96,6 +96,9 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **A `Box` does not cut off its child at the round corners.** Clips are rectangles; round ones would need every shader
   to know the corners. Its padding keeps the child away from them. Only an `Image` rounds its own corners, with
   `ImageOptions::radius`.
+- **A `Separator` is only horizontal.** A `Box` with a width of 1 and a fill stands in for a vertical one, but at a
+  fractional scale it is one or two physical pixels wide, depending on where it is.
+- **A gradient of a `Box` only goes from top to bottom.**
 - **The accent of an app is used as it is**, also if it hardly stands out from the background, as a pale one does in the
   light theme. A black or white one does not change when the pointer is on it.
 

@@ -64,8 +64,8 @@ VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
 
 ## The demos
 
-`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files` and `demo/gallery` are apps written with
-the public headers only, and are linked like one. They have no options, except that `demo/files` takes the directory
+`demo/hello`, `demo/form`, `demo/settings`, `demo/preferences`, `demo/files`, `demo/gallery` and `demo/inbox` are apps
+written with the public headers only, and are linked like one. They have no options, except that `demo/files` takes the directory
 to start in and `demo/gallery` the one whose pictures it shows; see [validating an app](#validating-an-app). The other
 two use the internals.
 
@@ -105,6 +105,10 @@ compositor uses too, and give a recording up with Escape, Tab and a click elsewh
 Try `demo/gallery` on a directory with large photos, SVGs and a broken file: scroll fast with the wheel and by dragging
 the scrollbar, change the size of the thumbnails, resize the window, rest the pointer on the buttons, and open the menu
 while a tooltip shows. Once everything is decoded it must be idle.
+
+Try `demo/inbox` at scale 1 and 1.25: `/` goes to the search from anywhere, also held down, and is a letter once there;
+Ctrl+N opens a dialog; the arrow keys pass over the headings; the pointer is a hand over buttons and rows, and an arrow
+over headings, the scrollbar and disabled buttons.
 
 ## Input methods
 

@@ -63,6 +63,8 @@ class Painter {
   void DrawRect(RoundedRect rect);
   // Draws a thin horizontal line down from `start`, as thick at any place.
   void DrawSeparator(Point start, float width, Color color);
+  // The same, to the right of `start` and downwards.
+  void DrawVerticalSeparator(Point start, float height, Color color);
   // Draws `stroke`. Its ends are not moved to pixels, so that its direction stays what it says.
   void DrawStroke(Stroke stroke);
   // Draws `bitmap` over `rect`, with its edges moved as by DrawRect: one of the size of

@@ -921,6 +921,9 @@ Element Box(BoxOptions options, Element child);
 // A thin line across a Column that stretches its children, which is the default.
 Element Separator();
 
+// A thin line down a Row that stretches its children, which is the default.
+Element VerticalSeparator();
+
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
 // Scroll, unless that is `horizontal`, and any height. Widgets that get the focus by Tab are

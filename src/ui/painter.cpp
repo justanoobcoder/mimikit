@@ -66,6 +66,12 @@ void Painter::DrawSeparator(Point start, float width, Color color) {
   frame_.items.emplace_back(RoundedRect{.rect = line, .fill = color});
 }
 
+void Painter::DrawVerticalSeparator(Point start, float height, Color color) {
+  Rect line = Shown({.x = start.x, .y = start.y, .height = height});
+  line.width = std::max(Pixel(style::kSeparatorWidth), 1.0F) / frame_.scale;
+  frame_.items.emplace_back(RoundedRect{.rect = line, .fill = color});
+}
+
 void Painter::DrawStroke(Stroke stroke) {
   stroke.from = Scrolled(stroke.from);
   stroke.to = Scrolled(stroke.to);

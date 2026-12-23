@@ -169,6 +169,19 @@ TEST_CASE("separators cross the column, and are equally thick at any place") {
   CHECK(rects[3].rect.height == doctest::Approx(0.8));
 }
 
+TEST_CASE("vertical separators go down the row, and are equally thick at any place") {
+  Probed first(20.5F, 10);
+  Probed second(7.3F, 30);
+  TestWindow window(Column({}, Row({}, std::move(first.element), VerticalSeparator(),
+                                   std::move(second.element), VerticalSeparator())));
+  const std::vector<RoundedRect> rects = Rects(window.Paint(200, 100, 1.25F));
+  REQUIRE(rects.size() == 4);
+  CHECK(rects[1].rect.height == doctest::Approx(30).epsilon(0.02));
+  CHECK(rects[1].fill == kLightTheme.border);
+  CHECK(rects[1].rect.width == doctest::Approx(0.8));
+  CHECK(rects[3].rect.width == doctest::Approx(0.8));
+}
+
 TEST_CASE("a separator has whole pixels at a scale of 1.5") {
   Probed above(10, 3);
   TestWindow window(Column({}, std::move(above.element), Separator()));

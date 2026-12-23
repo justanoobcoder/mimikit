@@ -120,18 +120,27 @@ class BoxWidget : public Widget {
 
 class SeparatorWidget : public Widget {
  public:
-  SeparatorWidget() : Widget(Role::kSeparator) {}
+  // `axis` is the one the line runs along.
+  explicit SeparatorWidget(Axis axis) : Widget(Role::kSeparator), axis_(axis) {}
 
   void Paint(Painter& painter) override {
-    painter.DrawSeparator({.x = bounds().x, .y = bounds().y}, bounds().width,
-                          painter.theme().border);
+    const Point start{.x = bounds().x, .y = bounds().y};
+    if (axis_ == Axis::kHorizontal) {
+      painter.DrawSeparator(start, bounds().width, painter.theme().border);
+    } else {
+      painter.DrawVerticalSeparator(start, bounds().height, painter.theme().border);
+    }
   }
 
  protected:
-  // Without a width of its own, so that it does not widen the Column it is in.
+  // Without a length of its own, so that it does not widen the Column or heighten the Row it is in.
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
-    return {.height = style::kSeparatorWidth};
+    return axis_ == Axis::kHorizontal ? Size{.height = style::kSeparatorWidth}
+                                      : Size{.width = style::kSeparatorWidth};
   }
+
+ private:
+  const Axis axis_;
 };
 
 }  // namespace
@@ -140,6 +149,8 @@ Element Box(BoxOptions options, Element child) {
   return Element(std::make_unique<BoxWidget>(std::move(options), std::move(child)));
 }
 
-Element Separator() { return Element(std::make_unique<SeparatorWidget>()); }
+Element Separator() { return Element(std::make_unique<SeparatorWidget>(Axis::kHorizontal)); }
+
+Element VerticalSeparator() { return Element(std::make_unique<SeparatorWidget>(Axis::kVertical)); }
 
 }  // namespace mimikit

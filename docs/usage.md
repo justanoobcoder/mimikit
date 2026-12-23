@@ -78,7 +78,7 @@ instead of that of a `ui::ContextMenu` around the text.
 | `Column`, `Row` | Children below or beside each other, with `gap`, `padding`, `align` and `justify` |
 | `Grow(child)` | Takes the space that its siblings leave |
 | `Box` | One child with a background, a border, round corners, padding or a fixed size |
-| `Separator` | A line across a `Column` |
+| `Separator`, `VerticalSeparator` | A line across a `Column`, one down a `Row` |
 | `Scroll(child)` | Content that may be larger than its place |
 
 ```cpp

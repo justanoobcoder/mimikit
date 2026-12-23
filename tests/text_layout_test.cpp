@@ -1,6 +1,7 @@
 #include "text/text_layout.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -175,7 +176,7 @@ TEST_CASE("a long line fits its own width") {
   for (int i = 0; i < 160; ++i) {
     text += "Hello world ";
   }
-  text += "x";
+  text += 'x';
   for (const float size : {13.7F, 17.3F}) {
     CAPTURE(size);
     Shaper shaper(TestFonts());
@@ -466,7 +467,9 @@ TEST_CASE("a cut line fits every width and is cut between grapheme clusters") {
     REQUIRE(prepared.has_value());
     const std::vector<size_t> boundaries = GraphemeBoundaries(text);
     for (const int max_lines : {1, 2}) {
-      for (float width = 0; width < prepared->natural_width() + 30; ++width) {
+      const int widest = static_cast<int>(std::ceil(prepared->natural_width())) + 30;
+      for (int pixels = 0; pixels < widest; ++pixels) {
+        const auto width = static_cast<float>(pixels);
         CAPTURE(width);
         CAPTURE(max_lines);
         const TextLayout layout = prepared->Wrap(width, max_lines);

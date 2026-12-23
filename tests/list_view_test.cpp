@@ -415,6 +415,7 @@ TEST_CASE("the indicator of a ListView is exact at both ends") {
 }
 
 TEST_CASE("whatever happens to a ListView, its rows fill the view in order") {
+  // NOLINTNEXTLINE(bugprone-random-generator-seed): a failure must be repeatable.
   std::mt19937 random(7);
   const auto pick = [&](int count) {
     return static_cast<int>(random() % static_cast<unsigned>(count));

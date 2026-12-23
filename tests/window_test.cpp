@@ -25,7 +25,7 @@ enum class Failure : std::uint8_t { kNone, kRenderer, kTarget };
 
 struct Fixture {
   explicit Fixture(Failure failure = Failure::kNone)
-      : render_thread([this, failure]() -> std::expected<std::unique_ptr<Renderer>, Error> {
+      : render_thread([this, failure] -> std::expected<std::unique_ptr<Renderer>, Error> {
           if (failure == Failure::kRenderer) {
             return std::unexpected(Error{"no GPU"});
           }

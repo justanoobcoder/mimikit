@@ -89,7 +89,7 @@ TEST_CASE("a color bitmap glyph is scaled from its strike") {
   CHECK(emoji.size == PixelSize{40, 38});
   CHECK(emoji.top < -25);
   const std::size_t center =
-    ((emoji.size.height / 2) * emoji.size.width + emoji.size.width / 2) * 4;
+    (((emoji.size.height / 2) * emoji.size.width) + (emoji.size.width / 2)) * 4;
   CHECK(emoji.pixels[center + 3] == 255);
   CHECK(emoji.pixels[center] > emoji.pixels[center + 2]);  // Yellow: red over blue.
   CHECK(emoji.pixels[3] == 0);                             // The corner is transparent.

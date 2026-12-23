@@ -24,10 +24,9 @@ constexpr float kBar = 195;
 Rect Indicator(const Frame& frame) {
   Rect found{};
   for (const FrameItem& item : frame.items) {
-    if (const auto* rect = std::get_if<RoundedRect>(&item)) {
-      if (rect->fill == kLightTheme.scrollbar) {
-        found = rect->rect;
-      }
+    if (const auto* rect = std::get_if<RoundedRect>(&item);
+        rect != nullptr && rect->fill == kLightTheme.scrollbar) {
+      found = rect->rect;
     }
   }
   return found;

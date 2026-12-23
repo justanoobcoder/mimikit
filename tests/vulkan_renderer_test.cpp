@@ -44,7 +44,7 @@ constexpr Pixel kGreenPixel{0, 255, 0, 255};
 constexpr Pixel kWhitePixel{255, 255, 255, 255};
 
 Pixel At(const Snapshot& image, uint32_t x, uint32_t y) {
-  const std::size_t offset = (std::size_t{y} * image.size.width + x) * 4;
+  const std::size_t offset = ((std::size_t{y} * image.size.width) + x) * 4;
   return {image.rgba.at(offset), image.rgba.at(offset + 1), image.rgba.at(offset + 2),
           image.rgba.at(offset + 3)};
 }

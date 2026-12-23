@@ -40,7 +40,7 @@ struct Fixture {
                    Prop<ColorScheme> scheme = ColorScheme::kSystem) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
-      [this, broken]() -> std::expected<std::unique_ptr<Renderer>, Error> {
+      [this, broken] -> std::expected<std::unique_ptr<Renderer>, Error> {
         if (broken == Broken::kRenderer) {
           return std::unexpected(Error{"no GPU"});
         }
@@ -1062,7 +1062,7 @@ TEST_CASE("the menu of a text field pastes into its window, with the labels of t
   const Signal<std::string> value{std::string()};
   AppCore app(
     std::move(platform),
-    std::make_unique<RenderThread>([&log]() -> std::expected<std::unique_ptr<Renderer>, Error> {
+    std::make_unique<RenderThread>([&log] -> std::expected<std::unique_ptr<Renderer>, Error> {
       return std::make_unique<FakeRenderer>(&log, true);
     }),
     std::make_unique<CountingProvider>(), {.text_menu = {.paste = std::string(60, 'm')}});

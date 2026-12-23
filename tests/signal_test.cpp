@@ -79,7 +79,7 @@ TEST_CASE("set ignores an equal value, Update always notifies") {
   CHECK(runs == 1);
   name.Update([](std::string&) {});
   CHECK(runs == 2);
-  name.Update([](std::string& value) { value += "b"; });
+  name.Update([](std::string& value) { value += 'b'; });
   CHECK(name.Peek() == "ab");
   CHECK(runs == 3);
 }

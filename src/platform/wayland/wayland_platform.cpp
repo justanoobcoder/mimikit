@@ -232,6 +232,8 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
     platform->clipboard_.AddDevice();
   } else if (offered == wl_data_device_manager_interface.name) {
     platform->clipboard_.Bind(registry, name, version);
+  } else if (offered == zwp_primary_selection_device_manager_v1_interface.name) {
+    platform->clipboard_.BindPrimary(registry, name);
   }
 }
 

@@ -251,9 +251,11 @@ void WaylandWindow::TextInputChanged(TextChangeCause cause) {
   seat_->text_input().Changed(this, cause);
 }
 
-void WaylandWindow::SetClipboard(std::string text) { clipboard_->Copy(std::move(text)); }
+void WaylandWindow::SetClipboard(ClipboardKind kind, std::string text) {
+  clipboard_->Copy(kind, std::move(text));
+}
 
-void WaylandWindow::RequestPaste() { clipboard_->Paste(this); }
+void WaylandWindow::RequestPaste(ClipboardKind kind) { clipboard_->Paste(kind, this); }
 
 void WaylandWindow::DetachDelegate() {
   delegate_ = nullptr;

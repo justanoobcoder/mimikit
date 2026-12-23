@@ -22,6 +22,7 @@
 
 #include "cursor-shape-v1-server-protocol.h"
 #include "fractional-scale-v1-server-protocol.h"
+#include "primary-selection-unstable-v1-server-protocol.h"
 #include "text-input-unstable-v3-server-protocol.h"
 #include "viewporter-server-protocol.h"
 #include "xdg-decoration-unstable-v1-server-protocol.h"
@@ -42,8 +43,9 @@ struct FakeCompositor::Handlers {
   // Forgets the pointers to a resource that is going away.
   static void OnDestroyed(wl_resource* resource) {
     FakeCompositor* self = Self(resource);
-    for (wl_resource** held : {&self->wm_base_, &self->seat_, &self->pointer_, &self->keyboard_,
-                               &self->text_input_, &self->data_device_, &self->source_}) {
+    for (wl_resource** held :
+         {&self->wm_base_, &self->seat_, &self->pointer_, &self->keyboard_, &self->text_input_,
+          &self->data_device_, &self->source_, &self->primary_device_, &self->primary_source_}) {
       if (*held == resource) {
         *held = nullptr;
       }
@@ -547,7 +549,52 @@ struct FakeCompositor::Handlers {
   static constexpr struct wl_data_device_manager_interface kDataDeviceManager = {
     .create_data_source = &CreateDataSource, .get_data_device = &GetDataDevice};
 
+  // zwp_primary_selection_device_manager_v1
+
+  static void OfferPrimaryType(wl_client* /*client*/, wl_resource* /*resource*/,
+                               const char* /*type*/) {}
+
+  static constexpr struct zwp_primary_selection_source_v1_interface kPrimarySource = {
+    .offer = &OfferPrimaryType, .destroy = &Destroy};
+
+  static void SetPrimary(wl_client* /*client*/, wl_resource* resource, wl_resource* source,
+                         uint32_t serial) {
+    FakeCompositor* self = Self(resource);
+    if (!self->options_.refuse_primary) {
+      self->primary_source_ = source;
+      // The client that has the focus is told of its own selection too.
+      self->SendPrimary({"text/plain"});
+    }
+    self->Update([serial](FakeState& state) { state.primary_serials.push_back(serial); });
+  }
+
+  static constexpr struct zwp_primary_selection_device_v1_interface kPrimaryDevice = {
+    .set_selection = &SetPrimary, .destroy = &Destroy};
+
+  static constexpr struct zwp_primary_selection_offer_v1_interface kPrimaryOffer = {
+    .receive = &Receive, .destroy = &Destroy};
+
+  static void CreatePrimarySource(wl_client* client, wl_resource* resource, uint32_t id) {
+    Make(client, &zwp_primary_selection_source_v1_interface, 1, id, &kPrimarySource,
+         Self(resource));
+  }
+
+  static void GetPrimaryDevice(wl_client* client, wl_resource* resource, uint32_t id,
+                               wl_resource* /*seat*/) {
+    FakeCompositor* self = Self(resource);
+    self->primary_device_ =
+      Make(client, &zwp_primary_selection_device_v1_interface, 1, id, &kPrimaryDevice, self);
+  }
+
+  static constexpr struct zwp_primary_selection_device_manager_v1_interface kPrimaryManager = {
+    .create_source = &CreatePrimarySource, .get_device = &GetPrimaryDevice, .destroy = &Destroy};
+
   // Globals
+
+  static void BindPrimaryManager(wl_client* client, void* data, uint32_t /*version*/, uint32_t id) {
+    Make(client, &zwp_primary_selection_device_manager_v1_interface, 1, id, &kPrimaryManager,
+         static_cast<FakeCompositor*>(data));
+  }
 
   static void BindDataDeviceManager(wl_client* client, void* data, uint32_t version, uint32_t id) {
     Make(client, &wl_data_device_manager_interface, static_cast<int>(version), id,
@@ -650,6 +697,8 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
     add(options.data_device_version > 0, &wl_data_device_manager_interface,
         static_cast<int>(options.data_device_version), &Handlers::BindDataDeviceManager);
   };
+  add(options.primary_selection, &zwp_primary_selection_device_manager_v1_interface, 1,
+      &Handlers::BindPrimaryManager);
   if (options.data_device_first) {
     add_data_device();
   }
@@ -967,6 +1016,35 @@ int FakeCompositor::ReadSelection() {
     std::abort();
   }
   Send(source_, [&] { wl_data_source_send_send(source_, "text/plain;charset=utf-8", ends[1]); });
+  close(ends[1]);  // libwayland sends a duplicate.
+  return ends[0];
+}
+
+void FakeCompositor::SendPrimary(const std::vector<std::string>& types) {
+  wl_resource* offer = Handlers::Make(client_, &zwp_primary_selection_offer_v1_interface, 1, 0,
+                                      &Handlers::kPrimaryOffer, this);
+  zwp_primary_selection_device_v1_send_data_offer(primary_device_, offer);
+  for (const std::string& type : types) {
+    zwp_primary_selection_offer_v1_send_offer(offer, type.c_str());
+  }
+  zwp_primary_selection_device_v1_send_selection(primary_device_, offer);
+}
+
+void FakeCompositor::OfferPrimary(const std::vector<std::string>& types) {
+  Send(primary_device_, [&] { SendPrimary(types); });
+}
+
+void FakeCompositor::CancelPrimary() {
+  Send(primary_source_, [&] { zwp_primary_selection_source_v1_send_cancelled(primary_source_); });
+}
+
+int FakeCompositor::ReadPrimary() {
+  std::array<int, 2> ends = {-1, -1};
+  if (pipe2(ends.data(), O_CLOEXEC) != 0) {
+    std::abort();
+  }
+  Send(primary_source_,
+       [&] { zwp_primary_selection_source_v1_send_send(primary_source_, "text/plain", ends[1]); });
   close(ends[1]);  // libwayland sends a duplicate.
   return ends[0];
 }

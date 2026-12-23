@@ -278,9 +278,9 @@ void Widget::RevealFocus() {
   }
 }
 
-void Widget::SetClipboard(std::string text) {
+void Widget::SetClipboard(ClipboardKind kind, std::string text) {
   if (Root* root = FindRoot()) {
-    root->SetClipboard(std::move(text));
+    root->SetClipboard(kind, std::move(text));
   }
 }
 
@@ -290,9 +290,9 @@ void Widget::RunJob(std::unique_ptr<detail::Job> job) {
   }
 }
 
-void Widget::RequestPaste() {
+void Widget::RequestPaste(ClipboardKind kind) {
   if (Root* root = FindRoot()) {
-    root->RequestPaste(*this);
+    root->RequestPaste(*this, kind);
   }
 }
 

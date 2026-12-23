@@ -55,6 +55,9 @@ class TextFieldWidget : public TextEditBase {
   }
 
   void OnPointer(const PointerEvent& event) override {
+    if (OnMiddleButton(event)) {
+      return;
+    }
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary && !disabled()) {
       ApplyInView([this, &event] { StartDrag(event); });

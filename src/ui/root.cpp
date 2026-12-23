@@ -485,11 +485,13 @@ void Root::RevealFocus(const Widget& widget) {
   }
 }
 
-void Root::SetClipboard(std::string text) { host_.SetClipboard(std::move(text)); }
+void Root::SetClipboard(ClipboardKind kind, std::string text) {
+  host_.SetClipboard(kind, std::move(text));
+}
 
-void Root::RequestPaste(const Widget& widget) {
+void Root::RequestPaste(const Widget& widget, ClipboardKind kind) {
   paste_target_ = widget.id();
-  host_.RequestPaste();
+  host_.RequestPaste(kind);
 }
 
 void Root::DismissPopup() {

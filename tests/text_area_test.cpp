@@ -951,6 +951,21 @@ TEST_CASE("A drag after a triple click selects by paragraphs, after a double one
   CHECK(selected() == "three four\nfive");
 }
 
+TEST_CASE("Lines selected by keys are the primary selection, and the middle button pastes it") {
+  const Signal<std::string> value("one\ntwo\nthree");
+  AreaWindow area({.value = value});
+  area.Click(style::kFieldPaddingX, style::kFieldPaddingY + 2);
+  area.Key(Key::kDown, {.shift = true});
+  CHECK(area.window.host.primary == "one\n");
+  area.Key(Key::kEnd, {.shift = true});
+  CHECK(area.window.host.primary == "one\ntwo");
+  Send(area.window, PointerAction::kPress, 190, style::kFieldPaddingY + 2, PointerButton::kMiddle);
+  CHECK(area.cursor() == 3);
+  CHECK(area.window.host.primary_requests == 1);
+  area.window.root.OnPaste("\n1");
+  CHECK(value.Peek() == "one\n1\ntwo\nthree");
+}
+
 TEST_CASE("Neither a click, a menu nor Select all scrolls what is around an area") {
   std::string paragraph;
   for (int i = 0; i < 120; ++i) {

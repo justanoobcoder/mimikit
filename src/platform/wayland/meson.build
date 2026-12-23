@@ -13,6 +13,7 @@ wayland_protocol_xml = [
   wayland_protocols_dir / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml',
   wayland_protocols_dir / 'unstable/xdg-foreign/xdg-foreign-unstable-v2.xml',
   wayland_protocols_dir / 'unstable/text-input/text-input-unstable-v3.xml',
+  wayland_protocols_dir / 'unstable/primary-selection/primary-selection-unstable-v1.xml',
   wayland_protocols_dir / 'staging/cursor-shape/cursor-shape-v1.xml',
   # cursor-shape refers to its tools.
   wayland_protocols_dir / 'stable/tablet/tablet-v2.xml',

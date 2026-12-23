@@ -65,8 +65,12 @@ class FakePlatformWindow final : public PlatformWindow {
     events_->Add(client != nullptr ? "text input" : "no text input");
   }
   void TextInputChanged(TextChangeCause /*cause*/) override { events_->Add("text changed"); }
-  void SetClipboard(std::string text) override { events_->Add("copy " + text); }
-  void RequestPaste() override { events_->Add("paste"); }
+  void SetClipboard(ClipboardKind kind, std::string text) override {
+    events_->Add((kind == ClipboardKind::kPrimary ? "select " : "copy ") + text);
+  }
+  void RequestPaste(ClipboardKind kind) override {
+    events_->Add(kind == ClipboardKind::kPrimary ? "paste selection" : "paste");
+  }
   std::move_only_function<void()> PrepareCommit() override {
     return [commits = commits_] { ++*commits; };
   }

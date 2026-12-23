@@ -175,8 +175,12 @@ class TestHost final : public RootHost {
   void SetCursor(CursorShape shape) override { cursors.push_back(shape); }
   void SetTextInput(TextInputClient* client) override { text_input = client; }
   void TextInputChanged(TextChangeCause cause) override { changes.push_back(cause); }
-  void SetClipboard(std::string text) override { clipboard = std::move(text); }
-  void RequestPaste() override { ++paste_requests; }
+  void SetClipboard(ClipboardKind kind, std::string text) override {
+    (kind == ClipboardKind::kPrimary ? primary : clipboard) = std::move(text);
+  }
+  void RequestPaste(ClipboardKind kind) override {
+    ++(kind == ClipboardKind::kPrimary ? primary_requests : paste_requests);
+  }
   void OpenPopup(const Rect& anchor, Size size, Element content) override {
     popups.push_back({.anchor = anchor, .size = size, .content = std::move(content)});
   }
@@ -209,6 +213,8 @@ class TestHost final : public RootHost {
   std::vector<TextChangeCause> changes;
   std::string clipboard;
   int paste_requests = 0;
+  std::string primary;  // The text selected last.
+  int primary_requests = 0;
   std::vector<TestPopup> popups;
   std::vector<Rect> moves;  // Of the popup.
   bool can_move = true;

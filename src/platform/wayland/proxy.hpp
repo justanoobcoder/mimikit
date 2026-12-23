@@ -7,6 +7,7 @@
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "primary-selection-unstable-v1-client-protocol.h"
 #include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -55,6 +56,18 @@ struct ProxyDeleter {
   }
   void operator()(wl_data_source* object) const { wl_data_source_destroy(object); }
   void operator()(wl_data_offer* object) const { wl_data_offer_destroy(object); }
+  void operator()(zwp_primary_selection_device_manager_v1* object) const {
+    zwp_primary_selection_device_manager_v1_destroy(object);
+  }
+  void operator()(zwp_primary_selection_device_v1* object) const {
+    zwp_primary_selection_device_v1_destroy(object);
+  }
+  void operator()(zwp_primary_selection_source_v1* object) const {
+    zwp_primary_selection_source_v1_destroy(object);
+  }
+  void operator()(zwp_primary_selection_offer_v1* object) const {
+    zwp_primary_selection_offer_v1_destroy(object);
+  }
   void operator()(xdg_wm_base* object) const { xdg_wm_base_destroy(object); }
   void operator()(xdg_surface* object) const { xdg_surface_destroy(object); }
   void operator()(xdg_toplevel* object) const { xdg_toplevel_destroy(object); }

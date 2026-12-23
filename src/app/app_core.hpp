@@ -63,8 +63,8 @@ class AppCore {
     void SetCursor(CursorShape shape) override;
     void SetTextInput(TextInputClient* client) override;
     void TextInputChanged(TextChangeCause cause) override;
-    void SetClipboard(std::string text) override;
-    void RequestPaste() override;
+    void SetClipboard(ClipboardKind kind, std::string text) override;
+    void RequestPaste(ClipboardKind kind) override;
     void OpenPopup(const Rect& anchor, Size size, Element content) override;
     bool MovePopup(const Rect& anchor) override;
     void ClosePopup() override;

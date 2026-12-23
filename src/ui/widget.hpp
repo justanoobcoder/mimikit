@@ -289,12 +289,12 @@ class Widget {
   void TakeFocus();
   // Has the next Paint scroll to this widget, if it has the focus.
   void RevealFocus();
-  void SetClipboard(std::string text);
+  void SetClipboard(ClipboardKind kind, std::string text);
   // Hands `job` to the workers, whose end runs on the UI thread, also if the widget is gone by
   // then. Only while a Root shows the widget: else the job is dropped.
   void RunJob(std::unique_ptr<detail::Job> job);
   // Asks for the text of the clipboard, for OnPaste.
-  void RequestPaste();
+  void RequestPaste(ClipboardKind kind);
   // Shows `content` in a popup of `size` below `anchor` or, without room there, above it. `anchor`
   // is relative to the top left corner of bounds(), and without one it is all of them. Only in
   // response to input. The popup follows this widget when it moves or is scrolled. It is closed

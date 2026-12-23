@@ -83,9 +83,9 @@ class Root {
   void RevealFocus(const Widget& widget);
   // For the widgets: `view` goes somewhere else than the wheel said.
   void StopGlide(const Widget& view);
-  void SetClipboard(std::string text);
+  void SetClipboard(ClipboardKind kind, std::string text);
   void RunJob(std::unique_ptr<detail::Job> job) { host_.RunJob(std::move(job)); }
-  void RequestPaste(const Widget& widget);
+  void RequestPaste(const Widget& widget, ClipboardKind kind);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
   // For the widgets: the text of the tooltip of `widget` changed.

@@ -593,6 +593,11 @@ queue like all others, so the delegates get them in the order the compositor sen
 - **SIGPIPE** from a reader that has gone is blocked around the write and consumed, because a library must not change
   the process's signal handling.
 - Offers of a drag over a window are kept only until they can be destroyed, and never accepted.
+- **Primary selection.** `ClipboardKind::kPrimary` is the text selected last, which the middle button pastes. It goes
+  through zwp_primary_selection_device_v1, with objects of its own, and shares the pipes and the one paste that waits.
+  Umbriel ignores the source without a word while its user has turned the middle button off, so this client's own text
+  is only pasted once the compositor has said that there is a primary selection. `TextEditBase::OfferSelection` sets it
+  when a drag ends and after keys that select, not at every step of a drag, as each makes a new source.
 
 ## Images
 

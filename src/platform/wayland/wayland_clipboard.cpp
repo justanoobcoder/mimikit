@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <ctime>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -44,6 +45,13 @@ constexpr size_t kMaxPasteSize = size_t{1} << 20;
 // How many copies may wait for their readers, so that readers that never read cannot use up the
 // file descriptors.
 constexpr size_t kMaxSends = 16;
+
+// Returns the better of the text type at `best` and `type`, which may be none.
+size_t BetterType(size_t best, std::string_view type) {
+  const auto* found =
+    std::ranges::find(kTextTypes, type, [](const char* text) { return std::string_view(text); });
+  return std::min(best, static_cast<size_t>(found - kTextTypes.begin()));
+}
 
 bool SetNonBlocking(int fd) {
   const int flags = fcntl(fd, F_GETFL);
@@ -105,6 +113,15 @@ void WaylandClipboard::Bind(wl_registry* registry, uint32_t name, uint32_t versi
   AddDevice();
 }
 
+void WaylandClipboard::BindPrimary(wl_registry* registry, uint32_t name) {
+  if (primary_manager_) {
+    return;
+  }
+  primary_manager_.reset(static_cast<zwp_primary_selection_device_manager_v1*>(
+    wl_registry_bind(registry, name, &zwp_primary_selection_device_manager_v1_interface, 1)));
+  AddDevice();
+}
+
 void WaylandClipboard::AddDevice() {
   static constexpr wl_data_device_listener kListener = {
     .data_offer = &HandleDataOffer,
@@ -114,16 +131,29 @@ void WaylandClipboard::AddDevice() {
     .drop = &HandleDrop,
     .selection = &HandleSelection,
   };
-  if (device_ || !manager_ || seat_.proxy() == nullptr) {
+  static constexpr zwp_primary_selection_device_v1_listener kPrimaryListener = {
+    .data_offer = &HandlePrimaryOffer,
+    .selection = &HandlePrimarySelection,
+  };
+  if (seat_.proxy() == nullptr) {
     return;
   }
-  device_.reset(wl_data_device_manager_get_data_device(manager_.get(), seat_.proxy()));
-  if (device_) {
-    wl_data_device_add_listener(device_.get(), &kListener, this);
+  if (!device_ && manager_) {
+    device_.reset(wl_data_device_manager_get_data_device(manager_.get(), seat_.proxy()));
+    if (device_) {
+      wl_data_device_add_listener(device_.get(), &kListener, this);
+    }
+  }
+  if (!primary_device_ && primary_manager_) {
+    primary_device_.reset(
+      zwp_primary_selection_device_manager_v1_get_device(primary_manager_.get(), seat_.proxy()));
+    if (primary_device_) {
+      zwp_primary_selection_device_v1_add_listener(primary_device_.get(), &kPrimaryListener, this);
+    }
   }
 }
 
-void WaylandClipboard::Copy(std::string text) {
+void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
   static constexpr wl_data_source_listener kListener = {
     .target = &HandleTarget,
     .send = &HandleSend,
@@ -132,6 +162,10 @@ void WaylandClipboard::Copy(std::string text) {
     .dnd_finished = &HandleDndFinished,
     .action = &HandleSourceAction,
   };
+  if (kind == ClipboardKind::kPrimary) {
+    CopyPrimary(std::move(text));
+    return;
+  }
   if (!device_) {
     return;
   }
@@ -149,21 +183,68 @@ void WaylandClipboard::Copy(std::string text) {
   text_ = std::make_shared<const std::string>(std::move(text));
 }
 
-void WaylandClipboard::Paste(WaylandWindow* window) {
+void WaylandClipboard::CopyPrimary(std::string text) {
+  static constexpr zwp_primary_selection_source_v1_listener kListener = {
+    .send = &HandlePrimarySend,
+    .cancelled = &HandlePrimaryCancelled,
+  };
+  if (!primary_device_) {
+    return;
+  }
+  Proxy<zwp_primary_selection_source_v1> source(
+    zwp_primary_selection_device_manager_v1_create_source(primary_manager_.get()));
+  if (!source) {
+    return;
+  }
+  zwp_primary_selection_source_v1_add_listener(source.get(), &kListener, this);
+  for (const char* type : kTextTypes) {
+    zwp_primary_selection_source_v1_offer(source.get(), type);
+  }
+  zwp_primary_selection_device_v1_set_selection(primary_device_.get(), source.get(),
+                                                seat_.input_serial());
+  primary_source_ = std::move(source);
+  primary_text_ = std::make_shared<const std::string>(std::move(text));
+}
+
+void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
   receive_.reset();
-  const uint64_t id = ++last_receive_;
+  if (kind == ClipboardKind::kPrimary) {
+    // A compositor whose user turned the middle button off ignores the source without a word, and
+    // then has no selection, not even this one.
+    if (!primary_selection_) {
+      return;
+    }
+    if (primary_source_) {
+      PasteOwn(*primary_text_, window);
+    } else if (primary_selection_->type < kTextTypes.size()) {
+      PasteFrom(window, [this](int fd) {
+        zwp_primary_selection_offer_v1_receive(primary_selection_->proxy.get(),
+                                               kTextTypes[primary_selection_->type], fd);
+      });
+    }
+    return;
+  }
   if (source_) {
-    receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = *text_});
-    tasks_.Push([this, id] {
-      if (receive_ && receive_->id == id) {
-        Deliver();
-      }
+    PasteOwn(*text_, window);
+  } else if (selection_ && selection_->type < kTextTypes.size()) {
+    PasteFrom(window, [this](int fd) {
+      wl_data_offer_receive(selection_->proxy.get(), kTextTypes[selection_->type], fd);
     });
-    return;
   }
-  if (!selection_ || selection_->type == kTextTypes.size()) {
-    return;
-  }
+}
+
+void WaylandClipboard::PasteOwn(const std::string& text, WaylandWindow* window) {
+  const uint64_t id = ++last_receive_;
+  receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = text});
+  tasks_.Push([this, id] {
+    if (receive_ && receive_->id == id) {
+      Deliver();
+    }
+  });
+}
+
+void WaylandClipboard::PasteFrom(WaylandWindow* window,
+                                 const std::function<void(int fd)>& receive) {
   // Only the end that is read here does not block: the other client expects an ordinary pipe.
   std::array<int, 2> ends = {-1, -1};
   if (pipe2(ends.data(), O_CLOEXEC) != 0) {
@@ -175,8 +256,9 @@ void WaylandClipboard::Paste(WaylandWindow* window) {
     return;
   }
   // libwayland sends a duplicate, so this end can close now.
-  wl_data_offer_receive(selection_->proxy.get(), kTextTypes[selection_->type], write_end.get());
-  receive_.emplace(Receive{.window = window, .id = id, .fd = std::move(read_end), .text = {}});
+  receive(write_end.get());
+  receive_.emplace(
+    Receive{.window = window, .id = ++last_receive_, .fd = std::move(read_end), .text = {}});
 }
 
 void WaylandClipboard::CancelPaste(const WaylandWindow* window) {
@@ -248,22 +330,21 @@ void WaylandClipboard::HandleDataOffer(void* data, wl_data_device* /*device*/,
     .action = &HandleOfferAction,
   };
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->incoming_ =
-    std::make_unique<Offer>(Offer{.proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size()});
+  self->incoming_ = std::make_unique<DataOffer>(
+    DataOffer{.proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size()});
   wl_data_offer_add_listener(offer, &kListener, self->incoming_.get());
 }
 
 void WaylandClipboard::HandleOfferType(void* data, wl_data_offer* /*offer*/, const char* type) {
-  auto* offer = static_cast<Offer*>(data);
-  const auto* found = std::ranges::find(kTextTypes, std::string_view(type),
-                                        [](const char* text) { return std::string_view(text); });
-  offer->type = std::min(offer->type, static_cast<size_t>(found - kTextTypes.begin()));
+  auto* offer = static_cast<DataOffer*>(data);
+  offer->type = BetterType(offer->type, type);
 }
 
-std::unique_ptr<WaylandClipboard::Offer> WaylandClipboard::TakeIncoming(
-  const wl_data_offer* offer) {
-  if (incoming_ && incoming_->proxy.get() == offer) {
-    return std::move(incoming_);
+template <typename T>
+std::unique_ptr<WaylandClipboard::Offer<T>> WaylandClipboard::TakeIncoming(
+  std::unique_ptr<Offer<T>>& incoming, const T* offer) {
+  if (incoming && incoming->proxy.get() == offer) {
+    return std::move(incoming);
   }
   return nullptr;
 }
@@ -271,14 +352,14 @@ std::unique_ptr<WaylandClipboard::Offer> WaylandClipboard::TakeIncoming(
 void WaylandClipboard::HandleSelection(void* data, wl_data_device* /*device*/,
                                        wl_data_offer* offer) {
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->selection_ = self->TakeIncoming(offer);
+  self->selection_ = TakeIncoming(self->incoming_, offer);
 }
 
 void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t /*serial*/,
                                    wl_surface* /*surface*/, wl_fixed_t /*x*/, wl_fixed_t /*y*/,
                                    wl_data_offer* offer) {
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->drag_ = self->TakeIncoming(offer);
+  self->drag_ = TakeIncoming(self->incoming_, offer);
 }
 
 void WaylandClipboard::HandleLeave(void* data, wl_data_device* /*device*/) {
@@ -292,21 +373,61 @@ void WaylandClipboard::HandleDrop(void* data, wl_data_device* /*device*/) {
 void WaylandClipboard::HandleSend(void* data, wl_data_source* /*source*/, const char* /*type*/,
                                   int32_t fd) {
   auto* self = static_cast<WaylandClipboard*>(data);
-  Send send = {.fd = UniqueFd(fd), .text = self->text_};
+  self->StartSend(fd, self->text_);
+}
+
+void WaylandClipboard::StartSend(int fd, std::shared_ptr<const std::string> text) {
+  Send send = {.fd = UniqueFd(fd), .text = std::move(text)};
   // Every type offered is the same bytes.
   if (!SetNonBlocking(fd) || WriteSome(fd, *send.text, send.written)) {
     return;
   }
-  if (self->sends_.size() == kMaxSends) {
-    self->sends_.erase(self->sends_.begin());
+  if (sends_.size() == kMaxSends) {
+    sends_.erase(sends_.begin());
   }
-  self->sends_.push_back(std::move(send));
+  sends_.push_back(std::move(send));
 }
 
 void WaylandClipboard::HandleCancelled(void* data, wl_data_source* /*source*/) {
   auto* self = static_cast<WaylandClipboard*>(data);
   self->source_.reset();
   self->text_.reset();
+}
+
+void WaylandClipboard::HandlePrimaryOffer(void* data, zwp_primary_selection_device_v1* /*device*/,
+                                          zwp_primary_selection_offer_v1* offer) {
+  static constexpr zwp_primary_selection_offer_v1_listener kListener = {.offer =
+                                                                          &HandlePrimaryOfferType};
+  auto* self = static_cast<WaylandClipboard*>(data);
+  self->primary_incoming_ = std::make_unique<PrimaryOffer>(
+    PrimaryOffer{.proxy = Proxy<zwp_primary_selection_offer_v1>(offer), .type = kTextTypes.size()});
+  zwp_primary_selection_offer_v1_add_listener(offer, &kListener, self->primary_incoming_.get());
+}
+
+void WaylandClipboard::HandlePrimaryOfferType(void* data, zwp_primary_selection_offer_v1* /*offer*/,
+                                              const char* type) {
+  auto* offer = static_cast<PrimaryOffer*>(data);
+  offer->type = BetterType(offer->type, type);
+}
+
+void WaylandClipboard::HandlePrimarySelection(void* data,
+                                              zwp_primary_selection_device_v1* /*device*/,
+                                              zwp_primary_selection_offer_v1* offer) {
+  auto* self = static_cast<WaylandClipboard*>(data);
+  self->primary_selection_ = TakeIncoming(self->primary_incoming_, offer);
+}
+
+void WaylandClipboard::HandlePrimarySend(void* data, zwp_primary_selection_source_v1* /*source*/,
+                                         const char* /*type*/, int32_t fd) {
+  auto* self = static_cast<WaylandClipboard*>(data);
+  self->StartSend(fd, self->primary_text_);
+}
+
+void WaylandClipboard::HandlePrimaryCancelled(void* data,
+                                              zwp_primary_selection_source_v1* /*source*/) {
+  auto* self = static_cast<WaylandClipboard*>(data);
+  self->primary_source_.reset();
+  self->primary_text_.reset();
 }
 
 }  // namespace mimikit

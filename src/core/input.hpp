@@ -57,6 +57,12 @@ struct ScrollEvent {
   bool wheel = false;
 };
 
+// Where text is copied to and pasted from.
+enum class ClipboardKind : uint8_t {
+  kClipboard,  // Of Copy and Paste.
+  kPrimary,  // The text selected last, which the middle button pastes, where there is such a thing.
+};
+
 // What the pointer looks like.
 enum class CursorShape : uint8_t {
   kDefault,  // The arrow.

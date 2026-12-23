@@ -226,9 +226,9 @@ class FakeField : public Control, public TextInputClient {
   TextInputClient* text_input() override { return this; }
   bool OnKey(const KeyEvent& event) override {
     if (event.key == Key::kC) {
-      SetClipboard("copied");
+      SetClipboard(ClipboardKind::kClipboard, "copied");
     } else if (event.key == Key::kV) {
-      RequestPaste();
+      RequestPaste(ClipboardKind::kClipboard);
     } else {
       TextInputChanged(TextChangeCause::kOther);
     }

@@ -85,8 +85,8 @@ class WaylandWindow final : public PlatformWindow {
   bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
   void TextInputChanged(TextChangeCause cause) override;
-  void SetClipboard(std::string text) override;
-  void RequestPaste() override;
+  void SetClipboard(ClipboardKind kind, std::string text) override;
+  void RequestPaste(ClipboardKind kind) override;
   void DetachDelegate() override;
   std::move_only_function<void()> PrepareCommit() override;
 

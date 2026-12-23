@@ -112,10 +112,11 @@ class PlatformWindow {
   virtual void TextInputChanged(TextChangeCause cause) = 0;
 
   // Puts `text` on the clipboard. Only works in response to input, where the window system says so.
-  virtual void SetClipboard(std::string text) = 0;
+  // Does nothing for a kind that the window system does not have.
+  virtual void SetClipboard(ClipboardKind kind, std::string text) = 0;
   // Asks for the text on the clipboard. Never waits: `OnPaste` follows in a later event, or never
-  // if there is no text, the owner does not answer, or this is called again first.
-  virtual void RequestPaste() = 0;
+  // if there is no text, the owner does not answer, or this is called again first, for either kind.
+  virtual void RequestPaste(ClipboardKind kind) = 0;
 
   // Only after the first `OnConfigure`. Captures the surface state that belongs to a frame drawn
   // for the metrics last sent to `OnConfigure`. The render thread runs the result right before it

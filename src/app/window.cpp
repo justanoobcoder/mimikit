@@ -81,9 +81,11 @@ void Window::SetTextInput(TextInputClient* client) { platform_window_->SetTextIn
 
 void Window::TextInputChanged(TextChangeCause cause) { platform_window_->TextInputChanged(cause); }
 
-void Window::SetClipboard(std::string text) { platform_window_->SetClipboard(std::move(text)); }
+void Window::SetClipboard(ClipboardKind kind, std::string text) {
+  platform_window_->SetClipboard(kind, std::move(text));
+}
 
-void Window::RequestPaste() { platform_window_->RequestPaste(); }
+void Window::RequestPaste(ClipboardKind kind) { platform_window_->RequestPaste(kind); }
 
 void Window::ShowFileDialog(const FileDialogOptions& options,
                             std::move_only_function<void(FileResult)> done) {

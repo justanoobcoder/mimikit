@@ -45,7 +45,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 - **The clipboard holds text only**, and a paste longer than 1 MiB is cut there.
 - **A popup cannot follow its anchor on a compositor with only version 1 or 2 of `xdg_wm_base`**, which have no
   `xdg_popup.reposition`: it is closed when the widget that opened it moves.
-- **No primary selection** (select, then paste with the middle button) and no drag and drop.
+- **No drag and drop.**
+- **The middle button moves the caret also when there is nothing to paste**, or the compositor has turned that off, as
+  the answer only comes later, or never.
+- **Only text in fields and areas can be selected**, so that of a `Text` can neither be copied nor become the primary
+  selection.
 - **A copy the compositor refuses goes unnoticed**, such as one made without recent input: the app then keeps pasting
   its own text until another client takes the selection. The protocol sends no answer to `set_selection`.
 - **A lost session bus is not reconnected.** The color scheme then stays as it was.

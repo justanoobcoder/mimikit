@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -14,6 +15,7 @@
 
 #include <wayland-client.h>
 
+#include "core/input.hpp"
 #include "platform/wayland/proxy.hpp"
 
 namespace mimikit {
@@ -40,9 +42,10 @@ class UniqueFd {
   int fd_ = -1;
 };
 
-// Copy and paste of text through the wl_data_device of the seat. Never blocks: the pipes are read
-// and written as far as they allow, and the event loop polls them for the rest. Without a
-// wl_data_device_manager or a seat it does nothing. Belongs to the UI thread.
+// Copy and paste of text: the clipboard through the wl_data_device of the seat, and the primary
+// selection through its zwp_primary_selection_device_v1. Never blocks: the pipes are read and
+// written as far as they allow, and the event loop polls them for the rest. Without a seat, or the
+// manager of a kind, that kind does nothing. Belongs to the UI thread.
 class WaylandClipboard {
  public:
   // Both are kept and must outlive this. `tasks` answers a paste of this client's own text.
@@ -53,14 +56,16 @@ class WaylandClipboard {
 
   // Binds the wl_data_device_manager global, unless one is bound already.
   void Bind(wl_registry* registry, uint32_t name, uint32_t version);
-  // Makes the wl_data_device once both the manager and the seat are bound.
+  // Binds the zwp_primary_selection_device_manager_v1 global, unless one is bound already.
+  void BindPrimary(wl_registry* registry, uint32_t name);
+  // Makes the device of each manager once both that and the seat are bound.
   void AddDevice();
 
-  // Offers `text` as the selection, with the serial of the seat's latest input.
-  void Copy(std::string text);
-  // Asks for the selection's text, which `window`'s delegate gets in a later turn of the event
-  // loop, if at all. Replaces the paste that waits.
-  void Paste(WaylandWindow* window);
+  // Offers `text` as the selection of that kind, with the serial of the seat's latest input.
+  void Copy(ClipboardKind kind, std::string text);
+  // Asks for the text of the selection of that kind, which `window`'s delegate gets in a later turn
+  // of the event loop, if at all. Replaces the paste that waits.
+  void Paste(ClipboardKind kind, WaylandWindow* window);
   // Drops the paste of `window`, if it is the one that waits.
   void CancelPaste(const WaylandWindow* window);
 
@@ -70,11 +75,14 @@ class WaylandClipboard {
   void HandlePoll(std::span<const pollfd> fds);
 
  private:
-  // A wl_data_offer and the best text type it has.
+  // What another client offers, and the best text type it has.
+  template <typename T>
   struct Offer {
-    Proxy<wl_data_offer> proxy;
+    Proxy<T> proxy;
     size_t type = 0;  // Index into the text types; their number while there is none.
   };
+  using DataOffer = Offer<wl_data_offer>;
+  using PrimaryOffer = Offer<zwp_primary_selection_offer_v1>;
 
   // A copy that another client reads more slowly than it can be written.
   struct Send {
@@ -111,8 +119,27 @@ class WaylandClipboard {
   static void HandleDndFinished(void* /*data*/, wl_data_source* /*source*/) {}
   static void HandleSourceAction(void* /*data*/, wl_data_source* /*source*/, uint32_t /*action*/) {}
 
+  static void HandlePrimaryOffer(void* data, zwp_primary_selection_device_v1* device,
+                                 zwp_primary_selection_offer_v1* offer);
+  static void HandlePrimarySelection(void* data, zwp_primary_selection_device_v1* device,
+                                     zwp_primary_selection_offer_v1* offer);
+  static void HandlePrimaryOfferType(void* data, zwp_primary_selection_offer_v1* offer,
+                                     const char* type);
+  static void HandlePrimarySend(void* data, zwp_primary_selection_source_v1* source,
+                                const char* type, int32_t fd);
+  static void HandlePrimaryCancelled(void* data, zwp_primary_selection_source_v1* source);
+
   // Returns the offer just introduced if it is `offer`, and null otherwise.
-  std::unique_ptr<Offer> TakeIncoming(const wl_data_offer* offer);
+  template <typename T>
+  static std::unique_ptr<Offer<T>> TakeIncoming(std::unique_ptr<Offer<T>>& incoming,
+                                                const T* offer);
+  void CopyPrimary(std::string text);
+  // Pastes `text`, of this client.
+  void PasteOwn(const std::string& text, WaylandWindow* window);
+  // Pastes what `receive` has the other client write to the descriptor that it is given.
+  void PasteFrom(WaylandWindow* window, const std::function<void(int fd)>& receive);
+  // Writes `text` to `fd`, which it owns from now on.
+  void StartSend(int fd, std::shared_ptr<const std::string> text);
   // Reads what has arrived, and delivers the paste if that was all.
   void Read();
   // Hands the paste that waits to its window.
@@ -124,11 +151,19 @@ class WaylandClipboard {
   // In creation order: the objects made later are destroyed first.
   Proxy<wl_data_device_manager> manager_;
   Proxy<wl_data_device> device_;
-  std::unique_ptr<Offer> incoming_;          // Introduced, but not yet said what it is for.
-  std::unique_ptr<Offer> selection_;         // The clipboard.
-  std::unique_ptr<Offer> drag_;              // Never accepted; kept until it leaves.
+  std::unique_ptr<DataOffer> incoming_;      // Introduced, but not yet said what it is for.
+  std::unique_ptr<DataOffer> selection_;     // The clipboard.
+  std::unique_ptr<DataOffer> drag_;          // Never accepted; kept until it leaves.
   Proxy<wl_data_source> source_;             // Set while this client owns the selection.
   std::shared_ptr<const std::string> text_;  // What `source_` offers.
+
+  // The same for the primary selection.
+  Proxy<zwp_primary_selection_device_manager_v1> primary_manager_;
+  Proxy<zwp_primary_selection_device_v1> primary_device_;
+  std::unique_ptr<PrimaryOffer> primary_incoming_;
+  std::unique_ptr<PrimaryOffer> primary_selection_;
+  Proxy<zwp_primary_selection_source_v1> primary_source_;
+  std::shared_ptr<const std::string> primary_text_;
 
   std::vector<Send> sends_;  // Oldest first.
   std::optional<Receive> receive_;

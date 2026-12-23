@@ -120,8 +120,33 @@ void TextEditBase::DragTo(Point point) {
   }
 }
 
+void TextEditBase::EndDrag() {
+  if (std::exchange(dragging_, false)) {
+    OfferSelection();
+  }
+}
+
+bool TextEditBase::OnMiddleButton(const PointerEvent& event) {
+  if (event.action != PointerAction::kPress || event.button != PointerButton::kMiddle ||
+      disabled_ || dragging_) {
+    return false;
+  }
+  ApplyInView([this, &event] { MoveToPoint(event.position, false); });
+  RequestPaste(ClipboardKind::kPrimary);
+  return true;
+}
+
+void TextEditBase::OfferSelection() {
+  if (!password() && !editor_.selected_text().empty()) {
+    SetClipboard(ClipboardKind::kPrimary, std::string(editor_.selected_text()));
+  }
+}
+
 void TextEditBase::Move(CaretMotion motion, bool extend) {
   Apply(TextChangeCause::kOther, [this, motion, extend] { editor_.Move(motion, extend); });
+  if (extend) {
+    OfferSelection();
+  }
 }
 
 void TextEditBase::Delete(CaretMotion motion) {
@@ -243,7 +268,7 @@ void TextEditBase::SetDisabled(bool disabled) {
   }
   disabled_ = disabled;
   if (disabled_) {
-    EndDrag();
+    dragging_ = false;
     DropInput();
   }
   RequestPaint();
@@ -279,6 +304,7 @@ bool TextEditBase::OnShortcut(const KeyEvent& event) {
   switch (event.key) {
     case Key::kA:
       SelectAll();
+      OfferSelection();
       return true;
     case Key::kC:
       Copy();
@@ -287,7 +313,7 @@ bool TextEditBase::OnShortcut(const KeyEvent& event) {
       Cut();
       return true;
     case Key::kV:
-      RequestPaste();
+      RequestPaste(ClipboardKind::kClipboard);
       return true;
     case Key::kY:
       Redo();
@@ -301,7 +327,7 @@ bool TextEditBase::Copy() {
   if (password() || editor_.selected_text().empty()) {
     return false;
   }
-  SetClipboard(std::string(editor_.selected_text()));
+  SetClipboard(ClipboardKind::kClipboard, std::string(editor_.selected_text()));
   return true;
 }
 
@@ -334,10 +360,14 @@ std::vector<MenuItem> TextEditBase::MenuItems() {
   }
   // Always enabled: whether there is text is not known.
   items.push_back({.label = labels.paste,
-                   .on_click = [this] { RequestPaste(); },
+                   .on_click = [this] { RequestPaste(ClipboardKind::kClipboard); },
                    .separator_before = password()});
   items.push_back({.label = labels.select_all,
-                   .on_click = [this] { SelectAll(); },
+                   .on_click =
+                     [this] {
+                       SelectAll();
+                       OfferSelection();
+                     },
                    .disabled = editor_.selected_text().size() == editor_.text().size(),
                    .separator_before = true});
   return items;

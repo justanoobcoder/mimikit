@@ -243,6 +243,9 @@ ui::TextField({.value = name, .placeholder = "Your name"});
 ui::TextField({.value = password, .password = true, .on_submit = [password] { password.set(""); }});
 ```
 
+What is selected with the pointer, Shift and the arrow keys, or Ctrl+A can be pasted with the middle button, here and in
+other apps, where the desktop has that. What Tab selects, and a password, cannot.
+
 A field has a menu with Undo, Redo, Cut, Copy, Paste and Select all, opened like any [context menu](#context-menus). An
 app in another language gives its labels in `AppOptions::text_menu`:
 

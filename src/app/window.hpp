@@ -79,8 +79,8 @@ class Window final : public WindowDelegate {
   // These go to the platform's window as they are.
   void SetTextInput(TextInputClient* client);
   void TextInputChanged(TextChangeCause cause);
-  void SetClipboard(std::string text);
-  void RequestPaste();
+  void SetClipboard(ClipboardKind kind, std::string text);
+  void RequestPaste(ClipboardKind kind);
 
   // Shows a file dialog over this window; see Platform::ShowFileDialog.
   void ShowFileDialog(const FileDialogOptions& options,

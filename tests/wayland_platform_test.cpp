@@ -1280,7 +1280,7 @@ TEST_CASE("a text pasted from another client is told to the input method at once
   session.compositor.TextInputEnter();
   session.compositor.OfferSelection({"UTF8_STRING"});
   session.Requests();
-  session.window->RequestPaste();
+  session.window->RequestPaste(ClipboardKind::kClipboard);
   session.Flush();
   const int fd = session.compositor.TakeReceiveFd();
   REQUIRE(fd >= 0);
@@ -1423,7 +1423,7 @@ struct ClipboardSession : InputSession {
       : InputSession(options) {}
 
   void Copy(std::string text) {
-    window->SetClipboard(std::move(text));
+    window->SetClipboard(ClipboardKind::kClipboard, std::move(text));
     Sync();
   }
 
@@ -1434,7 +1434,7 @@ struct ClipboardSession : InputSession {
 
   // Asks for the clipboard and returns the descriptor the owner was given.
   int RequestPaste() {
-    window->RequestPaste();
+    window->RequestPaste(ClipboardKind::kClipboard);
     Flush();
     const int fd = compositor.TakeReceiveFd();
     REQUIRE(fd >= 0);
@@ -1590,7 +1590,7 @@ TEST_CASE("this client's own text is pasted in a later turn, without a pipe") {
   session.Copy("mine");
   // The compositor offers the client its own selection too.
   session.Offer();
-  session.window->RequestPaste();
+  session.window->RequestPaste(ClipboardKind::kClipboard);
   CHECK(session.pasted().empty());
   CHECK(Run(*session.platform));
   CHECK(session.pasted() == std::vector<std::string>{"mine"});
@@ -1636,7 +1636,7 @@ TEST_CASE("a window that is destroyed or detached gives up its paste") {
 TEST_CASE("a destroyed window's paste of its own text is dropped") {
   ClipboardSession session;
   session.Copy("mine");
-  session.window->RequestPaste();
+  session.window->RequestPaste(ClipboardKind::kClipboard);
   session.window.reset();
   session.Sync();
   CHECK(session.pasted().empty());
@@ -1646,7 +1646,7 @@ TEST_CASE("without text on the clipboard there is no answer") {
   ClipboardSession session;
   SUBCASE("no selection") {}
   SUBCASE("no text type") { session.Offer({"image/png", "text/html"}); }
-  session.window->RequestPaste();
+  session.window->RequestPaste(ClipboardKind::kClipboard);
   session.Sync();
   CHECK(session.compositor.state().received_types.empty());
   CHECK(session.pasted().empty());
@@ -1685,9 +1685,54 @@ TEST_CASE("without a data device manager or a seat the clipboard does nothing") 
   SUBCASE("no seat") { options.seat_version = 0; }
   ClipboardSession session(options);
   session.Copy("text");
-  session.window->RequestPaste();
+  session.window->RequestPaste(ClipboardKind::kClipboard);
   session.Sync();
   CHECK(session.compositor.state().selection_serials.empty());
+  CHECK(session.pasted().empty());
+}
+
+TEST_CASE("the primary selection is copied and pasted beside the clipboard") {
+  ClipboardSession session;
+  session.Copy("clipboard");
+  const uint32_t serial = session.compositor.KeyboardEnter();
+  session.Sync();
+  session.window->SetClipboard(ClipboardKind::kPrimary, "chọn");
+  session.Sync();
+  CHECK(session.compositor.state().primary_serials == std::vector{serial});
+  CHECK(session.ReadCopy(session.compositor.ReadPrimary()) == "chọn");
+  CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "clipboard");
+  // This client's own needs no pipe.
+  session.window->RequestPaste(ClipboardKind::kPrimary);
+  session.Sync();
+  CHECK(session.pasted() == std::vector<std::string>{"chọn"});
+  CHECK(session.compositor.state().received_types.empty());
+
+  // Another client takes it.
+  session.compositor.CancelPrimary();
+  session.compositor.OfferPrimary({"text/html", "UTF8_STRING"});
+  session.Sync();
+  session.window->RequestPaste(ClipboardKind::kPrimary);
+  session.Flush();
+  const int fd = session.compositor.TakeReceiveFd();
+  REQUIRE(fd >= 0);
+  CHECK(session.compositor.state().received_types == std::vector<std::string>{"UTF8_STRING"});
+  session.Answer(fd, "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"chọn", "theirs"});
+  session.window->RequestPaste(ClipboardKind::kClipboard);
+  session.Sync();
+  CHECK(session.pasted().back() == "clipboard");
+}
+
+TEST_CASE("without a primary selection the middle button pastes nothing") {
+  testing::FakeOptions options = {.keymap = kKeymap};
+  SUBCASE("no manager") { options.primary_selection = false; }
+  SUBCASE("no seat") { options.seat_version = 0; }
+  SUBCASE("the compositor ignores it") { options.refuse_primary = true; }
+  ClipboardSession session(options);
+  session.window->SetClipboard(ClipboardKind::kPrimary, "text");
+  session.Sync();
+  session.window->RequestPaste(ClipboardKind::kPrimary);
+  session.Sync();
   CHECK(session.pasted().empty());
 }
 
@@ -1739,12 +1784,12 @@ TEST_CASE("a window copies and pastes for an item of its popup, which has the ke
   // The press that chooses, on the popup.
   const uint32_t serial = session.Click();
   SUBCASE("copy") {
-    session.window->SetClipboard("copied");
+    session.window->SetClipboard(ClipboardKind::kClipboard, "copied");
     session.Sync();
     CHECK(session.compositor.state().selection_serials == std::vector{serial});
   }
   SUBCASE("paste") {
-    session.window->RequestPaste();
+    session.window->RequestPaste(ClipboardKind::kClipboard);
     session.Flush();
     const int fd = session.compositor.TakeReceiveFd();
     REQUIRE(fd >= 0);

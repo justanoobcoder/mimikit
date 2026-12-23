@@ -28,6 +28,8 @@ struct FakeOptions {
   uint32_t seat_version = 8;         // 0 leaves the wl_seat out.
   uint32_t data_device_version = 3;  // Of wl_data_device_manager; 0 leaves it out.
   bool data_device_first = false;    // Announces it before the wl_seat.
+  bool primary_selection = true;
+  bool refuse_primary = false;  // Ignores a primary selection of the client.
   // Sent to every new wl_keyboard; empty sends the no_keymap format.
   std::string keymap;
   // wl_keyboard.repeat_info, from version 4. Off by default, so that a slow test sees no repeats.
@@ -70,7 +72,8 @@ struct FakeState {
   int data_devices = 0;
   std::vector<std::string> source_types;    // Offered by the newest wl_data_source.
   std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.
-  std::vector<std::string> received_types;  // Of each wl_data_offer.receive.
+  std::vector<uint32_t> primary_serials;    // Of each primary selection.
+  std::vector<std::string> received_types;  // Of each offer's receive, also a primary one.
   std::vector<int> exports;                 // The surface of each export_toplevel.
   int accepts = 0;                          // wl_data_offer.accept requests.
   std::vector<FakePopup> popups;            // In the order made.
@@ -154,7 +157,11 @@ class FakeCompositor {
   void CancelSelection();
   // Asks the client's selection for its text. Returns the end to read, which the caller owns.
   int ReadSelection();
-  // Waits for the next wl_data_offer.receive and returns its descriptor, which the caller owns,
+  // The same for the primary selection.
+  void OfferPrimary(const std::vector<std::string>& types);
+  void CancelPrimary();
+  int ReadPrimary();
+  // Waits for the next receive of an offer and returns its descriptor, which the caller owns,
   // or -1 if none comes.
   int TakeReceiveFd();
 
@@ -174,6 +181,8 @@ class FakeCompositor {
 
   // Introduces a wl_data_offer with `types` to the client. Server thread only.
   wl_resource* MakeOffer(const std::vector<std::string>& types);
+  // Tells the client of a primary selection with `types`. Server thread only.
+  void SendPrimary(const std::vector<std::string>& types);
   // Sends to `resource` with `send`, on the server thread, if the client has that resource.
   void Send(wl_resource* const& resource, const std::function<void()>& send);
 
@@ -211,6 +220,8 @@ class FakeCompositor {
   std::vector<wl_resource*> frames_;
   wl_resource* data_device_ = nullptr;
   wl_resource* source_ = nullptr;  // The selection.
+  wl_resource* primary_device_ = nullptr;
+  wl_resource* primary_source_ = nullptr;
   bool in_task_ = false;
   bool stop_ = false;
 

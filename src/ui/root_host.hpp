@@ -43,9 +43,9 @@ class RootHost {
   // event or task ends.
   virtual void TextInputChanged(TextChangeCause cause) = 0;
 
-  virtual void SetClipboard(std::string text) = 0;
+  virtual void SetClipboard(ClipboardKind kind, std::string text) = 0;
   // Asks for the text of the clipboard, which comes later through Root::OnPaste, or never.
-  virtual void RequestPaste() = 0;
+  virtual void RequestPaste(ClipboardKind kind) = 0;
 
   // Shows `content` in a popup of `size` next to `anchor`, a part of this window; see PopupOptions.
   // While it is open, it gets the keys of this window, and a press elsewhere closes it, which

@@ -87,7 +87,13 @@ class TextEditBase : public MenuOwner, public TextInputClient {
   void StartDrag(const PointerEvent& press);
   // Selects on to `point`, inside an Apply: by letters, words or paragraphs, as the press did.
   void DragTo(Point point);
-  void EndDrag() { dragging_ = false; }
+  void EndDrag();
+  // The middle button pastes the text selected last at the pointer. Returns whether `event` is
+  // that.
+  bool OnMiddleButton(const PointerEvent& event);
+  // Lets the middle button paste what is selected, if anything is. For what the user selects, but
+  // not for Tab, which selects only to have what is typed replace the text.
+  void OfferSelection();
 
   // Runs `edit`, which may change the editor, and tells about what it changed.
   template <typename F>

@@ -121,15 +121,15 @@ void AppCore::WindowHost::TextInputChanged(TextChangeCause cause) {
   }
 }
 
-void AppCore::WindowHost::SetClipboard(std::string text) {
+void AppCore::WindowHost::SetClipboard(ClipboardKind kind, std::string text) {
   if (Window* shown = window()) {
-    shown->SetClipboard(std::move(text));
+    shown->SetClipboard(kind, std::move(text));
   }
 }
 
-void AppCore::WindowHost::RequestPaste() {
+void AppCore::WindowHost::RequestPaste(ClipboardKind kind) {
   if (Window* shown = window()) {
-    shown->RequestPaste();
+    shown->RequestPaste(kind);
   }
 }
 

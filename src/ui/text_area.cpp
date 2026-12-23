@@ -83,6 +83,9 @@ class TextAreaWidget : public TextEditBase {
         return;
       }
     }
+    if (OnMiddleButton(event)) {
+      return;
+    }
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary && !disabled()) {
       drag_point_ = event.position;
@@ -484,6 +487,9 @@ class TextAreaWidget : public TextEditBase {
       }
       editor().MoveTo(offset, extend);
     });
+    if (extend) {
+      OfferSelection();
+    }
   }
 
   // Up, Down, Page Up and Page Down.
@@ -517,6 +523,9 @@ class TextAreaWidget : public TextEditBase {
     });
     goal_x_ = x;
     ShowCaret();
+    if (extend) {
+      OfferSelection();
+    }
   }
 
   // Selects on to the pointer of a drag. The view of the area stays, as only time scrolls it

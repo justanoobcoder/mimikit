@@ -374,7 +374,7 @@ TEST_CASE("The pointer places the caret and selects") {
   Send(field.window, PointerAction::kMove, kLeft, 10);
   CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
 
-  Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kMiddle);
+  Send(field.window, PointerAction::kPress, kLeft, 10, PointerButton::kOther);
   CHECK(field.selection() == TextSelection{.cursor = 6, .anchor = 2});
 }
 
@@ -449,6 +449,65 @@ TEST_CASE("A drag after a double click selects by words") {
   press(1);
   Send(field.window, PointerAction::kMove, left + Width("one"), y);
   CHECK(field.selection() == TextSelection{.cursor = 3, .anchor = 5});
+}
+
+TEST_CASE("What the user selects is the primary selection, but not what Tab selects") {
+  const Signal<std::string> value("one two");
+  FieldWindow field({.value = value});
+  std::string& primary = field.window.host.primary;
+  field.Key(Key::kTab);
+  field.Key(Key::kTab);
+  field.Key(Key::kTab);
+  REQUIRE(field.selection() == TextSelection{.cursor = 7, .anchor = 0});
+  CHECK(primary.empty());
+  field.Click(style::kFieldPaddingX + 2);
+  CHECK(primary.empty());
+  field.Click(style::kFieldPaddingX + 2, 2);
+  CHECK(primary == "one");
+  field.Key(Key::kEnd);
+  field.Key(Key::kLeft, {.shift = true});
+  CHECK(primary == "o");
+  // Nothing selected leaves it as it is.
+  field.Key(Key::kRight, {.shift = true});
+  field.Key(Key::kLeft);
+  CHECK(primary == "o");
+  field.Ctrl(Key::kA);
+  CHECK(primary == "one two");
+  CHECK(field.window.host.clipboard.empty());
+  // A drag offers what it selected once it ends.
+  primary.clear();
+  const float y = FieldHeight() / 2;
+  Press(field.window, style::kFieldPaddingX, y);
+  Send(field.window, PointerAction::kMove, style::kFieldPaddingX + Width("one"), y);
+  CHECK(primary.empty());
+  Release(field.window, style::kFieldPaddingX + Width("one"), y);
+  CHECK(primary == "one");
+}
+
+TEST_CASE("The middle button pastes the primary selection at the pointer") {
+  const Signal<std::string> value("one two");
+  bool disabled = false;
+  SUBCASE("an enabled field") {}
+  SUBCASE("a disabled one") { disabled = true; }
+  FieldWindow field({.value = value, .disabled = disabled});
+  Send(field.window, PointerAction::kPress, style::kFieldPaddingX + Width("one"), FieldHeight() / 2,
+       PointerButton::kMiddle);
+  CHECK(field.window.host.paste_requests == 0);
+  REQUIRE(field.window.host.primary_requests == (disabled ? 0 : 1));
+  if (!disabled) {
+    field.window.root.OnPaste("!\n");
+    CHECK(value.Peek() == "one!  two");
+    CHECK(field.selection().cursor == 5);
+  }
+}
+
+TEST_CASE("A password is never the primary selection") {
+  const Signal<std::string> value("secret");
+  FieldWindow field({.value = value, .password = true});
+  field.Click(20, 2);
+  field.Ctrl(Key::kA);
+  field.Key(Key::kLeft, {.shift = true});
+  CHECK(field.window.host.primary.empty());
 }
 
 TEST_CASE("Tab selects all, a click does not, and the window coming back changes nothing") {

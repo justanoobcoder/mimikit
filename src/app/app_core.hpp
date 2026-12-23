@@ -109,7 +109,8 @@ class AppCore {
   bool quit_ = false;                // Quit was called since the last Run returned.
   bool last_window_closed_ = false;  // Since the platform's Run was entered.
   uint64_t last_window_id_ = 0;
-  uint64_t focused_ = 0;  // The window, not a popup, that last got the keyboard focus. 0 for none.
+  // The window, not a popup, that last got the keyboard focus or a press. 0 for none.
+  uint64_t used_ = 0;
   // Of the one popup there can be, which is in `windows_` too, and of its window. 0 without one.
   uint64_t popup_ = 0;
   uint64_t popup_parent_ = 0;

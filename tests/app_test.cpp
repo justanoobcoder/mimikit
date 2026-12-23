@@ -164,7 +164,7 @@ TEST_CASE("a click reaches the widget, and its effects run before the dispatch e
   CHECK(seen == 2);
 }
 
-TEST_CASE("a file dialog belongs to the window that had the focus last, and answers in a batch") {
+TEST_CASE("a file dialog belongs to the window that was used last, and answers in a batch") {
   Fixture f;
   f.Open();
   f.Open();
@@ -191,13 +191,18 @@ TEST_CASE("a file dialog belongs to the window that had the focus last, and answ
     value.set(2);
   });
   CHECK(f.platform->file_dialogs[1].parent == f.platform->window(1));
+  f.Show(0);
+  f.platform->delegate(0).OnPointer(
+    {.action = PointerAction::kPress, .button = PointerButton::kPrimary});
+  show([](const FileResult& /*result*/) {});
+  CHECK(f.platform->file_dialogs[2].parent == f.platform->window(0));
   f.platform->file_dialogs[1].done("/a");
   CHECK(runs == 2);
 
-  f.platform->delegate(1).OnCloseRequested();
+  f.platform->delegate(0).OnCloseRequested();
   CHECK(f.app->Run() == EXIT_SUCCESS);
   show([](const FileResult& /*result*/) {});
-  CHECK(f.platform->file_dialogs[2].parent == nullptr);
+  CHECK(f.platform->file_dialogs[3].parent == nullptr);
 }
 
 TEST_CASE("the shape a widget wants for the pointer reaches its window") {

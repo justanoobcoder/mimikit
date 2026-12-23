@@ -419,10 +419,10 @@ a portal on it, nothing waits either. Once the bus is lost, the last value stays
 
 ### File dialogs
 
-`App::OpenFile` and `SaveFile` pass the window that had the keyboard focus last to `Platform::ShowFileDialog`. The
-Wayland platform first has the compositor name that window (`zxdg_exporter_v2`), so that the desktop can put its dialog
-over it. Once the name arrives, or at once without a window or that protocol, a `PortalFileChooser` asks the FileChooser
-of the desktop portal, and the event loop drives it until it has a result.
+`App::OpenFile` and `SaveFile` pass the window that was used last to `Platform::ShowFileDialog`. The Wayland platform
+first has the compositor name that window (`zxdg_exporter_v2`), so that the desktop can put its dialog over it. Once the
+name arrives, or at once without a window or that protocol, a `PortalFileChooser` asks the FileChooser of the desktop
+portal, and the event loop drives it until it has a result.
 
 Each dialog has a connection to the session bus of its own, which only exists while it is open. The portal sends the
 `Response` to the caller alone, so any that arrives belongs to this dialog, and it can be waited for before the name of

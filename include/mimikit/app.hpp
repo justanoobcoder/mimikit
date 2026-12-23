@@ -233,11 +233,11 @@ class App {
       std::forward<Work>(work), std::forward<Done>(done)));
   }
 
-  // Shows the file dialog of the system, to choose a file that exists, over the window that had the
-  // keyboard focus last. Returns at once: `done` is called with the result later, once, on the UI
-  // thread and while Run runs. The windows can be used meanwhile, so disable what must not open a
-  // second dialog. A failure, such as a system without file dialogs, only goes to `done`. The
-  // dialog does not keep Run from returning, and closes with the App.
+  // Shows the file dialog of the system, to choose a file that exists, over the window that was
+  // used last: that got the keyboard focus or a click. Returns at once: `done` is called with the
+  // result later, once, on the UI thread and while Run runs. The windows can be used meanwhile, so
+  // disable what must not open a second dialog. A failure, such as a system without file dialogs,
+  // only goes to `done`. The dialog does not keep Run from returning, and closes with the App.
   //
   // Read the file in a job of Spawn, so that a slow disk does not hold up the windows:
   //

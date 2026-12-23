@@ -191,7 +191,7 @@ void AppCore::ShowFileDialog(const FileDialogOptions& options,
     const Batch batch;
     done(std::move(result));
   };
-  if (const auto it = windows_.find(focused_); it != windows_.end()) {
+  if (const auto it = windows_.find(used_); it != windows_.end()) {
     it->second.window->ShowFileDialog(options, std::move(in_batch));
   } else {
     platform_->ShowFileDialog(nullptr, options, std::move(in_batch));
@@ -208,8 +208,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
       [this, id](const PointerEvent& event) {
-        if (popup_ != 0 && id != popup_ && event.action == PointerAction::kPress) {
-          CloseSoon(popup_);
+        if (id != popup_ && event.action == PointerAction::kPress) {
+          used_ = id;
+          if (popup_ != 0) {
+            CloseSoon(popup_);
+          }
         }
         // Another window of the app is used as if there were no popup.
         if (PopupOf(id) != nullptr && event.action != PointerAction::kLeave) {
@@ -230,7 +233,7 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     .on_focus_change =
       [this, id](bool focused) {
         if (focused) {
-          focused_ = id;
+          used_ = id;
         }
         windows_.find(id)->second.root->OnFocusChange(focused);
       },

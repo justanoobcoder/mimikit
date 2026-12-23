@@ -235,6 +235,14 @@ ui::App::Create({.id = "dev.example.notes",
                                .copy = "Sao chép", .paste = "Dán", .select_all = "Chọn tất cả"}});
 ```
 
+A `FocusHandle` gives a field the focus from a handler, and selects its text:
+
+```cpp
+const ui::FocusHandle search;
+ui::TextField({.value = query, .focus = search});
+ui::Button({.label = "Find", .on_click = [search] { search.Focus(); }});
+```
+
 A search field can have an `.icon` before the text, and a `.hint` at its right end, such as the key that leads to it. The
 hint is only shown while the field is empty and has no focus.
 

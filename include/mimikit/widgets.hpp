@@ -91,6 +91,25 @@ struct ClickableOptions {
 //                 ui::Text("Folders", {.size = 11}))
 Element Clickable(ClickableOptions options, Element child);
 
+// Moves the keyboard focus to the widget it was given to, such as from a shortcut or a menu. Like a
+// Signal it is a cheap handle whose copies are the same one.
+//
+//   const ui::FocusHandle search;
+//   ui::TextField({.value = query, .focus = search});
+//   ui::Button({.label = "Find", .on_click = [search] { search.Focus(); }})
+class FocusHandle {
+ public:
+  // Gives the widget the focus as Tab does: scrolled into view, with its text selected. Does
+  // nothing while the widget is disabled, not in a window yet, or behind a dialog.
+  void Focus() const { requests_.set(requests_.Peek() + 1); }
+
+  // For the library: changes with each call of Focus.
+  const Signal<int>& requests() const { return requests_; }
+
+ private:
+  Signal<int> requests_{0};
+};
+
 struct TextFieldOptions {
   // The text, shown and written: every edit of the user sets it, and setting it changes the text.
   // Line breaks, tabs and control characters are not shown, and the signal keeps them until the
@@ -111,6 +130,8 @@ struct TextFieldOptions {
   Prop<bool> disabled{};
   // Called for Enter, once for each press, on the UI thread.
   std::function<void()> on_submit{};
+  // Lets the app give the field the focus.
+  std::optional<FocusHandle> focus{};
 };
 
 // A field for one line of text, that input methods can compose in. It is edited with the usual keys

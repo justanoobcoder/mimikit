@@ -72,6 +72,8 @@ class Root {
   Shaper& shaper() { return shaper_; }
   // For the widgets: see Widget. `widget` is the one that calls.
   void TextInputChanged(const Widget& widget, TextChangeCause cause);
+  // For the widgets: see Widget::TakeFocus.
+  void TakeFocus(Widget& widget);
   // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
   void RevealFocus(const Widget& widget);
   void SetClipboard(std::string text);
@@ -153,6 +155,8 @@ class Root {
   // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);
+  // Gives `widget` the focus as Tab does.
+  void FocusByTab(Widget& widget, bool ring);
   void CancelPress();
   // Returns the widget whose tooltip is under the pointer: the nearest one at or above what is
   // there that has one, or null.

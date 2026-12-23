@@ -293,6 +293,12 @@ void Root::TextInputChanged(const Widget& widget, TextChangeCause cause) {
   }
 }
 
+void Root::TakeFocus(Widget& widget) {
+  if (widget.focusable() && IsWithin(&widget, TopTree())) {
+    FocusByTab(widget, keyboard_);
+  }
+}
+
 void Root::RevealFocus(const Widget& widget) {
   if (&widget == focused_) {
     reveal_focus_ = true;
@@ -659,9 +665,13 @@ void Root::MoveFocus(bool backwards) {
       next = (next + step) % count;
     }
   }
+  FocusByTab(*list[next], true);
+}
+
+void Root::FocusByTab(Widget& widget, bool ring) {
   lost_.reset();
-  SetFocus(list[next], true);
-  focused_->OnTabFocus();
+  SetFocus(&widget, ring);
+  widget.OnTabFocus();
   reveal_focus_ = true;
   // Also when the focus stayed where it was, out of sight.
   Invalidate();

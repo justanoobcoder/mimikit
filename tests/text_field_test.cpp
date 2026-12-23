@@ -930,5 +930,58 @@ TEST_CASE("a hint is shown at the right while the field is empty and has no focu
   CHECK(runs().size() == 1);
 }
 
+TEST_CASE("the app gives a field the focus, with its text selected") {
+  const FocusHandle focus;
+  const Signal<std::string> value{std::string("old")};
+  const Signal<bool> disabled{false};
+  focus.Focus();  // Before there is a field.
+  FieldWindow f({.value = value, .disabled = disabled, .focus = focus});
+  CHECK(f.window.host.text_input == nullptr);
+  focus.Focus();
+  CHECK(f.selection() == TextSelection{.cursor = 3, .anchor = 0});
+  f.Type("new");
+  CHECK(value.Peek() == "new");
+  // Again, after a click elsewhere.
+  Press(f.window, 5, FieldHeight() + 5);
+  CHECK(f.window.host.text_input == nullptr);
+  focus.Focus();
+  CHECK(f.window.host.text_input != nullptr);
+
+  disabled.set(true);
+  focus.Focus();
+  CHECK(f.window.host.text_input == nullptr);
+}
+
+TEST_CASE("a field that the app focuses ends the composition in the one before") {
+  const FocusHandle focus;
+  const Signal<std::string> first{std::string()};
+  TestWindow window(
+    Column({}, TextField({.value = first}), TextField({.placeholder = "b", .focus = focus})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 20, 5);
+  const TextInputClient* const before = window.host.text_input;
+  window.root.OnTextInput({.preedit = "việ", .preedit_cursor = TextRange{.begin = 5, .end = 5}});
+  focus.Focus();
+  CHECK(first.Peek() == "việ");
+  CHECK(window.host.text_input != before);
+}
+
+TEST_CASE("the app cannot give the focus to a field behind a dialog") {
+  const FocusHandle focus;
+  const Signal<bool> open{false};
+  TestWindow window(Column({}, TextField({.placeholder = "a", .focus = focus}),
+                           Dialog({.open = open}, [] { return Button({.label = "ok"}); })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  open.set(true);
+  window.Paint();
+  focus.Focus();
+  CHECK(window.host.text_input == nullptr);
+  open.set(false);
+  focus.Focus();
+  CHECK(window.host.text_input != nullptr);
+}
+
 }  // namespace
 }  // namespace mimikit

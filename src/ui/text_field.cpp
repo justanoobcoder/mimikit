@@ -46,6 +46,11 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     Follow(disabled_effect_, std::move(options.disabled),
            [this](bool disabled) { SetDisabled(disabled); });
     value_effect_.emplace([this] { FollowValue(value_.get()); });
+    if (options.focus) {
+      focus_requests_ = options.focus->requests().Peek();
+      focus_effect_.emplace(
+        [this, requests = options.focus->requests()] { FollowFocus(requests.get()); });
+    }
   }
 
   const std::string& text() const override { return editor_.text(); }
@@ -508,6 +513,14 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
     Changed(TextChangeCause::kOther);
   }
 
+  // Not for the requests made before the field was.
+  void FollowFocus(int requests) {
+    const detail::UntrackedScope untracked;
+    if (std::exchange(focus_requests_, requests) != requests) {
+      TakeFocus();
+    }
+  }
+
   void Changed(TextChangeCause cause) {
     stale_ = true;
     TextInputChanged(cause);
@@ -609,6 +622,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   TextEditor editor_;
   Line placeholder_{kStyle};
   Line hint_{kHintStyle};
+  int focus_requests_ = 0;
   bool disabled_ = false;
   bool focused_ = false;  // With the window.
   bool dragging_ = false;
@@ -629,6 +643,7 @@ class TextFieldWidget : public MenuOwner, public TextInputClient {
   std::optional<Effect> hint_effect_;
   std::optional<Effect> disabled_effect_;
   std::optional<Effect> value_effect_;
+  std::optional<Effect> focus_effect_;
 };
 
 }  // namespace

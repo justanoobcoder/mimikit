@@ -280,6 +280,8 @@ its widget or one above it.
   none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
   scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other
   keys go to the focused widget and then up its ancestors until one handles them.
+  An app moves the focus with a `FocusHandle`, a signal that counts the requests. The widget follows it in an effect and
+  calls `Widget::TakeFocus`, so a handle may outlive its widget, and the focus of the widget before ends as for Tab.
 - **Losing the focus.** A widget that is detached, calls `DropInput` or is found not to be `focusable` after a layout
   (a `Scroll` whose content fits again) loses it. The `Root` keeps the ids of the widgets that came before it in tree
   order, so that the next Tab goes to the widget that follows, and Shift+Tab to the one before, even if widgets were

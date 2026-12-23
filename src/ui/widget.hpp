@@ -177,8 +177,8 @@ class Widget {
   // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
-  // Tab or Shift+Tab moved the focus here, after OnFocusChange. Not called when the focus of the
-  // window comes back.
+  // Tab, Shift+Tab or TakeFocus moved the focus here, after OnFocusChange. Not called when the
+  // focus of the window comes back.
   virtual void OnTabFocus() {}
 
   // Text input, for a focused widget that takes text.
@@ -235,6 +235,9 @@ class Widget {
   // For a widget with a text_input(): its text, selection or cursor may have changed. Every change
   // must be told, whatever caused it, but only counts while the widget has the focus.
   void TextInputChanged(TextChangeCause cause);
+  // Moves the focus here as Tab does, for the app. Does nothing if the widget is not focusable, no
+  // Root shows it, or a layer is above it.
+  void TakeFocus();
   // Has the next Paint scroll to this widget, if it has the focus.
   void RevealFocus();
   void SetClipboard(std::string text);

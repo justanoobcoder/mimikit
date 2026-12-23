@@ -262,6 +262,12 @@ void Widget::TextInputChanged(TextChangeCause cause) {
   }
 }
 
+void Widget::TakeFocus() {
+  if (Root* root = FindRoot()) {
+    root->TakeFocus(*this);
+  }
+}
+
 void Widget::RevealFocus() {
   if (Root* root = FindRoot()) {
     root->RevealFocus(*this);

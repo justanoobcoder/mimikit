@@ -53,6 +53,10 @@ struct TextSpan {
   bool operator==(const TextSpan&) const = default;
 };
 
+// Returns what shows that the line break after `line` is selected: a stub past its end, a third of
+// its height wide, so that selected empty lines can be seen.
+TextSpan BreakSpan(const TextLine& line);
+
 // Text broken into lines and shaped. UI thread only.
 class TextLayout {
  public:

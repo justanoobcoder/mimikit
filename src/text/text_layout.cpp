@@ -19,6 +19,8 @@ constexpr float kTolerance = 1.0F / 64;
 // How far from its baseline the ink of a line may reach, in font sizes. More than the line's ascent
 // and descent, as stacked marks reach past them; as much as the renderer allows outside of a clip.
 constexpr float kOverhang = 3;
+// The width of the stub of a selected line break, in line heights.
+constexpr float kBreakStub = 1.0F / 3;
 
 // Returns whether a line may end before the code point at `end`, which is not the first.
 bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& breaks, size_t end) {
@@ -156,6 +158,12 @@ size_t ClusterStart(const TextLine& line, size_t offset) {
 }
 
 }  // namespace
+
+TextSpan BreakSpan(const TextLine& line) {
+  const float stub = (line.ascent + line.descent) * kBreakStub;
+  const float x = line.right_to_left ? line.runs_x - stub : line.runs_x + line.advance;
+  return {.left = x, .right = x + stub};
+}
 
 std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::string_view text,
                                                         const TextStyle& style) {

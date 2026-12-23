@@ -122,7 +122,7 @@ TEST_CASE("a drag selects across lines, and past the first and last one stays on
   Shown shown("one\ntwo\nthree");
   CHECK(shown.Drag({.x = Width("o"), .y = Row(0)}, {.x = Width("th"), .y = Row(2)}) ==
         "ne\ntwo\nth");
-  CHECK(shown.Selection().size() == 3);
+  CHECK(shown.Selection().size() == 5);  // With the two line breaks.
   CHECK(shown.Drag({.x = Width("tw"), .y = Row(1)}, {.x = Width("o"), .y = -50}) == "ne\ntw");
   CHECK(shown.Drag({.x = Width("tw"), .y = Row(1)}, {.x = Width("th"), .y = 90}) == "o\nth");
 }
@@ -478,6 +478,40 @@ TEST_CASE("a press that rests at the edge of a Scroll does not scroll it") {
   CHECK(scrolled.view->scroll_offset().y == 0);
 }
 
+TEST_CASE("a selected line break and empty lines are highlighted") {
+  Shown shown("a\n\nb");
+  shown.Press(1, Row(0));
+  shown.Release(1, Row(0));
+  Down(*shown.window, Key::kA, kControl);
+  const std::vector<Rect> rects = shown.Selection();
+  // "a", its line break, that of the empty line and "b".
+  REQUIRE(rects.size() == 4);
+  CHECK(rects[1].x == doctest::Approx(Width("a")).epsilon(0.05));
+  CHECK(rects[2].x == 0);
+  CHECK(rects[2].width > 0);
+  CHECK(rects[2].y > rects[1].y);
+}
+
+TEST_CASE("the highlight stays within the text, past which spaces hang") {
+  for (const std::string word : {"aaaa", "\u05D0\u05D0\u05D0\u05D0"}) {
+    CAPTURE(word);
+    const float width = Width(word) + 2;
+    std::string text = word;
+    text.append("          ").append(word).append("\n").append(word);
+    Shown shown(text, 0, width);
+    shown.Press(1, Row(0));
+    shown.Release(1, Row(0));
+    Down(*shown.window, Key::kA, kControl);
+    const std::vector<Rect> rects = shown.Selection();
+    CHECK(!rects.empty());
+    for (const Rect& rect : rects) {
+      CHECK(rect.x >= 0);
+      CHECK(rect.width > 0);
+      CHECK(rect.x + rect.width <= width + 0.5F);
+    }
+  }
+}
+
 TEST_CASE("only the selected lines in view are highlighted") {
   Scrolled scrolled;
   TestWindow& window = *scrolled.window;
@@ -485,12 +519,13 @@ TEST_CASE("only the selected lines in view are highlighted") {
   Release(window, 1, Row(0));
   Down(window, Key::kA, kControl);
   const auto in_view = static_cast<size_t>(std::ceil(100 / LineHeight()));
-  CHECK(Filled(window.Paint(), kLightTheme.selection).size() <= in_view);
+  // Each line has its letters and its line break.
+  CHECK(Filled(window.Paint(), kLightTheme.selection).size() <= 2 * in_view);
   // Also after the view moved, where other lines are in it.
   window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 200}});
   const size_t after = Filled(window.Paint(), kLightTheme.selection).size();
   CHECK(after > 0);
-  CHECK(after <= in_view + 1);
+  CHECK(after <= 2 * (in_view + 1));
 }
 
 TEST_CASE("a press on selectable text in a list row does not select the row") {

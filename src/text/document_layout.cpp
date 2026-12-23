@@ -8,9 +8,6 @@
 namespace mimikit {
 namespace {
 
-// The width of the stub of a selected line break, in line heights.
-constexpr float kBreakStub = 1.0F / 3;
-
 std::vector<std::string_view> SplitParagraphs(std::string_view text) {
   std::vector<std::string_view> paragraphs;
   for (size_t begin = 0;;) {
@@ -221,9 +218,9 @@ std::vector<Rect> DocumentLayout::SelectionRects(size_t begin, size_t end, float
       // The '\n' after the last line of every paragraph but the last.
       if (i + 1 == lines.size() && std::next(paragraph) != paragraphs_.end() && from <= line.end &&
           to > line.end) {
-        const float stub = height * kBreakStub;
-        const float x = line.right_to_left ? line.runs_x - stub : line.runs_x + line.advance;
-        rects.push_back({.x = x, .y = y, .width = stub, .height = height});
+        const TextSpan stub = BreakSpan(line);
+        rects.push_back(
+          {.x = stub.left, .y = y, .width = stub.right - stub.left, .height = height});
       }
     }
   }

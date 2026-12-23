@@ -360,16 +360,35 @@ class SelectableText final : public TextBase<MenuOwner> {
                        .width = bounds().width,
                        .height = line.ascent + line.descent};
       // Finding the letters of a line costs, so not for one that is scrolled away.
-      if (selected.begin >= line.end || selected.end <= line.begin || !painter.Visible(strip)) {
+      if (selected.end <= line.begin || selected.begin > line.end || !painter.Visible(strip)) {
         continue;
       }
-      for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
-        painter.DrawRect({.rect = {.x = bounds().x + span.left,
-                                   .y = strip.y,
-                                   .width = span.right - span.left,
-                                   .height = strip.height},
-                          .fill = painter.theme().selection});
+      if (selected.begin < line.end) {
+        for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
+          Highlight(painter, strip, span);
+        }
       }
+      // Not after the last line in view, also where `max_lines` cut the text there.
+      if (i + 1 < lines.size() && selected.end > line.end && editor_.text()[line.end] == '\n') {
+        // Moved inside: the widest line has no room beside it.
+        TextSpan stub = BreakSpan(line);
+        const float shift = std::max(std::min(bounds().width - stub.right, 0.0F), -stub.left);
+        stub.left += shift;
+        stub.right += shift;
+        Highlight(painter, strip, stub);
+      }
+    }
+  }
+
+  // Draws the part of `span`, relative to the left of the text, that is within `strip`, a line of
+  // bounds(): spaces that hang at the end of a line reach past it.
+  static void Highlight(Painter& painter, const Rect& strip, const TextSpan& span) {
+    const float left = std::max(strip.x + span.left, strip.x);
+    const float right = std::min(strip.x + span.right, strip.x + strip.width);
+    if (left < right) {
+      painter.DrawRect(
+        {.rect = {.x = left, .y = strip.y, .width = right - left, .height = strip.height},
+         .fill = painter.theme().selection});
     }
   }
 

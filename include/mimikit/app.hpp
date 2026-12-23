@@ -193,9 +193,10 @@ class App {
   int Run();
 
   // Whether the windows are dark now, by AppOptions::color_scheme: for an app that chooses colors
-  // of its own, which follow it as they follow any Computed, such as
-  // `{.color = [dark = app.dark()] { return dark.get() ? kPale : kDeep; }}`. Stays usable after the
-  // App, but then no longer changes.
+  // of its own, which follow it as they follow any Computed. Stays usable after the App, but then
+  // no longer changes.
+  //
+  //   {.color = [dark = app.dark()] { return dark.get() ? kPale : kDeep; }}
   Computed<bool> dark() const;
 
   // Makes Run return, leaving the windows open. Called before Run, the next Run returns at once.

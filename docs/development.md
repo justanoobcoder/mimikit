@@ -5,6 +5,21 @@ The toolchain only exists in the flake dev shell. The everyday commands are in [
 Meson remembers the dev shell it was set up in: after a change to the flake's dependencies, delete `build` and set it up
 again.
 
+## API reference
+
+```sh
+nix develop -c ninja -C build api-docs    # then open build/api-docs/html/index.html
+```
+
+Doxygen makes it from the public headers, with [usage.md](usage.md) as its first page. The headers keep their plain `//`
+comments: `docs/doxygen_filter.py` turns them into those that Doxygen reads. For that,
+
+- a comment stands right above its declaration, or after it on the same line; one with a blank line below it describes
+  the file;
+- an example is indented by three spaces after the `//`, with an empty `//` line above it.
+
+A warning of Doxygen fails the target. Only the dev shell has Doxygen; without it Meson leaves the target out.
+
 ## Asserts
 
 Asserts are on in the `debug` build type, the default, and in `debugoptimized`. `b_ndebug=if-release` turns them off in

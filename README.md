@@ -16,6 +16,7 @@ nix develop -c ./build/demo/hello
 ## Documentation
 
 - [Usage](docs/usage.md): writing an app
+- [API reference](docs/development.md#api-reference): every widget and its options, made from the headers
 - [Architecture](docs/architecture.md): how the code works
 - [Design](docs/design.md): goals, decisions and plans
 - [Development](docs/development.md): building, testing, measuring

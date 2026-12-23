@@ -20,6 +20,19 @@ subdir('src')
 subdir('demo')
 subdir('tests')
 
+# Only the dev shell has Doxygen: the library is built without it.
+doxygen = find_program('doxygen', required: false)
+if doxygen.found()
+  run_target(
+    'api-docs',
+    command: [doxygen, files('docs/Doxyfile')],
+    env: {
+      'MIMIKIT_API_DOCS_DIR': meson.current_build_dir() / 'api-docs',
+      'MIMIKIT_SOURCE_DIR': meson.current_source_dir(),
+    },
+  )
+endif
+
 install_subdir('include/mimikit', install_dir: get_option('includedir'))
 import('pkgconfig').generate(
   mimikit_lib,

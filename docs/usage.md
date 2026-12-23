@@ -1,7 +1,8 @@
 # Writing an app
 
 Include `<mimikit/mimikit.hpp>` and link with the `mimikit` pkg-config module. C++23 is needed. The headers document
-every type and function; this page shows how they fit together.
+every type and function, and `ninja -C build api-docs` makes a reference of them; this page
+shows how they fit together.
 
 To compile faster, precompile a header that includes `<mimikit/mimikit.hpp>`, such as with Meson's `cpp_pch`. With
 GCC in a debug build, this saves about 0.3 s of the 1.7 s that `demo/hello.cpp` takes.

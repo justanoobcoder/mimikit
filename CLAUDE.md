@@ -21,6 +21,7 @@ nix develop -c meson compile -C build
 nix develop -c meson test -C build
 nix develop -c ninja -C build clang-format          # clang-format-check only reports
 nix develop -c ninja -C build clang-tidy
+nix develop -c ninja -C build api-docs              # the API reference, after a change to a public header
 nix fmt flake.nix nix/package.nix
 nix develop -c ./build/demo/boxes --animate --validate   # a window, on the running compositor
 ```

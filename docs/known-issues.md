@@ -173,7 +173,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Segmented controls
 
 - **A segment that is scrolled under a resting pointer is only marked once the pointer moves**, as a widget is not told
-  where the pointer is when only its hover changes. A click chooses the right one all the same.
+  where the pointer is when only its hover changes. Until then none is marked, or the one the pointer was last on. A
+  click chooses the right one all the same.
 - **The items cannot change** while the widget exists, as no app has needed it. An `If` or a `For` around it makes a new
   one.
 

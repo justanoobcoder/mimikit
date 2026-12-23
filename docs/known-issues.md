@@ -91,6 +91,8 @@ In no order.
 - **A `Swipeable` that leaves the view of a `ListView` is closed when it comes back.** A `ContextMenu` in a `Swipeable`
   does not open by the keys of a `ListView`; put it around it.
 - **A removed row disappears at once**: the rows below it do not slide up.
+- **A control that is disabled loses the focus, and does not get it back.** A button that disables itself while it works,
+  such as the reload button of the demo `inbox`, needs Tab before Space presses it again.
 - **A dialog cannot be moved or be larger than its window.**
 - **The shortcuts of a window cannot change while it is open.**
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.

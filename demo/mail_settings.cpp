@@ -288,8 +288,9 @@ ui::Element Below(std::string title, std::string note, ui::Element control) {
 }
 
 ui::Element Swipe(std::string title, std::string note, const ui::Signal<int>& action) {
-  return Below(std::move(title), std::move(note),
-               ui::Segmented({.items = SwipeActions(), .selected = action}));
+  ui::Element actions =
+    ui::Segmented({.items = SwipeActions(), .selected = action, .accessible_name = title});
+  return Below(std::move(title), std::move(note), std::move(actions));
 }
 
 ui::Element Heading(std::string text) {
@@ -316,25 +317,28 @@ ui::Element General(const Backup& backup) {
     {.gap = 16, .padding = 32}, ui::Text("General", {.size = 26, .weight = 700}),
     Card(ui::Column(
       {},
-      Beside(
-        "Check for new mail", "How often the server is asked for new mail.",
-        ui::Segmented({.items = {"10 s", "30 s", "1 min", "5 min"}, .selected = settings.check})),
+      Beside("Check for new mail", "How often the server is asked for new mail.",
+             ui::Segmented({.items = {"10 s", "30 s", "1 min", "5 min"},
+                            .selected = settings.check,
+                            .accessible_name = "Check for new mail"})),
       Line(),
       Below("Keep mail on this computer for",
             "Older mail is removed from this computer, not from the server.",
             ui::Segmented(
               {.items = {"3 months", "6 months", "1 year", "2 years", "5 years", "Everything"},
-               .selected = settings.keep})),
+               .selected = settings.keep,
+               .accessible_name = "Keep mail on this computer for"})),
       Line(),
       Below("Save attachments to",
             "The folder an attachment is saved to, or a file picker each time.",
-            ui::Segmented(
-              {.items = {"Downloads", "Other…", "Ask each time"}, .selected = settings.save})),
+            ui::Segmented({.items = {"Downloads", "Other…", "Ask each time"},
+                           .selected = settings.save,
+                           .accessible_name = "Save attachments to"})),
       Line(),
       Beside("Play animated pictures",
              "Plays animated GIFs and WebPs in mail. Every frame is kept in memory, up to 32 MB a "
              "picture. Applies to mail opened afterwards.",
-             ui::Switch({.on = settings.animate})))),
+             ui::Switch({.on = settings.animate, .accessible_name = "Play animated pictures"})))),
     Heading("SWIPE ACTIONS"),
     Card(ui::Column(
       {}, Swipe("Swipe right", "A full swipe runs it.", settings.swipe_right), Line(),
@@ -343,7 +347,7 @@ ui::Element General(const Backup& backup) {
             settings.full_swipe_left),
       Line(),
       Beside("Swipe with the mouse", "Press a conversation and move sideways to swipe it.",
-             ui::Switch({.on = settings.mouse})))),
+             ui::Switch({.on = settings.mouse, .accessible_name = "Swipe with the mouse"})))),
     Heading("BACKUP"),
     Card(Below(
       "Back up settings",
@@ -509,7 +513,7 @@ ui::Element Content(const Backup& backup) {
                  Mail("Linh", "Lunch on Friday?", "The place by the lake has a table…"),
                  Mail("Music", "Your subscription is confirmed", "Thank you for staying…"),
                  Mail("Minh", "Photos from the trip", "Here are the ones I promised…"),
-                 ui::Dialog({.open = open, .padding = 1},
+                 ui::Dialog({.open = open, .padding = 1, .accessible_name = "Settings"},
                             [backup, pages = Pages()] { return SettingsPanel(pages, backup); }))),
     ui::Box({.fill = kLine, .width = 1}, ui::Column({})));
 }

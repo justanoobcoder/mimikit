@@ -358,7 +358,9 @@ ui::Element Accounts(const State& state) {
                    const std::string name = row.Peek();
                    return SidebarRow(AccountPicture(name, 18), name, ui::ThemeColor::kText);
                  },
-                 {.selected = state.account, .row_style = ui::RowStyle::kRounded}));
+                 {.selected = state.account,
+                  .row_style = ui::RowStyle::kRounded,
+                  .accessible_name = "Accounts"}));
 }
 
 ui::Element Folders(const State& state) {
@@ -382,7 +384,10 @@ ui::Element Folders(const State& state) {
                    {.color = color(ui::ThemeColor::kAccent, ui::ThemeColor::kSecondaryText)}),
           folder.name, color(ui::ThemeColor::kText, ui::ThemeColor::kSecondaryText));
       },
-      {.selected = state.folder, .text = &Folder::name, .row_style = ui::RowStyle::kRounded}));
+      {.selected = state.folder,
+       .text = &Folder::name,
+       .row_style = ui::RowStyle::kRounded,
+       .accessible_name = "Mailbox"}));
 }
 
 ui::Element Sidebar(const State& state) {
@@ -401,7 +406,8 @@ ui::Element Sidebar(const State& state) {
       Section(state, "MAILBOX", folders, [state] { return Folders(state); }),
       ui::Column({.gap = 6}, Small("SCROLLBARS"),
                  ui::Select({.items = std::vector<std::string>{"Always", "Automatic", "Hidden"},
-                             .selected = state.scrollbars}))));
+                             .selected = state.scrollbars,
+                             .accessible_name = "Scrollbars"}))));
 }
 
 ui::Element Mark(const Message& message) {
@@ -476,7 +482,8 @@ ui::Element Messages(const State& state, const std::vector<Entry>& entries) {
                              .selectable = [](const Entry& entry) { return entry.id > 0; },
                              .row_style = ui::RowStyle::kRounded,
                              .scrollbar = Scrollbars(state),
-                             .scrollbar_color = ui::ThemeColor::kAccent}))));
+                             .scrollbar_color = ui::ThemeColor::kAccent,
+                             .accessible_name = "Messages"}))));
 }
 
 // A button without a label, which its tooltip names.
@@ -545,10 +552,14 @@ ui::Element DraftRow(const std::string& name, ui::Element content) {
     ui::Separator());
 }
 
-ui::Element DraftField(const ui::Signal<std::string>& value, const std::string& placeholder,
+ui::Element DraftField(const std::string& name, const ui::Signal<std::string>& value,
+                       const std::string& placeholder,
                        std::optional<ui::FocusHandle> focus = std::nullopt) {
-  return ui::TextField(
-    {.value = value, .placeholder = placeholder, .focus = std::move(focus), .frame = false});
+  return ui::TextField({.value = value,
+                        .placeholder = placeholder,
+                        .focus = std::move(focus),
+                        .frame = false,
+                        .accessible_name = name});
 }
 
 ui::Element Sender(const Draft& draft) {
@@ -566,7 +577,10 @@ ui::Element Sender(const Draft& draft) {
     {.align = ui::Align::kCenter},
     ui::For([from = draft.from] { return std::vector<std::string>{from.get()}; }, std::identity(),
             [](const ui::Signal<std::string>& from) { return AccountPicture(from.Peek(), 18); }),
-    ui::MenuButton({.label = draft.from, .items = items, .kind = ui::ButtonKind::kFlat}));
+    ui::MenuButton({.label = draft.from,
+                    .items = items,
+                    .kind = ui::ButtonKind::kFlat,
+                    .accessible_name = [from = draft.from] { return "From " + from.get(); }}));
 }
 
 // The keys that do the same as the button they are on.
@@ -660,7 +674,7 @@ ui::Element DraftPanel(ui::App& app, const State& state, const std::function<voi
         "To",
         ui::Row(
           {.gap = 8, .align = ui::Align::kCenter},
-          ui::Grow(DraftField(draft.to, "name@example.com", draft.to_field)),
+          ui::Grow(DraftField("To", draft.to, "name@example.com", draft.to_field)),
           ui::Box({.border = ui::ThemeColor::kBorder, .radius = 5},
                   ui::Clickable(
                     {.on_click = show_copies},
@@ -669,15 +683,16 @@ ui::Element DraftPanel(ui::App& app, const State& state, const std::function<voi
                                      {.size = 12, .color = ui::ThemeColor::kSecondaryText})))))),
       ui::If(draft.copies,
              [draft] {
-               return ui::Column({}, DraftRow("Cc", DraftField(draft.cc, "")),
-                                 DraftRow("Bcc", DraftField(draft.bcc, "")));
+               return ui::Column({}, DraftRow("Cc", DraftField("Cc", draft.cc, "")),
+                                 DraftRow("Bcc", DraftField("Bcc", draft.bcc, "")));
              }),
-      DraftRow("Subject", DraftField(draft.subject, "Subject")),
+      DraftRow("Subject", DraftField("Subject", draft.subject, "Subject")),
       ui::Grow(ui::Box({.padding = {.left = kDraftPadding, .top = 16, .right = 8, .bottom = 12}},
                        ui::TextArea({.value = draft.text,
                                      .placeholder = "Write your message…",
                                      .rows = 17,
-                                     .frame = false}))),
+                                     .frame = false,
+                                     .accessible_name = "Message"}))),
       ui::Separator(), DraftActions(app, state, send)));
 }
 
@@ -691,7 +706,8 @@ ui::Element Writing(ui::App& app, const State& state) {
     {.open = state.writing,
      .padding = 1,
      .shortcuts = {{.keys = {.control = true, .key = "Enter"}, .on_press = send},
-                   {.keys = {.control = true, .shift = true, .key = "Enter"}, .on_press = send}}},
+                   {.keys = {.control = true, .shift = true, .key = "Enter"}, .on_press = send}},
+     .accessible_name = "New message"},
     [&app, state, send] {
       // Once the dialog is there, which would otherwise start with the sender.
       app.Post([to = state.draft.to_field] { to.Focus(); });

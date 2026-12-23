@@ -96,7 +96,9 @@ class Gallery {
 
   ui::Element Content(ui::App& app) {
     return ui::Column(
-      {.gap = 8, .padding = 12}, Toolbar(app), ui::If(reading_, [] { return ui::ProgressBar({}); }),
+      {.gap = 8, .padding = 12}, Toolbar(app),
+      ui::If(reading_,
+             [] { return ui::ProgressBar({.accessible_name = "Reading the directory"}); }),
       ui::Grow(ui::Row({.gap = 12}, ui::Grow(List()), ui::Grow(Large(), 2))), Footer());
   }
 
@@ -163,16 +165,17 @@ class Gallery {
   ui::Element List() {
     // Built again for another size, which an Image cannot change.
     return ui::Column(
-      {},
-      ui::For([this] { return std::vector<double>{thumbnail_.get()}; },
-              [](double height) { return height; },
-              [this](const ui::Signal<double>& size) {
-                const auto height = static_cast<float>(size.get());
-                return ui::Grow(ui::ListView(
-                  shown_, &Photo::path,
-                  [height](const ui::Signal<Photo>& photo) { return Item(photo, height); },
-                  {.selected = selected_, .text = [](const Photo& photo) { return Name(photo); }}));
-              }));
+      {}, ui::For([this] { return std::vector<double>{thumbnail_.get()}; },
+                  [](double height) { return height; },
+                  [this](const ui::Signal<double>& size) {
+                    const auto height = static_cast<float>(size.get());
+                    return ui::Grow(ui::ListView(
+                      shown_, &Photo::path,
+                      [height](const ui::Signal<Photo>& photo) { return Item(photo, height); },
+                      {.selected = selected_,
+                       .text = [](const Photo& photo) { return Name(photo); },
+                       .accessible_name = "Pictures"}));
+                  }));
   }
 
   static ui::Element Item(const ui::Signal<Photo>& photo, float height) {
@@ -211,10 +214,12 @@ class Gallery {
         },
         {.max_lines = 1})),
       ui::ProgressBar({.value = [this] -> std::optional<double> {
-        const std::optional<size_t> place = place_.get();
-        const size_t count = shown_.get().size();
-        return place ? static_cast<double>(*place + 1) / static_cast<double>(count) : 0;
-      }}));
+                         const std::optional<size_t> place = place_.get();
+                         const size_t count = shown_.get().size();
+                         return place ? static_cast<double>(*place + 1) / static_cast<double>(count)
+                                      : 0;
+                       },
+                       .accessible_name = "Place in the list"}));
   }
 
   ui::Element Step(std::string tip, const ui::ImageSource& icon, int by) {

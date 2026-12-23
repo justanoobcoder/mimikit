@@ -114,7 +114,9 @@ ui::Element SwitchSetting(SettingOptions options, const ui::Signal<bool>& on) {
   if (options.needs) {
     disabled = [needs = *options.needs] { return !needs.get(); };
   }
-  return Setting(std::move(options), ui::Switch({.on = on, .disabled = std::move(disabled)}));
+  ui::Element control =
+    ui::Switch({.on = on, .disabled = std::move(disabled), .accessible_name = options.title});
+  return Setting(std::move(options), std::move(control));
 }
 
 ui::Element General(const Preferences& preferences) {
@@ -126,7 +128,8 @@ ui::Element General(const Preferences& preferences) {
                "khi kết thúc từ."},
       ui::Box({.width = 180},
               ui::Select({.items = std::vector<std::string>{"Không gạch chân", "Có gạch chân"},
-                          .selected = preferences.display})))),
+                          .selected = preferences.display,
+                          .accessible_name = "Chế độ gõ"})))),
     Card(ui::Column(
       {},
       SwitchSetting({.title = "Bỏ dấu tự do",
@@ -212,14 +215,20 @@ ui::Element Replacements(const Preferences& preferences) {
                       ui::Grow(Heading("Thay bằng")),
                       Note([found] { return std::to_string(found.get().size()) + " mục"; }))),
       ui::Separator(),
-      ui::Grow(ui::ListView(found, &Replacement::id, [list](const ui::Signal<Replacement>& row) {
-        const Replacement item = row.Peek();
-        return ui::Box(
-          {.padding = RowPadding()},
-          ui::Row({.gap = 8}, ui::Box({.width = kKeyWidth}, ui::TextField({.value = item.key})),
-                  ui::Grow(ui::TextField({.value = item.text})),
-                  RemoveButton([list, id = item.id] { Remove(list, id); })));
-      }))))));
+      ui::Grow(ui::ListView(found, &Replacement::id,
+                            [list](const ui::Signal<Replacement>& row) {
+                              const Replacement item = row.Peek();
+                              return ui::Box(
+                                {.padding = RowPadding()},
+                                ui::Row({.gap = 8},
+                                        ui::Box({.width = kKeyWidth},
+                                                ui::TextField({.value = item.key,
+                                                               .accessible_name = "Từ gõ tắt"})),
+                                        ui::Grow(ui::TextField(
+                                          {.value = item.text, .accessible_name = "Thay bằng"})),
+                                        RemoveButton([list, id = item.id] { Remove(list, id); })));
+                            },
+                            {.accessible_name = "Các từ gõ tắt"}))))));
 }
 
 // The first letter of the program, for one without an icon.
@@ -241,13 +250,12 @@ ui::Element Badge(const std::string& name) {
 
 ui::Element ShortcutSetting(std::string title, std::string note, const ui::Signal<Shortcut>& value,
                             const ui::Shortcut& standard) {
-  return Setting(
-    {.title = std::move(title), .note = std::move(note)},
-    ui::Row(
-      {.gap = 8},
-      ui::Box({.width = kShortcutWidth},
-              ui::ShortcutField({.value = value, .prompt = "Nhấn tổ hợp phím…"})),
-      ui::Button({.label = "Mặc định", .on_click = [value, standard] { value.set(standard); }})));
+  ui::Element field =
+    ui::ShortcutField({.value = value, .prompt = "Nhấn tổ hợp phím…", .accessible_name = title});
+  return Setting({.title = std::move(title), .note = std::move(note)},
+                 ui::Row({.gap = 8}, ui::Box({.width = kShortcutWidth}, std::move(field)),
+                         ui::Button({.label = "Mặc định",
+                                     .on_click = [value, standard] { value.set(standard); }})));
 }
 
 ui::Element Programs(const Preferences& preferences) {
@@ -290,20 +298,26 @@ ui::Element Programs(const Preferences& preferences) {
                       ui::Box({.width = kDelayWidth}, Heading("Delay (ms)")),
                       ui::Box({.width = kRemoveWidth}, ui::Text("")))),
       ui::Separator(),
-      ui::Grow(ui::ListView(found, &Program::id, [list](const ui::Signal<Program>& row) {
-        const Program item = row.Peek();
-        return ui::Box(
-          {.padding = RowPadding()},
-          ui::Row(
-            {.gap = 12, .align = ui::Align::kCenter}, Badge(item.name),
-            ui::Grow(ui::Text(item.name, {.max_lines = 1})),
-            ui::Box({.width = kModeWidth},
-                    ui::Select({.items = std::vector<std::string>{"Theo cấu hình chung", "Preedit",
-                                                                  "Forward", "Surrounding"},
-                                .selected = item.mode})),
-            ui::Box({.width = kDelayWidth}, ui::TextField({.value = item.delay})),
-            RemoveButton([list, id = item.id] { Remove(list, id); })));
-      }))))));
+      ui::Grow(ui::ListView(found, &Program::id,
+                            [list](const ui::Signal<Program>& row) {
+                              const Program item = row.Peek();
+                              return ui::Box(
+                                {.padding = RowPadding()},
+                                ui::Row({.gap = 12, .align = ui::Align::kCenter}, Badge(item.name),
+                                        ui::Grow(ui::Text(item.name, {.max_lines = 1})),
+                                        ui::Box({.width = kModeWidth},
+                                                ui::Select({.items =
+                                                              std::vector<std::string>{
+                                                                "Theo cấu hình chung", "Preedit",
+                                                                "Forward", "Surrounding"},
+                                                            .selected = item.mode,
+                                                            .accessible_name = "Chế độ"})),
+                                        ui::Box({.width = kDelayWidth},
+                                                ui::TextField({.value = item.delay,
+                                                               .accessible_name = "Delay (ms)"})),
+                                        RemoveButton([list, id = item.id] { Remove(list, id); })));
+                            },
+                            {.accessible_name = "Các ứng dụng"}))))));
 }
 
 // Pale blue text is only readable on the dark sidebar.
@@ -313,21 +327,21 @@ ui::Element Sidebar(const ui::Signal<std::optional<Page>>& page, const ui::Compu
     ui::Column(
       {.gap = 16},
       ui::Column({}, ui::Text("Tuỳ chọn", {.size = 16, .weight = 700}), Note("Bộ gõ Telex")),
-      ui::Grow(ui::ListView(std::vector<PageItem>{{.page = Page::kGeneral, .title = "Chung"},
-                                                  {.page = Page::kReplacements, .title = "Gõ tắt"},
-                                                  {.page = Page::kPrograms, .title = "Ứng dụng"}},
-                            &PageItem::page,
-                            [page, dark](const ui::Signal<PageItem>& row) {
-                              const PageItem item = row.Peek();
-                              return ui::Box(
-                                {.padding = {.left = 24, .top = 11, .right = 8, .bottom = 11}},
-                                ui::Text(item.title, {.color = [page, dark, wanted = item.page] {
-                                           return page.get() == wanted && dark.get()
-                                                    ? ui::ThemeColor::kAccent
-                                                    : ui::ThemeColor::kText;
-                                         }}));
-                            },
-                            {.selected = page, .row_style = ui::RowStyle::kSidebar}))));
+      ui::Grow(ui::ListView(
+        std::vector<PageItem>{{.page = Page::kGeneral, .title = "Chung"},
+                              {.page = Page::kReplacements, .title = "Gõ tắt"},
+                              {.page = Page::kPrograms, .title = "Ứng dụng"}},
+        &PageItem::page,
+        [page, dark](const ui::Signal<PageItem>& row) {
+          const PageItem item = row.Peek();
+          return ui::Box({.padding = {.left = 24, .top = 11, .right = 8, .bottom = 11}},
+                         ui::Text(item.title, {.color = [page, dark, wanted = item.page] {
+                                    return page.get() == wanted && dark.get()
+                                             ? ui::ThemeColor::kAccent
+                                             : ui::ThemeColor::kText;
+                                  }}));
+        },
+        {.selected = page, .row_style = ui::RowStyle::kSidebar, .accessible_name = "Trang"}))));
 }
 
 ui::Element Content(const Preferences& preferences, const ui::Computed<bool>& dark,

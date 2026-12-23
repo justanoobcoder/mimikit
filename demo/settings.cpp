@@ -52,9 +52,11 @@ ui::Element Appearance(const Settings& settings) {
   return ui::Column(
     {.gap = 14, .padding = 16}, ui::Text("Appearance", {.size = 20}),
     Named("Colors", ui::Select({.items = std::vector<std::string>{"As the system", "Light", "Dark"},
-                                .selected = settings.scheme})),
+                                .selected = settings.scheme,
+                                .accessible_name = "Colors"})),
     Named("Text size", ui::Select({.items = std::vector<std::string>{"Small", "Normal", "Large"},
-                                   .selected = settings.text_size})),
+                                   .selected = settings.text_size,
+                                   .accessible_name = "Text size"})),
     ui::Switch({.on = settings.animations, .label = "Animations"}),
     ui::Checkbox({.checked = settings.status_bar, .label = "Show the status bar"}),
     ui::Checkbox({.checked = settings.clock,
@@ -107,9 +109,10 @@ ui::Element FontPage(const Settings& settings) {
           ui::If([font] { return !font.get().note.empty(); },
                  [font] { return ui::Text([font] { return font.get().note; }, {.size = 11}); }));
       },
-      {.selected = settings.font})),
+      {.selected = settings.font, .accessible_name = "Font"})),
     Named("Style", ui::Select({.items = std::vector<std::string>{"Regular", "Bold", "Italic"},
-                               .selected = settings.font_style})));
+                               .selected = settings.font_style,
+                               .accessible_name = "Style"})));
 }
 
 ui::Element Content(const Settings& settings) {
@@ -127,7 +130,7 @@ ui::Element Content(const Settings& settings) {
                             return ui::Column({.padding = 8},
                                               ui::Text([item] { return item.get().title; }));
                           },
-                          {.selected = page})),
+                          {.selected = page, .accessible_name = "Pages"})),
     ui::Grow(
       ui::Column({}, ui::If(shows(Page::kAppearance), [settings] { return Appearance(settings); }),
                  ui::If(shows(Page::kAccount), [settings] { return Account(settings); }),

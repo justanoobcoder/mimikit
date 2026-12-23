@@ -290,7 +290,7 @@ TEST_CASE("corrupt GIFs do not crash") {
       // Not the signature, or it is not a GIF any more.
       broken[6 + (random() % (broken.size() - 6))] = static_cast<std::byte>(random() & 0xFF);
     }
-    // Screens of up to 4 GiB would only slow the test down.
+    // Screens of up to 256 MiB would only slow the test down.
     if (std::to_integer<int>(broken[7]) > 3 || std::to_integer<int>(broken[9]) > 3) {
       continue;
     }

@@ -21,8 +21,8 @@ namespace mimikit::detail {
 
 // What the copies of an ImageSource share, for the widgets that show it. UI thread only.
 //
-// Reading natural_size or failed, or calling Request, subscribes the running effect to the source,
-// which changes whenever a job is finished.
+// Reading natural_size, failed or animated, or calling Request, subscribes the running effect to
+// the source, which changes whenever a job is finished.
 class ImageState : public std::enable_shared_from_this<ImageState> {
  public:
   // The path of a file, or its content.

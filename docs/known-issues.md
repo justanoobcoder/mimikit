@@ -117,6 +117,8 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.
 - **Only PNG, JPEG, GIF, WebP and SVG.** No AVIF or other formats.
+- **A cut-off animated WebP is refused as a whole**, as libwebpdemux wants all of the file. A cut-off GIF is shown, and
+  plays its whole frames once.
 - **An animation cannot be paused**, and the desktop's setting for fewer animations is not read.
 - **Each `Image` plays its animation for itself**: a source that is shown twice is decoded twice, and the two may not be
   in step. A row of a `ListView` that comes back starts again.

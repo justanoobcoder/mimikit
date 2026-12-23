@@ -557,8 +557,9 @@ down to the bottom of the screen are decompressed, as an image may be far larger
 ### Animations
 
 `CreateAnimation` (`src/image/animation.hpp`) makes an `AnimationDecoder` for a GIF or a WebP, whose `Next` returns one
-frame and its duration at a time, in the size asked for at that call. It keeps the compressed bytes and one canvas, never
-all frames, and has no lock: one thread at a time uses it, such as one worker job after another. The formats compose
+frame and its duration at a time, in the size asked for at that call. It never holds all frames: beside the compressed
+bytes it keeps, for a GIF, the canvas, the color indices and the compressed data of an image, and the area that is to be
+restored, and for a WebP the two canvases of libwebpdemux. It has no lock: one thread at a time uses it, such as one worker job after another. The formats compose
 their canvas behind a `FrameSource` (`src/image/frame_source.hpp`): `GifReader`, which clears or restores the area of an
 image as it says, saving only that area and only while it must, and for WebP libwebpdemux. The decoder around it counts
 the passes, turns durations of 10 ms or less into 100 ms as browsers do, and reduces each frame as `DecodeImage` does. A

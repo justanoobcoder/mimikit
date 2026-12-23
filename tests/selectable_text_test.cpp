@@ -567,6 +567,97 @@ TEST_CASE("only the selected lines in view are highlighted") {
   CHECK(after <= 2 * (in_view + 1));
 }
 
+TEST_CASE("selectable text can go away during a drag and with its menu open") {
+  Signal<bool> shown{true};
+  TestWindow window(Column({}, If(shown, [] { return Text("Hello", {.selectable = true}); })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+
+  Press(window, 1, Row(0));
+  Send(window, PointerAction::kMove, Width("He"), Row(0));
+  shown.set(false);
+  window.Paint();
+  Send(window, PointerAction::kMove, Width("Hel"), Row(0));
+  Release(window, Width("Hel"), Row(0));
+  window.Paint();
+  // The press ended as the text went, with what was selected then.
+  CHECK(window.host.primary == "He");
+
+  shown.set(true);
+  window.Paint();
+  Send(window, PointerAction::kPress, 1, Row(0), PointerButton::kSecondary);
+  REQUIRE(window.host.popups.size() == 1);
+  shown.set(false);
+  window.Paint();
+  CHECK(window.host.popups_closed == 1);
+  CHECK(window.host.clipboard.empty());
+}
+
+TEST_CASE("a new text with the menu open leaves nothing to copy") {
+  Signal<std::string> text{"Hello world"};
+  Shown shown{text};
+  SelectHello(shown);
+  RightPress(shown, Width("He"));
+  text.set("Bye");
+  shown.Paint();
+  Choose(*shown.window, 1);
+  CHECK(shown.window->host.clipboard.empty());
+}
+
+TEST_CASE("Tab in a popup passes over selectable text") {
+  Log log;
+  TestWindow window(
+    Column({}, Text("Hello", {.selectable = true}), Element(std::make_unique<Control>(&log, "x"))));
+  window.root.set_popup();
+  window.root.OnFocusChange(true);
+  window.Paint();
+  log.clear();
+  Down(window, Key::kDown);
+  CHECK(log == Log{"x key"});
+  Press(window, 1, Row(0));
+  Release(window, 1, Row(0));
+  log.clear();
+  Down(window, Key::kTab);
+  CHECK(log == Log{"x ring"});
+}
+
+TEST_CASE("a dialog with only selectable text has no focus until a press, and closes by Escape") {
+  Signal<bool> open{false};
+  TestWindow window(
+    Column({}, Dialog({.open = open}, [] { return Text("Hello", {.selectable = true}); })));
+  window.root.OnFocusChange(true);
+  window.Paint(400, 300);
+  open.set(true);
+  window.Paint(400, 300);
+  Down(window, Key::kA, kControl);
+  CHECK(window.host.primary.empty());
+  Down(window, Key::kTab);
+  Down(window, Key::kA, kControl);
+  CHECK(window.host.primary.empty());
+  Down(window, Key::kEscape);
+  CHECK(!open.Peek());
+}
+
+TEST_CASE("a right press on selectable text in a list row opens its menu, not the row's") {
+  Signal<std::optional<int>> selected{std::nullopt};
+  bool asked = false;
+  TestWindow window(ListView(
+    std::vector<int>{1, 2}, [](int item) { return item; },
+    [&asked](const Signal<int>& /*item*/) {
+      return ContextMenu(Text("Hello", {.selectable = true}), [&asked] {
+        asked = true;
+        return std::vector<MenuItem>{{.label = "Own"}};
+      });
+    },
+    {.selected = selected}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Send(window, PointerAction::kPress, 5, 5, PointerButton::kSecondary);
+  CHECK(window.host.popups.size() == 1);
+  CHECK(!asked);
+  CHECK(!selected.Peek().has_value());
+}
+
 TEST_CASE("a press on selectable text in a list row does not select the row") {
   for (const bool selectable : {false, true}) {
     CAPTURE(selectable);

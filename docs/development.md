@@ -100,6 +100,22 @@ nix develop -c env -u WAYLAND_DISPLAY -u DISPLAY -u UMBRIEL_SOCKET -u DBUS_SESSI
 Keep every part of it. With the session's D-Bus address or runtime directory, Umbriel would publish its own display to
 the real session. Without the empty configuration, it would run your autostart programs again.
 
+### With a real accessibility bus
+
+Assistive technology finds an app through a launcher, a second bus and a registry, all from `at-spi2-core` in the dev
+shell. Run them on a session bus of their own, never on that of the desktop:
+
+- Start `dbus-daemon` with its own configuration and socket, and set `DBUS_SESSION_BUS_ADDRESS` to it.
+- Give everything its own `XDG_RUNTIME_DIR` and `HOME`, set `GSETTINGS_BACKEND=memory`, and unset `DISPLAY`. Otherwise
+  the launcher replaces the socket, the setting and the X11 property of the desktop.
+- Start `libexec/at-spi-bus-launcher` with `ATSPI_DBUS_IMPLEMENTATION=dbus-daemon`, as dbus-broker starts the registry
+  through systemd.
+- Accessibility is on as soon as a client listens to an event, for example through
+  `atspi_event_listener_register` of libatspi.
+
+`busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress` prints the address of the second bus, and
+`busctl --address=ADDRESS` looks at the app there.
+
 ## Checks by hand
 
 Do these at scale 1 and 1.25, and in light and dark, after a change that may affect them. `WAYLAND_DEBUG=client` shows

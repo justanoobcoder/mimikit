@@ -24,9 +24,11 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
-          # The major version of clice, the language server, so that the editor and ninja agree.
           packages = [
+            # To try the accessibility backend against the real registry.
+            pkgs.at-spi2-core
             pkgs.doxygen
+            # The major version of clice, the language server, so that the editor and ninja agree.
             pkgs.llvmPackages_23.clang-tools
           ];
           # _FORTIFY_SOURCE needs optimization, and debug builds have none.

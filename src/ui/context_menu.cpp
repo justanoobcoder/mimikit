@@ -143,6 +143,7 @@ class ContextMenuWidget : public OneChild<MenuOwner> {
     OpenMenu(std::move(items), request.anchor);
     return true;
   }
+  bool has_context_menu() const override { return true; }
 
  private:
   const std::function<std::vector<MenuItem>()> items_;

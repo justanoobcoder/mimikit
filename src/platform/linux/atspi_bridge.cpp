@@ -472,34 +472,51 @@ struct AtspiBridge::Handlers {
     return ReplyBool(call, false);
   }
 
-  // org.a11y.atspi.Action, where the only action is a click
+  // org.a11y.atspi.Action
 
-  static int CountActions(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
-                          const char* /*property*/, sd_bus_message* reply, void* /*data*/,
+  static std::vector<AtspiAction> ActionsOf(const Target& target) {
+    return target.window->tree->actions(target.node);
+  }
+
+  static int CountActions(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                          const char* /*property*/, sd_bus_message* reply, void* data,
                           sd_bus_error* /*error*/) {
-    return sd_bus_message_append(reply, "i", 1);
+    return sd_bus_message_append(reply, "i",
+                                 static_cast<int32_t>(ActionsOf(Of(data, path)).size()));
   }
 
-  static int GetActionName(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
-    return ReadIndex(call, 1) ? sd_bus_reply_method_return(call, "s", "click")
-                              : Fail(error, "there is no such action");
+  // Reads the index of an action. Empty if there is no such one.
+  static std::optional<AtspiAction> ReadAction(sd_bus_message* call, void* data) {
+    const std::vector<AtspiAction> actions = ActionsOf(Of(data, call));
+    const std::optional<size_t> index = ReadIndex(call, actions.size());
+    return index ? std::optional(actions[*index]) : std::nullopt;
   }
 
-  static int GetActionDetail(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
-    return ReadIndex(call, 1) ? sd_bus_reply_method_return(call, "s", "")
-                              : Fail(error, "there is no such action");
+  static int GetActionName(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::optional<AtspiAction> action = ReadAction(call, data);
+    return action ? sd_bus_reply_method_return(call, "s", action->name)
+                  : Fail(error, "there is no such action");
   }
 
-  static int GetActions(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
-    return sd_bus_reply_method_return(call, "a(sss)", 1, "click", "", "");
+  static int GetActionDetail(sd_bus_message* call, void* data, sd_bus_error* error) {
+    return ReadAction(call, data) ? sd_bus_reply_method_return(call, "s", "")
+                                  : Fail(error, "there is no such action");
+  }
+
+  static int GetActions(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return ReplyArray(call, "(sss)", [&](sd_bus_message* reply) {
+      int result = 0;
+      for (const AtspiAction& action : ActionsOf(Of(data, call))) {
+        result = result < 0 ? result : sd_bus_message_append(reply, "(sss)", action.name, "", "");
+      }
+      return result;
+    });
   }
 
   static int DoAction(sd_bus_message* call, void* data, sd_bus_error* error) {
-    if (!ReadIndex(call, 1)) {
-      return Fail(error, "there is no such action");
-    }
-    return ReplyBool(
-      call, Bridge(data).Perform(Of(data, call), {.kind = AccessibleAction::Kind::kClick}));
+    const std::optional<AtspiAction> action = ReadAction(call, data);
+    return action ? ReplyBool(call, Bridge(data).Perform(Of(data, call), {.kind = action->kind}))
+                  : Fail(error, "there is no such action");
   }
 
   // org.a11y.atspi.Value

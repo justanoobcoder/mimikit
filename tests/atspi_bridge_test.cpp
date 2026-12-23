@@ -494,6 +494,31 @@ TEST_CASE("what assistive technology asks for is performed") {
   CHECK(app.source.performed[4].first == AccessibleId{.widget = 9, .part = 1});
 }
 
+TEST_CASE("the actions of a node are those it has, a click first") {
+  constexpr const char* kAction = "org.a11y.atspi.Action";
+  App app;
+  app.source.tree.nodes[1].has_menu = true;
+  app.source.tree.nodes[2].movable = true;
+  app.Show();
+  const auto name_of = [&app](const char* object, int32_t index) {
+    const Message reply = app.Call(PathTo(object), kAction, "GetName", "i", index);
+    const char* name = "";
+    CHECK(sd_bus_message_read(reply.get(), "s", &name) > 0);
+    return std::string(name);
+  };
+  CHECK(app.Get<int32_t>("1_7_0", kAction, "NActions", "i") == 2);
+  CHECK(name_of("1_7_0", 0) == "click");
+  CHECK(name_of("1_7_0", 1) == "show menu");
+  CHECK(name_of("1_8_0", 0) == "move up");
+  CHECK(name_of("1_8_0", 1) == "move down");
+  CHECK(app.ErrorOf(PathTo("1_8_0"), kAction, "DoAction", "i", 2) != "none");
+  CHECK(ReadBool(app.Call(PathTo("1_7_0"), kAction, "DoAction", "i", 1)));
+  CHECK(ReadBool(app.Call(PathTo("1_8_0"), kAction, "DoAction", "i", 1)));
+  REQUIRE(app.source.performed.size() == 2);
+  CHECK(app.source.performed[0].second.kind == AccessibleAction::Kind::kShowMenu);
+  CHECK(app.source.performed[1].second.kind == AccessibleAction::Kind::kMoveDown);
+}
+
 // An app with a field in the place of the button.
 struct TextApp : App {
   explicit TextApp(std::string text) {

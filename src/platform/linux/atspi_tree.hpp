@@ -42,6 +42,12 @@ struct AccessibleIdHash {
   }
 };
 
+// Something that a node can be asked to do through its Action interface.
+struct AtspiAction {
+  const char* name = nullptr;
+  AccessibleAction::Kind kind = AccessibleAction::Kind::kClick;
+};
+
 // The content of one window. Nodes are named by their place in `nodes`; 0 is the window.
 class AtspiTree {
  public:
@@ -61,6 +67,8 @@ class AtspiTree {
   // A bit for each AtspiStateType.
   uint64_t states(size_t node) const;
   std::vector<const char*> interfaces(size_t node) const;
+  // With a click first, which clients take the first one for.
+  std::vector<AtspiAction> actions(size_t node) const;
   // Whether anybody may read its text: never that of a password.
   bool has_text(size_t node) const;
   // The node with the focus, if the window is active.

@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
@@ -99,6 +100,13 @@ class HandleWidget final : public OneChild<Pressable> {
   void Describe(AccessibleNode& node) const override {
     Pressable::Describe(node);
     node.clickable = false;
+    node.movable = true;
+  }
+
+  bool OnAction(const AccessibleAction& action) override {
+    const bool up = action.kind == AccessibleAction::Kind::kMoveUp;
+    return (up || action.kind == AccessibleAction::Kind::kMoveDown) &&
+           Tell({.action = up ? HandleAction::kStepUp : HandleAction::kStepDown});
   }
 
  protected:

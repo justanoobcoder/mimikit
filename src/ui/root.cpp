@@ -1157,6 +1157,23 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
         ScrollIntoView(*widget);
       }
       break;
+    case Kind::kShowMenu: {
+      StopGlides();
+      ScrollIntoView(*widget);
+      if (list != nullptr) {
+        // As a press selects the row first.
+        list->OnItemAction(child, {.kind = Kind::kSelect});
+      }
+      Widget* const target = list != nullptr ? Find(Unwrapped(*widget).id()) : widget;
+      return RequestContextMenu(
+        *target, {.target = target, .anchor = MenuAnchor(*widget, content_->bounds())});
+    }
+    case Kind::kMoveUp:
+    case Kind::kMoveDown:
+      if (!node.movable) {
+        return false;
+      }
+      break;
     case Kind::kSetValue:
     case Kind::kSelect:
       break;

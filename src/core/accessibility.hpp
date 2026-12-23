@@ -94,6 +94,8 @@ struct AccessibleNode {
   std::optional<AccessibleValue> value{};
   Rect bounds{};               // In window coordinates, also where it is scrolled out of view.
   bool clickable = false;      // It takes AccessibleAction::kClick.
+  bool has_menu = false;       // It takes AccessibleAction::kShowMenu.
+  bool movable = false;        // It takes AccessibleAction::kMoveUp and kMoveDown.
   bool has_text = false;       // AccessibleSource::GetText answers for it.
   uint64_t text_revision = 0;  // Changes with the text, its selection or its cursor.
   // For a row of a list, of which only some may be in the tree: its place among all, and how many
@@ -127,6 +129,9 @@ struct AccessibleAction {
     kSetSelection,  // Of the text, to `selection`.
     kReplaceText,   // Puts `text` in the place of `range`, as an edit by the user.
     kSetText,       // Likewise, in the place of the whole text.
+    kShowMenu,      // Opens the context menu, which may turn out to be empty.
+    kMoveUp,        // Moves the row of a list that the node is for by one place.
+    kMoveDown,
   };
 
   Kind kind = Kind::kClick;

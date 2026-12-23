@@ -44,6 +44,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   }
 
   bool OnContextMenu(ContextRequest& request) override;
+  bool has_context_menu() const override { return true; }
   void OnFocusChange(bool focused, bool ring) override;
   void OnTextInput(const TextInputEdit& edit) override;
   void OnTextInputLost() override { FinishPreedit(); }

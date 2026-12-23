@@ -913,6 +913,67 @@ TEST_CASE("assistive technology chooses from a menu") {
   CHECK(opened == 1);
 }
 
+TEST_CASE("assistive technology opens context menus") {
+  std::string opened;
+  const auto menu = [&opened](Element child, const std::string& name) {
+    return ContextMenu(std::move(child), [&opened, name] {
+      opened = name;
+      return std::vector<MenuItem>{{.label = name}};
+    });
+  };
+  const Signal<std::optional<int>> selected(std::nullopt);
+  TestWindow window(Column(
+    {}, menu(Button({.label = "a"}), "button"), Button({.label = "plain"}),
+    TextField({.placeholder = "field"}),
+    Grow(ListView(
+      std::vector<int>{1, 2}, [](int item) { return item; },
+      [&](const Signal<int>& item) { return menu(Label(item), "row"); }, {.selected = selected}))));
+  window.Paint(200, 400);
+  const AccessibleNode button = Get(window, Role::kButton, "a");
+  CHECK(button.has_menu);
+  CHECK(!Get(window, Role::kButton, "plain").has_menu);
+  CHECK(!Do(window, Get(window, Role::kButton, "plain"), Kind::kShowMenu));
+  CHECK(window.host.popups.empty());
+  CHECK(Do(window, button, Kind::kShowMenu));
+  CHECK(opened == "button");
+  CHECK(window.host.popups.back().anchor == button.bounds);
+  window.root.OnPopupClosed();
+
+  const AccessibleNode row = Get(window, Role::kListItem, "row 2");
+  CHECK(row.has_menu);
+  CHECK(Do(window, row, Kind::kShowMenu));
+  CHECK(opened == "row");
+  CHECK(selected.Peek() == 2);
+  CHECK(window.host.popups.back().anchor == row.bounds);
+  window.root.OnPopupClosed();
+
+  CHECK(Get(window, Role::kTextField).has_menu);
+  CHECK(Do(window, Get(window, Role::kTextField), Kind::kShowMenu));
+  CHECK(window.host.popups.size() == 3);
+}
+
+TEST_CASE("assistive technology moves the row of a DragHandle") {
+  const Signal<std::vector<int>> items(std::vector{1, 2});
+  TestWindow window(Reorderable(
+    items, [](int item) { return item; },
+    [](const Signal<int>& item) { return Row({}, Label(item), DragHandle(Label(item))); },
+    {.on_move = [items](size_t from, size_t to) {
+      std::vector<int> list = items.Peek();
+      MoveItem(list, from, to);
+      items.set(std::move(list));
+    }}));
+  window.Paint();
+  const AccessibleNode handle = Get(window, Role::kButton, "row 1");
+  CHECK(handle.movable);
+  CHECK(!handle.clickable);
+  CHECK(Do(window, handle, Kind::kMoveDown));
+  CHECK(items.Peek() == std::vector{2, 1});
+  window.Paint();
+  CHECK(Do(window, handle, Kind::kMoveUp));
+  CHECK(items.Peek() == std::vector{1, 2});
+  CHECK(!Do(window, Get(window, Role::kListItem, "row 1"), Kind::kMoveDown));
+}
+
 TEST_CASE("a ShortcutField records after a click by assistive technology") {
   const Signal<std::optional<Shortcut>> value(std::nullopt);
   TestWindow window(Column({}, Button({.label = "a"}), ShortcutField({.value = value})));

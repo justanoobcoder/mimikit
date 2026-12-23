@@ -18,6 +18,9 @@ inline constexpr uint32_t kItemPart = 1;
 // Returns what `widget` says of itself, with its id, but without its place in the window.
 AccessibleNode DescribeWidget(const Widget& widget);
 
+// Goes down from `widget` through what only holds one other widget, and returns where that ends.
+const Widget& Unwrapped(const Widget& widget);
+
 // Adds the nodes of a tree of widgets to an AccessibleTree. UI thread only.
 class AccessibleTreeBuilder {
  public:

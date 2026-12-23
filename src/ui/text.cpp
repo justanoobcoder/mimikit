@@ -322,6 +322,7 @@ class SelectableText final : public TextBase<MenuOwner> {
     OpenMenu(MenuItems(), request.anchor);
     return true;
   }
+  bool has_context_menu() const override { return true; }
 
   bool OnAction(const AccessibleAction& action) override {
     if (action.kind != AccessibleAction::Kind::kSetSelection) {

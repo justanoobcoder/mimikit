@@ -99,6 +99,8 @@ AccessibleNode DescribeWidget(const Widget& widget) {
   return node;
 }
 
+const Widget& Unwrapped(const Widget& widget) { return *Unwrap(widget).widget; }
+
 void AccessibleTreeBuilder::AddWidget(const Widget& widget, size_t parent, bool named_by_text) {
   const Inner inner = Unwrap(widget);
   AddInner(*inner.widget, inner.tooltip, parent, named_by_text);
@@ -156,6 +158,12 @@ size_t AccessibleTreeBuilder::Keep(AccessibleNode node, const Widget& widget, si
   node.bounds = widget.PlaceInWindow(node.bounds);
   node.states.visible = !IsEmpty(widget.ClipInWindow(Intersect(node.bounds, window_)));
   node.states.focused = &widget == focused_ && node.id.part == 0;
+  // The menu of an item may be on what it holds.
+  const Widget* menu = node.id.part == kItemPart ? &Unwrapped(widget) : &widget;
+  while (menu != nullptr && !menu->has_context_menu()) {
+    menu = menu->parent();
+  }
+  node.has_menu = menu != nullptr;
   tree_.nodes.push_back(std::move(node));
   return tree_.nodes.size() - 1;
 }

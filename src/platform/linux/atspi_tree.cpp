@@ -299,7 +299,7 @@ uint64_t AtspiTree::states(size_t node) const {
 std::vector<const char*> AtspiTree::interfaces(size_t node) const {
   const AccessibleNode& what = nodes()[node];
   std::vector<const char*> names{kAtspiAccessible, kAtspiComponent};
-  if (what.clickable) {
+  if (!actions(node).empty()) {
     names.push_back(kAtspiAction);
   }
   if (has_text(node)) {
@@ -316,6 +316,23 @@ std::vector<const char*> AtspiTree::interfaces(size_t node) const {
     names.push_back(kAtspiValue);
   }
   return names;
+}
+
+std::vector<AtspiAction> AtspiTree::actions(size_t node) const {
+  using Kind = AccessibleAction::Kind;
+  const AccessibleNode& what = nodes()[node];
+  std::vector<AtspiAction> all;
+  if (what.clickable) {
+    all.push_back({.name = "click", .kind = Kind::kClick});
+  }
+  if (what.movable) {
+    all.push_back({.name = "move up", .kind = Kind::kMoveUp});
+    all.push_back({.name = "move down", .kind = Kind::kMoveDown});
+  }
+  if (what.has_menu) {
+    all.push_back({.name = "show menu", .kind = Kind::kShowMenu});
+  }
+  return all;
 }
 
 bool AtspiTree::has_text(size_t node) const {

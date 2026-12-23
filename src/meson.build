@@ -8,8 +8,10 @@ mimikit_sources = files(
   'core/geometry.cpp',
   'image/decoder.cpp',
   'image/image_state.cpp',
+  'image/raster.cpp',
   'image/svg_decoder.cpp',
   'image/svg_guard.cpp',
+  'image/webp_decoder.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'platform/linux/portal_file_chooser.cpp',
   'platform/linux/portal_settings.cpp',
@@ -62,6 +64,8 @@ mimikit_deps = [
   dependency('libsystemd'),  # Only for sd-bus.
   dependency('libturbojpeg'),
   dependency('libunibreak'),
+  dependency('libwebp'),
+  dependency('libwebpdemux'),
   dependency('lunasvg'),
   dependency('threads'),
 ]

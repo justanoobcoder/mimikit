@@ -10,7 +10,7 @@ How the code works today. Why it was built this way, and what comes next, is in 
 | `src/core` | Implementation of the public headers, and small types that every part uses, such as input events, and `TextInputClient`: a text field as an input method sees it. `FontFace`: a font file in memory, shared by both threads without a lock | |
 | `src/reactive` | The dependency graph behind signals, computeds and effects | |
 | `src/scene` | `Frame`: everything needed to draw a window once. `Bitmap`: a decoded image, shared between threads | |
-| `src/image` | [Decoding images](#images), and what an `ImageSource` holds | libpng, libturbojpeg and lunasvg |
+| `src/image` | [Decoding images](#images), and what an `ImageSource` holds | libpng, libturbojpeg, libwebp and lunasvg |
 | `src/text` | `FontProvider`: the font database as an interface. `Shaper`: text to glyphs. `PreparedText` and `TextLayout`: lines. `TextEditor`: a line of text being edited. `GlyphRasterizer`: glyphs to bitmaps, on the render thread | FreeType, HarfBuzz, FriBidi, libunibreak |
 | `src/ui` | `Widget`, `Root`, the widgets, layout, `Painter` and the constants of the style | |
 | `src/platform` | `Platform`, `PlatformWindow`, `WindowDelegate`: the window system as an interface | |
@@ -542,9 +542,10 @@ that any thread may read it and it can be a cache key. Decoding is a free functi
 worker thread. The format is told from the content, never from a name.
 
 A request names a box in physical pixels, and whether the image is to fit into it or to cover it. `DecodedSize` turns
-that into the size of the bitmap. A PNG or JPEG is not decoded larger than needed: it is halved, rounding up, for as
+that into the size of the bitmap. A PNG, JPEG or WebP is not kept larger than needed: it is halved, rounding up, for as
 long as both sides stay at least as long as shown, and never enlarged. Halving averages premultiplied pixels. libjpeg
-does up to three halvings while it decodes. A JPEG is turned as its EXIF orientation says.
+does up to three halvings while it decodes. A JPEG is turned as its EXIF orientation says. An animated WebP is drawn as
+its first frame on the canvas, by libwebpdemux. What the decoders share is in `src/image/raster.hpp`.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and

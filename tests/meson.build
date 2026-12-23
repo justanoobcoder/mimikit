@@ -56,6 +56,8 @@ unit_tests = executable(
     # The tests encode the images that they decode.
     dependency('libpng'),
     dependency('libturbojpeg'),
+    dependency('libwebp'),
+    dependency('libwebpmux'),
     dependency('threads'),
   ],
 )

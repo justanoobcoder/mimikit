@@ -116,15 +116,15 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 ## Images
 
 - **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.
-- **Only PNG, JPEG and SVG.** No WebP, GIF, AVIF or other formats, and no animation: an animated PNG shows its still
-  image.
+- **Only PNG, JPEG, WebP and SVG.** No GIF, AVIF or other formats.
+- **No animation.** An animated WebP shows its first frame, an animated PNG its still image.
 - **Color profiles are ignored**, so an image in a wide gamut looks pale. libpng does apply the gamma and primaries of
   a PNG without a profile.
 - **The limits** are 16384 pixels a side, 8192 x 8192 pixels in all and 64 MiB a file. Images beyond them are refused,
   also if they would be shown much smaller.
 - **A JPEG with any warning of libjpeg is refused**, such as one with stray bytes that other viewers skip, because a
   truncated file only gets a warning. A CMYK JPEG is refused as well.
-- **The EXIF orientation of a PNG is ignored**; that of a JPEG is followed.
+- **The EXIF orientation of a PNG or WebP is ignored**; that of a JPEG is followed.
 - **An image is reduced only by halving**, so it can be up to twice as wide as shown, and is then scaled when drawn.
 - **A color image is freed with the last widget that shows it or waits for it**, so one that was scrolled out of a
   `ListView` and comes back is decoded again, and is blank until then. In a `Scroll` the widgets stay, and with them the

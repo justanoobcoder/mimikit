@@ -22,6 +22,8 @@
 #include <doctest/doctest.h>
 #include <png.h>
 #include <turbojpeg.h>
+#include <webp/encode.h>
+#include <webp/mux.h>
 
 #include "core/pixel_size.hpp"
 #include "image/decoder.hpp"
@@ -154,6 +156,73 @@ Bytes MakeRawGrayPng(uint32_t width, uint32_t height, int depth, const Bytes& ro
   AppendChunk(png, "IDAT", zlib);
   AppendChunk(png, "IEND", {});
   return png;
+}
+
+// A lossless WebP of straight RGBA, keeping also the colors that are not seen.
+Bytes MakeWebp(int width, int height, const Pixels& pixels) {
+  WebPConfig config;
+  WebPPicture picture;
+  WebPMemoryWriter writer;
+  REQUIRE(WebPConfigInit(&config) != 0);
+  REQUIRE(WebPPictureInit(&picture) != 0);
+  WebPMemoryWriterInit(&writer);
+  config.lossless = 1;
+  config.exact = 1;
+  picture.use_argb = 1;
+  picture.width = width;
+  picture.height = height;
+  picture.writer = WebPMemoryWrite;
+  picture.custom_ptr = &writer;
+  REQUIRE(WebPPictureImportRGBA(&picture, pixels.data(), width * 4) != 0);
+  REQUIRE(WebPEncode(&config, &picture) != 0);
+  const auto bytes = std::as_bytes(std::span(writer.mem, writer.size));
+  Bytes webp(bytes.begin(), bytes.end());
+  WebPPictureFree(&picture);
+  WebPMemoryWriterClear(&writer);
+  return webp;
+}
+
+// A lossy one, with alpha.
+Bytes MakeLossyWebp(int width, int height, const Pixels& pixels) {
+  uint8_t* data = nullptr;
+  const size_t size = WebPEncodeRGBA(pixels.data(), width, height, width * 4, 90, &data);
+  REQUIRE(size > 0);
+  const auto bytes = std::as_bytes(std::span(data, size));
+  Bytes webp(bytes.begin(), bytes.end());
+  WebPFree(data);
+  return webp;
+}
+
+// An animated lossless WebP of frames of the whole canvas, each shown for 100 ms.
+Bytes MakeAnimatedWebp(int width, int height, const std::vector<Pixels>& frames) {
+  WebPAnimEncoderOptions options;
+  WebPConfig config;
+  REQUIRE(WebPAnimEncoderOptionsInit(&options) != 0);
+  REQUIRE(WebPConfigInit(&config) != 0);
+  config.lossless = 1;
+  config.exact = 1;
+  const std::unique_ptr<WebPAnimEncoder, decltype(&WebPAnimEncoderDelete)> encoder(
+    WebPAnimEncoderNew(width, height, &options), &WebPAnimEncoderDelete);
+  int time = 0;
+  for (const Pixels& frame : frames) {
+    WebPPicture picture;
+    REQUIRE(WebPPictureInit(&picture) != 0);
+    picture.use_argb = 1;
+    picture.width = width;
+    picture.height = height;
+    REQUIRE(WebPPictureImportRGBA(&picture, frame.data(), width * 4) != 0);
+    REQUIRE(WebPAnimEncoderAdd(encoder.get(), &picture, time, &config) != 0);
+    WebPPictureFree(&picture);
+    time += 100;
+  }
+  REQUIRE(WebPAnimEncoderAdd(encoder.get(), nullptr, time, nullptr) != 0);
+  WebPData data;
+  WebPDataInit(&data);
+  REQUIRE(WebPAnimEncoderAssemble(encoder.get(), &data) != 0);
+  const auto bytes = std::as_bytes(std::span(data.bytes, data.size));
+  Bytes webp(bytes.begin(), bytes.end());
+  WebPDataClear(&data);
+  return webp;
 }
 
 DecodedImage Decode(const Bytes& data, const DecodeRequest& request = {}) {
@@ -343,6 +412,98 @@ TEST_CASE("a header that claims a huge image is refused before its pixels are al
   REQUIRE(!found.empty());
   std::fill_n(found.begin() + 5, 4, std::byte{0xFF});
   CHECK_FALSE(DecodeImage(jpeg, {}).has_value());
+}
+
+TEST_CASE("a lossless WebP keeps its pixels, premultiplied") {
+  const DecodedImage image =
+    Decode(MakeWebp(3, 1, {200, 100, 50, 255, 200, 100, 50, 128, 200, 100, 50, 0}));
+  CHECK(image.natural_size == PixelSize{3, 1});
+  CHECK(image.bitmap->size() == PixelSize{3, 1});
+  CHECK(image.bitmap->format() == BitmapFormat::kRgba);
+  CHECK(PixelsOf(image) == Pixels{200, 100, 50, 255, 100, 50, 25, 128, 0, 0, 0, 0});
+
+  const Pixels noise = Noise(size_t{16} * 9 * 4);
+  CHECK(PixelsOf(Decode(MakeWebp(16, 9, noise))) == PixelsOf(Decode(MakeRgbaPng(16, 9, noise))));
+}
+
+TEST_CASE("a lossy WebP is decoded with its alpha") {
+  Pixels pixels;
+  for (int i = 0; i < 16 * 16; ++i) {
+    pixels.insert(pixels.end(), {200, 100, 50, 128});
+  }
+  const DecodedImage image = Decode(MakeLossyWebp(16, 16, pixels));
+  CHECK(image.bitmap->size() == PixelSize{16, 16});
+  CHECK(Near(image.bitmap->pixels().first(4), {100, 50, 25, 128}));
+}
+
+TEST_CASE("a WebP is reduced, measured and made a mask") {
+  const Bytes webp = MakeWebp(2, 2,
+                              {255, 0, 0, 255, 0, 255, 0, 0,  //
+                               255, 0, 0, 255, 0, 255, 0, 0});
+  const DecodedImage reduced = Decode(webp, {.size = PixelSize{1, 1}});
+  CHECK(reduced.natural_size == PixelSize{2, 2});
+  CHECK(PixelsOf(reduced) == Pixels{128, 0, 0, 128});
+
+  const DecodedImage mask = Decode(webp, {.mask = true});
+  CHECK(mask.bitmap->format() == BitmapFormat::kMask);
+  CHECK(PixelsOf(mask) == Pixels{255, 0, 255, 0});
+
+  const DecodedImage measured = Decode(webp, {.measure = true});
+  CHECK(measured.bitmap == nullptr);
+  CHECK(measured.natural_size == PixelSize{2, 2});
+}
+
+// Two frames of 4x2, which differ.
+Bytes TwoFrameWebp() {
+  Pixels first;
+  Pixels second;
+  for (int i = 0; i < 4 * 2; ++i) {
+    first.insert(first.end(), {200, 100, 50, static_cast<uint8_t>(i < 4 ? 255 : 0)});
+    second.insert(second.end(), {1, 2, 3, 255});
+  }
+  return MakeAnimatedWebp(4, 2, {first, second});
+}
+
+TEST_CASE("an animated WebP gives its first frame") {
+  const DecodedImage image = Decode(TwoFrameWebp());
+  CHECK(image.natural_size == PixelSize{4, 2});
+  CHECK(image.bitmap->size() == PixelSize{4, 2});
+  CHECK(std::ranges::equal(image.bitmap->pixels().first(4), Pixels{200, 100, 50, 255}));
+  CHECK(std::ranges::equal(image.bitmap->pixels().last(4), Pixels{0, 0, 0, 0}));
+}
+
+TEST_CASE("truncated and corrupt WebPs do not crash") {
+  Pixels pixels = Noise(size_t{8} * 8 * 4);
+  for (const Bytes& file : {MakeWebp(8, 8, pixels), MakeLossyWebp(8, 8, pixels), TwoFrameWebp()}) {
+    for (size_t length = 0; length < file.size(); ++length) {
+      CAPTURE(length);
+      CHECK_FALSE(DecodeImage(std::span(file).first(length), {}).has_value());
+    }
+    for (size_t at = 0; at < file.size(); ++at) {
+      for (const int flip : {0x01, 0x80, 0xFF}) {
+        Bytes broken = file;
+        broken[at] ^= static_cast<std::byte>(flip);
+        const auto decoded = DecodeImage(broken, {.size = PixelSize{3, 3}});
+        CHECK((decoded.has_value() || !decoded.error().message.empty()));
+      }
+    }
+  }
+}
+
+TEST_CASE("a WebP that claims a huge image is refused before its pixels are allocated") {
+  // A lossless header of 16384x16384: 14 bits each of width and height, both less one.
+  Bytes lossless;
+  Append(lossless, {'R', 'I', 'F', 'F', 18, 0, 0, 0, 'W', 'E', 'B', 'P'});
+  Append(lossless, {'V', 'P', '8', 'L', 5, 0, 0, 0, 0x2F, 0xFF, 0xFF, 0xFF, 0x0F, 0});
+  const auto decoded = DecodeImage(lossless, {});
+  REQUIRE_FALSE(decoded.has_value());
+  CHECK(decoded.error().message == "image size 16384x16384 is not supported");
+
+  // The canvas of an animation, 24 bits each, both less one.
+  Bytes animated = TwoFrameWebp();
+  REQUIRE(animated.size() > 30);
+  std::fill_n(animated.begin() + 24, 6, std::byte{0x7F});
+  CHECK_FALSE(DecodeImage(animated, {}).has_value());
 }
 
 TEST_CASE("unknown data is an error") {

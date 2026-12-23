@@ -43,8 +43,9 @@ struct DecodedImage {
   bool scalable = false;
 };
 
-// The size that a PNG or JPEG of `natural` size is reduced to for `wanted`: halved, rounding up,
-// for as long as both sides stay at least as long as wanted. Never larger than `natural`.
+// The size that an image of `natural` size that is not an SVG is reduced to for `wanted`: halved,
+// rounding up, for as long as both sides stay at least as long as wanted. Never larger than
+// `natural`.
 PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted);
 
 // The largest size of the shape of `natural` that fits into `wanted`, or into the natural size,
@@ -52,11 +53,11 @@ PixelSize ReducedSize(PixelSize natural, std::optional<PixelSize> wanted);
 PixelSize FittedSize(PixelSize natural, std::optional<PixelSize> wanted, bool cover = false);
 
 // The size of the bitmap that `request` gets for an image of `natural` size. A `scalable` one, an
-// SVG, is drawn at its FittedSize, and a PNG or JPEG reduced to no less than that.
+// SVG, is drawn at its FittedSize, and any other image reduced to no less than that.
 PixelSize DecodedSize(PixelSize natural, const DecodeRequest& request, bool scalable);
 
-// Decodes a PNG, a JPEG or an SVG, told apart by their content. A JPEG is turned as its EXIF
-// orientation says.
+// Decodes a PNG, a JPEG, a WebP or an SVG, told apart by their content. A JPEG is turned as its
+// EXIF orientation says. Of an animated WebP, only the first frame is decoded.
 std::expected<DecodedImage, Error> DecodeImage(std::span<const std::byte> data,
                                                const DecodeRequest& request);
 

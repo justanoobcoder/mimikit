@@ -13,6 +13,7 @@
   libjpeg,
   libpng,
   libunibreak,
+  libwebp,
   libxkbcommon,
   linkFarm,
   lunasvg,
@@ -66,6 +67,7 @@ stdenv.mkDerivation {
     libjpeg
     libpng
     libunibreak
+    libwebp
     libxkbcommon
     lunasvg
     # lunasvg.pc requires it.

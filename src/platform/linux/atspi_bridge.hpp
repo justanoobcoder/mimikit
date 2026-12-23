@@ -88,6 +88,8 @@ class AtspiBridge {
   void Disconnect();
   void Embed();
   static int HandleEmbedded(sd_bus_message* message, void* data, sd_bus_error* error);
+  // The registry came or went. A new one knows no application.
+  static int HandleRegistry(sd_bus_message* message, void* data, sd_bus_error* error);
 
   std::optional<Target> Resolve(const char* path) const;
   // Returns whether it was done. No Target is good afterwards.
@@ -111,6 +113,8 @@ class AtspiBridge {
   std::unique_ptr<SessionBus> bus_;              // Of accessibility; null while nobody needs it.
   bool embedded_ = false;  // The bus is ready, and the registry was asked to take the application.
   BusSlot asked_embed_;
+  BusSlot registry_;            // Tells of another registry.
+  bool registry_lost_ = false;  // The one that was asked is gone.
   // The parent of the application, once the registry has told.
   std::string desktop_name_;
   std::string desktop_path_;

@@ -53,6 +53,7 @@ class FakeRegistry {
   void Process() const { peer_.Process(); }
   sd_bus* bus() const { return peer_.bus(); }
 
+  int embedded = 0;                 // How often it was asked to take the application.
   std::string app;                  // The bus name of the application, once it was embedded.
   std::vector<std::string> events;  // Each as "OBJECT Member:detail:detail1=value".
 
@@ -67,6 +68,7 @@ class FakeRegistry {
     REQUIRE(sd_bus_message_read(call, "(so)", &name, &path) > 0);
     CHECK(std::string_view(path) == "/org/a11y/atspi/accessible/root");
     registry->app = name;
+    ++registry->embedded;
     const char* own = nullptr;
     REQUIRE(sd_bus_get_unique_name(registry->bus(), &own) >= 0);
     return sd_bus_reply_method_return(call, "(so)", own, path);
@@ -396,6 +398,21 @@ TEST_CASE("a lost bus is let go, and costs nothing") {
   RunFor(*app.platform, milliseconds(300));
   CHECK(ThreadCpuTime() - before < milliseconds(100));
   CHECK(app.source.reads == reads);
+}
+
+TEST_CASE("a registry that restarts gets the application again") {
+  App app;
+  app.Show();
+  CHECK(app.registry->embedded == 1);
+  const int reads = app.source.reads;
+  app.registry.reset();
+  RunFor(*app.platform, milliseconds(20));
+  app.registry.emplace(app.accessibility);
+  app.Until([&] { return !app.registry->app.empty(); });
+  app.Settle();
+  CHECK(app.registry->embedded == 1);
+  CHECK(app.source.reads == reads);
+  CHECK(app.GetString("1_7_0", kAccessible, "Name") == "Send");
 }
 
 TEST_CASE("the application has the window, which has its nodes") {

@@ -1161,11 +1161,18 @@ void AtspiBridge::Connect(const std::string& address) {
       !offer(kAtspiEditableText, Handlers::kEditableTextTable) ||
       sd_bus_add_object(bus_->get(), nullptr, kCachePath, &Handlers::RefuseCache, this) < 0) {
     bus_.reset();
+    return;
   }
+  registry_ = bus_->Match(
+    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+    "member='NameOwnerChanged',arg0='org.a11y.atspi.Registry'",
+    &HandleRegistry, this);
 }
 
 void AtspiBridge::Disconnect() {
   asked_embed_.reset();
+  registry_.reset();
+  registry_lost_ = false;
   bus_.reset();
   embedded_ = false;
   desktop_name_.clear();
@@ -1197,6 +1204,23 @@ int AtspiBridge::HandleEmbedded(sd_bus_message* message, void* data, sd_bus_erro
       sd_bus_message_read(message, "(so)", &name, &path) > 0) {
     bridge->desktop_name_ = name;
     bridge->desktop_path_ = path;
+  }
+  return 0;
+}
+
+int AtspiBridge::HandleRegistry(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  auto* bridge = static_cast<AtspiBridge*>(data);
+  const char* before = nullptr;
+  const char* after = nullptr;
+  if (sd_bus_message_skip(message, "s") < 0 ||
+      sd_bus_message_read(message, "ss", &before, &after) <= 0) {
+    return 0;
+  }
+  // The first one is only started by the question that is already on its way to it.
+  bridge->registry_lost_ = bridge->registry_lost_ || !std::string_view(before).empty();
+  if (bridge->embedded_ && bridge->registry_lost_ && !std::string_view(after).empty()) {
+    bridge->registry_lost_ = false;
+    bridge->Embed();
   }
   return 0;
 }

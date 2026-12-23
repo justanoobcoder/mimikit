@@ -282,6 +282,14 @@ linking, and `demo/hello` 2.0 s. `demo/inbox` takes 3.9 s, over the budget for t
 scale 1.25, it used no CPU and sent no request in 3 s, with a peak memory of 126 MiB. The input method typed correctly in all four
 modes in its search field, at scale 1 and 1.25.
 
+Measured with animated images: clean debug build of the library 18.7 s, against 17.6 s just before them. In a release
+build in a headless compositor, a window with one `Image` of a GIF of 480 by 270 pixels, 50 frames at 20 per second,
+used 0.68 s of CPU in 10 s and sent 20 frames a second; with a GIF of its first frame alone it used none. Peak memory
+was 126 MiB against 123 MiB, and video memory 13 MiB for both, in the whole MiB that the driver reports. Once an
+animation that plays once had ended, the window used no CPU and sent no request in 10 s. Decoding a frame of it took
+0.5 ms of CPU. A new texture and staging buffer for each frame cost 0.08 ms of CPU and 0.13 ms of time, measured by
+drawing offscreen, which is 2% of what the animation used: keeping them for the next frame is not worth it.
+
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend

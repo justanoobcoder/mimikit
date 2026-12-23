@@ -76,6 +76,33 @@ TEST_CASE("text is readable on what an accent of the app colors") {
   CHECK(WithAccent(kLightTheme, {.red = 1, .alpha = 0.2F}).accent == kRed);
 }
 
+TEST_CASE("the colors on a background of the app keep their distance to it and are readable") {
+  const std::pair<Theme, Color> cases[] = {
+    {kDarkTheme, {.red = 0.05F, .green = 0.05F, .blue = 0.07F}},
+    {kDarkTheme, {.alpha = 0.5F}},
+    {kLightTheme, {.red = 1, .green = 1, .blue = 1}},
+    {kLightTheme, {.red = 0.97F, .green = 0.95F, .blue = 0.9F}},
+  };
+  for (const auto& [base, background] : cases) {
+    CAPTURE(background.red);
+    const Theme theme = WithBackground(base, background);
+    CHECK(theme.background == Color{background.red, background.green, background.blue});
+    CHECK(theme.text == base.text);
+    CHECK(theme.accent == base.accent);
+    for (const Color under :
+         {theme.background, theme.button, theme.button_hovered, theme.button_pressed, theme.field,
+          theme.selection, theme.selected_row, theme.hovered_row, theme.surface, theme.sidebar,
+          theme.card}) {
+      CAPTURE(under.red);
+      CHECK(Contrast(theme.text, under) >= 4.5F);
+    }
+    CHECK(theme.button != theme.background);
+    CHECK(theme.border != theme.background);
+  }
+  CHECK(WithBackground(kDarkTheme, {.red = 0.02F, .green = 0.12F, .blue = 0.13F}).button.red ==
+        doctest::Approx(0.13F));
+}
+
 std::vector<Color> Fills(const Frame& frame) {
   std::vector<Color> fills;
   for (const FrameItem& item : frame.items) {

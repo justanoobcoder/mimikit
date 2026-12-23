@@ -198,6 +198,14 @@ ui::Text("Saved a minute ago", {.color = ui::ThemeColor::kSecondaryText});
 ```
 
 `AppOptions::accent` replaces the blue of what is on, selected or focused. Choose one that stands out in light and dark.
+`AppOptions::background` replaces the color of the windows, and the buttons, fields, cards and lines on them move along.
+The text does not, so a dark background needs the dark scheme:
+
+```cpp
+ui::App::Create({.id = "dev.example.notes",
+                 .color_scheme = ui::ColorScheme::kDark,
+                 .background = ui::Color{.red = 0.05F, .green = 0.05F, .blue = 0.07F}});
+```
 
 For other colors of its own, an app asks `App::dark`:
 

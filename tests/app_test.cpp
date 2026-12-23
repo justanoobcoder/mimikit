@@ -38,7 +38,8 @@ enum class Broken : uint8_t { kNothing, kRenderer, kFonts };
 struct Fixture {
   explicit Fixture(Broken broken = Broken::kNothing,
                    Prop<ColorScheme> scheme = ColorScheme::kSystem,
-                   Prop<std::optional<Color>> accent = {}) {
+                   Prop<std::optional<Color>> accent = {},
+                   Prop<std::optional<Color>> background = {}) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken] -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -61,7 +62,8 @@ struct Fixture {
                      warned_on = std::this_thread::get_id();
                    },
                  .color_scheme = std::move(scheme),
-                 .accent = std::move(accent)});
+                 .accent = std::move(accent),
+                 .background = std::move(background)});
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
@@ -525,6 +527,17 @@ TEST_CASE("a forced color scheme ignores the system") {
     CHECK(f.Frames() == 1);
     CHECK(f.app->dark().Peek() == dark);
   }
+}
+
+TEST_CASE("a background of the app is followed, in place of that of the scheme") {
+  const Color black{};
+  const Signal<std::optional<Color>> background(black);
+  const Fixture f(Broken::kNothing, ColorScheme::kDark, Color{.red = 1}, background);
+  f.Open();
+  f.Show(0);
+  CHECK(f.Background(0) == black);
+  background.set(std::nullopt);
+  CHECK(f.Background(0) == kDarkTheme.background);
 }
 
 TEST_CASE("an accent of the app is followed, in both color schemes") {

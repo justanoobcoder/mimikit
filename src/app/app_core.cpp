@@ -18,8 +18,12 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
         const ColorScheme chosen = scheme.get();
         return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
       }),
-      theme_([dark = dark_, accent = options_.accent] {
-        const Theme& theme = dark.get() ? kDarkTheme : kLightTheme;
+      theme_([dark = dark_, accent = options_.accent, background = options_.background] {
+        Theme theme = dark.get() ? kDarkTheme : kLightTheme;
+        // First, as the colors of an accent are mixed with it.
+        if (const std::optional<Color> own = background.get()) {
+          theme = WithBackground(theme, *own);
+        }
         const std::optional<Color> own = accent.get();
         return own ? WithAccent(theme, *own) : theme;
       }),

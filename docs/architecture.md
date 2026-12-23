@@ -339,8 +339,9 @@ for a repaint. An app names a color of the theme by a `ThemeColor`; a `Text`, an
 is the theme's unless the widget around it sets another, as a disabled `Button` does.
 
 `AppCore` derives whether it is dark from `AppOptions::color_scheme` and what `Platform::WatchColorScheme` last said,
-which is light until it says anything. That `Computed` is `App::dark`. Another one makes the theme from it and
-`AppOptions::accent`: `WithAccent` derives the colors that go with an accent. An effect on that gives each window its
+which is light until it says anything. That `Computed` is `App::dark`. Another one makes the theme from it,
+`AppOptions::background` and `AppOptions::accent`: `WithBackground` moves the colors that lie on the background along
+with it, and `WithAccent` derives those that go with an accent, some of them by mixing it with the background. An effect on that gives each window its
 theme, and a window that is opened gets it before its first frame.
 
 `Painter` moves both edges of a rectangle to the nearest physical pixel on their own, so that edges stay sharp at a

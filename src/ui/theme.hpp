@@ -104,6 +104,9 @@ inline constexpr Theme kDarkTheme{
 // Returns the color `part` of the way from `from` to `to`.
 Color Mix(Color from, Color to, float part);
 
+// Returns `theme` with `background` in place of its own, and the colors that lie on it moved along.
+Theme WithBackground(Theme theme, Color background);
+
 // Returns `theme` with `accent` in place of its own, and the colors that go with it.
 Theme WithAccent(Theme theme, Color accent);
 

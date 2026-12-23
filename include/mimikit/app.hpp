@@ -114,6 +114,12 @@ struct AppOptions {
   // out from the light and the dark background; for one of each, give a signal that an Effect sets
   // by App::dark. Without it, the accent is blue.
   Prop<std::optional<Color>> accent{};
+  // The background of all windows, ThemeColor::kBackground, in both schemes. The colors that lie on
+  // it, such as those of buttons, fields, cards and lines, keep their distance to it, and the text
+  // stays as it is: so choose a dark one for the dark scheme and a pale one for the light one, by a
+  // signal as for `accent`, or force the scheme. Its alpha is ignored. Without it, the background
+  // is that of the scheme.
+  Prop<std::optional<Color>> background{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
 };

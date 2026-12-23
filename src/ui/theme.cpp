@@ -1,5 +1,6 @@
 #include "ui/theme.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <variant>
 
@@ -27,6 +28,26 @@ Color Mix(Color from, Color to, float part) {
           .green = std::lerp(from.green, to.green, part),
           .blue = std::lerp(from.blue, to.blue, part),
           .alpha = std::lerp(from.alpha, to.alpha, part)};
+}
+
+Theme WithBackground(Theme theme, Color background) {
+  background.alpha = 1;
+  const Color old = theme.background;
+  theme.background = background;
+  const auto moved = [](float value, float from, float to) {
+    return std::clamp(value + to - from, 0.0F, 1.0F);
+  };
+  for (Color Theme::* const member :
+       {&Theme::button, &Theme::button_hovered, &Theme::button_pressed, &Theme::button_disabled,
+        &Theme::field, &Theme::field_border, &Theme::selection, &Theme::selected_row,
+        &Theme::hovered_row, &Theme::surface, &Theme::surface_border, &Theme::sidebar, &Theme::card,
+        &Theme::border}) {
+    Color& color = theme.*member;
+    color.red = moved(color.red, old.red, background.red);
+    color.green = moved(color.green, old.green, background.green);
+    color.blue = moved(color.blue, old.blue, background.blue);
+  }
+  return theme;
 }
 
 Theme WithAccent(Theme theme, Color accent) {

@@ -61,6 +61,10 @@ class AtspiTree {
   // A bit for each AtspiStateType.
   uint64_t states(size_t node) const;
   std::vector<const char*> interfaces(size_t node) const;
+  // Whether anybody may read its text: never that of a password.
+  bool has_text(size_t node) const;
+  // The node with the focus, if the window is active.
+  std::optional<size_t> focused() const;
   // Whether it is chosen among its siblings, as a row or a radio button.
   bool selected(size_t node) const;
   std::vector<size_t> SelectedChildren(size_t node) const;
@@ -84,6 +88,7 @@ struct AtspiEvent {
   const char* member = "";
   const char* detail = "";
   int32_t detail1 = 0;
+  int32_t detail2 = 0;
   // An AccessibleId stands for a reference to that object of the same window.
   std::variant<int32_t, uint32_t, double, std::string, AccessibleId> value{};
 };
@@ -91,6 +96,12 @@ struct AtspiEvent {
 // Returns what to tell of a window that changed from `before`, null for a new one, to `after`, in
 // this order. Takes about linear time.
 std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& after);
+
+// Returns what to tell of the text of `node`, in the order that GTK has, which Orca expects: what
+// was deleted, what was inserted, the cursor and the selection. A change in several places is told
+// as one that spans them.
+std::vector<AtspiEvent> CompareTexts(AccessibleId node, const AccessibleText& before,
+                                     const AccessibleText& after);
 
 }  // namespace mimikit
 

@@ -1113,6 +1113,7 @@ void AtspiBridge::Disconnect() {
   desktop_path_.clear();
   for (Window& window : windows_) {
     window.tree.reset();
+    window.text.reset();
     window.changed = true;
   }
 }
@@ -1212,7 +1213,7 @@ void AtspiBridge::Emit(const std::string& path, const AtspiEvent& event, uint64_
   };
   // The last part is reserved, and empty. A signal that cannot be sent is lost: nobody could be
   // told.
-  if (sd_bus_message_append(made, "sii", event.detail, event.detail1, 0) >= 0 &&
+  if (sd_bus_message_append(made, "sii", event.detail, event.detail1, event.detail2) >= 0 &&
       std::visit(append_value, event.value) >= 0 && sd_bus_message_append(made, "a{sv}", 0) >= 0) {
     static_cast<void>(sd_bus_message_send(made));
   }
@@ -1247,6 +1248,26 @@ void AtspiBridge::Remove(size_t index) {
   }
   Emit(path, {.interface = kAtspiWindowEvent, .member = "Destroy", .value = name}, window.number);
   EmitRootChild("remove", index, window.number);
+}
+
+void AtspiBridge::UpdateText(Window& window, std::vector<AtspiEvent>& events) {
+  const std::optional<size_t> focused = window.tree->focused();
+  if (!focused || !window.tree->has_text(*focused)) {
+    window.text.reset();
+    return;
+  }
+  const AccessibleNode& node = window.tree->nodes()[*focused];
+  const bool known = window.text && window.text->node == node.id;
+  if (known && window.text->revision == node.text_revision) {
+    return;
+  }
+  KnownText text{.node = node.id,
+                 .revision = node.text_revision,
+                 .content = window.source->GetAccessibleText(node.id).value_or(AccessibleText{})};
+  if (known) {
+    events.append_range(CompareTexts(node.id, window.text->content, text.content));
+  }
+  window.text = std::move(text);
 }
 
 void AtspiBridge::Flush() {
@@ -1297,6 +1318,7 @@ void AtspiBridge::Flush() {
                        .active = tree.active(),
                        .events = CompareTrees(window.tree ? &*window.tree : nullptr, tree)});
     window.tree.emplace(std::move(tree));
+    UpdateText(window, updates.back().events);
   }
   // The window that lost the focus tells before the one that got it.
   std::ranges::stable_partition(updates, [](const Update& update) { return !update.active; });

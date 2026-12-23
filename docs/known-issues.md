@@ -63,7 +63,7 @@ In no order.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **`MenuButton`, `Checkbox`, `Switch` and `ShortcutField` have no `accessible_name`.** Without a label, a `Tooltip`
   names them.
-- **What is typed in a text field is not told.** A client that asks gets the text.
+- **Changes of a text are only told of the node with the focus**, and what is typed within 50 ms as one piece.
 - **Assistive technology cannot use the clipboard**: the `CopyText`, `CutText` and `PasteText` of AT-SPI do nothing. It
   can still press the keys for it.
 - **No colors or fonts of a text are told**, and scrolling to a part of a text only shows its node.

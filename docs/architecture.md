@@ -292,6 +292,9 @@ Requests about a text do not use the last tree: they ask the source for the text
 wrong. AT-SPI counts characters (code points), and the source bytes, so each request converts. A password field does not
 offer its text at all.
 
+Of the node with the focus, the bridge keeps a copy of the text. When its `text_revision` changes, `CompareTexts` finds
+the one place that differs and tells what was deleted and inserted there, and then the cursor and the selection.
+
 A request such as a click may change or close anything. So nothing keeps a pointer into a tree, or to a window, over
 `AccessibleSource::Perform`.
 

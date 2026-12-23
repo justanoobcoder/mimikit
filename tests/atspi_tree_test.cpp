@@ -208,6 +208,77 @@ TEST_CASE("a new window tells whether it is active") {
   CHECK(CompareTrees(nullptr, AtspiTree(tree, false)).size() == 3);
 }
 
+// Each event as "Member:detail:detail1:detail2=value".
+std::vector<std::string> CompareText(const AccessibleText& from, const AccessibleText& to) {
+  std::vector<std::string> events;
+  for (const AtspiEvent& event : CompareTexts({.widget = 5}, from, to)) {
+    CHECK(event.source.widget == 5);
+    std::string text = std::string(event.member) + ":" + event.detail + ":" +
+                       std::to_string(event.detail1) + ":" + std::to_string(event.detail2);
+    if (const auto* value = std::get_if<std::string>(&event.value)) {
+      text += "=" + *value;
+    }
+    events.push_back(std::move(text));
+  }
+  return events;
+}
+
+AccessibleText At(std::string text, size_t cursor) {
+  return {.text = std::move(text), .selection = {.cursor = cursor, .anchor = cursor}};
+}
+
+TEST_CASE("changes of a text are told in characters") {
+  CHECK(CompareText(At("Việt", 6), At("Việt", 6)).empty());
+  SUBCASE("typing at the end") {
+    CHECK(CompareText(At("Việ", 5), At("Việt", 6)) ==
+          Events{"TextChanged:insert:3:1=t", "TextCaretMoved::4:0"});
+  }
+  SUBCASE("typing the same letter again") {
+    CHECK(CompareText(At("aa", 1), At("aaa", 2)) ==
+          Events{"TextChanged:insert:2:1=a", "TextCaretMoved::2:0"});
+  }
+  SUBCASE("an input method that changes the letter before the cursor") {
+    // Their first two bytes are the same.
+    CHECK(CompareText(At("Viêt", 5), At("Việt", 6)) ==
+          Events{"TextChanged:delete:2:1=ê", "TextChanged:insert:2:1=ệ"});
+    CHECK(CompareText(At("xẫy", 4), At("xậy", 4)) ==
+          Events{"TextChanged:delete:1:1=ẫ", "TextChanged:insert:1:1=ậ"});
+  }
+  SUBCASE("letters that end in the same bytes") {
+    CHECK(CompareText(At("ế", 3), At("ở", 3)) ==
+          Events{"TextChanged:delete:0:1=ế", "TextChanged:insert:0:1=ở"});
+    CHECK(CompareText(At("đ", 2), At("\u0151", 2)) ==
+          Events{"TextChanged:delete:0:1=đ", "TextChanged:insert:0:1=\u0151"});
+  }
+  SUBCASE("a combining mark") {
+    CHECK(CompareText(At("a", 1), At("a\u0323", 3)) ==
+          Events{"TextChanged:insert:1:1=\u0323", "TextCaretMoved::2:0"});
+  }
+  SUBCASE("Backspace after an emoji") {
+    CHECK(CompareText(At("a😀b", 5), At("ab", 1)) ==
+          Events{"TextChanged:delete:1:1=😀", "TextCaretMoved::1:0"});
+  }
+  SUBCASE("typing over a selection") {
+    CHECK(CompareText({.text = "Tiếng Việt", .selection = {.cursor = 14, .anchor = 8}},
+                      At("Tiếng x", 9)) == Events{"TextChanged:delete:6:4=Việt",
+                                                  "TextChanged:insert:6:1=x", "TextCaretMoved::7:0",
+                                                  "TextSelectionChanged::0:0"});
+  }
+  SUBCASE("selecting") {
+    const AccessibleText selected{.text = "đẹp", .selection = {.cursor = 5, .anchor = 0}};
+    CHECK(CompareText(At("đẹp", 0), selected) ==
+          Events{"TextCaretMoved::2:0", "TextSelectionChanged::0:0"});
+    // The same letters, from the other side.
+    CHECK(CompareText(selected, {.text = "đẹp", .selection = {.cursor = 0, .anchor = 5}}) ==
+          Events{"TextCaretMoved::0:0"});
+  }
+  SUBCASE("to and from nothing") {
+    CHECK(CompareText(At("đ", 2), At("", 0)) ==
+          Events{"TextChanged:delete:0:1=đ", "TextCaretMoved::0:0"});
+    CHECK(CompareText(At("", 0), At("đ", 0)) == Events{"TextChanged:insert:0:1=đ"});
+  }
+}
+
 TEST_CASE("states and roles follow the node") {
   constexpr auto kBit = [](uint32_t bit) { return uint64_t{1} << bit; };
   AccessibleTree tree = ListOf({5});

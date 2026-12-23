@@ -81,9 +81,9 @@ class FakeRegistry {
     int32_t detail2 = 0;
     CHECK(std::string_view(sd_bus_message_get_signature(event, 1)) == "siiva{sv}");
     REQUIRE(sd_bus_message_read(event, "sii", &detail, &detail1, &detail2) > 0);
-    std::string text = std::string(path.substr(path.rfind('/') + 1)) + " " +
-                       sd_bus_message_get_member(event) + ":" + detail + ":" +
-                       std::to_string(detail1);
+    std::string text =
+      std::string(path.substr(path.rfind('/') + 1)) + " " + sd_bus_message_get_member(event) + ":" +
+      detail + ":" + std::to_string(detail1) + (detail2 != 0 ? ":" + std::to_string(detail2) : "");
     char type = 0;
     const char* contents = nullptr;
     REQUIRE(sd_bus_message_peek_type(event, &type, &contents) > 0);
@@ -776,6 +776,53 @@ TEST_CASE("what changes all the time is read now and then, and the last change i
   // Wakes up by itself.
   RunFor(*app.platform, milliseconds(80));
   CHECK(app.Get<double>("1_8_0", "org.a11y.atspi.Value", "CurrentValue", "d") == 1000);
+}
+
+TEST_CASE("the text of the node with the focus is told while it changes") {
+  TextApp app("Việ");
+  // Known since it got the focus, which told nothing of it.
+  CHECK(app.source.text_reads == 1);
+  AccessibleNode& field = app.source.tree.nodes[1];
+  app.source.text = {.text = "Việt", .selection = {.cursor = 6, .anchor = 6}};
+  ++field.text_revision;
+  app.Change();
+  CHECK(app.registry->events ==
+        Events{"1_40_0 TextChanged:insert:3:1=t", "1_40_0 TextCaretMoved::4"});
+  app.source.text.selection.anchor = 0;
+  ++field.text_revision;
+  app.Change();
+  CHECK(app.registry->events == Events{"1_40_0 TextSelectionChanged::0"});
+
+  // Only a new revision is read.
+  const int reads = app.source.text_reads;
+  field.name = "Search";
+  app.Change();
+  CHECK(app.source.text_reads == reads);
+
+  // Without the focus nothing is told, nor what changed meanwhile.
+  field.states.focused = false;
+  app.source.text.text = "x";
+  ++field.text_revision;
+  app.Change();
+  CHECK(app.registry->events == Events{"1_40_0 StateChanged:focused:0"});
+  field.states.focused = true;
+  app.Change();
+  CHECK(app.registry->events == Events{"1_40_0 StateChanged:focused:1"});
+}
+
+TEST_CASE("nothing is told of a password") {
+  TextApp app("");
+  AccessibleNode& field = app.source.tree.nodes[1];
+  field.states.password = true;
+  SUBCASE("as the source promises") { field.has_text = false; }
+  SUBCASE("nor if the source forgets") {}
+  app.Change();
+  const int reads = app.source.text_reads;
+  app.source.text = {.text = "secret", .selection = {.cursor = 6, .anchor = 6}};
+  ++field.text_revision;
+  app.Change();
+  CHECK(app.registry->events.empty());
+  CHECK(app.source.text_reads == reads);
 }
 
 TEST_CASE("a request sees what has just changed") {

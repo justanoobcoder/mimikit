@@ -7,12 +7,14 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "core/accessibility.hpp"
 #include "mimikit/geometry.hpp"
 #include "platform/linux/atspi_text.hpp"
+#include "text/unicode.hpp"
 
 namespace mimikit {
 namespace {
@@ -300,7 +302,7 @@ std::vector<const char*> AtspiTree::interfaces(size_t node) const {
   if (what.clickable) {
     names.push_back(kAtspiAction);
   }
-  if (what.has_text && !what.states.password) {
+  if (has_text(node)) {
     names.push_back(kAtspiText);
     if (what.states.editable && !what.states.disabled) {
       names.push_back(kAtspiEditableText);
@@ -314,6 +316,18 @@ std::vector<const char*> AtspiTree::interfaces(size_t node) const {
     names.push_back(kAtspiValue);
   }
   return names;
+}
+
+bool AtspiTree::has_text(size_t node) const {
+  return nodes()[node].has_text && !nodes()[node].states.password;
+}
+
+std::optional<size_t> AtspiTree::focused() const {
+  const auto found =
+    std::ranges::find_if(nodes(), [](const AccessibleNode& node) { return node.states.focused; });
+  return active() && found != nodes().end()
+           ? std::optional(static_cast<size_t>(found - nodes().begin()))
+           : std::nullopt;
 }
 
 bool AtspiTree::selected(size_t node) const {
@@ -400,6 +414,62 @@ std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& a
       event.value = id;
       events.push_back(std::move(event));
     }
+  }
+  return events;
+}
+
+std::vector<AtspiEvent> CompareTexts(AccessibleId node, const AccessibleText& before,
+                                     const AccessibleText& after) {
+  std::vector<AtspiEvent> events;
+  const std::string_view old_text = before.text;
+  const std::string_view text = after.text;
+  if (old_text != text) {
+    const auto [old_differs, differs] = std::ranges::mismatch(old_text, text);
+    // Both are the same up to there, so it is inside a code point of both or of none, unless one of
+    // them ends there.
+    const auto same = static_cast<size_t>(differs - text.begin());
+    const size_t begin = std::min(FloorCodePoint(old_text, same), FloorCodePoint(text, same));
+    size_t old_end = old_text.size();
+    size_t end = text.size();
+    while (old_end > begin && end > begin && old_text[old_end - 1] == text[end - 1]) {
+      --old_end;
+      --end;
+    }
+    while (!IsCodePointBoundary(text, end) || !IsCodePointBoundary(old_text, old_end)) {
+      ++old_end;
+      ++end;
+    }
+    const auto add = [&](const char* detail, std::string_view piece) {
+      if (piece.empty()) {
+        return;
+      }
+      AtspiEvent event = ObjectEvent(node, "TextChanged", detail);
+      event.detail1 = static_cast<int32_t>(CountCharacters(text.substr(0, begin)));
+      event.detail2 = static_cast<int32_t>(CountCharacters(piece));
+      std::string valid(piece);
+      MakeValid(valid);
+      event.value = std::move(valid);
+      events.push_back(std::move(event));
+    };
+    add("delete", old_text.substr(begin, old_end - begin));
+    add("insert", text.substr(begin, end - begin));
+  }
+
+  const auto characters = [](const AccessibleText& content, size_t offset) {
+    return CountCharacters(std::string_view(content.text).substr(0, offset));
+  };
+  const size_t old_cursor = characters(before, before.selection.cursor);
+  const size_t cursor = characters(after, after.selection.cursor);
+  if (cursor != old_cursor) {
+    AtspiEvent event = ObjectEvent(node, "TextCaretMoved", "");
+    event.detail1 = static_cast<int32_t>(cursor);
+    events.push_back(std::move(event));
+  }
+  const size_t old_anchor = characters(before, before.selection.anchor);
+  const size_t anchor = characters(after, after.selection.anchor);
+  const bool selects = old_cursor != old_anchor || cursor != anchor;
+  if (selects && std::minmax(cursor, anchor) != std::minmax(old_cursor, old_anchor)) {
+    events.push_back(ObjectEvent(node, "TextSelectionChanged", ""));
   }
   return events;
 }

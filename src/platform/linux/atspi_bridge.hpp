@@ -56,6 +56,12 @@ class AtspiBridge {
   void HandlePoll(std::span<const pollfd> fds);
 
  private:
+  // The text of the node with the focus, as it was last told.
+  struct KnownText {
+    AccessibleId node{};
+    uint64_t revision = 0;
+    AccessibleText content{};
+  };
   struct Window {
     uint64_t number = 0;  // Never used again for another one.
     const void* key = nullptr;
@@ -65,6 +71,7 @@ class AtspiBridge {
     bool changed = true;
     // As it was last read and told. Empty until the first time.
     std::optional<AtspiTree> tree{};
+    std::optional<KnownText> text{};
   };
   // What an object path names. Good until something is performed.
   struct Target {
@@ -85,6 +92,8 @@ class AtspiBridge {
   bool Perform(const Target& target, const AccessibleAction& action);
 
   void Emit(const std::string& path, const AtspiEvent& event, uint64_t window);
+  // Reads the text of the node with the focus if it is another one, and adds what to tell.
+  static void UpdateText(Window& window, std::vector<AtspiEvent>& events);
   void EmitRootChild(const char* detail, size_t index, uint64_t window);
   void Remove(size_t index);
 

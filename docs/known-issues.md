@@ -9,7 +9,7 @@ In no order.
 
 | Area | Missing |
 |---|---|
-| Input | Dead keys and Compose without an input method, touch, pen |
+| Input | Touch, pen |
 | Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes, the setting for fewer animations |
 | File dialogs | Telling the app which of the `filters` the user picked |
 | Menus | Submenus, menu bars, shortcuts beside the labels |
@@ -38,6 +38,8 @@ In no order.
 - **Fonts that are installed while the app runs are not noticed.** PCF, BDF, Type 1 and WOFF fonts are not used.
 - **A font file that is overwritten in place crashes the app** (`SIGBUS`), as it is mapped. Package managers replace
   files instead, which is safe.
+
+- **A dead key or Compose shows nothing** until the keys after it make a letter, without an input method.
 
 ## Selectable text
 

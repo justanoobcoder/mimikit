@@ -237,6 +237,8 @@ event sequences of real input methods. The rules it follows are in [design.md](d
 `WaylandSeat` turns the events of the first `wl_seat` into the types of `src/core/input.hpp`.
 
 - The key repeat is up to the client, so the event loop has a timer for it.
+- Dead keys and Compose are put together by libxkbcommon, with the table of the locale, which is only read at the first
+  such key. An input method that does it itself keeps these keys.
 - With Ctrl held in a non-Latin layout, a key counts as the letter another layout has on it, so Ctrl+C works.
 - The clipboard uses non-blocking pipes that the event loop polls. An owner that never answers blocks nothing.
 - The primary selection is always pasted through the compositor, also this app's own text, as only its offer says whose

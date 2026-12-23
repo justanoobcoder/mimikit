@@ -14,6 +14,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <expected>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -150,7 +152,7 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     <KP7> = 79; <KP8> = 80; <KP9> = 81; <KP4> = 83; <KP6> = 85; <KP1> = 87; <KP2> = 88;
     <KP3> = 89; <KPEN> = 104; <HOME> = 110; <UP> = 111; <PGUP> = 112; <LEFT> = 113;
     <RGHT> = 114; <END> = 115; <DOWN> = 116; <PGDN> = 117;
-    <TLDE> = 49; <AE12> = 21; <FK01> = 67; <FK12> = 96;
+    <TLDE> = 49; <AE12> = 21; <FK01> = 67; <FK12> = 96; <AC11> = 48; <RALT> = 108;
   };
   xkb_types {
     type "ONE_LEVEL" { modifiers = none; map[none] = Level1; };
@@ -183,6 +185,8 @@ constexpr const char* kKeymap = R"(xkb_keymap {
     key <AE12> { type = "TWO_LEVEL", symbols[Group1] = [ equal, plus ] };
     key <FK01> { [ F1 ] };
     key <FK12> { [ F12 ] };
+    key <AC11> { [ dead_acute ] };
+    key <RALT> { [ Multi_key ] };
     key <KPDL> { [ KP_Delete ] };
     key <SPCE> { type = "TWO_LEVEL", symbols[Group1] = [ space, nobreakspace ] };
     key <KP7> { [ KP_Home ] };
@@ -890,6 +894,89 @@ TEST_CASE("a pressed key has the name that shortcuts give it, also with modifier
     CHECK(session.keys()[2 * i].symbol == cases[i].symbol);
     CHECK(session.keys()[(2 * i) + 1].symbol.empty());
   }
+}
+
+// The sequences of the test, in place of those of the locale.
+class ComposeFile {
+ public:
+  ComposeFile() {
+    std::ofstream(path_) << "<dead_acute> <a> : \"á\" aacute\n"
+                            "<dead_acute> <A> : \"Á\" Aacute\n"
+                            "<dead_acute> <space> : \"'\" apostrophe\n"
+                            "<Multi_key> <c> <c> : \"č̣\"\n";
+    setenv("XCOMPOSEFILE", path_.c_str(), 1);
+  }
+  ComposeFile(const ComposeFile&) = delete;
+  ComposeFile& operator=(const ComposeFile&) = delete;
+  ~ComposeFile() {
+    unsetenv("XCOMPOSEFILE");
+    std::filesystem::remove(path_);
+  }
+
+ private:
+  const std::string path_ =
+    std::filesystem::temp_directory_path() / ("mimikit-compose-" + std::to_string(getpid()));
+};
+
+TEST_CASE("dead keys and Compose put letters together") {
+  const ComposeFile file;
+  InputSession session;
+  session.compositor.KeyboardEnter();
+  // Returns the presses since the last call that typed something or are keys of their own.
+  size_t seen = 0;
+  const auto typed = [&] {
+    session.Sync();
+    std::string all;
+    for (; seen < session.keys().size(); ++seen) {
+      const KeyEvent& event = session.keys()[seen];
+      all += event.pressed ? event.text : "";
+      all += event.pressed && event.key == Key::kBackspace ? "<" : "";
+    }
+    return all;
+  };
+  session.Press(KEY_APOSTROPHE);
+  CHECK(typed().empty());
+  session.Press(KEY_A);
+  CHECK(typed() == "á");
+  session.Press(KEY_A);
+  CHECK(typed() == "a");
+
+  // Shift does not end a sequence.
+  session.Press(KEY_APOSTROPHE);
+  session.compositor.Key(KEY_LEFTSHIFT, true);
+  session.compositor.Modifiers(kShift);
+  session.Press(KEY_A);
+  session.compositor.Key(KEY_LEFTSHIFT, false);
+  session.compositor.Modifiers(0);
+  CHECK(typed() == "Á");
+
+  // The space that ends one presses no button.
+  session.Press(KEY_APOSTROPHE);
+  session.Press(KEY_SPACE);
+  CHECK(typed() == "'");
+  CHECK(session.keys().back().key == Key::kUnknown);
+
+  session.Press(KEY_RIGHTALT);
+  session.Press(KEY_C);
+  session.Press(KEY_C);
+  CHECK(typed() == "č̣");
+
+  // A key that does not go on with it counts for itself, and Backspace only takes it back.
+  session.Press(KEY_APOSTROPHE);
+  session.Press(KEY_D);
+  CHECK(typed() == "d");
+  session.Press(KEY_APOSTROPHE);
+  session.Press(KEY_BACKSPACE);
+  CHECK(typed().empty());
+  session.Press(KEY_BACKSPACE);
+  CHECK(typed() == "<");
+
+  // Another focus starts anew.
+  session.Press(KEY_APOSTROPHE);
+  session.compositor.KeyboardLeave();
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_A);
+  CHECK(typed() == "a");
 }
 
 TEST_CASE("the focus comes and goes, and keys held when it came are not reported") {

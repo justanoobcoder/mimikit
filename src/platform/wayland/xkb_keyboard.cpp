@@ -5,11 +5,14 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <wayland-client.h>
+#include <xkbcommon/xkbcommon-compose.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include "core/input.hpp"
@@ -129,6 +132,24 @@ std::string ShortcutSymbol(xkb_keysym_t symbol) {
   return IsControl(DecodeUtf8(text.data()).code_points.front()) ? std::string() : text.data();
 }
 
+// Whether a sequence starts with it: a dead key or Compose. Some locales have sequences of other
+// keys, but to know them the table would be read for the first key of any kind.
+bool StartsSequence(xkb_keysym_t symbol) {
+  return symbol == XKB_KEY_Multi_key ||
+         (symbol >= XKB_KEY_dead_grave && symbol <= XKB_KEY_dead_longsolidusoverlay);
+}
+
+// The locale for text, as setlocale would choose it, which an app need not have called.
+const char* TextLocale() {
+  for (const char* name : {"LC_ALL", "LC_CTYPE", "LANG"}) {
+    const char* value = std::getenv(name);
+    if (value != nullptr && *value != '\0') {
+      return value;
+    }
+  }
+  return "C";
+}
+
 }  // namespace
 
 void XkbKeyboard::SetKeymap(uint32_t format, int fd, uint32_t size) {
@@ -188,6 +209,77 @@ std::optional<KeyEvent> XkbKeyboard::Translate(uint32_t code, bool pressed) cons
     event.text = Text(state_.get(), keycode);
   }
   return event;
+}
+
+void XkbKeyboard::LoadCompose() {
+  if (std::exchange(compose_loaded_, true)) {
+    return;
+  }
+  // It finds the user's own file too.
+  std::unique_ptr<xkb_compose_table, XkbDeleter> table;
+  for (const char* locale : {TextLocale(), "en_US.UTF-8"}) {
+    table.reset(
+      xkb_compose_table_new_from_locale(context_.get(), locale, XKB_COMPOSE_COMPILE_NO_FLAGS));
+    if (table) {
+      compose_.reset(xkb_compose_state_new(table.get(), XKB_COMPOSE_STATE_NO_FLAGS));
+      return;
+    }
+  }
+}
+
+void XkbKeyboard::Compose(uint32_t code, KeyEvent& event) {
+  if (HasCommandModifier(event.modifiers)) {
+    return;
+  }
+  const xkb_keysym_t symbol = xkb_state_key_get_one_sym(state_.get(), code + kEvdevOffset);
+  if (StartsSequence(symbol)) {
+    LoadCompose();
+  }
+  if (!compose_) {
+    return;
+  }
+  const auto type = [&event](std::string text, std::string name) {
+    event.key = Key::kUnknown;
+    event.text = std::move(text);
+    event.symbol = std::move(name);
+  };
+  const bool composing = xkb_compose_state_get_status(compose_.get()) == XKB_COMPOSE_COMPOSING;
+  // A key held down adds nothing to a sequence.
+  if (event.repeated) {
+    if (composing) {
+      type({}, {});
+    }
+    return;
+  }
+  // Modifiers are ignored: Shift may be needed for the next key.
+  if (xkb_compose_state_feed(compose_.get(), symbol) == XKB_COMPOSE_FEED_IGNORED) {
+    return;
+  }
+  switch (xkb_compose_state_get_status(compose_.get())) {
+    case XKB_COMPOSE_NOTHING:
+      break;
+    case XKB_COMPOSE_COMPOSING:
+      type({}, {});
+      break;
+    case XKB_COMPOSE_COMPOSED: {
+      std::array<char, 256> text{};  // The longest one that a table can hold.
+      xkb_compose_state_get_utf8(compose_.get(), text.data(), text.size());
+      type(text.data(), ShortcutSymbol(xkb_compose_state_get_one_sym(compose_.get())));
+      break;
+    }
+    case XKB_COMPOSE_CANCELLED:
+      // These take back the sequence and nothing else.
+      if (event.key == Key::kBackspace || event.key == Key::kEscape) {
+        type({}, {});
+      }
+      break;
+  }
+}
+
+void XkbKeyboard::ResetCompose() {
+  if (compose_) {
+    xkb_compose_state_reset(compose_.get());
+  }
 }
 
 bool XkbKeyboard::Repeats(uint32_t code) const {

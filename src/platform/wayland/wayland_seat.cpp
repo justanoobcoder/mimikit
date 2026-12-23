@@ -433,6 +433,7 @@ void WaylandSeat::HandleKeyboardEnter(void* data, wl_keyboard* /*keyboard*/, uin
   auto* self = static_cast<WaylandSeat*>(data);
   self->input_serial_ = serial;
   self->keyboard_focus_ = self->Find(surface);
+  self->xkb_.ResetCompose();
   self->pressed_.clear();
   self->repeating_.reset();
   if (self->keyboard_focus_ != nullptr) {
@@ -477,6 +478,7 @@ void WaylandSeat::HandleKey(void* data, wl_keyboard* /*keyboard*/, uint32_t seri
     }
     // An input method forwards a held key as one press after another.
     event->repeated = held != self->pressed_.end();
+    self->xkb_.Compose(key, *event);
     if (event->repeated) {
       held->second = event->key;
     } else {
@@ -528,8 +530,9 @@ void WaylandSeat::Repeat(Clock::time_point now) {
   std::optional<KeyEvent> event = xkb_.Translate(repeating_->code, true);
   const auto held = std::ranges::find(pressed_, repeating_->code, &std::pair<uint32_t, Key>::first);
   if (event && held != pressed_.end()) {
-    event->key = held->second;
     event->repeated = true;
+    xkb_.Compose(repeating_->code, *event);
+    event->key = held->second;
     DeliverKey(*event);
   }
 }

@@ -192,9 +192,13 @@ struct AtspiBridge::Handlers {
                            target.window->tree->nodes()[target.node].parent);
   }
 
+  // The application has the windows that were read, which come before the others: nobody has heard
+  // of the rest yet.
   static size_t CountChildren(const AtspiBridge& bridge, const Target& target) {
-    return target.window == nullptr ? bridge.windows_.size()
-                                    : target.window->tree->children(target.node).size();
+    return target.window == nullptr
+             ? static_cast<size_t>(std::ranges::count_if(
+                 bridge.windows_, [](const Window& window) { return window.tree.has_value(); }))
+             : target.window->tree->children(target.node).size();
   }
 
   static int GetChildCount(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
@@ -703,7 +707,9 @@ struct AtspiBridge::Handlers {
     TextRange piece = PieceOf(target, text, *offset, kGranularities[type]);
     const std::string_view method = sd_bus_message_get_member(call);
     if (method == "GetTextAfterOffset") {
-      piece = PieceOf(target, text, piece.end, kGranularities[type]);
+      // At the end, there is no other one. PieceOf would give the last again.
+      piece = piece.end == text.size() ? TextRange{.begin = piece.end, .end = piece.end}
+                                       : PieceOf(target, text, piece.end, kGranularities[type]);
     } else if (method == "GetTextBeforeOffset") {
       piece = piece.begin == 0 ? TextRange{}
                                : PieceOf(target, text, FloorCodePoint(text, piece.begin - 1),
@@ -1053,7 +1059,9 @@ const sd_bus_vtable AtspiBridge::Handlers::kEditableTextTable[] = {
 };
 
 std::string AtspiBridge::name() const {
-  return app_name_.empty() ? program_invocation_short_name : app_name_;
+  std::string name = app_name_.empty() ? program_invocation_short_name : app_name_;
+  MakeValid(name);
+  return name;
 }
 
 void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool popup,

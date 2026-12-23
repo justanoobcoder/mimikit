@@ -22,6 +22,7 @@
 #include "core/accessibility.hpp"
 #include "fake_accessibility.hpp"
 #include "fake_compositor.hpp"
+#include "platform/linux/session_bus.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
 #include "private_bus.hpp"
@@ -36,9 +37,6 @@ constexpr const char* kAccessible = "org.a11y.atspi.Accessible";
 constexpr const char* kApplication = "org.a11y.atspi.Application";
 constexpr const char* kComponent = "org.a11y.atspi.Component";
 
-struct UnrefMessage {
-  void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
-};
 using Message = std::unique_ptr<sd_bus_message, UnrefMessage>;
 
 // The registry, which hears every event and can ask the application.
@@ -157,10 +155,10 @@ class Source final : public AccessibleSource {
     } else if (action.kind == AccessibleAction::Kind::kReplaceText) {
       text.text.replace(action.range.begin, action.range.end - action.range.begin, action.text);
       const size_t cursor = action.range.begin + action.text.size();
+      text.selection = {.cursor = cursor, .anchor = cursor};
+    }
     if (action.kind == AccessibleAction::Kind::kSetText) {
       text = {.text = action.text};
-    }
-      text.selection = {.cursor = cursor, .anchor = cursor};
     }
     if (on_perform) {
       on_perform();
@@ -574,6 +572,10 @@ TEST_CASE("text is told in characters") {
   CHECK(ReadPiece(app.Text("GetTextBeforeOffset", "iu", 1, 1)) == " 0 0");
   CHECK(ReadPiece(app.Text("GetTextAfterOffset", "iu", 8, 1)) == "đẹp  11 15");
   CHECK(ReadPiece(app.Text("GetTextAfterOffset", "iu", 19, 0)) == " 19 19");
+  // After the last word, sentence and line there is nothing.
+  for (const uint32_t type : {1U, 3U, 5U}) {
+    CHECK(ReadPiece(app.Text("GetTextAfterOffset", "iu", 18, type)) == " 19 19");
+  }
 
   CHECK(ReadNumbers(app.Text("GetNSelections"), 1) == Numbers{1});
   CHECK(ReadNumbers(app.Text("GetSelection", "i", 0), 2) == Numbers{6, 10});
@@ -905,6 +907,39 @@ TEST_CASE("an open popup is active in place of its window") {
         Events{"2_0_0 Deactivate::0=", "2_0_0 Destroy::0=", "root ChildrenChanged:remove:1=2_0_0",
                "1_0_0 Activate::0=Mail", "1_0_0 StateChanged:active:1",
                "1_7_0 StateChanged:focused:1"});
+}
+
+TEST_CASE("a window is no child of the application before it was read") {
+  App app;
+  app.Show();
+  Delegate delegate;
+  Source other;
+  other.tree = {.nodes = {{.role = Role::kWindow}}};
+  auto made = app.platform->CreateWindow({.title = "Second", .size = {100, 100}}, &delegate);
+  REQUIRE(made);
+  const std::unique_ptr<PlatformWindow> second = std::move(*made);
+  // The read of the first window puts off that of the second.
+  const int reads = app.source.reads;
+  app.window->AccessibleChanged();
+  app.Until([&] { return app.source.reads > reads; });
+  second->SetAccessibleSource(&other);
+  const Message children = app.Call(PathTo("root"), kAccessible, "GetChildren");
+  CHECK(sd_bus_message_get_error(children.get()) == nullptr);
+  const Message child = app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 1);
+  CHECK((other.reads > 0) == (sd_bus_message_get_error(child.get()) == nullptr));
+  app.Settle();
+  CHECK(sd_bus_message_get_error(
+          app.Call(PathTo("root"), kAccessible, "GetChildAtIndex", "i", 1).get()) == nullptr);
+}
+
+TEST_CASE("an app id that is not UTF-8 still gives the application a name") {
+  App app;
+  app.window->SetAccessibleSource(&app.source);
+  auto made = app.platform->CreateWindow({.app_id = "a\xff", .size = {100, 100}}, &app.delegate);
+  REQUIRE(made);
+  app.Show();
+  const Message all = app.Call(PathTo("root"), kPropertiesInterface, "GetAll", "s", kAccessible);
+  CHECK(sd_bus_message_get_error(all.get()) == nullptr);
 }
 
 }  // namespace

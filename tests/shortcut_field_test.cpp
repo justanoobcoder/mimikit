@@ -146,6 +146,11 @@ TEST_CASE("Shift+F10 is recorded, and opens the menu around the field otherwise"
   window.root.OnKey(menu);
   CHECK(window.host.popups.empty());
   CHECK(value.Peek() == Shortcut{.shift = true, .key = "F10"});
+  // Still held down.
+  KeyEvent repeat = menu;
+  repeat.repeated = true;
+  window.root.OnKey(repeat);
+  CHECK(window.host.popups.empty());
   window.root.OnKey(menu);
   CHECK(window.host.popups.size() == 1);
 }

@@ -55,7 +55,8 @@ void ScrollIntoView(const Widget& widget) {
 
 // Whether the key is one that asks for a context menu.
 bool AsksForMenu(const KeyEvent& event) {
-  return !HasCommandModifier(event.modifiers) &&
+  // Once for each press: a held key may have been used for something else.
+  return !event.repeated && !HasCommandModifier(event.modifiers) &&
          (event.key == Key::kMenu || (event.key == Key::kF10 && event.modifiers.shift));
 }
 

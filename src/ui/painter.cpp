@@ -1,5 +1,6 @@
 #include "ui/painter.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 

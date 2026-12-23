@@ -111,8 +111,8 @@ struct AppOptions {
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
   // The color of what is on, selected, focused or most important, in both schemes: ThemeColor::
   // kAccent. What is drawn on it becomes black or white. Its alpha is ignored. It should stand
-  // out from the light and the dark background; a function can give one for each scheme. Without
-  // it, the accent is blue.
+  // out from the light and the dark background; for one of each, give a signal that an Effect sets
+  // by App::dark. Without it, the accent is blue.
   Prop<std::optional<Color>> accent{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};

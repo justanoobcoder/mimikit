@@ -97,17 +97,17 @@ TEST_CASE("Moving from a selection goes to its end") {
   CHECK(editor.selection() == TextSelection{.cursor = 3, .anchor = 3});
 }
 
-TEST_CASE("MoveTo never lands inside a letter, SelectWord takes a whole word") {
+TEST_CASE("MoveTo never lands inside a letter, SelectWords takes a whole word") {
   TextEditor editor = With("xin chào");
   editor.MoveTo(7, false);  // The second byte of à.
   CHECK(editor.selection().cursor == 6);
   editor.MoveTo(100, false);
   CHECK(editor.selection().cursor == 9);
-  editor.SelectWord(5);
+  editor.SelectWords(5, 5);
   CHECK(editor.selected_text() == "chào");
-  editor.SelectWord(3);
+  editor.SelectWords(3, 3);
   CHECK(editor.selected_text() == " ");
-  editor.SelectWord(9);
+  editor.SelectWords(9, 9);
   CHECK(editor.selected_text() == "chào");
 }
 
@@ -535,21 +535,21 @@ TEST_CASE("A word or a paragraph is selected within its paragraph") {
   TextEditor editor = Lines("xin chào\n\ntạm biệt");
   const size_t end = std::string("xin chào").size();
   const size_t last = end + 2;
-  editor.SelectParagraph(2);
+  editor.SelectParagraphs(2, 2);
   CHECK(editor.selected_text() == "xin chào");
-  editor.SelectParagraph(end);  // At the line break.
+  editor.SelectParagraphs(end, end);  // At the line break.
   CHECK(editor.selected_text() == "xin chào");
-  editor.SelectParagraph(end + 1);
+  editor.SelectParagraphs(end + 1, end + 1);
   CHECK(editor.selection() == TextSelection{.cursor = end + 1, .anchor = end + 1});
-  editor.SelectParagraph(last);
+  editor.SelectParagraphs(last, last);
   CHECK(editor.selected_text() == "tạm biệt");
-  editor.SelectParagraph(1000);
+  editor.SelectParagraphs(1000, 1000);
   CHECK(editor.selected_text() == "tạm biệt");
-  editor.SelectWord(end);
+  editor.SelectWords(end, end);
   CHECK(editor.selected_text() == "chào");
-  editor.SelectWord(end + 1);
+  editor.SelectWords(end + 1, end + 1);
   CHECK(editor.selection() == TextSelection{.cursor = end + 1, .anchor = end + 1});
-  editor.SelectWord(last);
+  editor.SelectWords(last, last);
   CHECK(editor.selected_text() == "tạm");
 }
 

@@ -86,12 +86,10 @@ class TextEditor {
   void Move(CaretMotion motion, bool extend);
   // Moves the caret to the grapheme boundary at or before `offset`.
   void MoveTo(size_t offset, bool extend);
-  // Selects the word, or what is between two words, that contains `offset`.
-  void SelectWord(size_t offset) { SelectWords(offset, offset); }
-  // Selects the paragraph that contains `offset`, without the '\n' that ends it.
-  void SelectParagraph(size_t offset) { SelectParagraphs(offset, offset); }
-  // Select from the word or paragraph that contains `from` on, all of it, to the caret position
-  // `to`, before or after it, and up to the end of what is there. The caret goes to that side.
+  // Select from the word, or what is between two words, or from the paragraph without the '\n'
+  // that ends it, that contains `from`, all of it, to the caret position `to`, before or after it,
+  // and up to the end of what is there. The caret goes to that side. With both the same, that is
+  // one word or paragraph.
   void SelectWords(size_t from, size_t to);
   void SelectParagraphs(size_t from, size_t to);
   void SelectAll();

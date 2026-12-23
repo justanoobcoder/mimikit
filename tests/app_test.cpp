@@ -629,10 +629,10 @@ TEST_CASE("the windows are told of a choice for less motion") {
     f.Open([on] { return Switch({.on = on}); });
     f.Show(0);
     f.platform->settings({.reduced_motion = reduced});
-    f.Background(0);
     const size_t frames = f.Frames();
     on.set(true);
-    f.Background(0);
+    CHECK(f.app->Run() == EXIT_SUCCESS);
+    f.platform->delegate(0).OnFrameDone();
     // More than one while the knob is on its way.
     CHECK((f.Frames() - frames == 1) == reduced);
   }

@@ -53,6 +53,22 @@ struct ContextRequest {
   Rect anchor{};
 };
 
+enum class HandleAction : uint8_t {
+  kLift,  // A drag started.
+  kMove,
+  kDrop,
+  kCancel,
+  kStepUp,  // A key moves the row by one place.
+  kStepDown,
+};
+
+// The user moves what a DragHandle belongs to.
+struct HandleEvent {
+  HandleAction action = HandleAction::kMove;
+  // In the window: where the button went down for kLift, where the pointer is for kMove and kDrop.
+  Point position{};
+};
+
 // What a widget is to assistive technology.
 enum class Role : uint8_t {
   kGroup,
@@ -176,6 +192,9 @@ class Widget {
   // A request for a context menu, from this widget or one below it. Returns whether a menu was
   // opened, or else the parent gets it, with what this one changed in the request.
   virtual bool OnContextMenu(ContextRequest& /*request*/) { return false; }
+  // `handle`, a DragHandle below this widget, was used. Returns whether this widget is the one it
+  // moves something in, or else the parent gets it.
+  virtual bool OnHandle(const Widget& /*handle*/, const HandleEvent& /*event*/) { return false; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}
@@ -225,6 +244,9 @@ class Widget {
  protected:
   explicit Widget(Role role);
 
+  // Paints `child`, one of the children, unless neither it nor anything below it is where the
+  // painter draws.
+  static void PaintChild(Painter& painter, Widget& child);
   // Adds a child after the others.
   void Append(std::unique_ptr<Widget> child);
   // Takes out `child`, which must be one of the children, and returns it. The only way for a widget

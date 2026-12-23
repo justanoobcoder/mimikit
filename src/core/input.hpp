@@ -62,6 +62,8 @@ enum class CursorShape : uint8_t {
   kDefault,  // The arrow.
   kText,     // Over text that can be selected or edited.
   kPointer,  // The hand, over what a click acts on.
+  kGrab,     // The open hand, over what can be dragged.
+  kGrabbing,
 };
 
 // The keys that widgets act on, after the keyboard layout was applied.

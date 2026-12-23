@@ -2,6 +2,7 @@
 #define MIMIKIT_UI_PAINTER_HPP_
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -39,6 +40,15 @@ class Painter {
   // everything `offset` further up and left than it says, in whole physical pixels.
   void PushClip(const Rect& area, Point offset);
   void PopClip();
+  // Until the matching PopOffset, shows everything `offset` further down and right than it says, in
+  // whole physical pixels, within the same clip.
+  void PushOffset(Point offset);
+  void PopOffset() { states_.pop_back(); }
+  // Has `paint` called by PaintOnTop, with the offset of now but without the clips: for what is
+  // drawn over the widgets around it.
+  void AddOnTop(std::function<void(Painter&)> paint);
+  // Draws what was added since the last call. For the Root, after each tree.
+  void PaintOnTop();
   // Physical pixels per logical one.
   float scale() const { return frame_.scale; }
   // Whether anything drawn within `rect` could be seen.
@@ -71,7 +81,11 @@ class Painter {
  private:
   struct State {
     Rect clip{};     // In window coordinates.
-    Point offset{};  // Of all clips together, in whole physical pixels.
+    Point offset{};  // Of all of them together, in whole physical pixels.
+  };
+  struct OnTop {
+    Point offset{};
+    std::function<void(Painter&)> paint{};
   };
 
   // Returns `rect` on whole physical pixels, `offset` of them further up and left. Its edges are
@@ -88,7 +102,8 @@ class Painter {
   const Theme& theme_;
   std::chrono::steady_clock::time_point now_;
   Color text_color_;
-  std::vector<State> states_;  // The window, then one for each clip.
+  std::vector<State> states_;  // The window, then one for each clip or offset.
+  std::vector<OnTop> on_top_;
 };
 
 }  // namespace mimikit

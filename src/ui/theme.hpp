@@ -35,6 +35,7 @@ struct Theme {
   Color scrim{};    // Translucent, dims what is below a dialog.
   Color surface{};  // Background of a dialog or a popup.
   Color surface_border{};
+  Color shadow{};  // Translucent, below what is dragged.
 
   // For the app, which picks them as a ThemeColor.
   Color sidebar{};
@@ -69,6 +70,7 @@ inline constexpr Theme kLightTheme{
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
   .surface = {.red = 1, .green = 1, .blue = 1},
   .surface_border = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
+  .shadow = {.red = 0, .green = 0, .blue = 0, .alpha = 0.25F},
   .sidebar = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
   .card = {.red = 1, .green = 1, .blue = 1},
   .border = {.red = 0.86F, .green = 0.86F, .blue = 0.88F},
@@ -99,6 +101,7 @@ inline constexpr Theme kDarkTheme{
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},
   .surface = {.red = 0.18F, .green = 0.18F, .blue = 0.2F},
   .surface_border = {.red = 0.32F, .green = 0.32F, .blue = 0.35F},
+  .shadow = {.red = 0, .green = 0, .blue = 0, .alpha = 0.6F},
   .sidebar = {.red = 0.15F, .green = 0.15F, .blue = 0.16F},
   .card = {.red = 0.17F, .green = 0.17F, .blue = 0.18F},
   .border = {.red = 0.24F, .green = 0.24F, .blue = 0.26F},

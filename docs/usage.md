@@ -474,6 +474,30 @@ for each key: rows are built for new keys, destroyed with keys that are gone, an
 their state and the focus. A row reads its item through the signal it gets, which follows changes of the item. In a
 `Column` or `Row` the content takes part in the layout as if it stood there itself.
 
+### Rows that the user sorts
+
+`Reorderable` is a `For` whose rows can be dragged to another place by the `DragHandle` in each. The others slide out of
+the way. It does not change the list itself: `.on_move` does, or the row goes back.
+
+```cpp
+ui::Reorderable(
+  names, [](const std::string& name) { return name; },
+  [grip](ui::Signal<std::string> name) {
+    return ui::Row({.align = ui::Align::kCenter}, ui::Grow(ui::Text(name)),
+                   ui::DragHandle(ui::Box({.padding = ui::Insets::All(6)}, ui::Icon(grip))));
+  },
+  {.on_move = [names](std::size_t from, std::size_t to) {
+     std::vector<std::string> list = names.Peek();
+     std::string moved = std::move(list[from]);
+     list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
+     list.insert(list.begin() + static_cast<std::ptrdiff_t>(to), std::move(moved));
+     names.set(std::move(list));
+   },
+   .separators = true})
+```
+
+Escape gives a drag up. With the focus on a handle, Alt+Up and Alt+Down move its row.
+
 ## Windows
 
 `App::OpenWindow` calls the builder at once, and may be called before `Run` and from handlers, tasks and effects. The

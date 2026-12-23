@@ -21,6 +21,7 @@ unit_tests = executable(
   'image_widget_test.cpp',
   'layout_test.cpp',
   'menu_button_test.cpp',
+  'reorder_test.cpp',
   'scale_test.cpp',
   'list_view_test.cpp',
   'progress_bar_test.cpp',

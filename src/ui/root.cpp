@@ -317,8 +317,10 @@ void Root::Paint(Size size, Frame& frame) {
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
   Painter painter(frame, size, theme_, host_.Now());
   content_->Paint(painter);
+  painter.PaintOnTop();
   for (const Layer& layer : layers_) {
     layer.top->Paint(painter);
+    painter.PaintOnTop();
   }
   PaintTooltipLayer(painter, size);
 }

@@ -37,6 +37,7 @@ constexpr Size kSize{.width = 240, .height = 88};
 constexpr Size kToggles{.width = 344, .height = 168};
 constexpr Size kRanges{.width = 200, .height = 136};
 constexpr Size kCard{.width = 260, .height = 120};
+constexpr Size kDrag{.width = 220, .height = 144};
 constexpr Size kTips{.width = 336, .height = 104};
 
 // Draws `text` in black on white, wrapped to the frame.
@@ -307,6 +308,41 @@ TEST_CASE("cards match the golden images") {
       frame.pixel_size = {static_cast<uint32_t>(std::lround(kCard.width * scale)),
                           static_cast<uint32_t>(std::lround(kCard.height * scale))};
       CheckGolden(renderer.Draw(frame), std::string("card-") + theme + suffix);
+    }
+  }
+}
+
+// A row dragged out of a card, over its edge and what is below it, with its shadow. The other row
+// has made room, and the line between the two places stays.
+TEST_CASE("a dragged row matches the golden images") {
+  const ValidatedRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  TestWindow window(Column(
+    {.gap = 8, .padding = 24},
+    Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10},
+        Reorderable(
+          std::vector<std::string>{"Một", "Hai"}, [](const std::string& name) { return name; },
+          [](const Signal<std::string>& name) {
+            return Box({.padding = Insets::All(8)},
+                       Row({}, Grow(Text(name)), DragHandle(Text("="))));
+          },
+          {.separators = true})),
+    Text("Chữ ở bên dưới")));
+  window.Paint(kDrag.width, kDrag.height);
+  Press(window, 180, 40);
+  Send(window, PointerAction::kMove, 172, 90);
+  window.Paint(kDrag.width, kDrag.height);
+  window.host.now += std::chrono::seconds(1);
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kDrag.width, kDrag.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kDrag.width * scale)),
+                          static_cast<uint32_t>(std::lround(kDrag.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("drag-") + theme + suffix);
     }
   }
 }

@@ -100,6 +100,11 @@ inline constexpr float kSidebarBarInset = 8;
 inline constexpr float kSidebarBarWidth = 3;
 inline constexpr float kSidebarBarHeight = 16;
 
+// Of a row that is dragged out of a Reorderable, and its shadow, which is a little below it.
+inline constexpr float kLiftedRadius = 8;
+inline constexpr float kLiftedShadowBlur = 16;
+inline constexpr float kLiftedShadowDrop = 4;
+
 // The size of a ListView where the layout sets no limit.
 inline constexpr float kListWidth = 200;
 inline constexpr float kListHeight = 240;

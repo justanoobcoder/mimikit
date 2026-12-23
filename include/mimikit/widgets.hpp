@@ -608,6 +608,58 @@ Element For(Items&& items, KeyFunction key, Builder builder) {
     std::forward<Items>(items), std::move(key), std::move(builder)));
 }
 
+struct ReorderOptions {
+  // Called when the user moved a row: takes the item out at `from` and puts it in again at `to`,
+  // the place it then has, in the list that the rows come from. A row that was moved in vain goes
+  // back.
+  std::function<void(std::size_t from, std::size_t to)> on_move{};
+  // The space between two rows.
+  float gap = 0;
+  // A thin line between two rows, in the middle of the gap.
+  bool separators = false;
+};
+
+namespace detail {
+Element MakeReorderable(std::unique_ptr<KeyedRows> rows, ReorderOptions options);
+}  // namespace detail
+
+// Rows below each other, as For makes them, whose order the user can change with the DragHandle in
+// each. `items`, `key` and `builder` are those of a For, but no two items may have the same key, as
+// the places given to `on_move` would then be wrong.
+//
+// A dragged row follows the pointer over everything else in the window, while the others slide to
+// make room for it. When it is dropped `on_move` is called, and the row slides to its place. Escape
+// puts it back, and so does a change of the list during the drag. The rows also slide when the app
+// changes their order.
+//
+//   ui::Reorderable(accounts, [](const Account& account) { return account.address; }, AccountRow,
+//                   {.on_move = [accounts](std::size_t from, std::size_t to) {
+//                      std::vector<Account> list = accounts.Peek();
+//                      Account moved = std::move(list[from]);
+//                      list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
+//                      list.insert(list.begin() + static_cast<std::ptrdiff_t>(to),
+//                      std::move(moved)); accounts.set(std::move(list));
+//                    }})
+template <typename Items, typename KeyFunction, typename Builder,
+          typename T = decltype(detail::ListOf(
+            std::declval<const std::remove_cvref_t<Items>&>()))::type::value_type>
+  requires std::constructible_from<Prop<std::vector<T>>, Items> &&
+           std::invocable<KeyFunction&, const T&> &&
+           std::is_invocable_r_v<Element, Builder&, Signal<T>>
+Element Reorderable(Items&& items, KeyFunction key, Builder builder, ReorderOptions options) {
+  return detail::MakeReorderable(std::make_unique<detail::Rows<T, KeyFunction, Builder>>(
+                                   std::forward<Items>(items), std::move(key), std::move(builder)),
+                                 std::move(options));
+}
+
+// What the user drags to move the row of a Reorderable that it is in, usually around an Icon. With
+// the focus, Alt+Up and Alt+Down move the row by one place. Like a Clickable it adds no space
+// around the child, and what is in the child gets no clicks. Outside of a Reorderable it does
+// nothing.
+//
+//   ui::DragHandle(ui::Box({.padding = ui::Insets::All(6)}, ui::Icon(grip)))
+Element DragHandle(Element child);
+
 struct DialogOptions {
   // Whether the dialog is shown. Escape sets it to false.
   Signal<bool> open;

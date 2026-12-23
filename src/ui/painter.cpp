@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <functional>
 #include <utility>
 
 #include "ui/style.hpp"
@@ -24,6 +26,29 @@ void Painter::PopClip() {
     outer.rect = states_.back().clip;
   }
   frame_.items.emplace_back(outer);
+}
+
+void Painter::PushOffset(Point offset) {
+  const State& outer = states_.back();
+  // Less the pixels rather than the pixels of less, so that all offsets are rounded alike.
+  states_.push_back(
+    {.clip = outer.clip,
+     .offset = {.x = outer.offset.x - Pixel(offset.x), .y = outer.offset.y - Pixel(offset.y)}});
+}
+
+void Painter::AddOnTop(std::function<void(Painter&)> paint) {
+  on_top_.push_back({.offset = states_.back().offset, .paint = std::move(paint)});
+}
+
+void Painter::PaintOnTop() {
+  // By index: what is drawn may add more.
+  for (size_t i = 0; i < on_top_.size(); ++i) {  // NOLINT(modernize-loop-convert)
+    const OnTop item = std::move(on_top_[i]);
+    states_.push_back({.clip = states_.front().clip, .offset = item.offset});
+    item.paint(*this);
+    states_.pop_back();
+  }
+  on_top_.clear();
 }
 
 bool Painter::Visible(const Rect& rect) const {

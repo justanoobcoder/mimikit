@@ -80,9 +80,13 @@ void Widget::Arrange(const Rect& rect, LayoutContext& context) {
 
 void Widget::Paint(Painter& painter) {
   for (const std::unique_ptr<Widget>& child : children_) {
-    if (painter.Visible(child->extent_)) {
-      child->Paint(painter);
-    }
+    PaintChild(painter, *child);
+  }
+}
+
+void Widget::PaintChild(Painter& painter, Widget& child) {
+  if (painter.Visible(child.extent_)) {
+    child.Paint(painter);
   }
 }
 

@@ -61,6 +61,10 @@ uint32_t ToShape(CursorShape shape) {
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT;
     case CursorShape::kPointer:
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
+    case CursorShape::kGrab:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB;
+    case CursorShape::kGrabbing:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING;
   }
   return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
 }

@@ -49,6 +49,16 @@ TEST_CASE("the hand is shown over every widget that is clicked, unless it is dis
   CHECK(ShapeOver(TextField({})) == kText);
 }
 
+TEST_CASE("a handle shows an open hand, and a closed one while it is held") {
+  TestWindow window(DragHandle(Box({.width = 20, .height = 20}, Text("a"))));
+  window.Paint();
+  CHECK(ShapeAt(window, 5, 5) == CursorShape::kGrab);
+  Press(window, 5, 5);
+  CHECK(ShapeAt(window, 90, 90) == CursorShape::kGrabbing);
+  Release(window, 5, 5);
+  CHECK(ShapeAt(window, 6, 5) == CursorShape::kGrab);
+}
+
 TEST_CASE("a button that is disabled under a still pointer gives the hand up") {
   const Signal<bool> disabled{false};
   TestWindow window(Button({.label = "a", .disabled = disabled}));

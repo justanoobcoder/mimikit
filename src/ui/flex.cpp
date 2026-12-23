@@ -13,6 +13,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
+#include "ui/keyed_rows.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -311,21 +312,10 @@ class ForWidget : public Transparent {
   // Makes the children follow the items. The rows are the children, in the same order.
   void Sync() {
     const std::vector<size_t> from = rows_->Update();
-    const size_t old_count = children().size();
-    std::vector<std::unique_ptr<Widget>> added;
-    std::vector<size_t> order;
-    order.reserve(from.size());
     const detail::UntrackedScope untracked;
-    for (size_t i = 0; i < from.size(); ++i) {
-      if (from[i] == detail::kNewRow) {
-        order.push_back(old_count + added.size());
-        added.push_back(rows_->Build(i).Take());
-      } else {
-        order.push_back(from[i]);
-      }
-    }
+    RowOrder rows = BuildRows(*rows_, from, children().size());
     // The rows that are gone are destroyed here, once they are out of the tree.
-    SetChildren(std::move(added), order);
+    SetChildren(std::move(rows.added), rows.order);
   }
 
   const std::unique_ptr<detail::KeyedRows> rows_;

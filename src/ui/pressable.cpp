@@ -3,6 +3,8 @@
 #include <utility>
 
 #include "ui/follow.hpp"
+#include "ui/style.hpp"
+#include "ui/theme.hpp"
 
 namespace mimikit {
 
@@ -63,6 +65,23 @@ void Pressable::OnFocusChange(bool focused, bool ring) {
   ring_ = ring;
   space_down_ = space_down_ && focused;
   Restyle();
+}
+
+void Pressable::PaintBehind(Painter& painter) const {
+  const Theme& theme = painter.theme();
+  if (!look_.ring && look_.state != State::kHovered && look_.state != State::kPressed) {
+    return;
+  }
+  RoundedRect rect{.rect = bounds(),
+                   .radius = style::kButtonRadius,
+                   .border_width = look_.ring ? style::kRingWidth : 0,
+                   .border_color = theme.ring};
+  if (look_.state == State::kHovered) {
+    rect.fill = theme.button_hovered;
+  } else if (look_.state == State::kPressed) {
+    rect.fill = theme.button_pressed;
+  }
+  painter.DrawRect(rect);
 }
 
 Pressable::Look Pressable::CurrentLook() const {

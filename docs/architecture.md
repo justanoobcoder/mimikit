@@ -158,6 +158,9 @@ each row was. The widget builds the new ones and hands the order to `Widget::Set
 detaching them, detaches the others while the tree is still whole, and asks for a layout only if something changed. All
 of it is linear in the number of rows. The rows that are gone are destroyed last.
 
+A `Reorderable` ([below](#reordering)) gets its rows from the same template, through the `BuildRows` that it shares with
+`For` (`src/ui/keyed_rows.hpp`).
+
 The effect of an `If` or a `For` is older than any effect in its content, so it runs first, and a row that goes in an
 update does not run its effects in it. Builders and keys run untracked.
 
@@ -334,6 +337,23 @@ A `ShortcutField` is a `Pressable` that, while it records, uses every key that r
 close a dialog. By `takes_menu_keys` it gets Shift+F10 too, which the `Root` otherwise turns into a request for a menu.
 The recording ends when the focus leaves, for whatever reason, and when Tab finds nothing else to go to.
 
+### Reordering
+
+A `DragHandle` is a `Pressable` that turns a press, or Alt with an arrow key, into a `HandleEvent` and hands it to the
+widgets above it until one uses it in `Widget::OnHandle`: the `Reorderable` around it (`src/ui/reorder.cpp`). The capture
+of the press brings it every move, wherever the pointer is.
+
+The rows of a `Reorderable` stay arranged in the order of the items for the whole drag, and only what is painted moves:
+each row has an offset, a `Transition` for each axis. The dragged one takes it from the pointer, again in `Paint`, as a
+`Scroll` around the list may move under a still pointer. The others slide by the height of the dragged one once it is
+past their middle at rest, which does not move, so nothing flickers. A drop settles all offsets to 0 and calls `on_move`.
+If the app then changes the order, the effect remembers where each row was painted, and `OnArrange` starts the
+transitions from there: what is seen does not jump, whoever changed the order, and rows that the app does not move slide
+back. A drag is given up when the list changes, as its places are then wrong.
+
+The dragged row must cover everything, also what clips the list. `Painter::AddOnTop` keeps the offset of the moment and
+a function, which the `Root` has called after the tree that the row is in, before the layers above it.
+
 ### Layers
 
 A `Dialog` is a widget that takes no room where it stands (it is `transparent()` and has no children). While open, it
@@ -374,7 +394,7 @@ scale such as 1.25 and rectangles that share an edge still do. It leaves the ori
 It keeps a stack of clips, each inside the one before, and writes a `SetClip` whenever the top changes. A clip may also
 move what is drawn in it, by whole physical pixels, so that boxes and text move together. That offset is taken off after
 the edges are rounded, so that a box keeps its size while it scrolls, and a half pixel is rounded the same way on both
-sides of zero.
+sides of zero. `PushOffset` moves without a clip.
 
 `Widget::Paint` leaves out each child that lies wholly outside the clip, or outside the window. Children may reach past
 their parent, so what counts is the area that `Arrange` computed for the child and everything below it, which ends at

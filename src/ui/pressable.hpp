@@ -41,6 +41,9 @@ class Pressable : public Widget {
   // What to paint. A change of it asks for a repaint.
   const Look& look() const { return look_; }
 
+  // Draws the background of a widget that only has one under the pointer, with the focus ring.
+  void PaintBehind(Painter& painter) const;
+
   // May destroy the widget through signals, though only after the handler returned.
   virtual void OnClick() = 0;
   // Whether Enter clicks too; if not, it goes to the parent.

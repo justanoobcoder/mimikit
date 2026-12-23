@@ -268,6 +268,11 @@ of 640 by 400 pixels, shown at 96 by 60, added 17 MiB of video memory and 15 MiB
 megapixels the same video memory and 23 MiB. Once its pictures are decoded, `demo/gallery` used no CPU and sent no
 request in 1.5 s. The input method typed correctly in all four modes, at scale 1 and 1.25.
 
+Measured at milestone 8, with a debug build: clean build of the library 15.6 s; rebuilding `demo/form` 1.6 s with
+linking, and `demo/hello`, which includes every public header, 2.1 s, now just over the budget. `demo/preferences`, with
+three `ListView`s, takes 4.2 s. Idle at scale 1.25, it used no CPU and sent no request in 2 s, with a peak memory of
+125 MiB.
+
 ## Risks
 
 - **Vulkan start-up time and memory** may be high for a small utility. If they become unacceptable, an OpenGL ES backend

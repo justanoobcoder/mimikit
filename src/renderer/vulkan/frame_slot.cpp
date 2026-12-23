@@ -1,7 +1,9 @@
 #include "renderer/vulkan/frame_slot.hpp"
 
 #include <array>
+#include <cstddef>
 #include <span>
+#include <utility>
 
 #include "renderer/vulkan/check.hpp"
 
@@ -67,26 +69,20 @@ std::expected<void, Error> FrameSlot::Prepare(const Frame& frame) {
     return built;
   }
   // The wait above means the GPU is done with the old buffers.
-  if (auto written =
-        WriteGrowing(rects_, device_->allocator(), std::as_bytes(std::span(list_.rects)),
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-      !written) {
-    return written;
+  const std::pair<GpuBuffer&, std::span<const std::byte>> instances[] = {
+    {rects_, std::as_bytes(std::span(list_.rects))},
+    {strokes_, std::as_bytes(std::span(list_.strokes))},
+    {glyphs_, std::as_bytes(std::span(list_.glyphs))},
+    {pictures_, std::as_bytes(std::span(list_.pictures))},
+  };
+  for (const auto& [buffer, bytes] : instances) {
+    if (auto written =
+          WriteGrowing(buffer, device_->allocator(), bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        !written) {
+      return written;
+    }
   }
-  if (auto written =
-        WriteGrowing(strokes_, device_->allocator(), std::as_bytes(std::span(list_.strokes)),
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-      !written) {
-    return written;
-  }
-  if (auto written =
-        WriteGrowing(glyphs_, device_->allocator(), std::as_bytes(std::span(list_.glyphs)),
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-      !written) {
-    return written;
-  }
-  return WriteGrowing(pictures_, device_->allocator(), std::as_bytes(std::span(list_.pictures)),
-                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+  return {};
 }
 
 std::expected<VkCommandBuffer, Error> FrameSlot::Begin() {

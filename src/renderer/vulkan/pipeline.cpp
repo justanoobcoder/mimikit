@@ -229,14 +229,10 @@ Pipelines::PerFormat& Pipelines::Of(VkFormat format) {
   return formats_.emplace_back(PerFormat{.format = format});
 }
 
-std::expected<const QuadPipeline*, Error> Pipelines::Rect(VkFormat format) {
-  std::unique_ptr<QuadPipeline>& pipeline = Of(format).rect;
+std::expected<const QuadPipeline*, Error> Pipelines::GetOrCreate(
+  std::unique_ptr<QuadPipeline>& pipeline, VkFormat format, const QuadShaders& shaders) {
   if (!pipeline) {
-    auto created = QuadPipeline::Create(device_, format,
-                                        {.vertex = kRectVertexShader,
-                                         .fragment = kRectFragmentShader,
-                                         .stride = sizeof(RectInstance),
-                                         .attributes = kRectAttributes});
+    auto created = QuadPipeline::Create(device_, format, shaders);
     if (!created) {
       return std::unexpected(created.error());
     }
@@ -245,56 +241,40 @@ std::expected<const QuadPipeline*, Error> Pipelines::Rect(VkFormat format) {
   return pipeline.get();
 }
 
+std::expected<const QuadPipeline*, Error> Pipelines::Rect(VkFormat format) {
+  return GetOrCreate(Of(format).rect, format,
+                     {.vertex = kRectVertexShader,
+                      .fragment = kRectFragmentShader,
+                      .stride = sizeof(RectInstance),
+                      .attributes = kRectAttributes});
+}
+
 std::expected<const QuadPipeline*, Error> Pipelines::Stroke(VkFormat format) {
-  std::unique_ptr<QuadPipeline>& pipeline = Of(format).stroke;
-  if (!pipeline) {
-    auto created = QuadPipeline::Create(device_, format,
-                                        {.vertex = kStrokeVertexShader,
-                                         .fragment = kStrokeFragmentShader,
-                                         .stride = sizeof(StrokeInstance),
-                                         .attributes = kStrokeAttributes});
-    if (!created) {
-      return std::unexpected(created.error());
-    }
-    pipeline = std::move(*created);
-  }
-  return pipeline.get();
+  return GetOrCreate(Of(format).stroke, format,
+                     {.vertex = kStrokeVertexShader,
+                      .fragment = kStrokeFragmentShader,
+                      .stride = sizeof(StrokeInstance),
+                      .attributes = kStrokeAttributes});
 }
 
 std::expected<const QuadPipeline*, Error> Pipelines::Glyph(VkFormat format,
                                                            VkDescriptorSetLayout set_layout) {
-  std::unique_ptr<QuadPipeline>& pipeline = Of(format).glyph;
-  if (!pipeline) {
-    auto created = QuadPipeline::Create(device_, format,
-                                        {.vertex = kGlyphVertexShader,
-                                         .fragment = kGlyphFragmentShader,
-                                         .stride = sizeof(GlyphInstance),
-                                         .attributes = kGlyphAttributes,
-                                         .set_layout = set_layout});
-    if (!created) {
-      return std::unexpected(created.error());
-    }
-    pipeline = std::move(*created);
-  }
-  return pipeline.get();
+  return GetOrCreate(Of(format).glyph, format,
+                     {.vertex = kGlyphVertexShader,
+                      .fragment = kGlyphFragmentShader,
+                      .stride = sizeof(GlyphInstance),
+                      .attributes = kGlyphAttributes,
+                      .set_layout = set_layout});
 }
 
 std::expected<const QuadPipeline*, Error> Pipelines::Picture(VkFormat format,
                                                              VkDescriptorSetLayout set_layout) {
-  std::unique_ptr<QuadPipeline>& pipeline = Of(format).picture;
-  if (!pipeline) {
-    auto created = QuadPipeline::Create(device_, format,
-                                        {.vertex = kPictureVertexShader,
-                                         .fragment = kPictureFragmentShader,
-                                         .stride = sizeof(PictureInstance),
-                                         .attributes = kPictureAttributes,
-                                         .set_layout = set_layout});
-    if (!created) {
-      return std::unexpected(created.error());
-    }
-    pipeline = std::move(*created);
-  }
-  return pipeline.get();
+  return GetOrCreate(Of(format).picture, format,
+                     {.vertex = kPictureVertexShader,
+                      .fragment = kPictureFragmentShader,
+                      .stride = sizeof(PictureInstance),
+                      .attributes = kPictureAttributes,
+                      .set_layout = set_layout});
 }
 
 }  // namespace mimikit

@@ -68,6 +68,9 @@ class Pipelines {
   };
 
   PerFormat& Of(VkFormat format);
+  std::expected<const QuadPipeline*, Error> GetOrCreate(std::unique_ptr<QuadPipeline>& pipeline,
+                                                        VkFormat format,
+                                                        const QuadShaders& shaders);
 
   VkDevice device_;
   std::vector<PerFormat> formats_;

@@ -10,7 +10,7 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Dead keys and Compose without an input method, touch, pen |
-| Desktop | Accessibility (AT-SPI), a title bar of its own, drag and drop, a clipboard for more than text, icon themes, the setting for fewer animations |
+| Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes, the setting for fewer animations |
 | File dialogs | Telling the app which of the `filters` the user picked |
 | Menus | Submenus, menu bars, shortcuts beside the labels |
 | Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
@@ -63,10 +63,17 @@ In no order.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **`MenuButton`, `Checkbox`, `Switch` and `ShortcutField` have no `accessible_name`.** Without a label, a `Tooltip`
   names them.
-- **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter.
+- **What is typed in a text field is not told**, and neither is the text of a `Text` letter by letter, as the `Text` and
+  `EditableText` interfaces of AT-SPI are missing.
 - **Assistive technology cannot open a context menu**, other than with the keys, nor move the row of a `Reorderable`.
 - **The focus stays on the list**: the selected row of a `ListView`, or the marked item of a menu, is only told as
   selected.
+- **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
+  something, such as a magnifier, miss it unless the window is in the corner.
+- **No event tells what changed.** A client that asks gets the right answer.
+- **An app is lost to screen readers if only the registry restarts** (`at-spi2-registryd`), until accessibility is
+  turned off and on or the app starts again.
+- **Clients read one object at a time**, as there is no `org.a11y.atspi.Cache`. libatspi and Orca do without it.
 
 ## Layout and drawing
 

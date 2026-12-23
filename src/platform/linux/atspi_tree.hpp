@@ -1,0 +1,75 @@
+#ifndef MIMIKIT_PLATFORM_LINUX_ATSPI_TREE_HPP_
+#define MIMIKIT_PLATFORM_LINUX_ATSPI_TREE_HPP_
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+#include "core/accessibility.hpp"
+#include "mimikit/geometry.hpp"
+
+namespace mimikit {
+
+// An accessible tree in the terms of AT-SPI. Knows no bus, so that tests need none. The names and
+// numbers are those of atspi-constants.h and the XML files of at-spi2-core.
+
+inline constexpr const char* kAtspiAccessible = "org.a11y.atspi.Accessible";
+inline constexpr const char* kAtspiAction = "org.a11y.atspi.Action";
+inline constexpr const char* kAtspiComponent = "org.a11y.atspi.Component";
+inline constexpr const char* kAtspiSelection = "org.a11y.atspi.Selection";
+inline constexpr const char* kAtspiValue = "org.a11y.atspi.Value";
+
+struct AtspiRole {
+  uint32_t number = 0;
+  const char* name = "";
+};
+
+struct AccessibleIdHash {
+  size_t operator()(const AccessibleId& id) const {
+    // No widget has many parts, so few ids share a hash.
+    return std::hash<uint64_t>()(id.widget ^ (uint64_t{id.part} << 40U));
+  }
+};
+
+// The content of one window. Nodes are named by their place in `nodes`; 0 is the window.
+class AtspiTree {
+ public:
+  // Copes with a tree that breaks the rules of AccessibleTree, and with text that is not UTF-8,
+  // which D-Bus does not carry. `popup` tells whether the window is one.
+  AtspiTree(AccessibleTree tree, bool popup);
+
+  // Never empty.
+  const std::vector<AccessibleNode>& nodes() const { return tree_.nodes; }
+  bool active() const { return tree_.active; }
+
+  std::optional<size_t> Find(AccessibleId id) const;
+  std::span<const size_t> children(size_t node) const;
+  size_t index_in_parent(size_t node) const { return index_in_parent_[node]; }
+
+  AtspiRole role(size_t node) const;
+  // A bit for each AtspiStateType.
+  uint64_t states(size_t node) const;
+  std::vector<const char*> interfaces(size_t node) const;
+  // Whether it is chosen among its siblings, as a row or a radio button.
+  bool selected(size_t node) const;
+  std::vector<size_t> SelectedChildren(size_t node) const;
+  // Returns the topmost visible node at `point` of the window, among `node` and what is in it.
+  std::optional<size_t> NodeAt(size_t node, Point point) const;
+
+ private:
+  AccessibleTree tree_;
+  bool popup_;
+  std::unordered_map<AccessibleId, size_t, AccessibleIdHash> places_;
+  // The children of node i are those from first_child_[i] to first_child_[i + 1].
+  std::vector<size_t> children_;
+  std::vector<size_t> first_child_;
+  std::vector<size_t> index_in_parent_;
+};
+
+}  // namespace mimikit
+
+#endif  // MIMIKIT_PLATFORM_LINUX_ATSPI_TREE_HPP_

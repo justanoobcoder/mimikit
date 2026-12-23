@@ -13,10 +13,12 @@
 
 #include <wayland-client.h>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "platform/linux/atspi_bridge.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/scale.hpp"
@@ -76,6 +78,7 @@ std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::CreatePopup(
 }
 
 WaylandWindow::~WaylandWindow() {
+  accessibility_->SetSource(this, nullptr, is_popup());
   clipboard_->CancelPaste(this);
   seat_->RemoveWindow(this);
   std::erase(gate_->waiting, this);
@@ -251,6 +254,12 @@ void WaylandWindow::TextInputChanged(TextChangeCause cause) {
   seat_->text_input().Changed(this, cause);
 }
 
+void WaylandWindow::SetAccessibleSource(AccessibleSource* source) {
+  accessibility_->SetSource(this, source, is_popup());
+}
+
+void WaylandWindow::AccessibleChanged() { accessibility_->Changed(this); }
+
 void WaylandWindow::SetClipboard(ClipboardKind kind, std::string text) {
   clipboard_->Copy(kind, std::move(text));
 }
@@ -261,6 +270,7 @@ void WaylandWindow::DetachDelegate() {
   delegate_ = nullptr;
   clipboard_->CancelPaste(this);
   SetTextInput(nullptr);
+  SetAccessibleSource(nullptr);
 }
 
 std::move_only_function<void()> WaylandWindow::PrepareCommit() {

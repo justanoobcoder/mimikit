@@ -1,0 +1,845 @@
+#include "platform/linux/atspi_bridge.hpp"
+
+#include <poll.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <charconv>
+#include <clocale>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include <systemd/sd-bus.h>
+
+#include "core/accessibility.hpp"
+#include "mimikit/geometry.hpp"
+#include "platform/linux/accessibility_status.hpp"
+#include "platform/linux/atspi_tree.hpp"
+#include "platform/linux/session_bus.hpp"
+
+namespace mimikit {
+namespace {
+
+constexpr const char* kPrefix = "/org/a11y/atspi/accessible";
+constexpr const char* kRootPath = "/org/a11y/atspi/accessible/root";
+constexpr const char* kNullPath = "/org/a11y/atspi/null";
+constexpr const char* kCachePath = "/org/a11y/atspi/cache";
+constexpr const char* kApplication = "org.a11y.atspi.Application";
+constexpr uint32_t kApplicationRole = 75;
+// ATSPI_MAX_CHILDREN, the most that GetChildren may return.
+constexpr size_t kMaxChildren = 65536;
+
+// AtspiCoordType. Wayland does not tell where a window is on the screen, so for the screen the
+// answer is the same as for the window.
+constexpr uint32_t kOfParent = 2;
+
+std::string PathOf(uint64_t window, AccessibleId id) {
+  return std::string(kPrefix) + "/" + std::to_string(window) + "_" + std::to_string(id.widget) +
+         "_" + std::to_string(id.part);
+}
+
+// Rounds a length, which an app may have made absurd.
+int32_t ToInt(float value) {
+  constexpr float kLimit = 1e9F;
+  return std::abs(value) <= kLimit ? static_cast<int32_t>(std::lround(value)) : 0;
+}
+
+int Fail(sd_bus_error* error, const char* reason) {
+  return sd_bus_error_set(error, SD_BUS_ERROR_INVALID_ARGS, reason);
+}
+
+int ReplyBool(sd_bus_message* call, bool value) {
+  return sd_bus_reply_method_return(call, "b", static_cast<int>(value));
+}
+
+}  // namespace
+
+// Each `data` is the bridge. sd-bus has checked the types of the arguments, and Find that the
+// object exists and has the interface.
+struct AtspiBridge::Handlers {
+  static AtspiBridge& Bridge(void* data) { return *static_cast<AtspiBridge*>(data); }
+
+  // Finds the object of a call or a property.
+  static Target Of(void* data, const char* path) {
+    return Bridge(data).Resolve(path).value_or(Target{});
+  }
+  static Target Of(void* data, sd_bus_message* call) {
+    return Of(data, sd_bus_message_get_path(call));
+  }
+
+  static int Find(sd_bus* /*bus*/, const char* path, const char* interface, void* data,
+                  void** found, sd_bus_error* /*error*/) {
+    const std::optional<Target> target = Bridge(data).Resolve(path);
+    if (!target) {
+      return 0;
+    }
+    *found = data;
+    const std::string_view wanted = interface;
+    if (target->window == nullptr) {
+      return static_cast<int>(wanted == kAtspiAccessible || wanted == kApplication);
+    }
+    const auto has = target->window->tree->interfaces(target->node);
+    return static_cast<int>(std::ranges::contains(has, wanted));
+  }
+
+  // Appends a reference to a node of `window`, or to the application if that is null.
+  static int AppendReference(AtspiBridge& bridge, sd_bus_message* message, const Window* window,
+                             size_t node) {
+    const char* name = nullptr;
+    if (const int result = sd_bus_get_unique_name(bridge.bus_->get(), &name); result < 0) {
+      return result;
+    }
+    const std::string path =
+      window == nullptr ? kRootPath : PathOf(window->number, window->tree->nodes()[node].id);
+    return sd_bus_message_append(message, "(so)", name, path.c_str());
+  }
+
+  // Replies with a reference, or with one to nothing without a node.
+  static int ReplyReference(AtspiBridge& bridge, sd_bus_message* call, const Window* window,
+                            std::optional<size_t> node) {
+    if (!node) {
+      return sd_bus_reply_method_return(call, "(so)", "", kNullPath);
+    }
+    return Reply(
+      call, [&](sd_bus_message* reply) { return AppendReference(bridge, reply, window, *node); });
+  }
+
+  // Replies with what `append` appends.
+  template <typename Append>
+  static int Reply(sd_bus_message* call, const Append& append) {
+    sd_bus_message* made = nullptr;
+    int result = sd_bus_message_new_method_return(call, &made);
+    if (result < 0) {
+      return result;
+    }
+    const std::unique_ptr<sd_bus_message, UnrefMessage> reply(made);
+    result = append(made);
+    return result < 0 ? result : sd_bus_message_send(made);
+  }
+
+  // Replies with an array of what `append` appends.
+  template <typename Append>
+  static int ReplyArray(sd_bus_message* call, const char* type, const Append& append) {
+    return Reply(call, [&](sd_bus_message* reply) {
+      int result = sd_bus_message_open_container(reply, SD_BUS_TYPE_ARRAY, type);
+      if (result >= 0) {
+        result = append(reply);
+      }
+      return result < 0 ? result : sd_bus_message_close_container(reply);
+    });
+  }
+
+  // org.a11y.atspi.Accessible
+
+  static int GetVersion(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                        const char* /*property*/, sd_bus_message* reply, void* /*data*/,
+                        sd_bus_error* /*error*/) {
+    return sd_bus_message_append(reply, "u", 1);
+  }
+
+  static int GetText(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                     const char* property, sd_bus_message* reply, void* data,
+                     sd_bus_error* /*error*/) {
+    const Target target = Of(data, path);
+    const std::string_view wanted = property;
+    std::string text;
+    if (wanted == "Locale") {
+      const char* locale = std::setlocale(LC_MESSAGES, nullptr);
+      text = locale != nullptr ? locale : "";
+    } else if (target.window == nullptr) {
+      text = wanted == "Name" ? Bridge(data).name() : "";
+    } else if (wanted == "Name") {
+      text = target.window->tree->nodes()[target.node].name;
+    } else if (wanted == "Description") {
+      text = target.window->tree->nodes()[target.node].description;
+    }
+    return sd_bus_message_append(reply, "s", text.c_str());
+  }
+
+  static int GetParent(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                       const char* /*property*/, sd_bus_message* reply, void* data,
+                       sd_bus_error* /*error*/) {
+    AtspiBridge& bridge = Bridge(data);
+    const Target target = Of(data, path);
+    if (target.window == nullptr) {
+      const bool known = !bridge.desktop_path_.empty();
+      return sd_bus_message_append(reply, "(so)", bridge.desktop_name_.c_str(),
+                                   known ? bridge.desktop_path_.c_str() : kNullPath);
+    }
+    if (target.node == 0) {
+      return AppendReference(bridge, reply, nullptr, 0);
+    }
+    return AppendReference(bridge, reply, target.window,
+                           target.window->tree->nodes()[target.node].parent);
+  }
+
+  static size_t CountChildren(const AtspiBridge& bridge, const Target& target) {
+    return target.window == nullptr ? bridge.windows_.size()
+                                    : target.window->tree->children(target.node).size();
+  }
+
+  static int GetChildCount(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                           const char* /*property*/, sd_bus_message* reply, void* data,
+                           sd_bus_error* /*error*/) {
+    return sd_bus_message_append(reply, "i",
+                                 static_cast<int32_t>(CountChildren(Bridge(data), Of(data, path))));
+  }
+
+  static int AppendChild(AtspiBridge& bridge, sd_bus_message* message, const Target& target,
+                         size_t index) {
+    return target.window == nullptr
+             ? AppendReference(bridge, message, &bridge.windows_[index], 0)
+             : AppendReference(bridge, message, target.window,
+                               target.window->tree->children(target.node)[index]);
+  }
+
+  // Reads the index of a child of `target`. Empty if there is no such child.
+  static std::optional<size_t> ReadIndex(sd_bus_message* call, size_t count) {
+    int32_t index = 0;
+    if (sd_bus_message_read(call, "i", &index) <= 0 || index < 0 ||
+        std::cmp_greater_equal(index, count)) {
+      return std::nullopt;
+    }
+    return static_cast<size_t>(index);
+  }
+
+  static int GetChildAtIndex(sd_bus_message* call, void* data, sd_bus_error* error) {
+    AtspiBridge& bridge = Bridge(data);
+    const Target target = Of(data, call);
+    const std::optional<size_t> index = ReadIndex(call, CountChildren(bridge, target));
+    if (!index) {
+      return Fail(error, "there is no such child");
+    }
+    return Reply(call,
+                 [&](sd_bus_message* reply) { return AppendChild(bridge, reply, target, *index); });
+  }
+
+  static int GetChildren(sd_bus_message* call, void* data, sd_bus_error* error) {
+    AtspiBridge& bridge = Bridge(data);
+    const Target target = Of(data, call);
+    const size_t count = CountChildren(bridge, target);
+    if (count > kMaxChildren) {
+      return Fail(error, "there are too many children");
+    }
+    return ReplyArray(call, "(so)", [&](sd_bus_message* reply) {
+      int result = 0;
+      for (size_t i = 0; i < count && result >= 0; ++i) {
+        result = AppendChild(bridge, reply, target, i);
+      }
+      return result;
+    });
+  }
+
+  static int GetIndexInParent(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Target target = Of(data, call);
+    int64_t index = -1;
+    if (target.window != nullptr) {
+      index = target.node == 0
+                ? target.window - Bridge(data).windows_.data()
+                : static_cast<int64_t>(target.window->tree->index_in_parent(target.node));
+    }
+    return sd_bus_reply_method_return(call, "i", static_cast<int32_t>(index));
+  }
+
+  static int GetRelationSet(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "a(ua(so))", 0);
+  }
+
+  static AtspiRole RoleOf(const Target& target) {
+    return target.window == nullptr ? AtspiRole{kApplicationRole, "application"}
+                                    : target.window->tree->role(target.node);
+  }
+
+  static int GetRole(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "u", RoleOf(Of(data, call)).number);
+  }
+
+  static int GetRoleName(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "s", RoleOf(Of(data, call)).name);
+  }
+
+  static int GetState(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Target target = Of(data, call);
+    const uint64_t states = target.window == nullptr ? 0 : target.window->tree->states(target.node);
+    return sd_bus_reply_method_return(call, "au", 2, static_cast<uint32_t>(states),
+                                      static_cast<uint32_t>(states >> 32U));
+  }
+
+  static int GetAttributes(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Target target = Of(data, call);
+    return ReplyArray(call, "{ss}", [&](sd_bus_message* reply) {
+      int result = sd_bus_message_append(reply, "{ss}", "toolkit", "mimikit");
+      if (target.window == nullptr) {
+        return result;
+      }
+      // The names that ARIA gives them, which screen readers know.
+      const AccessibleNode& node = target.window->tree->nodes()[target.node];
+      if (result >= 0 && node.index >= 0) {
+        result =
+          sd_bus_message_append(reply, "{ss}", "posinset", std::to_string(node.index + 1).c_str());
+      }
+      if (result >= 0 && node.count >= 0) {
+        result =
+          sd_bus_message_append(reply, "{ss}", "setsize", std::to_string(node.count).c_str());
+      }
+      return result;
+    });
+  }
+
+  static int GetApplication(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return ReplyReference(Bridge(data), call, nullptr, 0);
+  }
+
+  static int GetInterfaces(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Target target = Of(data, call);
+    const std::vector<const char*> names = target.window == nullptr
+                                             ? std::vector{kAtspiAccessible, kApplication}
+                                             : target.window->tree->interfaces(target.node);
+    return ReplyArray(call, "s", [&](sd_bus_message* reply) {
+      int result = 0;
+      for (const char* name : names) {
+        result = result < 0 ? result : sd_bus_message_append(reply, "s", name);
+      }
+      return result;
+    });
+  }
+
+  // org.a11y.atspi.Application
+
+  static int GetToolkit(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                        const char* property, sd_bus_message* reply, void* /*data*/,
+                        sd_bus_error* /*error*/) {
+    const std::string_view wanted = property;
+    const char* text = MIMIKIT_VERSION;
+    if (wanted == "ToolkitName") {
+      text = "mimikit";
+    } else if (wanted == "AtspiVersion") {
+      text = "2.1";  // As the interface demands.
+    }
+    return sd_bus_message_append(reply, "s", text);
+  }
+
+  static int GetId(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                   const char* /*property*/, sd_bus_message* reply, void* data,
+                   sd_bus_error* /*error*/) {
+    return sd_bus_message_append(reply, "i", Bridge(data).app_id_);
+  }
+
+  static int SetId(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                   const char* /*property*/, sd_bus_message* value, void* data,
+                   sd_bus_error* /*error*/) {
+    return sd_bus_message_read(value, "i", &Bridge(data).app_id_);
+  }
+
+  // Clients then stay on this bus.
+  static int GetApplicationBusAddress(sd_bus_message* call, void* /*data*/,
+                                      sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "s", "");
+  }
+
+  // org.a11y.atspi.Component
+
+  static Rect BoundsOf(const Target& target) {
+    return target.window->tree->nodes()[target.node].bounds;
+  }
+
+  // Reads an AtspiCoordType, and returns where its origin is in the window. Empty for one that does
+  // not exist.
+  static std::optional<Point> ReadOrigin(sd_bus_message* call, const Target& target) {
+    uint32_t type = 0;
+    if (sd_bus_message_read(call, "u", &type) <= 0 || type > kOfParent) {
+      return std::nullopt;
+    }
+    if (type < kOfParent || target.node == 0) {
+      return Point{};
+    }
+    const std::vector<AccessibleNode>& nodes = target.window->tree->nodes();
+    const Rect& parent = nodes[nodes[target.node].parent].bounds;
+    return Point{parent.x, parent.y};
+  }
+
+  // Reads a point, in the coordinates that its type says, and returns where it is in the window.
+  static std::optional<Point> ReadPoint(sd_bus_message* call, const Target& target) {
+    int32_t x = 0;
+    int32_t y = 0;
+    if (sd_bus_message_read(call, "ii", &x, &y) <= 0) {
+      return std::nullopt;
+    }
+    const std::optional<Point> origin = ReadOrigin(call, target);
+    if (!origin) {
+      return std::nullopt;
+    }
+    return Point{static_cast<float>(x) + origin->x, static_cast<float>(y) + origin->y};
+  }
+
+  static int ContainsPoint(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<Point> point = ReadPoint(call, target);
+    return point ? ReplyBool(call, Contains(BoundsOf(target), *point))
+                 : Fail(error, "there is no such coordinate type");
+  }
+
+  static int GetAccessibleAtPoint(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<Point> point = ReadPoint(call, target);
+    return point ? ReplyReference(Bridge(data), call, target.window,
+                                  target.window->tree->NodeAt(target.node, *point))
+                 : Fail(error, "there is no such coordinate type");
+  }
+
+  static int GetExtents(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<Point> origin = ReadOrigin(call, target);
+    const Rect bounds = BoundsOf(target);
+    return origin ? sd_bus_reply_method_return(call, "(iiii)", ToInt(bounds.x - origin->x),
+                                               ToInt(bounds.y - origin->y), ToInt(bounds.width),
+                                               ToInt(bounds.height))
+                  : Fail(error, "there is no such coordinate type");
+  }
+
+  static int GetPosition(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<Point> origin = ReadOrigin(call, target);
+    const Rect bounds = BoundsOf(target);
+    return origin ? sd_bus_reply_method_return(call, "ii", ToInt(bounds.x - origin->x),
+                                               ToInt(bounds.y - origin->y))
+                  : Fail(error, "there is no such coordinate type");
+  }
+
+  static int GetSize(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Rect bounds = BoundsOf(Of(data, call));
+    return sd_bus_reply_method_return(call, "ii", ToInt(bounds.width), ToInt(bounds.height));
+  }
+
+  static int GetLayer(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    // Of AtspiComponentLayer.
+    constexpr uint32_t kWidget = 3;
+    constexpr uint32_t kPopup = 5;
+    constexpr uint32_t kWindow = 7;
+    const Target target = Of(data, call);
+    const uint32_t top = target.window->popup ? kPopup : kWindow;
+    return sd_bus_reply_method_return(call, "u", target.node == 0 ? top : kWidget);
+  }
+
+  static int GetMdiZOrder(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "n", -1);
+  }
+
+  static int GetAlpha(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "d", 1.0);
+  }
+
+  static int GrabFocus(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kFocus}));
+  }
+
+  static int ScrollTo(sd_bus_message* call, void* data, sd_bus_error* error) {
+    constexpr uint32_t kLastType = 6;  // ATSPI_SCROLL_ANYWHERE. The others are only wishes.
+    uint32_t type = 0;
+    if (sd_bus_message_read(call, "u", &type) <= 0 || type > kLastType) {
+      return Fail(error, "there is no such scroll type");
+    }
+    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kScrollTo}));
+  }
+
+  // For what mimikit cannot do.
+  static int Refuse(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return ReplyBool(call, false);
+  }
+
+  // org.a11y.atspi.Action, where the only action is a click
+
+  static int CountActions(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                          const char* /*property*/, sd_bus_message* reply, void* /*data*/,
+                          sd_bus_error* /*error*/) {
+    return sd_bus_message_append(reply, "i", 1);
+  }
+
+  static int GetActionName(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
+    return ReadIndex(call, 1) ? sd_bus_reply_method_return(call, "s", "click")
+                              : Fail(error, "there is no such action");
+  }
+
+  static int GetActionDetail(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
+    return ReadIndex(call, 1) ? sd_bus_reply_method_return(call, "s", "")
+                              : Fail(error, "there is no such action");
+  }
+
+  static int GetActions(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "a(sss)", 1, "click", "", "");
+  }
+
+  static int DoAction(sd_bus_message* call, void* data, sd_bus_error* error) {
+    if (!ReadIndex(call, 1)) {
+      return Fail(error, "there is no such action");
+    }
+    return ReplyBool(call, Perform(Of(data, call), {.kind = AccessibleAction::Kind::kClick}));
+  }
+
+  // org.a11y.atspi.Value
+
+  static int GetValue(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                      const char* property, sd_bus_message* reply, void* data,
+                      sd_bus_error* /*error*/) {
+    const Target target = Of(data, path);
+    const AccessibleValue value =
+      target.window->tree->nodes()[target.node].value.value_or(AccessibleValue{});
+    const std::string_view wanted = property;
+    double number = value.now;
+    if (wanted == "MinimumValue") {
+      number = value.min;
+    } else if (wanted == "MaximumValue") {
+      number = value.max;
+    } else if (wanted == "MinimumIncrement") {
+      number = value.step;
+    }
+    return sd_bus_message_append(reply, "d", number);
+  }
+
+  static int SetValue(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                      const char* /*property*/, sd_bus_message* value, void* data,
+                      sd_bus_error* error) {
+    double number = 0;
+    if (sd_bus_message_read(value, "d", &number) <= 0 || !std::isfinite(number)) {
+      return Fail(error, "this is no value");
+    }
+    if (!Perform(Of(data, path), {.kind = AccessibleAction::Kind::kSetValue, .value = number})) {
+      return sd_bus_error_set(error, SD_BUS_ERROR_FAILED, "the value cannot be set now");
+    }
+    return 0;
+  }
+
+  // org.a11y.atspi.Selection
+
+  static int CountSelected(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                           const char* /*property*/, sd_bus_message* reply, void* data,
+                           sd_bus_error* /*error*/) {
+    const Target target = Of(data, path);
+    const size_t count = target.window->tree->SelectedChildren(target.node).size();
+    return sd_bus_message_append(reply, "i", static_cast<int32_t>(count));
+  }
+
+  static int GetSelectedChild(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    const Target target = Of(data, call);
+    const std::vector<size_t> selected = target.window->tree->SelectedChildren(target.node);
+    const std::optional<size_t> index = ReadIndex(call, selected.size());
+    // The interface demands a reference to nothing rather than an error.
+    return ReplyReference(Bridge(data), call, target.window,
+                          index ? std::optional(selected[*index]) : std::nullopt);
+  }
+
+  // Reads the index of a child and returns the child.
+  static std::optional<Target> ReadChild(sd_bus_message* call, void* data) {
+    const Target target = Of(data, call);
+    const std::span<const size_t> children = target.window->tree->children(target.node);
+    const std::optional<size_t> index = ReadIndex(call, children.size());
+    if (!index) {
+      return std::nullopt;
+    }
+    return Target{.window = target.window, .node = children[*index]};
+  }
+
+  static int SelectChild(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::optional<Target> child = ReadChild(call, data);
+    return child ? ReplyBool(call, Perform(*child, {.kind = AccessibleAction::Kind::kSelect}))
+                 : Fail(error, "there is no such child");
+  }
+
+  static int IsChildSelected(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::optional<Target> child = ReadChild(call, data);
+    return child ? ReplyBool(call, child->window->tree->selected(child->node))
+                 : Fail(error, "there is no such child");
+  }
+
+  // Clients ask every application for its cache, and do without one after this error only: another
+  // one makes libatspi print a warning.
+  static int RefuseCache(sd_bus_message* call, void* /*data*/, sd_bus_error* error) {
+    return sd_bus_message_is_method_call(call, nullptr, nullptr) > 0
+             ? sd_bus_error_set(error, SD_BUS_ERROR_UNKNOWN_METHOD, "there is no cache")
+             : 0;
+  }
+
+  static const sd_bus_vtable kAccessibleTable[];
+  static const sd_bus_vtable kApplicationTable[];
+  static const sd_bus_vtable kComponentTable[];
+  static const sd_bus_vtable kActionTable[];
+  static const sd_bus_vtable kValueTable[];
+  static const sd_bus_vtable kSelectionTable[];
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kAccessibleTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("Name", "s", &GetText, 0, 0),
+  SD_BUS_PROPERTY("Description", "s", &GetText, 0, 0),
+  SD_BUS_PROPERTY("Parent", "(so)", &GetParent, 0, 0),
+  SD_BUS_PROPERTY("ChildCount", "i", &GetChildCount, 0, 0),
+  SD_BUS_PROPERTY("Locale", "s", &GetText, 0, 0),
+  SD_BUS_PROPERTY("AccessibleId", "s", &GetText, 0, 0),
+  SD_BUS_PROPERTY("HelpText", "s", &GetText, 0, 0),
+  SD_BUS_METHOD("GetChildAtIndex", "i", "(so)", &GetChildAtIndex, 0),
+  SD_BUS_METHOD("GetChildren", "", "a(so)", &GetChildren, 0),
+  SD_BUS_METHOD("GetIndexInParent", "", "i", &GetIndexInParent, 0),
+  SD_BUS_METHOD("GetRelationSet", "", "a(ua(so))", &GetRelationSet, 0),
+  SD_BUS_METHOD("GetRole", "", "u", &GetRole, 0),
+  SD_BUS_METHOD("GetRoleName", "", "s", &GetRoleName, 0),
+  SD_BUS_METHOD("GetLocalizedRoleName", "", "s", &GetRoleName, 0),
+  SD_BUS_METHOD("GetState", "", "au", &GetState, 0),
+  SD_BUS_METHOD("GetAttributes", "", "a{ss}", &GetAttributes, 0),
+  SD_BUS_METHOD("GetApplication", "", "(so)", &GetApplication, 0),
+  SD_BUS_METHOD("GetInterfaces", "", "as", &GetInterfaces, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kApplicationTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("ToolkitName", "s", &GetToolkit, 0, 0),
+  SD_BUS_PROPERTY("Version", "s", &GetToolkit, 0, 0),
+  SD_BUS_PROPERTY("ToolkitVersion", "s", &GetToolkit, 0, 0),
+  SD_BUS_PROPERTY("AtspiVersion", "s", &GetToolkit, 0, 0),
+  SD_BUS_PROPERTY("InterfaceVersion", "u", &GetVersion, 0, 0),
+  SD_BUS_WRITABLE_PROPERTY("Id", "i", &GetId, &SetId, 0, 0),
+  SD_BUS_METHOD("GetApplicationBusAddress", "", "s", &GetApplicationBusAddress, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kComponentTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_METHOD("Contains", "iiu", "b", &ContainsPoint, 0),
+  SD_BUS_METHOD("GetAccessibleAtPoint", "iiu", "(so)", &GetAccessibleAtPoint, 0),
+  SD_BUS_METHOD("GetExtents", "u", "(iiii)", &GetExtents, 0),
+  SD_BUS_METHOD("GetPosition", "u", "ii", &GetPosition, 0),
+  SD_BUS_METHOD("GetSize", "", "ii", &GetSize, 0),
+  SD_BUS_METHOD("GetLayer", "", "u", &GetLayer, 0),
+  SD_BUS_METHOD("GetMDIZOrder", "", "n", &GetMdiZOrder, 0),
+  SD_BUS_METHOD("GrabFocus", "", "b", &GrabFocus, 0),
+  SD_BUS_METHOD("GetAlpha", "", "d", &GetAlpha, 0),
+  SD_BUS_METHOD("SetExtents", "iiiiu", "b", &Refuse, 0),
+  SD_BUS_METHOD("SetPosition", "iiu", "b", &Refuse, 0),
+  SD_BUS_METHOD("SetSize", "ii", "b", &Refuse, 0),
+  SD_BUS_METHOD("ScrollTo", "u", "b", &ScrollTo, 0),
+  SD_BUS_METHOD("ScrollToPoint", "uii", "b", &Refuse, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kActionTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("NActions", "i", &CountActions, 0, 0),
+  SD_BUS_METHOD("GetDescription", "i", "s", &GetActionDetail, 0),
+  SD_BUS_METHOD("GetName", "i", "s", &GetActionName, 0),
+  SD_BUS_METHOD("GetLocalizedName", "i", "s", &GetActionName, 0),
+  SD_BUS_METHOD("GetKeyBinding", "i", "s", &GetActionDetail, 0),
+  SD_BUS_METHOD("GetActions", "", "a(sss)", &GetActions, 0),
+  SD_BUS_METHOD("DoAction", "i", "b", &DoAction, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kValueTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("MinimumValue", "d", &GetValue, 0, 0),
+  SD_BUS_PROPERTY("MaximumValue", "d", &GetValue, 0, 0),
+  SD_BUS_PROPERTY("MinimumIncrement", "d", &GetValue, 0, 0),
+  SD_BUS_WRITABLE_PROPERTY("CurrentValue", "d", &GetValue, &SetValue, 0, 0),
+  SD_BUS_PROPERTY("Text", "s", &GetText, 0, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kSelectionTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("NSelectedChildren", "i", &CountSelected, 0, 0),
+  SD_BUS_METHOD("GetSelectedChild", "i", "(so)", &GetSelectedChild, 0),
+  SD_BUS_METHOD("SelectChild", "i", "b", &SelectChild, 0),
+  SD_BUS_METHOD("DeselectSelectedChild", "i", "b", &Refuse, 0),
+  SD_BUS_METHOD("IsChildSelected", "i", "b", &IsChildSelected, 0),
+  SD_BUS_METHOD("SelectAll", "", "b", &Refuse, 0),
+  SD_BUS_METHOD("ClearSelection", "", "b", &Refuse, 0),
+  SD_BUS_METHOD("DeselectChild", "i", "b", &Refuse, 0),
+  SD_BUS_VTABLE_END,
+};
+
+std::string AtspiBridge::name() const {
+  return app_name_.empty() ? program_invocation_short_name : app_name_;
+}
+
+void AtspiBridge::SetSource(const void* window, AccessibleSource* source, bool popup) {
+  const auto known = std::ranges::find(windows_, window, &Window::key);
+  if (known != windows_.end()) {
+    if (known->source == source) {
+      return;
+    }
+    windows_.erase(known);
+  }
+  if (source == nullptr) {
+    return;
+  }
+  windows_.push_back({.number = ++last_window_, .key = window, .source = source, .popup = popup});
+  if (!std::exchange(started_, true)) {
+    status_ = AccessibilityStatus::Open();
+  }
+}
+
+void AtspiBridge::Changed(const void* window) {
+  const auto known = std::ranges::find(windows_, window, &Window::key);
+  if (known != windows_.end()) {
+    known->changed = true;
+  }
+}
+
+void AtspiBridge::Connect(const std::string& address) {
+  bus_ = SessionBus::OpenAt(address.c_str());
+  if (!bus_) {
+    return;
+  }
+  const auto offer = [this](const char* interface, const sd_bus_vtable* table) {
+    return sd_bus_add_fallback_vtable(bus_->get(), nullptr, kPrefix, interface, table,
+                                      &Handlers::Find, this) >= 0;
+  };
+  if (!offer(kAtspiAccessible, Handlers::kAccessibleTable) ||
+      !offer(kApplication, Handlers::kApplicationTable) ||
+      !offer(kAtspiComponent, Handlers::kComponentTable) ||
+      !offer(kAtspiAction, Handlers::kActionTable) || !offer(kAtspiValue, Handlers::kValueTable) ||
+      !offer(kAtspiSelection, Handlers::kSelectionTable) ||
+      sd_bus_add_object(bus_->get(), nullptr, kCachePath, &Handlers::RefuseCache, this) < 0) {
+    bus_.reset();
+  }
+}
+
+void AtspiBridge::Disconnect() {
+  asked_embed_.reset();
+  bus_.reset();
+  embedded_ = false;
+  desktop_name_.clear();
+  desktop_path_.clear();
+  for (Window& window : windows_) {
+    window.tree.reset();
+    window.changed = true;
+  }
+}
+
+void AtspiBridge::Embed() {
+  embedded_ = true;
+  const char* name = nullptr;
+  sd_bus_slot* asked = nullptr;
+  if (sd_bus_get_unique_name(bus_->get(), &name) >= 0 &&
+      sd_bus_call_method_async(bus_->get(), &asked, "org.a11y.atspi.Registry", kRootPath,
+                               "org.a11y.atspi.Socket", "Embed", &HandleEmbedded, this, "(so)",
+                               name, kRootPath) >= 0) {
+    asked_embed_.reset(asked);
+  }
+}
+
+int AtspiBridge::HandleEmbedded(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  auto* bridge = static_cast<AtspiBridge*>(data);
+  const char* name = nullptr;
+  const char* path = nullptr;
+  if (sd_bus_message_is_method_error(message, nullptr) <= 0 &&
+      sd_bus_message_read(message, "(so)", &name, &path) > 0) {
+    bridge->desktop_name_ = name;
+    bridge->desktop_path_ = path;
+  }
+  return 0;
+}
+
+std::optional<AtspiBridge::Target> AtspiBridge::Resolve(const char* path) const {
+  std::string_view rest = path;
+  if (rest == kRootPath) {
+    return Target{};
+  }
+  const std::string prefix = std::string(kPrefix) + "/";
+  if (!rest.starts_with(prefix)) {
+    return std::nullopt;
+  }
+  rest.remove_prefix(prefix.size());
+  std::array<uint64_t, 3> numbers{};
+  for (size_t i = 0; i < numbers.size(); ++i) {
+    if (i > 0) {
+      if (!rest.starts_with('_')) {
+        return std::nullopt;
+      }
+      rest.remove_prefix(1);
+    }
+    const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), numbers[i]);
+    if (error != std::errc()) {
+      return std::nullopt;
+    }
+    rest.remove_prefix(static_cast<size_t>(end - rest.data()));
+  }
+  const auto window = std::ranges::find(windows_, numbers[0], &Window::number);
+  if (!rest.empty() || !std::in_range<uint32_t>(numbers[2]) || window == windows_.end() ||
+      !window->tree) {
+    return std::nullopt;
+  }
+  const std::optional<size_t> node =
+    window->tree->Find({.widget = numbers[1], .part = static_cast<uint32_t>(numbers[2])});
+  if (!node) {
+    return std::nullopt;
+  }
+  return Target{.window = &*window, .node = *node};
+}
+
+bool AtspiBridge::Perform(const Target& target, const AccessibleAction& action) {
+  // A copy, as the tree may go away meanwhile.
+  const AccessibleId id = target.window->tree->nodes()[target.node].id;
+  return target.window->source->Perform(id, action);
+}
+
+void AtspiBridge::Flush() {
+  if (!embedded_) {
+    return;
+  }
+  for (Window& window : windows_) {
+    if (std::exchange(window.changed, false)) {
+      window.tree.emplace(window.source->GetAccessibleTree(), window.popup);
+    }
+  }
+}
+
+std::array<pollfd, 2> AtspiBridge::poll_fds() const {
+  return {status_ ? status_->poll_fd() : kNothingToPoll, bus_ ? bus_->poll_fd() : kNothingToPoll};
+}
+
+std::optional<SessionBus::Clock::time_point> AtspiBridge::deadline() const {
+  return Earlier(status_ ? status_->deadline() : std::nullopt,
+                 bus_ ? bus_->deadline() : std::nullopt);
+}
+
+void AtspiBridge::HandlePoll(std::span<const pollfd> fds) {
+  if (status_) {
+    ProcessIfDue(*status_, fds[0]);
+    if (status_->address() != address_) {
+      address_ = status_->address();
+      Disconnect();
+      if (!address_.empty()) {
+        Connect(address_);
+      }
+      return;  // `fds` does not know this bus.
+    }
+  }
+  if (!bus_) {
+    return;
+  }
+  // Requests are about what is there now.
+  Flush();
+  ProcessIfDue(*bus_, fds[1]);
+  if (bus_->get() == nullptr) {
+    Disconnect();
+  } else if (!embedded_ && sd_bus_is_ready(bus_->get()) > 0) {
+    Embed();
+  }
+}
+
+}  // namespace mimikit

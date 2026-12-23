@@ -12,6 +12,7 @@
 
 #include <wayland-client.h>
 
+#include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
 #include "mimikit/error.hpp"
@@ -22,6 +23,7 @@
 
 namespace mimikit {
 
+class AtspiBridge;
 class WaylandClipboard;
 class WaylandSeat;
 class WaylandWindow;
@@ -45,6 +47,7 @@ struct WindowGlobals {
   zxdg_decoration_manager_v1* decoration_manager = nullptr;
   WaylandSeat* seat = nullptr;            // Never null.
   WaylandClipboard* clipboard = nullptr;  // Never null.
+  AtspiBridge* accessibility = nullptr;   // Never null.
   ConfigureGate* gate = nullptr;          // Never null.
 };
 
@@ -85,8 +88,8 @@ class WaylandWindow final : public PlatformWindow {
   bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
   void TextInputChanged(TextChangeCause cause) override;
-  void SetAccessibleSource(AccessibleSource* /*source*/) override {}
-  void AccessibleChanged() override {}
+  void SetAccessibleSource(AccessibleSource* source) override;
+  void AccessibleChanged() override;
   void SetClipboard(ClipboardKind kind, std::string text) override;
   void RequestPaste(ClipboardKind kind) override;
   void DetachDelegate() override;
@@ -97,6 +100,7 @@ class WaylandWindow final : public PlatformWindow {
       : display_(globals.display),
         seat_(globals.seat),
         clipboard_(globals.clipboard),
+        accessibility_(globals.accessibility),
         gate_(globals.gate),
         delegate_(delegate),
         size_(size) {}
@@ -126,6 +130,7 @@ class WaylandWindow final : public PlatformWindow {
   wl_display* const display_;
   WaylandSeat* const seat_;            // UI thread only.
   WaylandClipboard* const clipboard_;  // UI thread only.
+  AtspiBridge* const accessibility_;   // UI thread only.
   ConfigureGate* const gate_;          // UI thread only.
   // Set while the window is made and constant afterwards, so both threads may use them. A window
   // has a toplevel or a popup. The protocols require destruction from the last to the first.

@@ -34,7 +34,7 @@ An event changes signals. The widgets that follow them ask for a layout or a rep
 | `src/text` | Shaping, line layout, text editing, rasterizing glyphs |
 | `src/image` | Decoding images and animations |
 | `src/ui` | `Widget`, `Root`, layout, painting and all widgets |
-| `src/platform` | The window system as an interface, with the backends `wayland` and `linux` (fonts, desktop portal) |
+| `src/platform` | The window system as an interface, with the backends `wayland` and `linux` (fonts, desktop portal, accessibility) |
 | `src/renderer` | The graphics API as an interface, with the backend `vulkan` |
 | `src/app` | Connects all of it: `App`, `Window`, `RenderThread`, `WorkerPool` |
 
@@ -80,7 +80,7 @@ it fakes. Each window is a `Window` with a `Root`, the top of its widget tree. T
 id, never by pointer, as it may be gone.
 
 `Platform::Run` runs the waiting tasks, then sleeps in `poll` until there is an event, a task, a timer, a key to repeat,
-a clipboard transfer or a message on the session bus. An idle app does not wake up.
+a clipboard transfer or a message on the session bus or the accessibility bus. An idle app does not wake up.
 
 **Code of the app** runs on the UI thread inside a `Batch`, so effects run before the next event. The exception is the
 `work` of `Spawn`.
@@ -267,8 +267,28 @@ All of these speak D-Bus through sd-bus and never block. The first two go throug
   turn dark.
 - **File dialogs**: each has a connection of its own to the bus. Closing that makes the portal close the dialog.
   One for a directory first asks for the version of the portal, as an old one would let the user choose a file.
-- **Whether assistive technology runs**: `AccessibilityStatus` follows `org.a11y.Bus` on the session bus, never starts
-  that service, and knows the address of the accessibility bus while somebody needs it.
+- **Accessibility**: AT-SPI, for screen readers and the like, see below.
+
+### AT-SPI
+
+A window has an `AccessibleSource` (`src/core/accessibility.hpp`), which describes its content on any platform. On
+Linux:
+
+- **`AccessibilityStatus`** follows `org.a11y.Bus` on the session bus from the first source on, and never starts that
+  service. While nobody needs accessibility, no tree is read and there is no other connection.
+- **`AtspiBridge`** connects to the accessibility bus when it is needed and answers there. Its answers come from the
+  tree that it read last.
+- **`AtspiTree`** turns a tree into roles, states and interfaces of AT-SPI. It knows no bus, so unit tests
+  cover it.
+
+`AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
+each marked window once.
+
+A request such as a click may change or close anything. So nothing keeps a pointer into a tree, or to a window, over
+`AccessibleSource::Perform`.
+
+An object path holds the number of the window, the widget and the part: `/org/a11y/atspi/accessible/1_25_0`. All windows
+are children of the application, popups too.
 
 ## Errors
 

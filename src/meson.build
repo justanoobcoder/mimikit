@@ -16,6 +16,8 @@ mimikit_sources = files(
   'image/svg_guard.cpp',
   'image/webp_decoder.cpp',
   'platform/linux/accessibility_status.cpp',
+  'platform/linux/atspi_bridge.cpp',
+  'platform/linux/atspi_tree.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'platform/linux/portal_file_chooser.cpp',
   'platform/linux/portal_settings.cpp',
@@ -87,7 +89,11 @@ mimikit_lib = shared_library(
   'mimikit',
   mimikit_sources,
   # Vulkan structs are filled with designated initializers, which zero the rest on purpose.
-  cpp_args: '-Wno-missing-field-initializers',
+  cpp_args: [
+    '-Wno-missing-field-initializers',
+    # Told to assistive technology.
+    '-DMIMIKIT_VERSION="@0@"'.format(meson.project_version()),
+  ],
   dependencies: mimikit_deps,
   include_directories: include_dirs,
   version: meson.project_version(),

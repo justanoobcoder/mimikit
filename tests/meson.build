@@ -10,6 +10,7 @@ unit_tests = executable(
   'animated_image_test.cpp',
   'animation_test.cpp',
   'app_test.cpp',
+  'atspi_tree_test.cpp',
   'box_test.cpp',
   'clickable_test.cpp',
   'context_menu_test.cpp',
@@ -87,6 +88,7 @@ endforeach
 wayland_tests = executable(
   'wayland_tests',
   'accessibility_status_test.cpp',
+  'atspi_bridge_test.cpp',
   'color_scheme_test.cpp',
   'fake_compositor.cpp',
   'file_dialog_test.cpp',

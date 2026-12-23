@@ -25,6 +25,7 @@
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "mimikit/error.hpp"
+#include "platform/linux/atspi_bridge.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
 #include "platform/linux/portal_settings.hpp"
 #include "platform/linux/session_bus.hpp"
@@ -125,7 +126,7 @@ class WaylandPlatform final : public Platform {
   WindowGlobals window_globals();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
-  // can go on, a key repeats, a timer is due or the session bus has something to do.
+  // can go on, a key repeats, a timer is due or a bus has something to do.
   std::expected<void, Error> Iterate();
 
   // Runs the tasks of `PostAt` whose time has come, but not those that they add.
@@ -151,6 +152,7 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
   WaylandSeat seat_;
+  AtspiBridge accessibility_;   // Before `tasks_`, whose windows leave it.
   WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
   ConfigureGate gate_;          // Before `tasks_`, whose windows leave it.
   std::unique_ptr<TaskQueue> tasks_;
@@ -240,6 +242,7 @@ std::expected<void, Error> WaylandPlatform::Connect() {
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWindow(
   const PlatformWindowOptions& options, WindowDelegate* delegate) {
+  accessibility_.set_app_name(options.app_id);
   return WaylandWindow::Create(window_globals(), options, delegate);
 }
 
@@ -259,6 +262,7 @@ WindowGlobals WaylandPlatform::window_globals() {
           .decoration_manager = decoration_manager_.get(),
           .seat = &seat_,
           .clipboard = &clipboard_,
+          .accessibility = &accessibility_,
           .gate = &gate_};
 }
 
@@ -371,12 +375,16 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     return {};
   }
 
+  // Before this thread may read, as the render thread would wait for that.
+  accessibility_.Flush();
+
   // The Vulkan driver reads the same connection on the render thread, so reading takes the
   // prepare/read protocol, which only starts once this thread's queue is empty.
   while (wl_display_prepare_read(display) != 0) {
     if (wl_display_dispatch_pending(display) < 0) {
       return std::unexpected(DisplayError(display, errno));
     }
+    accessibility_.Flush();
   }
   if (quit_) {
     wl_display_cancel_read(display);
@@ -398,6 +406,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.push_back({.fd = wl_display_get_fd(display), .events = display_events, .revents = 0});
   fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
   fds_.push_back(portal_ ? portal_->poll_fd() : kNothingToPoll);
+  fds_.append_range(accessibility_.poll_fds());
+  const size_t first_dialog = fds_.size();
   const size_t file_dialogs = file_dialogs_.size();
   for (const auto& dialog : file_dialogs_) {
     fds_.push_back(dialog->chooser ? dialog->chooser->poll_fd() : kNothingToPoll);
@@ -407,6 +417,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (!timers_.empty()) {
     deadline = Earlier(deadline, timers_.begin()->first);
   }
+  deadline = Earlier(deadline, accessibility_.deadline());
   if (portal_) {
     deadline = Earlier(deadline, portal_->deadline());
   }
@@ -440,14 +451,17 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
-  clipboard_.HandlePoll(std::span(fds_).subspan(3 + file_dialogs));
+  clipboard_.HandlePoll(std::span(fds_).subspan(first_dialog + file_dialogs));
   // What was pasted has changed the text field.
   seat_.text_input().Flush();
   if (portal_) {
     ProcessIfDue(*portal_, fds_[2]);
   }
   UpdateColorScheme();
-  UpdateFileDialogs(std::span(fds_).subspan(3, file_dialogs));
+  UpdateFileDialogs(std::span(fds_).subspan(first_dialog, file_dialogs));
+  accessibility_.HandlePoll(std::span(fds_).subspan(3, 2));
+  // What was asked for may have changed the text field.
+  seat_.text_input().Flush();
   // After the events, so that a release which has arrived stops the repetition first.
   seat_.Repeat(WaylandSeat::Clock::now());
   RunTimers();

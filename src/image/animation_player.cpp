@@ -1,0 +1,96 @@
+#include "image/animation_player.hpp"
+
+#include <utility>
+
+namespace mimikit::detail {
+
+class AnimationPlayer::FrameJob final : public Job {
+ public:
+  FrameJob(std::weak_ptr<AnimationPlayer> player, ImageState::Input input,
+           std::unique_ptr<AnimationDecoder> decoder, DecodeRequest request)
+      : player_(std::move(player)),
+        input_(std::move(input)),
+        decoder_(std::move(decoder)),
+        request_(request) {}
+
+  void Run() override {
+    // All that a worker may do with the player, which belongs to the UI thread.
+    if (player_.expired()) {
+      return;
+    }
+    if (!decoder_) {
+      auto data = ReadInput(input_);
+      if (!data) {
+        frame_ = std::unexpected(data.error());
+        return;
+      }
+      auto decoder = CreateAnimation(*std::move(data));
+      if (!decoder) {
+        frame_ = std::unexpected(decoder.error());
+        return;
+      }
+      decoder_ = *std::move(decoder);
+    }
+    frame_ = decoder_->Next(request_);
+  }
+
+  void Finish() override {
+    const std::shared_ptr<AnimationPlayer> player = player_.lock();
+    if (player && frame_) {
+      player->Complete(std::move(decoder_), *std::move(frame_));
+    }
+  }
+
+ private:
+  std::weak_ptr<AnimationPlayer> player_;
+  ImageState::Input input_;
+  std::unique_ptr<AnimationDecoder> decoder_;
+  DecodeRequest request_;
+  // None if nobody wanted it.
+  std::optional<std::expected<std::optional<AnimationFrame>, Error>> frame_;
+};
+
+AnimationPlayer::Step AnimationPlayer::Turn(TimePoint now) {
+  if (next_ && (!current_ || now >= Due())) {
+    // The frame follows the one before without a gap, unless this comes so late that it would
+    // already be over.
+    since_ = current_ && now - Due() <= next_->duration ? Due() : now;
+    current_ = std::exchange(next_, std::nullopt);
+  }
+  waiting_ = false;
+  Step step{.bitmap = current_ ? current_->bitmap : nullptr};
+  if (current_ && now < Due()) {
+    if ((next_ || !over_) && now >= wake_) {
+      wake_ = Due();
+      step.wake = wake_;
+    }
+  } else {
+    waiting_ = !over_;
+  }
+  return step;
+}
+
+std::unique_ptr<Job> AnimationPlayer::Start(const DecodeRequest& request) {
+  if (next_ || running_ || over_) {
+    return nullptr;
+  }
+  running_ = true;
+  return std::make_unique<FrameJob>(weak_from_this(), input_, std::move(decoder_), request);
+}
+
+void AnimationPlayer::Complete(std::unique_ptr<AnimationDecoder> decoder,
+                               std::expected<std::optional<AnimationFrame>, Error> frame) {
+  running_ = false;
+  if (!frame || !*frame) {
+    over_ = true;  // The decoder goes with its canvas and the bytes.
+    return;
+  }
+  decoder_ = std::move(decoder);
+  next_ = *std::move(frame);
+  // Last, as the widget may be painted at once.
+  if (std::exchange(waiting_, false)) {
+    paint_();
+  }
+}
+
+}  // namespace mimikit::detail

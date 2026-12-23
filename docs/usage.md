@@ -141,8 +141,8 @@ ui::ProgressBar({.value = done})
 
 ## Images
 
-`Image` shows a PNG, JPEG, GIF, WebP or SVG, told apart by their content, from a file or from memory. Of an animated GIF
-or WebP it shows the first frame:
+`Image` shows a PNG, JPEG, GIF, WebP or SVG, told apart by their content, from a file or from memory. It plays an animated
+GIF or WebP:
 
 ```cpp
 const ui::ImageSource photo = ui::ImageSource::File("/usr/share/backgrounds/a.jpg");
@@ -156,6 +156,10 @@ source, which reads and decodes again. SVG text, `<image>` and `<pattern>` are n
 Decoding happens on a worker, when the image is first painted, at the size it is shown at. Give an image a `size`, so
 that nothing around it moves when it arrives, and so that only those in view are decoded. If it cannot be decoded, the
 `alt` text is shown in its place; the app is not told of an error.
+
+An animation plays on its own, as often as the file says, and then stays on its last frame. It moves only while it is
+seen: scrolled out of view or in a hidden window it costs nothing, and goes on from where it was. There is no way to
+pause one. An `Icon` shows its first frame.
 
 `Icon` is a small square in the color of the text, made from the shape of an image: only its alpha counts, so any
 single-color icon works, in light and dark. An SVG is drawn to the exact pixels of the screen, so it is the format to

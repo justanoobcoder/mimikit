@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/pixel_size.hpp"
+#include "image/animation_player.hpp"
 #include "image/decoder.hpp"
 #include "image/image_state.hpp"
 #include "mimikit/signal.hpp"
@@ -76,6 +77,12 @@ class SourceWidget : public Widget {
       bitmap_ = std::move(answer.bitmap);
     }
     ticket_ = std::move(answer.ticket);
+  }
+
+  // Shows `bitmap` from now on, and waits for none of the source.
+  void Take(std::shared_ptr<const Bitmap> bitmap) {
+    bitmap_ = std::move(bitmap);
+    ticket_.reset();
   }
 
   // The source is about to be replaced.
@@ -165,7 +172,10 @@ class ImageWidget final : public SourceWidget {
     return area;
   }
 
-  void OnOtherSource() override { asked_.reset(); }
+  void OnOtherSource() override {
+    asked_.reset();
+    player_.reset();
+  }
 
   void OnState(const detail::ImageState* state) override {
     const std::optional<PixelSize> natural =
@@ -204,7 +214,33 @@ class ImageWidget final : public SourceWidget {
       wake_ = changed_at_ + kSettle;
       RequestPaintAt(wake_);
     }
-    Request(state, {.size = asked_, .cover = fit_ != Fit::kContain});
+    const DecodeRequest request{.size = asked_, .cover = fit_ != Fit::kContain};
+    if (!Play(state, request, painter)) {
+      Request(state, request);
+    }
+  }
+
+  // Takes the frame of an animated image that is shown now. Returns false while there is none, so
+  // that the still image is to be shown.
+  bool Play(const detail::ImageState& state, const DecodeRequest& request, const Painter& painter) {
+    const detail::UntrackedScope untracked;
+    if (!player_) {
+      if (!state.animated()) {
+        return false;
+      }
+      player_ =
+        std::make_shared<detail::AnimationPlayer>(state.input(), [this] { RequestPaint(); });
+    }
+    detail::AnimationPlayer::Step step = player_->Advance(
+      painter.now(), request, [this](std::unique_ptr<detail::Job> job) { RunJob(std::move(job)); });
+    if (step.wake) {
+      RequestPaintAt(*step.wake);
+    }
+    if (!step.bitmap) {
+      return false;
+    }
+    Take(std::move(step.bitmap));
+    return true;
   }
 
   // Where the picture goes, which for Cover reaches past the bounds.
@@ -248,6 +284,8 @@ class ImageWidget final : public SourceWidget {
   std::chrono::steady_clock::time_point wake_{};      // Of the latest RequestPaintAt.
   std::optional<PreparedText> prepared_;              // Of alt_.
   std::optional<TextLayout> layout_;
+  // Of an animated source, from when it is first painted.
+  std::shared_ptr<detail::AnimationPlayer> player_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> alt_effect_;
 };

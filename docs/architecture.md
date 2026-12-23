@@ -416,6 +416,8 @@ starts when the value changes, told by an effect and `Widget::Now`, not at the n
 painted meanwhile is simply at its target later, and a change back in the middle starts from where it is. The first
 paint of a widget shows it at its target.
 
+An animated image waits for the time of its next frame in the same way, see [Animations](#animations).
+
 A `ProgressBar` without a value never ends: it asks for the next frame whenever it is painted, and takes the place of
 its moving part from the time of the frame. Out of view it is not painted, so it costs nothing.
 
@@ -562,7 +564,21 @@ the passes, turns durations of 10 ms or less into 100 ms as browsers do, and red
 GIF repeats its loop count of times after the first one, a WebP plays its count; 0 is for ever. An error in a frame ends
 the animation. `DecodedImage::animated` says whether there is more than one frame to show.
 
-The widgets do not play animations yet: they show the first frame.
+`ImageState` keeps whether its image is animated. Each `Image` of such a source then has an `AnimationPlayer`
+(`src/image/animation_player.hpp`) of its own, which knows no widget: it is given the time, the request and a way to run
+a job, and returns the frame to show and when to ask again. It holds that frame and the next one. The decoder moves into
+a job and back, so there is at most one job for a player and no lock; the first job reads the file and makes the
+decoder. A job holds its player weakly, and does nothing once that is gone.
+
+- The player only acts when the widget is painted. A frame that is due takes the place of the one before, one at a
+  time, and a job for the one after it starts, in the size asked for now. It counts from when it was due, or from now if
+  it is later than its whole duration, so an animation that was not seen goes on from where it was.
+- While the frame is not due, a timer is set with `RequestPaintAt`. One that is due but not decoded leaves the old one;
+  only then does the job's end ask for a paint. So an animation that is scrolled out of view or in a hidden window
+  starts no jobs, timers or frames.
+- Until the first frame is there, the widget shows the still image of the `ImageState`; after that it asks it for no
+  bitmap, and lets go of the still one. At the end of the animation, or at an error, the last frame stays and the decoder
+  is freed. An error is not one of the source, which is not `failed`.
 
 The input is untrusted. The size in the header is checked against the [limits](known-issues.md#images) before anything
 is allocated for the pixels, a warning of libjpeg is an error, as that is all a truncated file gets, and
@@ -612,8 +628,9 @@ ever. `Paint` asks untracked.
 - An `Image` without a size is 0 x 0 until its source knows its own, but must be painted to learn it. So culling goes by
   `Widget::DrawnArea`, which is the bounds, and a pixel of them for such an image. Its first job only reads the size,
   without decoding, and the layout then says which images are in view and how large.
+- An `Image` of an animated source [plays it](#animations), with the size it would ask the source for.
 - `Icon` asks for a mask of the physical pixels that its square covers, at once, as that only changes with the scale.
-  The mask is placed on whole pixels in the middle of the square.
+  The mask is placed on whole pixels in the middle of the square. It plays nothing.
 
 ## Input methods
 

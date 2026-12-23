@@ -117,7 +117,11 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
 
 - **No icon themes.** An app brings its own icons; those of the desktop cannot be asked for by name.
 - **Only PNG, JPEG, GIF, WebP and SVG.** No AVIF or other formats.
-- **No animation yet.** An animated GIF or WebP shows its first frame, although `src/image` can decode all its frames.
+- **An animation cannot be paused**, and the desktop's setting for fewer animations is not read.
+- **Each `Image` plays its animation for itself**: a source that is shown twice is decoded twice, and the two may not be
+  in step. A row of a `ListView` that comes back starts again.
+- **Each frame of an animation repaints its whole window**, and uploads the frame as a new texture.
+- **A frame of an ended animation is stretched** when the `Image` is resized, as nothing is decoded any more.
 - **No APNG.** An animated PNG shows its still image; its frames would need a patched libpng and `setjmp`.
 - **A GIF or WebP with a canvas of more than 4096 x 4096 pixels is not animated**, only its first frame is decoded.
 - **Some broken GIFs that other viewers show are refused**: an image whose data has fewer pixels than its size, and a

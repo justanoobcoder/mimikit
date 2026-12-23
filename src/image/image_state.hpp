@@ -43,6 +43,14 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
     return failed_;
   }
 
+  // Whether it is to be played by an AnimationPlayer, see DecodedImage::animated. False until
+  // something has been decoded.
+  bool animated() const {
+    changes_.get();
+    return animated_;
+  }
+  const Input& input() const { return input_; }
+
   // Says that somebody wants an image that is being decoded, and then holds that image.
   struct Ticket {
     std::shared_ptr<const Bitmap> bitmap{};
@@ -120,11 +128,16 @@ class ImageState : public std::enable_shared_from_this<ImageState> {
   Input input_;
   std::optional<PixelSize> natural_;
   bool scalable_ = false;
+  bool animated_ = false;
   bool failed_ = false;
   std::vector<Cached> cached_;
   std::vector<Pending> pending_;  // Those with a job that is not finished.
   Signal<int> changes_{0};
 };
+
+// Returns the bytes of `input`, reading the file if it is one. Waits for the disk, so for a worker.
+std::expected<std::shared_ptr<const std::vector<std::byte>>, Error> ReadInput(
+  const ImageState::Input& input);
 
 }  // namespace mimikit::detail
 

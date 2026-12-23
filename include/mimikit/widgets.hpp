@@ -267,6 +267,11 @@ struct ImageOptions {
 // `source` gives another image, the old one goes at once. An empty one shows nothing. In a Row that
 // is short of room, it shrinks down to nothing.
 //
+// An animated GIF or WebP plays on its own, as often as the file says, and then stays on its last
+// frame; if a frame cannot be decoded, on the one before. It only moves while it is painted: out of
+// view or in a hidden window it costs nothing, and goes on from where it was. Each Image plays for
+// itself, also of one source.
+//
 // Keep the ImageSource: each one is decoded for itself, so a function that makes a new one does so
 // every time it is called.
 //
@@ -284,7 +289,8 @@ struct IconOptions {
 // A square that shows the shape of an image in one color: only its alpha counts, so the colors in
 // the file do not matter. It is decoded to the exact physical pixels, which keeps an SVG sharp. An
 // image that is not square is centred. `source` is as for an Image; while it is decoded, and if
-// that fails, the square is empty. It does not shrink.
+// that fails, the square is empty. It does not shrink, and of an animation it shows the first
+// frame.
 //
 //   const ui::ImageSource plus = ui::ImageSource::Bytes(
 //     R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">

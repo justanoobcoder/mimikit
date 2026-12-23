@@ -23,12 +23,8 @@ class ImageState::DecodeJob final : public Job {
     if (ticket_.expired()) {
       return;
     }
-    if (const auto* data = std::get_if<1>(&input_)) {
-      decoded_ = DecodeImage(**data, request_);
-      return;
-    }
-    const auto data = ReadImageFile(*std::get_if<0>(&input_));
-    decoded_ = data ? DecodeImage(*data, request_) : std::unexpected(data.error());
+    const auto data = ReadInput(input_);
+    decoded_ = data ? DecodeImage(**data, request_) : std::unexpected(data.error());
   }
 
   void Finish() override {
@@ -106,6 +102,7 @@ void ImageState::Complete(bool mask, const std::weak_ptr<Ticket>& ticket,
   if (decoded) {
     natural_ = decoded->natural_size;
     scalable_ = decoded->scalable;
+    animated_ = decoded->animated;
     // Not a color image that nobody waits for any more: it may be there again for somebody else.
     if (decoded->bitmap && (mask || wanted)) {
       Remember(decoded->bitmap, mask);
@@ -128,6 +125,18 @@ void ImageState::Remember(const std::shared_ptr<const Bitmap>& bitmap, bool mask
   });
   cached_.push_back(
     {.bitmap = bitmap, .kept = mask ? bitmap : nullptr, .size = size, .mask = mask});
+}
+
+std::expected<std::shared_ptr<const std::vector<std::byte>>, Error> ReadInput(
+  const ImageState::Input& input) {
+  if (const auto* data = std::get_if<1>(&input)) {
+    return *data;
+  }
+  auto data = ReadImageFile(*std::get_if<0>(&input));
+  if (!data) {
+    return std::unexpected(std::move(data).error());
+  }
+  return std::make_shared<const std::vector<std::byte>>(*std::move(data));
 }
 
 }  // namespace detail

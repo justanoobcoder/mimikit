@@ -37,6 +37,10 @@ class RenderThread {
   // Finishes the queued work, then destroys the renderer. All targets must have been removed.
   ~RenderThread();
 
+  // Calls `on_warning` on the render thread with each warning of the renderer, after the frame that
+  // caused it.
+  void WatchWarnings(ErrorCallback on_warning);
+
   // Creates a drawing surface. `on_error` runs on the render thread, once per failure to create the
   // target or draw a frame.
   TargetId AddTarget(const NativeSurface& surface, ErrorCallback on_error);
@@ -64,6 +68,7 @@ class RenderThread {
   // Used only by the render thread.
   std::expected<std::unique_ptr<Renderer>, Error> renderer_;
   std::unordered_map<TargetId, Target> targets_;
+  ErrorCallback on_warning_;  // Null until `WatchWarnings`.
 
   std::mutex mutex_;
   std::condition_variable wake_;

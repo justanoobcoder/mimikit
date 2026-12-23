@@ -184,6 +184,7 @@ struct DrawLog {
   std::vector<Color> backgrounds;
   std::vector<std::thread::id> threads;
   bool fail = false;
+  std::vector<Error> warnings;  // Of the next frame. Set before it is submitted.
   EventLog events;
 };
 
@@ -222,6 +223,7 @@ class FakeRenderer final : public Renderer {
     return std::make_unique<FakeTarget>(log_);
   }
   std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
+  std::vector<Error> TakeWarnings() override { return std::exchange(log_->warnings, {}); }
 
  private:
   DrawLog* log_;

@@ -54,6 +54,10 @@ class Renderer {
 
   // Draws `frame` without a window and waits for the result. For tests; slow.
   virtual std::expected<Snapshot, Error> DrawToImage(const Frame& frame) = 0;
+
+  // Returns what was left out of the frames drawn since the last call, such as the glyphs of a
+  // broken font. The same message comes only once in the life of the renderer.
+  virtual std::vector<Error> TakeWarnings() = 0;
 };
 
 }  // namespace mimikit

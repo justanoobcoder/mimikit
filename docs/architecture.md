@@ -77,6 +77,7 @@ of `Spawn`, which runs on a worker:
 | The builder of a window | `OpenWindow`, untracked, before it creates the window |
 | A task given to `Post`, the `done` of `Spawn` | `Platform::Run` |
 | `on_error` | Wherever the error is found: `OpenWindow`, a callback of a window, `Run` |
+| `on_warning` | `Platform::Run`, in a task that the render thread posted |
 | Effects and the functions of props | The end of the batch that changed what they read, or the call that made them |
 
 Window callbacks that reach code of the app run in a `Batch`, which the `Root` or `Report` opens;
@@ -783,3 +784,8 @@ edit is never split.
 Everything that can fail returns `std::expected<T, Error>`. Failures on the render thread, such as a renderer that
 cannot start, reach the window's `on_error` on the UI thread. `Platform::Run` returns an error when the connection to
 the compositor is lost.
+
+A glyph or picture that the renderer leaves out fails nothing. It adds a message to the `Warnings` of its `Device`, which
+keeps each one only the first time, as most causes come back in every frame. The render thread takes the new ones after
+each frame and posts them to `AppOptions::on_warning`. Each different message is remembered for the life of the
+renderer.

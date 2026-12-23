@@ -59,8 +59,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   before anything is thrown out, even if most of it is no longer drawn. Evicting by age would need free space inside
   an image, which the shelf packer does not track.
 - **A staging buffer keeps the size of the largest upload** of its frame slot. Textures of pictures do not use it.
-- **Glyphs left out are not reported**, neither for a broken font nor for a full atlas: there is no logging yet. The
-  counts are in `GetAtlasStats`.
 - **Bitmap glyphs larger than their largest strike** are scaled up without smoothing, so very large emoji look blocky.
 - **A font file truncated or rewritten in place while mapped crashes the process** with `SIGBUS`, or shows garbage.
   Package managers replace files instead, which is safe. Copying every font into memory would cost tens of megabytes for
@@ -125,8 +123,6 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   `~App` waits for those that run, so such files can hold up other jobs and the end of the app.
 - **A bitmap wider or higher than the GPU's largest image is not drawn**: that is at least 4096 pixels, and 16384 on
   most desktop GPUs, and bitmaps go to 16384. Halving it for the upload would show it.
-- **A picture left out is not reported**, one too large for the GPU or one for which memory ran out. The count is in
-  `GetTextureStats`.
 - **The texture of a picture that is gone stays until a window draws again**, and so does the staging buffer of an
   upload, which is as large as the picture: an app that goes idle right after keeps both.
 - **A mask stays in the glyph atlas after its bitmap is gone**, until the coverage image is replaced, as glyphs do. Each

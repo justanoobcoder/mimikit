@@ -18,6 +18,11 @@ RenderThread::~RenderThread() {
   thread_.join();
 }
 
+void RenderThread::WatchWarnings(ErrorCallback on_warning) {
+  Enqueue(
+    [this, on_warning = std::move(on_warning)] mutable { on_warning_ = std::move(on_warning); });
+}
+
 RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
                                                ErrorCallback on_error) {
   const TargetId id = next_id_++;
@@ -69,6 +74,11 @@ void RenderThread::Submit(TargetId id, Frame frame,
     }
     if (const auto drawn = it->second.target->Draw(frame, std::move(before_present)); !drawn) {
       it->second.on_error(drawn.error());
+    }
+    if (on_warning_) {
+      for (const Error& warning : (*renderer_)->TakeWarnings()) {
+        on_warning_(warning);
+      }
     }
   });
 }

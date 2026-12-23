@@ -1,6 +1,7 @@
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 #include <utility>
+#include <vector>
 
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
@@ -40,6 +41,8 @@ class VulkanRenderer final : public Renderer {
     }
     return DrawOffscreen(*device_, offscreen_, pipelines_, frame);
   }
+
+  std::vector<Error> TakeWarnings() override { return device_->warnings().Take(); }
 
   AtlasStats atlas_stats() const { return atlas_->stats(); }
   TextureStats texture_stats() const { return textures_->stats(); }

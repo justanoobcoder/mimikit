@@ -12,6 +12,7 @@
 #include "renderer/vulkan/deletion_queue.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/instance.hpp"
+#include "renderer/vulkan/warnings.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
@@ -41,6 +42,7 @@ class Device {
   uint32_t max_image_size() const { return max_image_size_; }
   uint64_t last_submitted() const { return last_submitted_; }
   DeletionQueue& deletion_queue() { return deletion_queue_; }
+  Warnings& warnings() { return warnings_; }
 
   // Fails if an image of this size cannot exist.
   std::expected<void, Error> CheckImageSize(PixelSize size) const;
@@ -81,6 +83,7 @@ class Device {
   UniqueSemaphore timeline_;
   uint64_t last_submitted_ = 0;
   DeletionQueue deletion_queue_;
+  Warnings warnings_;
 };
 
 }  // namespace mimikit

@@ -54,6 +54,11 @@ struct Fixture {
       std::move(fake_platform), std::move(thread), std::move(fonts),
       AppOptions{.id = "dev.mimikit.test",
                  .on_error = [this](const Error& error) { errors.push_back(error.message); },
+                 .on_warning =
+                   [this](const Error& warning) {
+                     warnings.push_back(warning.message);
+                     warned_on = std::this_thread::get_id();
+                   },
                  .color_scheme = std::move(scheme)});
   }
 
@@ -96,6 +101,8 @@ struct Fixture {
 
   DrawLog log;
   std::vector<std::string> errors;
+  std::vector<std::string> warnings;
+  std::thread::id warned_on;
   FakePlatform* platform = nullptr;
   RenderThread* render_thread = nullptr;
   std::unique_ptr<AppCore> app;
@@ -115,6 +122,19 @@ TEST_CASE("a window gets the app's id and its own title, and its content is draw
   CHECK(f.platform->windows().front().title == "test");
   f.Show(0);
   CHECK(f.Frames() == 1);
+  CHECK(f.errors.empty());
+}
+
+TEST_CASE("a warning of the renderer reaches the app on the UI thread, and is no failure") {
+  Fixture f;
+  f.Open();
+  f.log.warnings = {{"no glyph"}, {"no picture"}};
+  f.Show(0);
+  CHECK(f.Frames() == 1);
+  CHECK(f.warnings.empty());
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.warnings == std::vector<std::string>{"no glyph", "no picture"});
+  CHECK(f.warned_on == std::this_thread::get_id());
   CHECK(f.errors.empty());
 }
 

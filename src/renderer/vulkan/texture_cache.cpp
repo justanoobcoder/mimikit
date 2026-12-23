@@ -31,6 +31,7 @@ VkDescriptorSet TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) 
   auto entry = Create(bitmap);
   if (!entry) {
     ++stats_.failures;
+    device_->warnings().Add({"a picture is left out: " + entry.error().message});
     return VK_NULL_HANDLE;
   }
   VkDescriptorSet set = entry->texture.descriptor.set;
@@ -39,47 +40,52 @@ VkDescriptorSet TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) 
   return set;
 }
 
-std::optional<TextureCache::Entry> TextureCache::Create(
+std::expected<TextureCache::Entry, Error> TextureCache::Create(
   const std::shared_ptr<const Bitmap>& bitmap) {
-  const auto [width, height] = bitmap->size();
-  if (width > device_->max_image_size() || height > device_->max_image_size() || !CreateLayout()) {
-    return std::nullopt;
+  if (auto fits = device_->CheckImageSize(bitmap->size()); !fits) {
+    return std::unexpected(std::move(fits).error());
   }
-  Entry entry{.bitmap = bitmap, .extent = {width, height}};
+  if (auto created = CreateLayout(); !created) {
+    return std::unexpected(std::move(created).error());
+  }
+  Entry entry{.bitmap = bitmap, .extent = {bitmap->size().width, bitmap->size().height}};
   const bool mask = bitmap->format() == BitmapFormat::kMask;
   const VkFormat format = mask ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
   auto image = GpuImage::Create(device_->allocator(), format, entry.extent,
                                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
   if (!image) {
-    return std::nullopt;
+    return std::unexpected(std::move(image).error());
   }
   entry.texture.image = std::move(*image);
   auto view = CreateColorView(device_->handle(), entry.texture.image.handle(), format,
                               mask ? kCoverageComponents : VkComponentMapping{});
   if (!view) {
-    return std::nullopt;
+    return std::unexpected(std::move(view).error());
   }
   entry.texture.view = std::move(*view);
   auto descriptor = CreateImageSet(device_->handle(), VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                    set_layout_.get(), entry.texture.view.get());
   if (!descriptor) {
-    return std::nullopt;
+    return std::unexpected(std::move(descriptor).error());
   }
   entry.texture.descriptor = std::move(*descriptor);
   // A buffer for this upload alone: one that is kept would stay as large as the largest picture.
   auto staging = GpuBuffer::Create(device_->allocator(), bitmap->pixels().size(),
                                    VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT);
-  if (!staging || !staging->Write(std::as_bytes(bitmap->pixels()))) {
-    return std::nullopt;
+  if (!staging) {
+    return std::unexpected(std::move(staging).error());
+  }
+  if (auto written = staging->Write(std::as_bytes(bitmap->pixels())); !written) {
+    return std::unexpected(std::move(written).error());
   }
   entry.staging = std::move(*staging);
   return entry;
 }
 
-bool TextureCache::CreateLayout() {
+std::expected<void, Error> TextureCache::CreateLayout() {
   if (set_layout_.get() != VK_NULL_HANDLE) {
-    return true;
+    return {};
   }
   const VkSamplerCreateInfo info{
     .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -92,16 +98,16 @@ bool TextureCache::CreateLayout() {
   auto sampler =
     CreateHandle<UniqueSampler>(vkCreateSampler, device_->handle(), info, "vkCreateSampler");
   if (!sampler) {
-    return false;
+    return std::unexpected(std::move(sampler).error());
   }
   auto layout = CreateImageSetLayout(device_->handle(), VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
                                      sampler->get());
   if (!layout) {
-    return false;
+    return std::unexpected(std::move(layout).error());
   }
   sampler_ = std::move(*sampler);
   set_layout_ = std::move(*layout);
-  return true;
+  return {};
 }
 
 void TextureCache::RecordUploads(VkCommandBuffer commands) {

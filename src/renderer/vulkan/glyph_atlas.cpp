@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <span>
+#include <string>
 #include <utility>
 
 #include "renderer/vulkan/check.hpp"
@@ -61,6 +62,9 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Find(
   // A broken font can put a glyph too far from its origin for the entry's fields.
   if (!bitmap || !std::in_range<int16_t>(bitmap->left) || !std::in_range<int16_t>(bitmap->top)) {
     ++stats_.failures;
+    device_->warnings().Add(
+      bitmap ? Error{"font '" + face->options().name + "': a glyph is too far from its origin"}
+             : std::move(bitmap).error());
     glyphs_.emplace(key, std::nullopt);
     return Found{};
   }
@@ -111,6 +115,7 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
       if (emptied_[kind]) {
         // This frame alone needs more than the largest image.
         ++stats_.dropped;
+        device_->warnings().Add({"a frame needs more glyphs than the atlas holds"});
         return Found{};
       }
       emptied_[kind] = true;

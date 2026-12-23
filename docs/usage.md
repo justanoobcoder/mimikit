@@ -396,3 +396,6 @@ signal.
 `App::Create` returns `std::expected<App, Error>`. What goes wrong later, such as a GPU driver that cannot start or a
 lost connection, is told to `AppOptions::on_error`, which prints to stderr by default, and makes `Run` return
 `EXIT_FAILURE`. A window that cannot be drawn is closed. mimikit uses no exceptions.
+
+What is only missing from a window, such as the glyphs of a broken font or a picture too large for the GPU, is told to
+`AppOptions::on_warning`, each message once. It prints to stderr by default and does not change what `Run` returns.

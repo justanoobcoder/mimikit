@@ -2,13 +2,14 @@
 #define MIMIKIT_RENDERER_VULKAN_TEXTURE_CACHE_HPP_
 
 #include <cstdint>
+#include <expected>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <vector>
 
 #include <vulkan/vulkan.h>
 
+#include "mimikit/error.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
@@ -61,9 +62,9 @@ class TextureCache {
     GpuBuffer staging{};  // The pixels, until their copy was submitted.
   };
 
-  std::optional<Entry> Create(const std::shared_ptr<const Bitmap>& bitmap);
+  std::expected<Entry, Error> Create(const std::shared_ptr<const Bitmap>& bitmap);
   // Makes the sampler and the set layout, if they are not there.
-  bool CreateLayout();
+  std::expected<void, Error> CreateLayout();
 
   Device* device_;
   UniqueSampler sampler_;  // Built into the layout, so it goes after it.

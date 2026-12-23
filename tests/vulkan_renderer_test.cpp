@@ -448,6 +448,8 @@ TEST_CASE("a frame that needs more than the atlas draws what fits") {
   CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
   CHECK(GetAtlasStats(*renderer.get()).dropped > 0);
   CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
+  // Once, for many glyphs in two frames.
+  CHECK(renderer.get()->TakeWarnings().size() == 1);
 }
 
 TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
@@ -462,6 +464,11 @@ TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
     CHECK(FindInk(renderer.Draw(frame)).count > 250);
     CHECK(GetAtlasStats(*renderer.get()).failures == 2);
   }
+  const std::vector<Error> warnings = renderer.get()->TakeWarnings();
+  REQUIRE(warnings.size() == 2);
+  CHECK(warnings[0].message.starts_with("font 'garbage': cannot open"));
+  CHECK(warnings[1].message.ends_with("the glyph is too large"));
+  CHECK(renderer.get()->TakeWarnings().empty());
 }
 
 // Whether the pixels of `clipped` are those of `whole` inside the given edges, and clear outside.
@@ -962,6 +969,8 @@ TEST_CASE("a picture too large for the device is left out") {
     CheckPixel(image, 1, 9, kGreenPixel);
     CHECK(GetTextureStats(*renderer.get()).failures == i);
     CHECK(GetTextureStats(*renderer.get()).textures == 0);
+    // Only the first time.
+    CHECK(renderer.get()->TakeWarnings().size() == (i == 1 ? 1 : 0));
   }
   CheckPixel(renderer.Draw(TextFrame({Picture{.bitmap = Solid({0, 0}, {}), .rect = {0, 0, 4, 4}}})),
              1, 1, {0, 0, 0, 0});

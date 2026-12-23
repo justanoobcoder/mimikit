@@ -102,6 +102,10 @@ struct AppOptions {
   // Told what goes wrong once the App exists, on the UI thread. Without it, errors are printed to
   // stderr. Either way, Run then returns EXIT_FAILURE.
   std::function<void(const Error&)> on_error{};
+  // Told what is missing from a window that is otherwise drawn, such as the glyphs of a broken font
+  // or a picture too large for the GPU, on the UI thread. The same message comes only once. Without
+  // it, warnings are printed to stderr. They do not change what Run returns.
+  std::function<void(const Error&)> on_warning{};
   // Of all windows. A signal, computed or function is followed.
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
   // Of the text fields of all windows.

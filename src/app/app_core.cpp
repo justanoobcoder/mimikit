@@ -24,6 +24,13 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
   if (!options_.on_error) {
     options_.on_error = [](const Error& error) { std::cerr << error.message << '\n'; };
   }
+  if (!options_.on_warning) {
+    options_.on_warning = [](const Error& warning) {
+      std::cerr << "warning: " << warning.message << '\n';
+    };
+  }
+  render_thread_->WatchWarnings(
+    [this](const Error& warning) { Post([this, warning] { options_.on_warning(warning); }); });
   theme_effect_.emplace([this] {
     const Theme& chosen = dark_.get() ? kDarkTheme : kLightTheme;
     for (auto& [id, window] : windows_) {

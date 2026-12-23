@@ -197,8 +197,9 @@ class Widget {
   // moves something in, or else the parent gets it.
   virtual bool OnHandle(const Widget& /*handle*/, const HandleEvent& /*event*/) { return false; }
   // Whether the views around this widget scroll while the pointer is held at their top or bottom
-  // edge, until they show the end of this widget there: something in it is dragged. The Root asks
-  // in Paint, during a press on this widget or one below it.
+  // edge, or for scrolls_only_past_edges also at a side, until they show the end of this widget
+  // there: something in it is dragged. The Root asks in Paint, during a press on this widget or one
+  // below it.
   virtual bool scrolls_at_edges() const { return false; }
   // For such a widget, whether the views scroll only while the pointer is past their edge, faster
   // the further, rather than near it too: for a selection, whose drag goes along the lines at the

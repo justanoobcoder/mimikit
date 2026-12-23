@@ -21,6 +21,8 @@ constexpr std::chrono::duration<float> kMaxDragStep{0.1F};
 constexpr float kPastEdgeSpeed = 60;
 constexpr float kPastEdgeSpeedPerPixel = 15;
 constexpr float kMaxPastEdgeSpeed = 2000;
+// See PastEdge.
+constexpr float kPastWindowEdge = 16;
 
 }  // namespace
 
@@ -73,6 +75,12 @@ std::optional<float> KeyDistance(Key key, float height) {
     default:
       return std::nullopt;
   }
+}
+
+float PastEdge(float pointer, float edge, float window_edge) {
+  const float past = pointer - edge;
+  const bool at_window_edge = edge > window_edge - 1 && pointer > window_edge - 1;
+  return at_window_edge ? std::max(past, kPastWindowEdge) : past;
 }
 
 float PastEdgeSpeed(float past) {

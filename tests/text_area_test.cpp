@@ -536,6 +536,21 @@ TEST_CASE("The pointer places the caret and selects, also across lines") {
   CHECK(area.cursor() == text.size());
 }
 
+TEST_CASE("A drag at the edge of the window scrolls an area that ends there") {
+  // As the pointer cannot leave a window that fills the screen.
+  TestWindow window(
+    TextArea({.value = Signal<std::string>(Numbers(40)), .scrollbar = ScrollbarMode::kHidden}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 20, 50);
+  Send(window, PointerAction::kMove, 20, 99.5F);
+  window.Paint();
+  const size_t cursor = window.host.text_input->selection().cursor;
+  window.host.now += milliseconds(100);
+  window.Paint();
+  CHECK(window.host.text_input->selection().cursor > cursor);
+}
+
 TEST_CASE("A drag past the top or bottom scrolls on by time, until the end or the release") {
   AreaWindow area({.value = Signal<std::string>(Numbers(40)), .rows = 4});
   area.Focus();

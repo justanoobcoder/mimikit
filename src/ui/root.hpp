@@ -76,6 +76,10 @@ class Root final : public AccessibleSource {
   void InvalidateAt(std::chrono::steady_clock::time_point when) { host_.InvalidateAt(when); }
   std::chrono::steady_clock::time_point Now() const { return host_.Now(); }
   Shaper& shaper() { return shaper_; }
+  // The size of the last Paint.
+  Size window_size() const {
+    return {.width = content_->bounds().width, .height = content_->bounds().height};
+  }
   // For the widgets: see Widget. `widget` is the one that calls.
   void TextInputChanged(const Widget& widget, TextChangeCause cause);
   // For the widgets: see Widget::TakeFocus.
@@ -172,6 +176,14 @@ class Root final : public AccessibleSource {
   // Scrolls the views that glide to where they are by now.
   void AdvanceGlides();
   void StopGlides() { glides_ = {}; }
+  // A view to scroll because something is dragged to an edge of it.
+  struct EdgeScroll {
+    Widget* view = nullptr;
+    float speed = 0;   // In pixels per second.
+    float hidden = 0;  // How far there is to go. Less than 0 to scroll back.
+  };
+  // Returns the innermost view around `dragged` that scrolls along `axis` now, if any.
+  std::optional<EdgeScroll> FindEdgeScroll(const Widget& dragged, Axis axis) const;
   // Scrolls the innermost view that can, while something is dragged to an edge of it: see
   // Widget::scrolls_at_edges.
   void ScrollAtEdge();

@@ -296,6 +296,7 @@ class SelectableText final : public TextBase<MenuOwner> {
       const CaretMotion by_word = left ? CaretMotion::kPreviousWord : CaretMotion::kNextWord;
       editor_.Move(held.control ? by_word : by_letter, true);
       OfferSelection();
+      RevealFocus();
       RequestPaint();
       return true;
     }

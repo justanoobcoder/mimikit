@@ -585,8 +585,11 @@ class TextAreaWidget : public TextEditBase {
     if (!dragging()) {
       return 0;
     }
-    const float above = bounds().y - drag_point_.y;
-    const float below = drag_point_.y - (bounds().y + bounds().height);
+    // In the window, for its edges.
+    const float pointer = ToWindow(drag_point_).y;
+    const Rect box = PlaceInWindow(bounds());
+    const float above = PastEdge(-pointer, -box.y, 0);
+    const float below = PastEdge(pointer, box.y + box.height, FindRoot()->window_size().height);
     const float past = std::max(above, below);
     if (past <= 0 || (above > 0 ? offset_ <= 0 : offset_ >= MaxOffset())) {
       return 0;

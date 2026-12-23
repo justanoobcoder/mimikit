@@ -41,6 +41,12 @@ std::optional<float> KeyDistance(Key key, float height);
 float DragStep(std::optional<std::chrono::steady_clock::time_point>& last,
                std::chrono::steady_clock::time_point now);
 
+// Returns how far `pointer`, which drags a selection, is past the end of a view at `edge`, both
+// along one axis and growing outwards: more than 0 outside. Where the window that ends at
+// `window_edge` is at the edge of the screen, the pointer cannot leave it, so the last pixel of the
+// window counts as well past a view that ends there too.
+float PastEdge(float pointer, float edge, float window_edge);
+
 // Returns how fast a selection that is dragged `past` pixels beyond the edge of a view scrolls it,
 // in pixels per second: faster the further.
 float PastEdgeSpeed(float past);

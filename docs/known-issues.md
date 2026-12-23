@@ -38,8 +38,6 @@ In no order.
 - **Fonts that are installed while the app runs are not noticed.** PCF, BDF, Type 1 and WOFF fonts are not used.
 - **A font file that is overwritten in place crashes the app** (`SIGBUS`), as it is mapped. Package managers replace
   files instead, which is safe.
-- **Selecting does not scroll a view that ends at the edge of the screen**, in a `TextArea` or around selectable text,
-  as the pointer cannot be dragged past it. The wheel still scrolls during the drag.
 
 ## Selectable text
 
@@ -49,8 +47,6 @@ In no order.
 - **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
 - **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click
   does not activate it, and a right press opens the menu of the text in place of that of the row.
-- **A drag does not scroll a `horizontal` `Scroll` sideways**, only up and down.
-- **Shift with Left or Right does not scroll the end that it moves into view.**
 
 ## Input methods
 

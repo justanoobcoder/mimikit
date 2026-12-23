@@ -495,6 +495,70 @@ TEST_CASE("a drag held past the edge of a Scroll scrolls it and selects on") {
   CHECK(window.host.wakeups.empty());
 }
 
+TEST_CASE("a drag at the edge of the window scrolls a view that ends there") {
+  // As the pointer cannot leave a window that fills the screen.
+  Scrolled scrolled;
+  Press(*scrolled.window, 1, 95);
+  Send(*scrolled.window, PointerAction::kMove, 20, 99.5F);
+  scrolled.Run(3);
+  const float down = scrolled.view->scroll_offset().y;
+  CHECK(down > 0);
+  Send(*scrolled.window, PointerAction::kMove, 20, 0);
+  scrolled.Run(3);
+  CHECK(scrolled.view->scroll_offset().y < down);
+}
+
+// A window of 200 by 100 with a line that is far wider, and scrolls to the side.
+struct Wide {
+  Wide() {
+    std::unique_ptr<Widget> made =
+      Scroll(Text(std::string(100, 'm'), {.selectable = true}), {.horizontal = true}).Take();
+    view = made.get();
+    window.emplace(Element(std::move(made)));
+    window->root.OnFocusChange(true);
+    window->Paint();
+  }
+
+  Widget* view = nullptr;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("a drag past the side of a Scroll scrolls it there and back") {
+  Wide wide;
+  TestWindow& window = *wide.window;
+  const auto run = [&window] {
+    for (int i = 0; i < 100; ++i) {
+      window.host.now += std::chrono::milliseconds(50);
+      window.Paint();
+    }
+  };
+  Press(window, 1, 5);
+  Send(window, PointerAction::kMove, 300, 5);
+  run();
+  CHECK(wide.view->scroll_offset().x == doctest::Approx(Width(std::string(100, 'm')) - 200));
+  CHECK(wide.view->scroll_offset().y == 0);
+  const int invalidations = window.host.invalidations;
+  run();
+  CHECK(window.host.invalidations == invalidations);
+  Send(window, PointerAction::kMove, -300, 5);
+  run();
+  CHECK(wide.view->scroll_offset().x == 0);
+}
+
+TEST_CASE("Shift with an arrow scrolls to the end that it moves") {
+  Wide wide;
+  TestWindow& window = *wide.window;
+  Press(window, 1, 5);
+  Release(window, 1, 5);
+  for (int i = 0; i < 40; ++i) {
+    Down(window, Key::kRight, {.shift = true});
+  }
+  window.Paint();
+  const float cursor = Width(std::string(40, 'm')) - wide.view->scroll_offset().x;
+  CHECK(cursor > 0);
+  CHECK(cursor <= 201);
+}
+
 TEST_CASE("a press that rests at the edge of a Scroll does not scroll it") {
   Scrolled scrolled;
   Press(*scrolled.window, 1, 99);

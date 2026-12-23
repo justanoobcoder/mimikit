@@ -4,7 +4,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -83,8 +82,17 @@ class HandleWidget final : public OneChild<Pressable> {
     return used;
   }
 
+  // Without the focus it would get no Escape.
+  void OnFocusChange(bool focused, bool ring) override {
+    Pressable::OnFocusChange(focused, ring);
+    if (!focused && dragging_) {
+      End({.action = HandleAction::kCancel});
+    }
+  }
+
   void Paint(Painter& painter) override {
-    PaintBehind(painter);
+    // The pointer is on it for the whole drag, though not on its bounds().
+    PaintBehind(painter, dragging_ ? State::kPressed : look().state);
     Widget::Paint(painter);
   }
 
@@ -134,8 +142,7 @@ class ReorderableWidget final : public Widget {
       case HandleAction::kMove:
         if (drag_) {
           drag_->pointer = event.position;
-          FollowPointer(Now());
-          RequestPaint();
+          RequestPaint();  // Which follows it.
         }
         break;
       case HandleAction::kDrop:
@@ -160,6 +167,7 @@ class ReorderableWidget final : public Widget {
 
   void Paint(Painter& painter) override {
     const auto now = painter.now();
+    stepped_.reset();
     if (drag_) {
       FollowPointer(now);  // A Scroll around the list may have moved it.
     }
@@ -206,6 +214,7 @@ class ReorderableWidget final : public Widget {
   }
 
   void OnArrange(LayoutContext& context) override {
+    arranged_ = true;
     float top = 0;
     for (std::size_t i = 0; i < places_.size(); ++i) {
       Widget& row = *children()[i];
@@ -231,8 +240,8 @@ class ReorderableWidget final : public Widget {
     Transition y{kSlideTime};
     Transition lift{kSlideTime};  // 1 while it is dragged: over everything else, with a shadow.
     bool arranged = false;
-    // Where it was painted below the top of the list, before the order changed. Until it is
-    // arranged in the new one.
+    // Where it was painted below the top of the list, before the rows changed. Until it is
+    // arranged among the new ones.
     std::optional<float> from{};
 
     Point Offset(Transition::TimePoint now) const { return {.x = x.At(now), .y = y.At(now)}; }
@@ -272,15 +281,21 @@ class ReorderableWidget final : public Widget {
     }
     const detail::UntrackedScope untracked;
     Settle();  // The places that the drag is about are gone.
-    if (reordered) {
-      const auto now = Now();
-      for (std::size_t i = 0; i < old_count; ++i) {
-        Place& place = places_[i];
-        if (place.arranged && !place.from) {
-          place.from = children()[i]->bounds().y - bounds().y + place.y.At(now);
-        }
+    const auto now = Now();
+    if (const auto stepped = std::exchange(stepped_, std::nullopt); stepped && reordered) {
+      // Over the row that it passes.
+      places_[*stepped].lift.Jump(1);
+      places_[*stepped].lift.MoveTo(0, now);
+    }
+    // Where only some rows came or went, those at rest are at their new places at once.
+    for (std::size_t i = 0; i < old_count; ++i) {
+      Place& place = places_[i];
+      const float offset = place.y.At(now);
+      if (place.arranged && !place.from && (reordered || offset != 0)) {
+        place.from = children()[i]->bounds().y - bounds().y + offset;
       }
     }
+    arranged_ = false;
     std::vector<Place> places;
     places.reserve(from.size());
     for (const std::size_t old : from) {
@@ -303,6 +318,9 @@ class ReorderableWidget final : public Widget {
   }
 
   void Lift(std::size_t row, Point pointer) {
+    if (!arranged_) {
+      return;  // It is not known yet where the rows are.
+    }
     const auto now = Now();
     const Rect& bounds = children()[row]->bounds();
     const Point offset = places_[row].Offset(now);  // It may still be on its way from a drop.
@@ -377,10 +395,7 @@ class ReorderableWidget final : public Widget {
     if (drag_ || (up ? row == 0 : row + 1 == places_.size())) {
       return;
     }
-    // Over the row that it passes.
-    places_[row].lift.Jump(1);
-    places_[row].lift.MoveTo(0, Now());
-    RequestPaint();
+    stepped_ = row;
     Move(row, up ? row - 1 : row + 1);
   }
 
@@ -397,8 +412,13 @@ class ReorderableWidget final : public Widget {
         row = i - 1;
       }
       y += children()[row]->bounds().height;
-      painter.DrawSeparator({.x = bounds().x, .y = y + (options_.gap / 2)}, bounds().width,
-                            painter.theme().border);
+      const Rect line{.x = bounds().x,
+                      .y = y + (options_.gap / 2),
+                      .width = bounds().width,
+                      .height = style::kSeparatorWidth};
+      if (painter.Visible(line)) {
+        painter.DrawSeparator({.x = line.x, .y = line.y}, line.width, painter.theme().border);
+      }
       y += Spacing();
     }
   }
@@ -426,7 +446,10 @@ class ReorderableWidget final : public Widget {
   const std::unique_ptr<detail::KeyedRows> rows_;
   const ReorderOptions options_;
   std::vector<Place> places_;  // Of the children, in their order.
+  bool arranged_ = false;      // As the children are now.
   std::optional<Drag> drag_;
+  // The row that a key asked the app to move, until the next frame.
+  std::optional<std::size_t> stepped_;
   // Last, so that it stops before what it uses is destroyed.
   std::optional<Effect> effect_;
 };

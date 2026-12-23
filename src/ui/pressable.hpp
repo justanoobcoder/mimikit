@@ -41,8 +41,9 @@ class Pressable : public Widget {
   // What to paint. A change of it asks for a repaint.
   const Look& look() const { return look_; }
 
-  // Draws the background of a widget that only has one under the pointer, with the focus ring.
-  void PaintBehind(Painter& painter) const;
+  // Draws the background of a widget that only has one under the pointer, as it is in `state`, with
+  // the focus ring.
+  void PaintBehind(Painter& painter, State state) const;
 
   // May destroy the widget through signals, though only after the handler returned.
   virtual void OnClick() = 0;

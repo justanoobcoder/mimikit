@@ -67,18 +67,18 @@ void Pressable::OnFocusChange(bool focused, bool ring) {
   Restyle();
 }
 
-void Pressable::PaintBehind(Painter& painter) const {
+void Pressable::PaintBehind(Painter& painter, State state) const {
   const Theme& theme = painter.theme();
-  if (!look_.ring && look_.state != State::kHovered && look_.state != State::kPressed) {
+  if (!look_.ring && state != State::kHovered && state != State::kPressed) {
     return;
   }
   RoundedRect rect{.rect = bounds(),
                    .radius = style::kButtonRadius,
                    .border_width = look_.ring ? style::kRingWidth : 0,
                    .border_color = theme.ring};
-  if (look_.state == State::kHovered) {
+  if (state == State::kHovered) {
     rect.fill = theme.button_hovered;
-  } else if (look_.state == State::kPressed) {
+  } else if (state == State::kPressed) {
     rect.fill = theme.button_pressed;
   }
   painter.DrawRect(rect);

@@ -629,16 +629,16 @@ Element MakeReorderable(std::unique_ptr<KeyedRows> rows, ReorderOptions options)
 //
 // A dragged row follows the pointer over everything else in the window, while the others slide to
 // make room for it. When it is dropped `on_move` is called, and the row slides to its place. Escape
-// puts it back, and so does a change of the list during the drag. The rows also slide when the app
-// changes their order.
+// puts it back, and so do rows that come, go or change places during the drag. The rows also slide
+// when the app changes their order.
 //
-//   ui::Reorderable(accounts, [](const Account& account) { return account.address; }, AccountRow,
-//                   {.on_move = [accounts](std::size_t from, std::size_t to) {
-//                      std::vector<Account> list = accounts.Peek();
-//                      Account moved = std::move(list[from]);
-//                      list.erase(list.begin() + static_cast<std::ptrdiff_t>(from));
-//                      list.insert(list.begin() + static_cast<std::ptrdiff_t>(to),
-//                      std::move(moved)); accounts.set(std::move(list));
+//   ui::Reorderable(names, [](const std::string& name) { return name; }, NameRow,
+//                   {.on_move = [names](std::size_t from, std::size_t to) {
+//                      std::vector<std::string> list = names.Peek();
+//                      std::string moved = std::move(list[from]);
+//                      list.erase(list.begin() + from);
+//                      list.insert(list.begin() + to, std::move(moved));
+//                      names.set(std::move(list));
 //                    }})
 template <typename Items, typename KeyFunction, typename Builder,
           typename T = decltype(detail::ListOf(

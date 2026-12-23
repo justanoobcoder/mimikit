@@ -346,6 +346,69 @@ TEST_CASE("a dragged row is drawn over what follows the list, outside of the Scr
   CHECK(find(window.Paint(), ListWindow::ColorOf("b")).second.y == 60);
 }
 
+TEST_CASE("a drag does not start among rows that have no place yet") {
+  ListWindow list({"a", "b"});
+  Press(list.window, 10, 30);
+  list.names.set({"a", "b", "c"});
+  list.Drag(10, 35);
+  Release(list.window, 10, 35);
+  CHECK(list.moves.empty());
+}
+
+TEST_CASE("a dragged row goes back from where it is when another one goes") {
+  ListWindow list({"a", "b", "c"});
+  Press(list.window, 10, 50);
+  list.Drag(10, 20);
+  CHECK(list.At("c") == Point{0, 10});
+  list.names.set({"b", "c"});
+  CHECK(list.At("c") == Point{0, 10});
+  CHECK(list.AtRest("c") == Point{0, 20});
+}
+
+TEST_CASE("a drag ends when the handle loses the focus, with which it would lose Escape") {
+  ListWindow list({"a", "b"});
+  Press(list.window, 10, 10);
+  list.Drag(10, 40);
+  Down(list.window, Key::kTab);
+  Release(list.window, 10, 40);
+  CHECK(list.moves.empty());
+  CHECK(list.AtRest("a") == Point{0, 0});
+}
+
+TEST_CASE("a key lifts a row only if the app moves it") {
+  for (const bool obeys : {false, true}) {
+    CAPTURE(obeys);
+    ListWindow list({"a", "b"}, {}, obeys);
+    Down(list.window, Key::kTab);
+    Down(list.window, Key::kDown, {.alt = true});
+    CHECK(list.moves.size() == 1);
+    CHECK(HasShadow(list.window.Paint()) == obeys);
+  }
+}
+
+TEST_CASE("a handle looks pressed for the whole drag") {
+  ListWindow list({"a", "b"});
+  Press(list.window, 10, 10);
+  list.Drag(100, 80);
+  const Frame frame = list.window.Paint();
+  CHECK(std::ranges::any_of(frame.items, [](const FrameItem& item) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    return rect != nullptr && rect->fill == kLightTheme.button_pressed;
+  }));
+}
+
+TEST_CASE("lines between rows that are out of view are left out") {
+  Names names;
+  for (int i = 0; i < 1000; ++i) {
+    names.push_back(std::to_string(i));
+  }
+  TestWindow window(Scroll(Reorderable(
+    names, [](const std::string& name) { return name; },
+    [](const Signal<std::string>&) { return Box({.height = kRowHeight}, Column({})); },
+    {.separators = true})));
+  CHECK(window.Paint().items.size() < 20);
+}
+
 TEST_CASE("a handle outside of a Reorderable does nothing") {
   TestWindow window(DragHandle(Text("=")));
   window.Paint();

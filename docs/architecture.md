@@ -289,9 +289,10 @@ its widget or one above it.
   release, and nothing else is hovered. `kLeave`, the window losing the focus, and the widget being detached or calling
   `DropInput` end the press early, which the widget learns as a `kLeave`.
 - **Cursor shape.** A widget says what the pointer looks like over it in `cursor()`; its children speak for themselves.
-  It is a hand over every `Pressable` that is not disabled, and over the rows of a list or menu that a click chooses.
-  The `Root` asks the hovered widget, or the pressed one for as long as the press lasts, also outside of it, and tells
-  its host when the shape changes. Without a pointer it is the default arrow.
+  It is a hand over every `Pressable` that is not disabled, and over the rows of a list or menu that a click chooses. A
+  `DragHandle` has the open hand instead, and the closed one while it is held. The `Root` asks the hovered widget, or
+  the pressed one for as long as the press lasts, also outside of it, and tells its host when the shape changes. Without
+  a pointer it is the default arrow.
 - **Focus.** A press focuses the nearest focusable widget at or above the one it is on, and clears the focus if there is
   none. A widget can say in `PressMovesFocus` that a press at a point does neither, and opens no context menu, as the
   scrollbar of a `Scroll` does. Tab and Shift+Tab, without control, alt or super, move it in tree order and wrap. Other
@@ -346,10 +347,11 @@ of the press brings it every move, wherever the pointer is.
 The rows of a `Reorderable` stay arranged in the order of the items for the whole drag, and only what is painted moves:
 each row has an offset, a `Transition` for each axis. The dragged one takes it from the pointer, again in `Paint`, as a
 `Scroll` around the list may move under a still pointer. The others slide by the height of the dragged one once it is
-past their middle at rest, which does not move, so nothing flickers. A drop settles all offsets to 0 and calls `on_move`.
-If the app then changes the order, the effect remembers where each row was painted, and `OnArrange` starts the
-transitions from there: what is seen does not jump, whoever changed the order, and rows that the app does not move slide
-back. A drag is given up when the list changes, as its places are then wrong.
+past their middle at rest, which does not move, so nothing flickers. A drop settles all offsets to 0 and calls
+`on_move`. If the app then changes the order, the effect remembers where each row was painted, and `OnArrange` starts
+the transitions from there: what is seen does not jump, whoever changed the order, and rows that the app does not move
+slide back. A drag is given up when rows come, go or change places, as its places are then wrong, but not when only an
+item changes. It also ends when the handle loses the focus, without which Escape would not reach it.
 
 The dragged row must cover everything, also what clips the list. `Painter::AddOnTop` keeps the offset of the moment and
 a function, which the `Root` has called after the tree that the row is in, before the layers above it.
@@ -722,12 +724,13 @@ are blended in sRGB space, as browsers do, with premultiplied alpha.
 For rectangles, each corner of which has a radius of its own, the fragment shader computes the distance to the rounded
 outline, which gives antialiased edges at any scale. A rectangle may have a second color for its bottom or its right
 side, and the shader then goes evenly from the fill to it, between the premultiplied colors. One with a `blur` is a
-shadow: its edge fades by that distance instead, which costs one quad and no blur pass. A stroke is a straight line with round ends, for
-ticks and arrows that would otherwise need a font that has them. Its quad is turned along the line, and the fragment
-shader computes the distance to the segment. It has a pipeline of its own, so that rectangles pay nothing for it.
-`Painter` scrolls its ends without moving them to pixels, which keeps its direction. A glyph is a quad of the size of
-its bitmap on whole pixels, so each fragment reads one texel of the atlas. Its x is rounded to a quarter of a pixel,
-which picks one of four rasterizations; its baseline to a whole pixel. Glyphs far outside the frame are not rasterized.
+shadow: its edge fades by that distance instead, which costs one quad and no blur pass. A stroke is a straight line with
+round ends, for ticks and arrows that would otherwise need a font that has them. Its quad is turned along the line, and
+the fragment shader computes the distance to the segment. It has a pipeline of its own, so that rectangles pay nothing
+for it. `Painter` scrolls its ends without moving them to pixels, which keeps its direction. A glyph is a quad of the
+size of its bitmap on whole pixels, so each fragment reads one texel of the atlas. Its x is rounded to a quarter of a
+pixel, which picks one of four rasterizations; its baseline to a whole pixel. Glyphs far outside the frame are not
+rasterized.
 
 ### Clipping
 

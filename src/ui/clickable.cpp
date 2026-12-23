@@ -18,7 +18,7 @@ class ClickableWidget final : public OneChild<Pressable> {
         on_click_(std::move(options.on_click)) {}
 
   void Paint(Painter& painter) override {
-    PaintBehind(painter);
+    PaintBehind(painter, look().state);
     const Color outer = painter.text_color();
     if (look().state == State::kDisabled) {
       painter.set_text_color(painter.theme().disabled_text);

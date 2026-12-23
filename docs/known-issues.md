@@ -321,6 +321,13 @@ What is missing or imperfect on purpose, with the reason. Remove an entry when i
   almost all of these runs come from effects made and destroyed in that same update. They cannot be told from a loop
   that replaces its effect on each turn.
 
+## Props
+
+- **A `Prop` is larger than its value needs**, such as 72 bytes for one of a `std::string`, as it has room for a constant
+  and for a function. A `std::variant` takes 40, but much longer to compile in each app; a union by hand would save both.
+- **A `Prop` of a type that cannot be copied says that it can be**, and fails to compile when it is. Such types never
+  worked, as reading a `Prop` returns a copy.
+
 ## Tests
 
 - The window target has no automated test. `demo/boxes --validate` checks it by hand: resize it, hide it, and change the

@@ -36,12 +36,10 @@ class SeparatorLine : public Widget {
   SeparatorLine() : Widget(Role::kGroup) {}
 
   void Paint(Painter& painter) override {
-    painter.DrawRect(
-      {.rect = {.x = bounds().x + style::kOptionPadding,
-                .y = bounds().y + ((bounds().height - style::kSeparatorWidth) / 2),
-                .width = std::max(bounds().width - (2 * style::kOptionPadding), 0.0F),
-                .height = style::kSeparatorWidth},
-       .fill = painter.theme().surface_border});
+    painter.DrawSeparator({.x = bounds().x + style::kOptionPadding,
+                           .y = bounds().y + ((bounds().height - style::kSeparatorWidth) / 2)},
+                          std::max(bounds().width - (2 * style::kOptionPadding), 0.0F),
+                          painter.theme().surface_border);
   }
 
  protected:

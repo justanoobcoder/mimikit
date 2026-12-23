@@ -108,10 +108,8 @@ class SeparatorWidget : public Widget {
   SeparatorWidget() : Widget(Role::kGroup) {}
 
   void Paint(Painter& painter) override {
-    // From a whole pixel on, so that all lines of a window are equally thick at a scale of 1.25.
-    Rect line = painter.Snapped(bounds());
-    line.height = style::kSeparatorWidth;
-    painter.DrawRect({.rect = line, .fill = painter.theme().border});
+    painter.DrawSeparator({.x = bounds().x, .y = bounds().y}, bounds().width,
+                          painter.theme().border);
   }
 
  protected:

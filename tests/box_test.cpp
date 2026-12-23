@@ -119,5 +119,12 @@ TEST_CASE("separators cross the column, and are equally thick at any place") {
   CHECK(rects[3].rect.height == doctest::Approx(0.8));
 }
 
+TEST_CASE("a separator has whole pixels at a scale of 1.5") {
+  Probed above(10, 3);
+  TestWindow window(Column({}, std::move(above.element), Separator()));
+  const RoundedRect line = Rects(window.Paint(200, 100, 1.5F)).at(1);
+  CHECK(line.rect.height * 1.5F == doctest::Approx(2));
+}
+
 }  // namespace
 }  // namespace mimikit

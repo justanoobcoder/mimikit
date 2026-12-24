@@ -49,7 +49,7 @@ nix develop -c meson test -C build-asan
 nix develop -c meson test -C build-tsan
 ```
 
-ThreadSanitizer does not see synchronization inside libraries built without it. So `tests/tsan.supp` names lavapipe, and
+ThreadSanitizer does not see synchronization inside libraries built without it. So `tests/tsan.supp` names Mesa, and
 the code uses condition variables instead of `std::latch`.
 
 ### Asserts

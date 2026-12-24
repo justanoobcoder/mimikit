@@ -1,4 +1,6 @@
-# lavapipe is not built with ThreadSanitizer, which therefore misses its synchronization. Nor is
-# the LLVM with which its threads compile shaders, such as those that sample a texture.
+# lavapipe and llvmpipe, which is in libgallium, are not built with ThreadSanitizer, which therefore
+# misses their synchronization. Nor is the LLVM with which their threads compile shaders, such as
+# those that sample a texture.
 race:libvulkan_lvp.so
+race:libgallium
 race:libLLVM

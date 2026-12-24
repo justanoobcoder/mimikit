@@ -125,7 +125,7 @@ Measured on the development machine (RTX 4050), with a debug build unless it say
 
 | What | Limit | Last measured |
 |---|---|---|
-| Clean build of the library | 30 s | 22 s |
+| Clean build of the library | 30 s | 23 s |
 | Rebuild of a small app, with linking | 2 s | `demo/form` 1.5 s, `demo/hello` 1.8 s |
 | CPU and frames of an idle window | none | none |
 
@@ -136,6 +136,7 @@ Without a limit:
 | Rebuild of the larger demos | 2.5 to 3.5 s, mostly their own code. Splitting an app into files helps |
 | Start to the first frame | 130 to 160 ms, 240 to 580 ms with cold caches |
 | Peak memory | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
+| The renderers compared, with `demo/text` in a headless compositor | first frame after 220 ms with Vulkan and 85 ms with OpenGL; peak memory 93 and 77 MiB |
 | Video memory of a window without images | 11 MiB |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
 | Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |
@@ -149,5 +150,5 @@ Without a limit:
 
 ## Risks
 
-- **Vulkan may be too heavy** for a small utility, in start-up time and memory. An OpenGL ES backend would fit behind
-  the same interface.
+- **Vulkan may be too heavy** for a small utility, in start-up time and memory. OpenGL is lighter in both, see above, so
+  it could become the default.

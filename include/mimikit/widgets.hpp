@@ -366,7 +366,8 @@ struct SliderOptions {
   // The values to choose from are `min` plus whole steps, and `max`. 0 means any value.
   double step = 0;
   // Shows a dot on the track at each value to choose from, for a slider with a few steps. There are
-  // none without a `step`, or where they would be too close to tell apart.
+  // none without a `step` or where the steps are too close to tell apart, and the last step has
+  // none where it is too close to `max`.
   bool marks = false;
   // As for a Checkbox.
   Prop<bool> disabled{false};

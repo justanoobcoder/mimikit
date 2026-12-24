@@ -208,32 +208,42 @@ class SliderWidget final : public Pressable {
     return max_ - value < std::abs(nearest - value) ? max_ : nearest;
   }
 
-  // Draws a dot at each step. `filled` is the filled part of the track, and `travel` how far the
-  // knob can move.
+  // Draws a dot at each step and at the end. `filled` is the filled part of the track, and `travel`
+  // how far the knob can move.
   void DrawMarks(Painter& painter, const Rect& filled, float travel) const {
-    // Their distance also limits how many there are.
-    if (!usable() || step_ <= 0 || step_ / (max_ - min_) * travel < style::kSliderMarkDistance) {
+    if (!usable() || step_ <= 0) {
+      return;
+    }
+    // Returns whether dots `distance` of the range apart are too close, with room for rounding.
+    const auto close = [&](double distance) {
+      return distance / (max_ - min_) * travel < style::kSliderMarkDistance - 0.01F;
+    };
+    // This also limits how many there are.
+    if (close(std::min(step_, max_ - min_))) {
       return;
     }
     const Theme& theme = painter.theme();
     const bool disabled = look().state == State::kDisabled;
+    const Color on_track = disabled ? theme.disabled_text : theme.secondary_text;
+    const Color on_filled = disabled ? theme.button_disabled : ColorOn(theme.ring);
     const float inset =
       painter.Snapped({.height = (style::kTrackHeight - style::kSliderMarkSize) / 2}).height;
     const float size = filled.height - (2 * inset);
-    double value = min_;
-    for (int i = 1;; ++i) {
+    for (int i = 0;; ++i) {
+      const double value = At(i, step_);
+      // The last whole step gives way to the end.
+      if (value < max_ && close(max_ - value)) {
+        continue;
+      }
       const float middle = bounds().x + (kSlot / 2) + (WayOf(value) * travel);
-      const bool on_filled = middle < filled.x + filled.width;
-      const Color on_track = disabled ? theme.disabled_text : theme.secondary_text;
-      const Color on_fill = disabled ? theme.button_disabled : theme.on_accent;
-      painter.DrawRect(
-        {.rect = {.x = middle - (size / 2), .y = filled.y + inset, .width = size, .height = size},
-         .radius = size / 2,
-         .fill = on_filled ? on_fill : on_track});
+      // From a whole pixel, so that all are equally wide.
+      const float left = painter.Snapped({.x = middle - (size / 2)}).x;
+      painter.DrawRect({.rect = {.x = left, .y = filled.y + inset, .width = size, .height = size},
+                        .radius = size / 2,
+                        .fill = middle < filled.x + filled.width ? on_filled : on_track});
       if (value >= max_) {
         return;
       }
-      value = At(i, step_);
     }
   }
 

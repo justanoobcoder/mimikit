@@ -223,6 +223,29 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
   }
 }
 
+// The marks on both parts of the track, enabled and disabled.
+TEST_CASE("the marks of a slider match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  constexpr Size kSize{.width = 200, .height = 68};
+  const auto slider = [](bool disabled) {
+    return Slider({.value = Signal(3.0), .max = 6, .step = 1, .marks = true, .disabled = disabled});
+  };
+  TestWindow window(Column({.gap = 4, .padding = 8}, slider(false), slider(true)));
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kSize.width, kSize.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                          static_cast<uint32_t>(std::lround(kSize.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("marks-") + theme + suffix);
+    }
+  }
+}
+
 // The streak in the middle of the line, and leaving it at the right.
 TEST_CASE("a loading line matches the golden images") {
   const TestRenderer renderer;

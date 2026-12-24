@@ -260,9 +260,52 @@ TEST_CASE("the marks of a slider are at its steps and its end, below the knob") 
     CHECK(std::abs(mark.x + (mark.width / 2) - At(static_cast<float>(values[i] / 7))) <= 0.5F);
     CHECK(mark.y + (mark.height / 2) == doctest::Approx(kMiddle));
   }
-  CHECK(rects[2].fill == kLightTheme.on_accent);
-  CHECK(rects[4].fill == kLightTheme.secondary_text);
   CHECK(rects[6].rect.width == 16);
+}
+
+TEST_CASE("the marks of a slider stand out from the track in every theme") {
+  const Signal<double> value(1);
+  const Signal<bool> disabled(false);
+  SliderWindow slider({.value = value, .max = 2, .step = 1, .marks = true, .disabled = disabled});
+  for (const Theme* theme : {&kLightTheme, &kDarkTheme}) {
+    slider.window.root.set_theme(*theme);
+    disabled.set(false);
+    std::vector<RoundedRect> rects = Rects(slider.window.Paint());
+    REQUIRE(rects.size() == 6);
+    CHECK(rects[2].fill == ColorOn(theme->ring));
+    CHECK(rects[4].fill == theme->secondary_text);
+    disabled.set(true);
+    rects = Rects(slider.window.Paint());
+    REQUIRE(rects.size() == 6);
+    CHECK(rects[2].fill == theme->button_disabled);
+    CHECK(rects[4].fill == theme->disabled_text);
+  }
+}
+
+TEST_CASE("the marks of a slider are all of the same whole pixels") {
+  const Signal<double> value(0);
+  SliderWindow slider({.value = value, .max = 4, .step = 1, .marks = true});
+  for (const float scale : {1.25F, 1.5F}) {
+    for (int width = 80; width <= 200; ++width) {
+      CAPTURE(scale);
+      CAPTURE(width);
+      const std::vector<RoundedRect> rects =
+        Rects(slider.window.Paint(static_cast<float>(width), 100, scale));
+      REQUIRE(rects.size() == 8);
+      for (std::size_t i = 2; i < 7; ++i) {
+        CHECK(rects[i].rect.width * scale == doctest::Approx(rects[2].rect.height * scale));
+      }
+    }
+  }
+}
+
+TEST_CASE("the last step of a slider has no mark where it would touch that of the end") {
+  const Signal<double> value(0);
+  SliderWindow slider({.value = value, .max = 1, .step = 0.33, .marks = true});
+  const std::vector<RoundedRect> rects = Rects(slider.window.Paint());
+  // 0, 0.33, 0.66 and 1.
+  REQUIRE(rects.size() == 7);
+  CHECK(rects[5].rect.x + (rects[5].rect.width / 2) == doctest::Approx(At(1)));
 }
 
 TEST_CASE("a slider has no marks without steps, with too many or without a range") {

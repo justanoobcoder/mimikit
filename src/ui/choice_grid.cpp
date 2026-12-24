@@ -29,7 +29,7 @@ constexpr float kTolerance = 1.0F / 64;
 class ChoiceCell final : public Widget {
  public:
   ChoiceCell(ChoiceItem item, bool show_name) : Widget(Role::kText), name_(std::move(item.name)) {
-    Append(Untracked(item.content).Take());
+    Append((item.content ? Untracked(item.content) : Column({})).Take());
     if (show_name) {
       // The weight of a Text is fixed, so there is one for each.
       for (const int weight : {400, 600}) {

@@ -491,7 +491,7 @@ struct ChoiceItem {
   // What it is, for assistive technology, and shown below it if `show_names` says so.
   std::string name{};
   // Builds what it shows, once. It gets no clicks of its own, so it must have no buttons or other
-  // controls.
+  // controls. Without one, the item shows nothing.
   std::function<Element()> content{};
 };
 

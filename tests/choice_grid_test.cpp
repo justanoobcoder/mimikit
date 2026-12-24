@@ -236,5 +236,13 @@ TEST_CASE("after a scroll, the item that came under a resting pointer is marked"
   CHECK(marked() == first);  // The third one, where the first one was.
 }
 
+TEST_CASE("an item without a content shows nothing, and is chosen like the others") {
+  const Signal<int> selected(-1);
+  Grid grid({.items = {{.name = "none"}}, .selected = selected});
+  Press(grid.window, 6, 6);
+  Release(grid.window, 6, 6);
+  CHECK(selected.Peek() == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

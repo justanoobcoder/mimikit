@@ -1,6 +1,7 @@
 # Development
 
-The toolchain only exists in the flake dev shell:
+Development happens in the flake dev shell. It has the tools, and the fonts and drivers that the tests need. To only
+build the library without Nix, see the [README](../README.md#building).
 
 ```sh
 nix develop -c meson setup build -Dwerror=true      # once

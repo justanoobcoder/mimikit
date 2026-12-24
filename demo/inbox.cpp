@@ -1,5 +1,8 @@
 // A mail window in three columns: a sidebar with folders, a list with headings between its rows,
-// and the message beside it. "/" goes to the search. The messages are made up, and nothing is sent.
+// and the message beside it. The button at the top of the sidebar hides it, and it then comes while
+// the pointer is at the left edge. "/" goes to the search. The messages are made up, and nothing is
+// sent.
+// to the search. The messages are made up, and nothing is sent.
 
 #include <algorithm>
 #include <array>
@@ -64,6 +67,7 @@ struct Icons {
   ui::ImageSource right = Lines("M6.5 4.5L10 8l-3.5 3.5");
   ui::ImageSource close = Lines("M4 4l8 8M12 4l-8 8");
   ui::ImageSource reload = Lines("M13 8a5 5 0 1 1-1.5-3.5L13 6M13 2.5V6H9.5");
+  ui::ImageSource sidebar = Lines("M2.5 3h11v10h-11zM6.5 3v10");
   ui::ImageSource window = Lines("M9.5 2.5h4v4M13.5 2.5L8 8M7 3.5H3v9.5h9.5V9");
 };
 
@@ -124,6 +128,7 @@ struct State {
   ui::Signal<std::string> query{std::string()};
   ui::Signal<bool> only_unread{false};
   ui::Signal<bool> loading{false};
+  ui::Signal<bool> sidebar{true};  // Whether it stays, or only comes when the pointer is there.
   ui::Signal<std::vector<int>> messages{std::vector<int>{}};  // The selected ones.
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
@@ -409,9 +414,17 @@ ui::Element Sidebar(const State& state) {
   const ui::Signal<bool> accounts{true};
   const ui::Signal<bool> folders{true};
   return ui::Box(
-    {.fill = ui::ThemeColor::kSidebar, .padding = ui::Insets::All(12), .width = kSidebarWidth},
+    {.padding = ui::Insets::All(12), .width = kSidebarWidth},
     ui::Column(
       {.gap = 14},
+      ui::Row({},
+              ui::Tooltip(
+                ui::Button({.icon = state.icons.sidebar,
+                            .on_click = [pinned = state.sidebar] { pinned.set(!pinned.Peek()); },
+                            .kind = ui::ButtonKind::kFlat}),
+                [pinned = state.sidebar] {
+                  return std::string(pinned.get() ? "Hide sidebar" : "Keep sidebar");
+                })),
       ui::TextField({.value = state.query,
                      .placeholder = "Search mail",
                      .icon = state.icons.search,
@@ -835,8 +848,11 @@ ui::Element Writing(ui::App& app, const State& state) {
 ui::Element Content(ui::App& app, const State& state) {
   std::vector<Entry> entries = Examples();
   AddOlder(entries);
-  return ui::Row({}, Sidebar(state), VerticalLine(), Messages(app, state, entries), VerticalLine(),
-                 ui::Grow(Reader(state, entries)), Writing(app, state));
+  return ui::Row({},
+                 ui::Grow(ui::SidePanel({.pinned = state.sidebar}, Sidebar(state),
+                                        ui::Row({}, Messages(app, state, entries), VerticalLine(),
+                                                ui::Grow(Reader(state, entries))))),
+                 Writing(app, state));
 }
 
 }  // namespace
@@ -855,7 +871,7 @@ int main() {
   app->OpenWindow(
     {.title = "Inbox",
      .size = {1280, 800},
-     .min_size = {900, 420},
+     .min_size = {900, 520},
      .shortcuts = {{.keys = {.key = "/"}, .on_press = [state] { state.search.Focus(); }},
                    {.keys = {.control = true, .key = "n"},
                     .on_press = [state] { state.writing.set(true); }}}},

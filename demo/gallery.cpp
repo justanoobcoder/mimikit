@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -42,13 +44,13 @@ bool IsImage(const fs::path& path) {
   return std::ranges::contains(kExtensions, extension);
 }
 
-// Runs on a worker.
+// Runs on a worker, until it is done or `stop` is set.
 template <typename Iterator>
-Listing Walk(const fs::path& directory) {
+Listing Walk(const fs::path& directory, const std::atomic<bool>& stop) {
   Listing listing;
   std::error_code error;
   for (Iterator file(directory, fs::directory_options::skip_permission_denied, error);
-       !error && file != Iterator(); file.increment(error)) {
+       !stop && !error && file != Iterator(); file.increment(error)) {
     std::error_code ignored;  // A file may go while it is looked at.
     if (IsImage(file->path()) && file->is_regular_file(ignored)) {
       listing.paths.push_back(file->path().string());
@@ -94,6 +96,13 @@ class Gallery {
     });
   }
 
+  // Ends the walk that runs, which ~App would wait for.
+  void Stop() {
+    if (stop_) {
+      *stop_ = true;
+    }
+  }
+
   ui::Element Content(ui::App& app) {
     return ui::Column(
       {.gap = 8, .padding = 12}, Toolbar(app),
@@ -106,10 +115,12 @@ class Gallery {
   void Read(ui::App& app) {
     reading_.set(true);
     const int request = ++last_request_;
+    Stop();  // The walk before, whose result is not wanted any more.
+    stop_ = std::make_shared<std::atomic<bool>>(false);
     app.Spawn(
-      [directory = directory_, deep = deep_.Peek()] {
-        return deep ? Walk<fs::recursive_directory_iterator>(directory)
-                    : Walk<fs::directory_iterator>(directory);
+      [directory = directory_, deep = deep_.Peek(), stop = stop_] {
+        return deep ? Walk<fs::recursive_directory_iterator>(directory, *stop)
+                    : Walk<fs::directory_iterator>(directory, *stop);
       },
       [this, request](Listing listing) {
         if (request != last_request_) {
@@ -256,6 +267,7 @@ class Gallery {
   const ui::Signal<bool> dark_{false};
   const ui::Signal<std::optional<std::string>> selected_{std::nullopt};
   int last_request_ = 0;
+  std::shared_ptr<std::atomic<bool>> stop_;  // Of the latest walk.
   // The pictures that pass the filter.
   const ui::Computed<std::vector<Photo>> shown_{[this] {
     std::vector<Photo> shown = photos_.get();
@@ -292,5 +304,7 @@ int main(int argc, char** argv) {
   app->OpenWindow({.title = "Gallery", .size = {.width = 900, .height = 600}},
                   [&] { return gallery.Content(*app); });
   gallery.Start(*app);
-  return app->Run();
+  const int exit_code = app->Run();
+  gallery.Stop();
+  return exit_code;
 }

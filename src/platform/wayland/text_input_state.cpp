@@ -84,6 +84,13 @@ void TextInputState::Leave() {
   pending_ = {};
 }
 
+void TextInputState::Reset() {
+  Leave();
+  // The new object was never enabled, and its serials count its own commits.
+  left_enabled_ = false;
+  commits_ = 0;
+}
+
 void TextInputState::SetClient(TextInputClient* client) {
   if (client != client_) {
     client_ = client;

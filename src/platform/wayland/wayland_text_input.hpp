@@ -24,6 +24,8 @@ class WaylandTextInput final : private TextInputPeer {
 
   // Makes the protocol object. Until then, nothing is sent.
   void Bind(zwp_text_input_manager_v3* manager, wl_seat* seat);
+  // Drops the protocol object, as its seat is gone. A composition stays as text.
+  void Unbind();
 
   // `window` has another text field focused.
   void UpdateClient(const WaylandWindow* window);

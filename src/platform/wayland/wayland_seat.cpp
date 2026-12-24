@@ -98,6 +98,24 @@ void WaylandSeat::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
   BindTextInput();
 }
 
+void WaylandSeat::Unbind() {
+  // First, so that nothing done in response grabs or moves with a seat that is gone.
+  input_serial_ = 0;
+  press_serial_ = 0;
+  button_serial_ = 0;
+  grabs_.clear();
+  last_click_ = {};
+  // While its field still has the focus.
+  text_input_.Unbind();
+  if (pointer_) {
+    RemovePointer();
+  }
+  if (keyboard_) {
+    RemoveKeyboard();
+  }
+  seat_.reset();
+}
+
 void WaylandSeat::set_text_input_manager(zwp_text_input_manager_v3* manager) {
   text_input_manager_ = manager;
   BindTextInput();

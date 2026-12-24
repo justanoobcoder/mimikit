@@ -153,6 +153,21 @@ void WaylandClipboard::AddDevice() {
   }
 }
 
+void WaylandClipboard::RemoveDevice() {
+  // What is being sent or received has its pipe, and goes on.
+  source_.reset();
+  text_.reset();
+  drag_.reset();
+  selection_.reset();
+  incoming_.reset();
+  device_.reset();
+  primary_source_.reset();
+  primary_text_.reset();
+  primary_selection_.reset();
+  primary_incoming_.reset();
+  primary_device_.reset();
+}
+
 void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
   static constexpr wl_data_source_listener kListener = {
     .target = &HandleTarget,

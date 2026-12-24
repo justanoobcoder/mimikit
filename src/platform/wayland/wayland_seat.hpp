@@ -20,7 +20,7 @@ namespace mimikit {
 
 class WaylandWindow;
 
-// The pointer and keyboard of the first wl_seat, whose events it passes on to the windows'
+// The pointer and keyboard of one wl_seat at a time, whose events it passes on to the windows'
 // delegates. Belongs to the UI thread.
 class WaylandSeat {
  public:
@@ -33,6 +33,9 @@ class WaylandSeat {
 
   // Binds the wl_seat global, unless one is bound already.
   void Bind(wl_registry* registry, uint32_t name, uint32_t version);
+  // Drops the seat, whose global is gone, with all that belongs to it. The windows see the pointer
+  // leave and lose the focus and the input method. `Bind` may then take another one.
+  void Unbind();
 
   // Without it the pointer's cursor is not set. Not owned; must outlive the seat.
   void set_cursor_shape_manager(wp_cursor_shape_manager_v1* manager) {

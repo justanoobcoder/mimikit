@@ -69,6 +69,8 @@ class TextInputState {
   // The focus came to a window whose focused text field is `client`, which may be null.
   void Enter(TextInputClient* client);
   void Leave();
+  // The zwp_text_input_v3 is gone: leaves, and starts over for another one.
+  void Reset();
 
   // The window now has this text field focused, or none. A client is not used after it was
   // replaced.

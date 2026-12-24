@@ -64,6 +64,7 @@ struct FakeState {
   int frame_requests = 0;
   std::vector<uint32_t> pongs;
   std::vector<std::string> destroyed;  // Interface names, in the order destroyed.
+  std::vector<int> seat_binds;         // The wl_seat of each bind, counted as for `RemoveSeat`.
   int pointers = 0;                    // wl_pointer objects asked for.
   int keyboards = 0;
   // The requests of zwp_text_input_v3 in order, such as "text abc 1 2", with "commit" as the last
@@ -123,6 +124,10 @@ class FakeCompositor {
   void Disconnect();
 
   // The seat. What needs a wl_pointer or a wl_keyboard does nothing while the client has none.
+  // Announces one more wl_seat, of the version in the options.
+  void AddSeat();
+  // Removes the `index`th wl_seat announced, from 0, which ends the grabs of its popups.
+  void RemoveSeat(int index);
   void SetCapabilities(uint32_t capabilities);
 
   // Positions are surface coordinates. Returns the serial of the enter.
@@ -188,6 +193,16 @@ class FakeCompositor {
   wl_event_source* wake_source_ = nullptr;
   std::thread thread_;
 
+  // What was announced for one wl_seat, which its bind gets.
+  struct Seat {
+    FakeCompositor* compositor = nullptr;
+    int index = 0;
+    wl_global* global = nullptr;
+  };
+
+  // Server thread only, or before it starts.
+  void AnnounceSeat();
+
   // Introduces a wl_data_offer with `types` to the client. Server thread only.
   wl_resource* MakeOffer(const std::vector<std::string>& types);
   // Tells the client of a primary selection with `types`. Server thread only.
@@ -217,9 +232,10 @@ class FakeCompositor {
   // Server thread only.
   wl_client* client_ = nullptr;
   wl_resource* seat_ = nullptr;
-  std::vector<Window> windows_;  // In the order their surfaces were made.
-  int target_ = -1;              // The window that events go to.
-  std::vector<int> grabs_;       // The popups that grabbed, the latest last.
+  std::vector<std::unique_ptr<Seat>> seats_;  // In the order announced.
+  std::vector<Window> windows_;               // In the order their surfaces were made.
+  int target_ = -1;                           // The window that events go to.
+  std::vector<int> grabs_;                    // The popups that grabbed, the latest last.
   // By the resource of each, until it is used.
   std::vector<std::pair<wl_resource*, FakePopup>> positioners_;
   wl_resource* pointer_ = nullptr;

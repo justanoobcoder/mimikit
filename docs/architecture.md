@@ -294,7 +294,9 @@ event sequences of real input methods. The rules it follows are in [design.md](d
 
 ## Input on Wayland
 
-`WaylandSeat` turns the events of the first `wl_seat` into the types of `src/core/input.hpp`.
+`WaylandSeat` turns the events of one `wl_seat` at a time into the types of `src/core/input.hpp`: the first that the
+compositor announced of those there are. When it goes, all that belongs to it goes too (pointer, keyboard, text input,
+clipboard devices, serials, popup grabs), and the next one is taken.
 
 - The key repeat is up to the client, so the event loop has a timer for it.
 - Dead keys and Compose are put together by libxkbcommon, with the table of the locale, which is only read at the first

@@ -112,7 +112,7 @@ class WaylandPlatform final : public Platform {
  private:
   static void HandleGlobal(void* data, wl_registry* registry, uint32_t name, const char* interface,
                            uint32_t version);
-  static void HandleGlobalRemove(void* /*data*/, wl_registry* /*registry*/, uint32_t /*name*/) {}
+  static void HandleGlobalRemove(void* data, wl_registry* registry, uint32_t name);
   static void HandlePing(void* /*data*/, xdg_wm_base* wm_base, uint32_t serial) {
     xdg_wm_base_pong(wm_base, serial);
   }
@@ -134,6 +134,9 @@ class WaylandPlatform final : public Platform {
   void AskPortal(PlatformWindow* parent, MakeRequest make);
 
   WindowGlobals window_globals();
+
+  // Takes the first seat that is announced, unless one is in use.
+  void BindSeat();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
   // can go on, a key repeats, a timer is due or a bus has something to do.
@@ -161,6 +164,12 @@ class WaylandPlatform final : public Platform {
   Proxy<zxdg_exporter_v2> exporter_;
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
+  // The wl_seat globals there are, in the order announced. `seat_` has the first.
+  struct SeatGlobal {
+    uint32_t name = 0;
+    uint32_t version = 0;
+  };
+  std::vector<SeatGlobal> seats_;
   WaylandSeat seat_;
   AtspiBridge accessibility_;   // Before `tasks_`, whose windows leave it.
   WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
@@ -221,12 +230,36 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
       platform->seat_.set_text_input_manager(platform->text_input_manager_.get());
     }
   } else if (offered == wl_seat_interface.name) {
-    platform->seat_.Bind(registry, name, version);
-    platform->clipboard_.AddDevice();
+    platform->seats_.push_back({.name = name, .version = version});
+    platform->BindSeat();
   } else if (offered == wl_data_device_manager_interface.name) {
     platform->clipboard_.Bind(registry, name, version);
   } else if (offered == zwp_primary_selection_device_manager_v1_interface.name) {
     platform->clipboard_.BindPrimary(registry, name);
+  }
+}
+
+void WaylandPlatform::HandleGlobalRemove(void* data, wl_registry* /*registry*/, uint32_t name) {
+  auto* platform = static_cast<WaylandPlatform*>(data);
+  std::vector<SeatGlobal>& seats = platform->seats_;
+  const auto gone = std::ranges::find(seats, name, &SeatGlobal::name);
+  if (gone == seats.end()) {
+    return;
+  }
+  const bool in_use = gone == seats.begin();
+  seats.erase(gone);
+  if (in_use) {
+    // The clipboard first, so that nothing the app does in response goes to the seat.
+    platform->clipboard_.RemoveDevice();
+    platform->seat_.Unbind();
+    platform->BindSeat();
+  }
+}
+
+void WaylandPlatform::BindSeat() {
+  if (seat_.proxy() == nullptr && !seats_.empty()) {
+    seat_.Bind(registry_.get(), seats_.front().name, seats_.front().version);
+    clipboard_.AddDevice();
   }
 }
 

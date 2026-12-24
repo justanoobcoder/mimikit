@@ -1138,6 +1138,64 @@ TEST_CASE("an old seat is released with what it has") {
   CHECK(session.focus() == std::vector{true, false});
 }
 
+// Lets the client see a change of the globals, bind what is new and hear from that.
+void SyncSeats(Session& session) {
+  session.Sync();
+  session.Sync();
+}
+
+TEST_CASE("a seat that goes ends what it was doing, and the next one is used") {
+  InputSession session({.keymap = kKeymap, .repeat_rate = 200, .repeat_delay = 20});
+  session.compositor.PointerEnter(1, 1);
+  session.compositor.PointerButton(BTN_LEFT, true);
+  session.compositor.KeyboardEnter();
+  session.compositor.Key(KEY_A, true);
+  session.Frame();
+  session.compositor.RemoveSeat(0);
+  SyncSeats(session);
+  REQUIRE_FALSE(session.pointer().empty());
+  CHECK(session.pointer().back().action == PointerAction::kLeave);
+  CHECK(session.focus() == std::vector{true, false});
+  const std::vector<std::string> destroyed = session.compositor.state().destroyed;
+  for (const char* gone : {"wl_seat", "wl_pointer", "wl_keyboard", "wp_cursor_shape_device_v1"}) {
+    CHECK(std::ranges::count(destroyed, gone) == 1);
+  }
+  const size_t keys = session.keys().size();
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  session.Sync();
+  CHECK(session.keys().size() == keys);
+
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  CHECK(session.compositor.state().seat_binds == std::vector{0, 1});
+  const uint32_t serial = session.compositor.PointerEnter(5, 6);
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_TAB);
+  session.Frame();
+  CHECK(session.focus() == std::vector{true, false, true});
+  CHECK(session.keys().size() == keys + 2);
+  CHECK(session.compositor.state().cursor_shapes.back().first == serial);
+}
+
+TEST_CASE("a seat that was announced earlier takes over from the one that goes") {
+  InputSession session;
+  session.compositor.AddSeat();
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  CHECK(session.compositor.state().seat_binds == std::vector{0});
+  // One that is not in use goes without a trace.
+  session.compositor.RemoveSeat(1);
+  SyncSeats(session);
+  CHECK(session.compositor.state().destroyed.empty());
+  session.compositor.RemoveSeat(0);
+  SyncSeats(session);
+  CHECK(session.compositor.state().seat_binds == std::vector{0, 2});
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_TAB);
+  session.Sync();
+  CHECK(session.keys().size() == 2);
+}
+
 TEST_CASE("a press carries the text it types, and a release none") {
   InputSession session;
   session.compositor.KeyboardEnter();
@@ -1552,6 +1610,37 @@ TEST_CASE("a detached or destroyed window leaves the text input nothing to use")
   CHECK(session.recorder->edits.empty());
 }
 
+TEST_CASE("a seat that goes ends the composition, and the next one composes in the same field") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  session.compositor.KeyboardEnter();
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.compositor.Preedit("chao", 4, 4);
+  session.compositor.TextInputDone();
+  session.Requests();
+  session.compositor.RemoveSeat(0);
+  SyncSeats(session);
+  CHECK(session.recorder->text_inputs_lost == 1);
+  CHECK(std::ranges::count(session.compositor.state().destroyed, "zwp_text_input_v3") == 1);
+  // The field keeps the preedit as text.
+  CHECK(session.editor.FinishPreedit());
+  session.window->TextInputChanged(TextChangeCause::kOther);
+  CHECK(session.Requests().empty());
+
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  session.compositor.KeyboardEnter();
+  session.compositor.TextInputEnter();
+  // No disable first: the new text input was never enabled.
+  CHECK(session.Requests() ==
+        Requests{"enable", "text chao 4 4", "type 0 0", "rect 10 20 1 16", "commit"});
+  session.compositor.CommitString("!");
+  session.compositor.TextInputDone();
+  // Answered, so the serial counts from the start again.
+  CHECK(session.Requests() == Requests{"text chao! 5 5", "type 0 0", "rect 10 20 1 16", "commit"});
+}
+
 TEST_CASE("without text-input-v3 a text field does nothing") {
   FieldSession session(0);
   session.window->SetTextInput(&session);
@@ -1917,6 +2006,28 @@ TEST_CASE("without a data device manager or a seat the clipboard does nothing") 
   CHECK(session.pasted().empty());
 }
 
+TEST_CASE("the clipboard moves to the next seat") {
+  ClipboardSession session;
+  session.compositor.KeyboardEnter();
+  session.Sync();
+  session.Copy("mine");
+  session.compositor.RemoveSeat(0);
+  SyncSeats(session);
+  const std::vector<std::string> destroyed = session.compositor.state().destroyed;
+  for (const char* gone : {"wl_data_device", "wl_data_source", "zwp_primary_selection_device_v1"}) {
+    CHECK(std::ranges::count(destroyed, gone) == 1);
+  }
+  session.window->RequestPaste(ClipboardKind::kClipboard);
+  session.Copy("nowhere");
+
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  CHECK(session.compositor.state().data_devices == 2);
+  session.Offer();
+  session.Answer(session.RequestPaste(), "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"theirs"});
+}
+
 TEST_CASE("the primary selection is copied and pasted beside the clipboard") {
   ClipboardSession session;
   session.Copy("clipboard");
@@ -2175,6 +2286,24 @@ TEST_CASE("a popup grabs with the serial of the latest press") {
   const auto popup = session.Open();
   REQUIRE(session.compositor.state().popups.size() == 1);
   CHECK(session.compositor.state().popups[0].grab_serial == serial);
+}
+
+TEST_CASE("a popup open while the seat goes leaves the next seat free to grab") {
+  PopupSession session;
+  session.Click();
+  const auto old = session.Open();
+  session.compositor.RemoveSeat(0);
+  SyncSeats(session);
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  // Without a press of the new seat there is nothing to grab with.
+  const auto silent = session.Open();
+  CHECK(session.compositor.state().popups.back().grab_serial == 0);
+
+  session.compositor.Target(0);
+  const uint32_t serial = session.Click();
+  const auto popup = session.Open();
+  CHECK(session.compositor.state().popups.back().grab_serial == serial);
 }
 
 TEST_CASE("without a press or a seat a popup opens without a grab") {

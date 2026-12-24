@@ -30,6 +30,12 @@ void WaylandTextInput::Bind(zwp_text_input_manager_v3* manager, wl_seat* seat) {
   }
 }
 
+void WaylandTextInput::Unbind() {
+  state_.Reset();
+  window_ = nullptr;
+  text_input_.reset();
+}
+
 void WaylandTextInput::UpdateClient(const WaylandWindow* window) {
   if (window == window_) {
     state_.SetClient(window->text_input());

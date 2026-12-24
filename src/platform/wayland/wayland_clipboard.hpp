@@ -60,6 +60,8 @@ class WaylandClipboard {
   void BindPrimary(wl_registry* registry, uint32_t name);
   // Makes the device of each manager once both that and the seat are bound.
   void AddDevice();
+  // Drops the devices and what was copied or offered through them, as their seat is gone.
+  void RemoveDevice();
 
   // Offers `text` as the selection of that kind, with the serial of the seat's latest input.
   void Copy(ClipboardKind kind, std::string text);

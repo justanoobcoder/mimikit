@@ -521,6 +521,8 @@ struct FakeCompositor::Handlers {
     FakeCompositor* self = Self(resource);
     self->text_input_ = Make(client, &zwp_text_input_v3_interface,
                              wl_resource_get_version(resource), id, &kTextInput, self);
+    // The serial of done counts the commits of each object from the start.
+    self->Update([](FakeState& state) { state.text_input_commits = 0; });
   }
 
   static constexpr struct zwp_text_input_manager_v3_interface kTextInputManager = {
@@ -636,8 +638,10 @@ struct FakeCompositor::Handlers {
   }
 
   static void BindSeat(wl_client* client, void* data, uint32_t version, uint32_t id) {
-    auto* self = static_cast<FakeCompositor*>(data);
+    const auto* seat = static_cast<const Seat*>(data);
+    FakeCompositor* self = seat->compositor;
     self->seat_ = Make(client, &wl_seat_interface, static_cast<int>(version), id, &kSeat, self);
+    self->Update([seat](FakeState& state) { state.seat_binds.push_back(seat->index); });
     if (version >= WL_SEAT_NAME_SINCE_VERSION) {
       wl_seat_send_name(self->seat_, "seat0");
     }
@@ -736,8 +740,9 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
   if (options.data_device_first) {
     add_data_device();
   }
-  add(options.seat_version > 0, &wl_seat_interface, static_cast<int>(options.seat_version),
-      &Handlers::BindSeat);
+  if (options.seat_version > 0) {
+    AnnounceSeat();
+  }
   if (!options.data_device_first) {
     add_data_device();
   }
@@ -761,6 +766,30 @@ FakeCompositor::~FakeCompositor() {
   for (const int fd : receive_fds_) {
     close(fd);
   }
+}
+
+void FakeCompositor::AnnounceSeat() {
+  seats_.push_back(
+    std::make_unique<Seat>(Seat{.compositor = this, .index = static_cast<int>(seats_.size())}));
+  Seat& seat = *seats_.back();
+  seat.global =
+    wl_global_create(display_, &wl_seat_interface, static_cast<int>(options_.seat_version), &seat,
+                     &Handlers::BindSeat);
+  if (seat.global == nullptr) {
+    std::abort();
+  }
+}
+
+void FakeCompositor::AddSeat() {
+  Invoke([this] { AnnounceSeat(); });
+}
+
+void FakeCompositor::RemoveSeat(int index) {
+  Invoke([&] {
+    // The global stays until the display goes, for a bind that is on its way.
+    wl_global_remove(seats_.at(static_cast<size_t>(index))->global);
+    grabs_.clear();
+  });
 }
 
 void FakeCompositor::Serve() {

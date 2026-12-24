@@ -827,8 +827,7 @@ ui::Element Writing(ui::App& app, const State& state) {
                    {.keys = {.control = true, .shift = true, .key = "Enter"}, .on_press = send}},
      .accessible_name = "New message"},
     [&app, state, send] {
-      // Once the dialog is there, which would otherwise start with the sender.
-      app.Post([to = state.draft.to_field] { to.Focus(); });
+      state.draft.to_field.Focus();  // The dialog would otherwise start with the sender.
       return DraftPanel(app, state, send);
     });
 }

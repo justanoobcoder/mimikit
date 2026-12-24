@@ -30,6 +30,8 @@ class ButtonWidget : public Pressable {
   virtual bool held() const { return false; }
   // The room after the label, for what a subclass draws there.
   virtual float trailing_width() const { return 0; }
+  // Draws there. The text color of `painter` is that of the label.
+  virtual void PaintTrailing(Painter& /*painter*/) {}
 
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override;
   // Puts the icon, the label and the room after it in the middle.

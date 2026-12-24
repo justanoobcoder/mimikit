@@ -90,6 +90,17 @@ TEST_CASE("a menu button is a button with room for an arrow") {
   CHECK(strokes == 2);
 }
 
+TEST_CASE("the arrow of a menu button has the color of the label") {
+  const auto arrow = [](ButtonKind kind, bool disabled) {
+    TestWindow window(MenuButton({.label = "File", .disabled = disabled, .kind = kind}));
+    const Frame frame = window.Paint();
+    return std::get<Stroke>(frame.items.back()).color;
+  };
+  CHECK(arrow(ButtonKind::kNormal, false) == kLightTheme.text);
+  CHECK(arrow(ButtonKind::kPrimary, false) == kLightTheme.on_accent);
+  CHECK(arrow(ButtonKind::kPrimary, true) == kLightTheme.disabled_text);
+}
+
 TEST_CASE("a flat menu button has no background until the pointer is on it") {
   TestWindow window(
     Column({.align = Align::kStart}, MenuButton({.label = "File", .kind = ButtonKind::kFlat})));

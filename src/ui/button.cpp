@@ -52,6 +52,7 @@ void ButtonWidget::Paint(Painter& painter) {
     painter.set_text_color(filled->on);
   }
   Widget::Paint(painter);
+  PaintTrailing(painter);
   painter.set_text_color(outer);
 }
 

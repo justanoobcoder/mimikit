@@ -52,15 +52,6 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
                         .accessible_name = options.accessible_name}),
           owner_(owner) {}
 
-    void Paint(Painter& painter) override {
-      ButtonWidget::Paint(painter);
-      const Rect& label = children()[0]->bounds();
-      painter.DrawDownArrow(
-        {.x = label.x + label.width + style::kArrowGap + style::kArrowSize,
-         .y = bounds().y + ((bounds().height + style::kArrowSize) / 2)},
-        look().state == State::kDisabled ? painter.theme().disabled_text : painter.text_color());
-    }
-
     void Describe(AccessibleNode& node) const override {
       ButtonWidget::Describe(node);
       node.states.expandable = true;
@@ -71,6 +62,12 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
     void OnClick() override { owner_.Open(); }
     bool held() const override { return owner_.menu_open(); }
     float trailing_width() const override { return style::kArrowGap + (2 * style::kArrowSize); }
+    void PaintTrailing(Painter& painter) override {
+      const Rect& label = children()[0]->bounds();
+      painter.DrawDownArrow({.x = label.x + label.width + style::kArrowGap + style::kArrowSize,
+                             .y = bounds().y + ((bounds().height + style::kArrowSize) / 2)},
+                            painter.text_color());
+    }
 
    private:
     MenuButtonWidget& owner_;  // The parent.

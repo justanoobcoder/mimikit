@@ -681,8 +681,7 @@ TEST_CASE("references of style rules are followed up to the same limits") {
     return Svg(css + "</style>" + content + R"~(<rect width="4" height="2" mask="url(#m0)"/>)~");
   };
   CHECK(DecodeImage(Text(masks(1, 200)), {}).has_value());
-  CHECK_FALSE(DecodeImage(Text(masks(3, 200)), {}).has_value());
-  CHECK_FALSE(DecodeImage(Text(masks(500, 200)), {}).has_value());
+  CHECK_FALSE(DecodeImage(Text(masks(2, 200)), {}).has_value());
 
   // Markers at every vertex of markers, nine times over, however they are set.
   const auto markers = [](std::string_view style, std::string_view before, std::string_view after) {
@@ -814,13 +813,17 @@ TEST_CASE("masks that all use one another are too large once drawn") {
 }
 
 TEST_CASE("style rules that take too long to apply are an error") {
+  // Each of 20 elements with 1000 classes is compared with 1000 classes, more than 16 million in
+  // all.
   std::string content = "<style>";
-  for (int i = 0; i < 5000; ++i) {
-    content += std::format(".c{}{{mask:url(#m)}}", i);
+  std::string classes;
+  for (int i = 0; i < 1000; ++i) {
+    content += ".a";
+    classes += "b ";
   }
-  content += "</style>";
-  for (int i = 0; i < 5000; ++i) {
-    content += "<g/>";
+  content += "{mask:url(#m)}</style>";
+  for (int i = 0; i < 20; ++i) {
+    content += std::format(R"(<g class="{}"/>)", classes);
   }
   CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
 }

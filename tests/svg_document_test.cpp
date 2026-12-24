@@ -1,0 +1,367 @@
+#include "image/svg_document.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "image/svg_values.hpp"
+
+namespace mimikit {
+namespace {
+
+std::string Svg(std::string_view content) {
+  return std::string("<svg>").append(content).append("</svg>");
+}
+
+SvgDocument Parse(const std::string& svg) {
+  std::expected<SvgDocument, Error> document = SvgDocument::Parse(svg);
+  REQUIRE_MESSAGE(document.has_value(), svg.substr(0, 200));
+  return std::move(*document);
+}
+
+bool Refused(const std::string& svg) { return !SvgDocument::Parse(svg).has_value(); }
+
+std::string Repeat(size_t times, std::string_view text) {
+  std::string all;
+  for (size_t i = 0; i < times; ++i) {
+    all += text;
+  }
+  return all;
+}
+
+// What is declared for the element with the id "t".
+std::string Declared(std::string_view content, SvgProperty property = SvgProperty::kFill) {
+  const std::string svg = Svg(content);
+  const SvgDocument document = Parse(svg);
+  const std::optional<size_t> found = document.Find("t");
+  REQUIRE(found.has_value());
+  return std::string(document.Declared(*found)[property]);
+}
+
+std::string Styled(std::string_view css, std::string_view content) {
+  return Declared(std::string("<style>").append(css).append("</style>").append(content));
+}
+
+TEST_CASE("an SVG is read into a tree of elements") {
+  const std::string svg =
+    "\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<!-- a > b -->\n"
+    "<!DOCTYPE svg [ <!ENTITY x \"]>\"> <!-- ]> ' --> ]>\n"
+    R"(<svg xmlns="x" id="root"><g><rect/><circle /></g><a/><switch></switch></svg>)"
+    "\n<!-- after -->\n";
+  const SvgDocument document = Parse(svg);
+  const auto elements = document.elements();
+  REQUIRE(elements.size() == 6);
+  CHECK(elements[0].kind == SvgKind::kSvg);
+  CHECK(elements[0].parent == SvgElement::kNone);
+  CHECK(elements[0].first_child == 1);
+  CHECK(elements[1].first_child == 2);
+  CHECK(elements[1].next_sibling == 4);
+  CHECK(elements[2].next_sibling == 3);
+  CHECK(elements[3].parent == 1);
+  CHECK(elements[4].kind == SvgKind::kGroup);
+  CHECK(elements[4].next_sibling == 5);
+  CHECK(elements[5].next_sibling == SvgElement::kNone);
+  CHECK(elements[0].Attribute("xmlns").empty());
+  CHECK(document.Find("root") == 0);
+  CHECK_FALSE(document.Find("").has_value());
+  CHECK_FALSE(document.Find("no").has_value());
+}
+
+TEST_CASE("entities are decoded, and stay valid when the document moves") {
+  const std::string svg =
+    Svg(R"(<g id="a&amp;&lt;&gt;&quot;&apos;&#65;&#x1F600;&#0;&#xD800;&#99999999999;" )"
+        R"(class="&x; & &#; &#12"/>)");
+  SvgDocument first = Parse(svg);
+  const SvgDocument document = std::move(first);
+  CHECK(document.elements()[1].Attribute("id") == "a&<>\"'A\xF0\x9F\x98\x80");
+  CHECK(document.elements()[1].Attribute("class") == "&x; & &#; &#12");
+}
+
+TEST_CASE("prefixes are taken off names") {
+  const std::string svg =
+    R"(<svg:svg xmlns:svg="x" xmlns:xlink="y"><svg:path xlink:href="#a" xml:space="preserve" )"
+    R"(inkscape:label="l"/><use xlink:href="#b" href="#c"/><use href="#d" xlink:href="#e"/>)"
+    R"(<sodipodi:path/><inkscape:g><path/></inkscape:g></svg:svg>)";
+  const SvgDocument document = Parse(svg);
+  const auto elements = document.elements();
+  REQUIRE(elements.size() == 4);
+  CHECK(elements[1].kind == SvgKind::kPath);
+  CHECK(elements[1].attributes.size() == 1);
+  CHECK(elements[1].Attribute("href") == "#a");
+  CHECK(elements[2].Attribute("href") == "#c");
+  CHECK(elements[3].Attribute("href") == "#d");
+}
+
+TEST_CASE("unknown elements are skipped with what is in them") {
+  const std::string svg =
+    Svg(R"(<metadata><rdf:RDF><style>rect{fill:red}</style><g id="x"/></rdf:RDF></metadata>)"
+        R"(<text>a &amp; <tspan>b</tspan><![CDATA[<g>]]></text><filter/><rect id="t"/>)");
+  const SvgDocument document = Parse(svg);
+  CHECK(document.elements().size() == 2);
+  CHECK_FALSE(document.Find("x").has_value());
+  CHECK(document.selector_count() == 0);
+}
+
+TEST_CASE("an SVG that is not well formed is refused") {
+  for (const std::string_view svg : {"",
+                                     "text",
+                                     "<g/>",
+                                     "<x:svg/>",
+                                     "<svg>",
+                                     "<svg></g>",
+                                     "<svg><g></svg></g>",
+                                     "<svg/><svg/>",
+                                     "<svg/>text",
+                                     "text<svg/>",
+                                     "<svg a=b/>",
+                                     "<svg a/>",
+                                     "<svg a=\"1/>",
+                                     "<svg a='1'b='2'/>",
+                                     "<svg a='1' a='2'/>",
+                                     "<svg><!-- </svg>",
+                                     "<svg><![CDATA[ </svg>",
+                                     "<?xml <svg/>",
+                                     "<!DOCTYPE svg [ <svg/>",
+                                     "<svg></svg",
+                                     "<svg><text></svg></text>",
+                                     "< svg/>",
+                                     "<svg><!ELEMENT a></svg>"}) {
+    CAPTURE(svg);
+    CHECK(Refused(std::string(svg)));
+  }
+}
+
+TEST_CASE("the elements of an SVG are limited in number and depth") {
+  const size_t deep = kMaxSvgFileDepth - 1;
+  CHECK_FALSE(Refused(Svg(Repeat(deep, "<g>") + Repeat(deep, "</g>"))));
+  CHECK(Refused(Svg(Repeat(deep + 1, "<g>") + Repeat(deep + 1, "</g>"))));
+  CHECK(Refused(Svg(Repeat(deep, "<g>") + "<g/>" + Repeat(deep, "</g>"))));
+  CHECK(Refused(Svg("<text>" + Repeat(deep, "<g>") + Repeat(deep, "</g>") + "</text>")));
+  CHECK_FALSE(Refused(Svg(Repeat(kMaxSvgFileElements - 1, "<g/>"))));
+  CHECK(Refused(Svg(Repeat(kMaxSvgFileElements, "<g/>"))));
+  CHECK(Refused(Svg("<text>" + Repeat(kMaxSvgFileElements, "<g/>") + "</text>")));
+}
+
+TEST_CASE("style sheets and attributes apply in the order of CSS") {
+  const std::string_view rect = R"(<rect id="t" class="a" fill="1"/>)";
+  CHECK(Declared(rect) == "1");
+  CHECK(Styled("rect{fill:2}", rect) == "2");
+  CHECK(Styled(".a{fill:3} rect{fill:2}", rect) == "3");
+  CHECK(Styled("#t{fill:4} .a{fill:3}", rect) == "4");
+  CHECK(Styled(".a{fill:3} .a{fill:5}", rect) == "5");
+  CHECK(Styled("rect.a{fill:6} .a{fill:3}", rect) == "6");
+  CHECK(Styled("#t{fill:4}", R"(<rect id="t" style=" fill : 7 "/>)") == "7");
+  CHECK(Styled("rect{fill:8 !important} #t{fill:4}", R"(<rect id="t" style="fill:7"/>)") == "8");
+  CHECK(Styled("rect{fill:8!important}", R"(<rect id="t" style="fill:9 ! IMPORTANT"/>)") == "9");
+  CHECK(Styled("rect{fill:1!important;fill:2} ", R"(<rect id="t"/>)") == "1");
+  CHECK(Styled("rect{FILL:a; fill:b;fill:;bad;x:y}", R"(<rect id="t"/>)") == "b");
+  CHECK(Declared(R"(<rect id="t" fill="  red  "/>)") == "red");
+  CHECK(Declared(R"(<rect id="t" style="fill:/*x*/red/*"/>)") == "red");
+  CHECK(Declared(R"(<rect id="t" style="stroke-width:2;visibility:hidden"/>)",
+                 SvgProperty::kVisibility) == "hidden");
+}
+
+TEST_CASE("selectors are matched with their combinators") {
+  const std::string_view tree =
+    R"(<g id="o" class="o"><g class="m"><a><path id="t" class="x y"/></a></g></g>)";
+  const auto matches = [tree](std::string_view selector) {
+    return Styled(std::string(selector) + "{fill:red}", tree) == "red";
+  };
+  for (const std::string_view selector : {"path",
+                                          "*",
+                                          ".x",
+                                          ".y.x",
+                                          "path.x.y.x",
+                                          "#t",
+                                          "path#t.x",
+                                          "a path",
+                                          "a > path",
+                                          "a>path",
+                                          "svg path",
+                                          ".o path",
+                                          "#o a > path",
+                                          ".o > .m path",
+                                          ".o .m > a > path",
+                                          "g g path",
+                                          "svg > g > g > a > path",
+                                          "g > g path",
+                                          "* * > path",
+                                          "text, path",
+                                          "path:hover, .x",
+                                          "[d], path",
+                                          " \n path \n "}) {
+    CAPTURE(selector);
+    CHECK(matches(selector));
+  }
+  for (const std::string_view selector : {"g",
+                                          "Path",
+                                          ".z",
+                                          ".x.z",
+                                          "#o",
+                                          "path#o",
+                                          "#t#o",
+                                          ".o > path",
+                                          "svg > a path",
+                                          "a > g path",
+                                          "path path",
+                                          "g g g path",
+                                          "path:first-child",
+                                          "a + path",
+                                          "a ~ path",
+                                          "path[d]",
+                                          "path::before",
+                                          "a >",
+                                          "> path",
+                                          "a >> path",
+                                          ".1",
+                                          "path.",
+                                          "text"}) {
+    CAPTURE(selector);
+    CHECK_FALSE(matches(selector));
+  }
+  // The nearest "g" is not the one that is a child of the root.
+  CHECK(matches("svg > g path"));
+}
+
+TEST_CASE("at-rules, comments and what is left open") {
+  const std::string_view rect = R"(<rect id="t"/>)";
+  CHECK(Styled("@import url(\"a;b\"); rect{fill:1}", rect) == "1");
+  CHECK(Styled("@media print { rect{fill:2} a{} } rect{fill:1}", rect) == "1");
+  CHECK(Styled("@font-face{font-family:x} rect{fill:1}", rect) == "1");
+  CHECK(Styled("/* rect{fill:2} */ re/**/ /* { */ct, rect /*}*/ {fill:1}", rect) == "1");
+  CHECK(Styled("rect{fill:1} /* rect{fill:2}", rect) == "1");
+  CHECK(Styled("rect{fill:1", rect) == "1");
+  CHECK(Styled("rect{fill:url(\"a;}/*\");stroke:2}", rect) == "url(\"a;}/*\")");
+  CHECK(Styled("rect{fill:url(a;b}c)}", rect) == "url(a;b}c)");
+  CHECK(Styled("rect{fill:\"a", rect) == "\"a");
+  CHECK(Styled("<![CDATA[ <!-- rect{fill:1} --> ]]>", rect) == "1");
+  CHECK(Styled("rect{fill:&quot;&gt;&quot;}", rect) == "\">\"");
+  CHECK(Declared(R"(<rect id="t"/><style>rect{fill:1}/*</style><defs><style>)"
+                 R"(rect{fill:2}<g/></style></defs><style/>)") == "2");
+}
+
+TEST_CASE("hostile input does not take long") {
+  constexpr size_t kTimes = 1000000;
+  for (const std::string_view piece : {"/*", "{", "(", "\"", "@", "@a{", "a{", "}", "a,", "a>",
+                                       "a ", ".a", "\\", "-->", "&amp;", "a{fill:0}"}) {
+    CAPTURE(piece);
+    Parse(Svg("<style>" + Repeat(kTimes, piece) + "</style>"));
+    Parse(Svg("<style>a{" + Repeat(kTimes, piece) + "</style>"));
+  }
+  const std::string long_rule =
+    "<style>" + Repeat(10000, "a,") + "a{" + Repeat(kTimes, "fill:0;") + "}</style>";
+  CHECK(Parse(Svg(long_rule)).selector_count() == 10001);
+  Parse(Svg("<g class=\"" + Repeat(kTimes, "a ") + "\" x=\"" + Repeat(kTimes, "&") + "\"/>"));
+  std::string attributes;
+  for (int i = 0; i < 200000; ++i) {
+    attributes += " a" + std::to_string(i) + "=''";
+  }
+  Parse(Svg("<g" + attributes + "/>"));
+  CHECK(Refused("<!DOCTYPE " + Repeat(kTimes, "[") + Svg("")));
+
+  // Each selector fails only at the far end of the tree.
+  const size_t deep = kMaxSvgFileDepth - 2;
+  const std::string tree = Repeat(deep, "<g>") + "<rect id=\"t\"/>" + Repeat(deep, "</g>");
+  CHECK(Styled(Repeat(1000, ".no g g g g g g g g g g g g g rect{fill:1}") +
+                 Repeat(1000, "rect > g g > g g > g g > g g > g rect{fill:1}"),
+               tree)
+          .empty());
+}
+
+TEST_CASE("numbers are read as far as they go") {
+  const auto take = [](std::string_view text) {
+    const std::optional<double> number = TakeSvgNumber(text);
+    return std::pair(number, std::string(text));
+  };
+  CHECK(take("+5") == std::pair(std::optional(5.0), std::string()));
+  CHECK(take("-.5") == std::pair(std::optional(-0.5), std::string()));
+  CHECK(take("5.") == std::pair(std::optional(5.0), std::string()));
+  CHECK(take("1e") == std::pair(std::optional(1.0), std::string("e")));
+  CHECK(take("1em") == std::pair(std::optional(1.0), std::string("em")));
+  CHECK(take("1e-999") == std::pair(std::optional(0.0), std::string()));
+  const std::string zeros(400, '0');
+  CHECK(take("0." + zeros + "1").first == 0.0);
+  CHECK(take("0." + zeros + "1e5").first == 0.0);
+  CHECK_FALSE(take("1" + zeros).first.has_value());
+  CHECK_FALSE(take("1" + zeros + "e-5").first.has_value());
+  CHECK_FALSE(take("1e99999999999999999999").first.has_value());
+  CHECK(take("1e-99999999999999999999").first == 0.0);
+  for (const std::string_view text : {"1e999", "-1e999", "inf", "nan", "--1", "+-1", ".", ""}) {
+    CAPTURE(text);
+    CHECK(take(text) == std::pair(std::optional<double>(), std::string(text)));
+  }
+}
+
+TEST_CASE("lengths are read with their units") {
+  const auto pixels = [](std::string_view text) {
+    const std::optional<SvgLength> length = ParseSvgLength(text);
+    return length && !length->percent ? length->value : -1;
+  };
+  CHECK(pixels(" 2 ") == 2);
+  CHECK(pixels("2px") == 2);
+  CHECK(pixels("72PT") == 96);
+  CHECK(pixels("1pc") == 16);
+  CHECK(pixels("25.4mm") == doctest::Approx(96));
+  CHECK(pixels("2.54cm") == doctest::Approx(96));
+  CHECK(pixels("1in") == 96);
+  CHECK(pixels("2em") == 32);
+  CHECK(pixels("2Rem") == 32);
+  CHECK(pixels("2ex") == 16);
+  CHECK(pixels("1e1") == 10);
+  REQUIRE(ParseSvgLength("50%").has_value());
+  CHECK(ParseSvgLength("50%")->percent);
+  CHECK(ParseSvgLength("50%")->value == 50);
+  for (const std::string_view text : {"", "px", "1 px", "1vw", "1pxx", "1,", "1 2", "1e308in"}) {
+    CAPTURE(text);
+    CHECK_FALSE(ParseSvgLength(text).has_value());
+  }
+  std::string_view list = "4px,2 1%";
+  std::vector<double> values;
+  while (const std::optional<SvgLength> length = TakeSvgLength(list)) {
+    values.push_back(length->value);
+    SkipSvgSeparator(list);
+  }
+  CHECK(values == std::vector<double>{4, 2, 1});
+  CHECK(list.empty());
+}
+
+TEST_CASE("colors are read as CSS writes them") {
+  const auto rgba = [](std::string_view text) {
+    const std::optional<SvgColor> color = ParseSvgColor(text);
+    return color ? std::vector<double>{static_cast<double>(color->r), static_cast<double>(color->g),
+                                       static_cast<double>(color->b), color->a}
+                 : std::vector<double>{};
+  };
+  using Rgba = std::vector<double>;
+  CHECK(rgba("#f80") == Rgba{255, 136, 0, 1});
+  CHECK(rgba("#F800") == Rgba{255, 136, 0, 0});
+  CHECK(rgba(" #102030 ") == Rgba{16, 32, 48, 1});
+  CHECK(rgba("#10203000") == Rgba{16, 32, 48, 0});
+  CHECK(rgba("rgb(1,2,3)") == Rgba{1, 2, 3, 1});
+  CHECK(rgba("RGB( 1 2 3 )") == Rgba{1, 2, 3, 1});
+  CHECK(rgba("rgba(100%, 50%, 0%, .5)") == Rgba{255, 128, 0, 0.5});
+  CHECK(rgba("rgb(300 -1 0 / 50%)") == Rgba{255, 0, 0, 0.5});
+  CHECK(rgba("hsl(0, 100%, 50%)") == Rgba{255, 0, 0, 1});
+  CHECK(rgba("hsl(120deg 100% 25%)") == Rgba{0, 128, 0, 1});
+  CHECK(rgba("hsla(-0.5turn,100%,50%,0)") == Rgba{0, 255, 255, 0});
+  CHECK(rgba("red") == Rgba{255, 0, 0, 1});
+  CHECK(rgba("AliceBlue") == Rgba{240, 248, 255, 1});
+  CHECK(rgba("yellowgreen") == Rgba{154, 205, 50, 1});
+  CHECK(rgba("lightgoldenrodyellow") == Rgba{250, 250, 210, 1});
+  CHECK(rgba("transparent") == Rgba{0, 0, 0, 0});
+  for (const std::string_view text :
+       {"", "none", "currentColor", "#", "#12", "#12345", "#ggg", "#+12", "rgb(1,2)", "rgb(1,2,3",
+        "rgb(1,2,3,)", "rgb(1,2,3 4)", "rgb(1,2,3)x", "cmyk(1,2,3)", "lightgoldenrodyellowx",
+        "url(#a)"}) {
+    CAPTURE(text);
+    CHECK_FALSE(ParseSvgColor(text).has_value());
+  }
+}
+
+}  // namespace
+}  // namespace mimikit

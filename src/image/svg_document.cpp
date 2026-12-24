@@ -1,0 +1,455 @@
+#include "image/svg_document.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <system_error>
+#include <utility>
+
+#include "image/fail.hpp"
+#include "image/svg_values.hpp"
+
+namespace mimikit {
+namespace {
+
+using Status = std::expected<void, Error>;
+
+// Returns whether XML allows this character.
+bool IsXmlCharacter(uint32_t code) {
+  return code == '\t' || code == '\n' || code == '\r' || (code >= 0x20 && code < 0xD800) ||
+         (code >= 0xE000 && code < 0xFFFE) || (code >= 0x10000 && code <= 0x10FFFF);
+}
+
+void AppendUtf8(uint32_t code, std::string& out) {
+  if (code < 0x80) {
+    out += static_cast<char>(code);
+    return;
+  }
+  const int more = 1 + int{code >= 0x800} + int{code >= 0x10000};
+  // As many ones at the top of the first byte as there are bytes.
+  out += static_cast<char>((0xFF00 >> (more + 1)) | (code >> (6 * more)));
+  for (int shift = 6 * (more - 1); shift >= 0; shift -= 6) {
+    out += static_cast<char>(0x80 | ((code >> shift) & 0x3F));
+  }
+}
+
+// Takes the reference that `text` starts with, after its '&', and appends what it stands for.
+// False, with nothing taken, for one that is not known.
+bool DecodeReference(std::string_view& text, std::string& out) {
+  constexpr std::pair<std::string_view, char> kEntities[] = {
+    {"amp;", '&'}, {"lt;", '<'}, {"gt;", '>'}, {"quot;", '"'}, {"apos;", '\''}};
+  for (const auto& [name, character] : kEntities) {
+    if (text.starts_with(name)) {
+      text.remove_prefix(name.size());
+      out += character;
+      return true;
+    }
+  }
+  if (!text.starts_with('#')) {
+    return false;
+  }
+  const bool hex = text.starts_with("#x");
+  const std::string_view digits = text.substr(hex ? 2 : 1);
+  uint32_t code = 0;
+  const auto [end, error] =
+    std::from_chars(digits.data(), digits.data() + digits.size(), code, hex ? 16 : 10);
+  const auto length = static_cast<size_t>(end - digits.data());
+  if (error == std::errc::invalid_argument || length == digits.size() || digits[length] != ';') {
+    return false;
+  }
+  if (error == std::errc{} && IsXmlCharacter(code)) {
+    AppendUtf8(code, out);
+  }
+  text = digits.substr(length + 1);
+  return true;
+}
+
+void AppendDecoded(std::string_view text, std::string& out) {
+  while (true) {
+    const size_t at = text.find('&');
+    out += text.substr(0, at);
+    if (at == std::string_view::npos) {
+      return;
+    }
+    text.remove_prefix(at + 1);
+    if (!DecodeReference(text, out)) {
+      out += '&';
+    }
+  }
+}
+
+// An attribute as it is written, without its prefix.
+struct RawAttribute {
+  std::string_view name{};
+  std::string_view value{};
+  bool xlink = false;
+};
+
+// What the XML of an SVG holds.
+struct Contents {
+  std::vector<SvgElement> elements;
+  std::vector<size_t> names;  // Of each element, in kSvgElementNames.
+  std::deque<std::string> strings;
+  SvgStyleSheet sheet;
+};
+
+// Reads the XML in one pass, without recursion.
+class XmlReader {
+ public:
+  explicit XmlReader(std::string_view svg) : text_(svg) {}
+
+  std::expected<Contents, Error> Read() {
+    Skip("\xEF\xBB\xBF");
+    while (!text_.empty()) {
+      const size_t tag = std::min(text_.find('<'), text_.size());
+      if (Status status = ReadText(text_.substr(0, tag)); !status) {
+        return std::unexpected(std::move(status).error());
+      }
+      text_.remove_prefix(tag);
+      if (text_.empty()) {
+        break;
+      }
+      if (Status status = ReadMarkup(); !status) {
+        return std::unexpected(std::move(status).error());
+      }
+    }
+    if (!open_.empty()) {
+      return Fail("SVG: an element is not closed");
+    }
+    if (contents_.elements.empty()) {
+      return Fail("SVG: there is no element");
+    }
+    contents_.sheet.Finish();
+    return std::move(contents_);
+  }
+
+ private:
+  // An element that is not closed yet.
+  struct Open {
+    std::string_view name{};             // As written, for the end tag.
+    size_t element = SvgElement::kNone;  // kNone for one that is skipped, and for <style>.
+    size_t last_child = SvgElement::kNone;
+    bool style = false;
+  };
+
+  bool Skip(std::string_view wanted) {
+    if (!text_.starts_with(wanted)) {
+      return false;
+    }
+    text_.remove_prefix(wanted.size());
+    return true;
+  }
+
+  // Takes all up to and with `end`.
+  std::optional<std::string_view> TakeThrough(std::string_view end) {
+    const size_t at = text_.find(end);
+    if (at == std::string_view::npos) {
+      return std::nullopt;
+    }
+    const std::string_view taken = text_.substr(0, at);
+    text_.remove_prefix(at + end.size());
+    return taken;
+  }
+
+  std::string_view TakeName() {
+    const size_t end = std::min(text_.find_first_of(" \t\r\n\f/>=<\"'"), text_.size());
+    const std::string_view name = text_.substr(0, end);
+    text_.remove_prefix(end);
+    return name;
+  }
+
+  Status ReadText(std::string_view text) {
+    if (open_.empty()) {
+      if (!TrimSvgSpace(text).empty()) {
+        return Fail("SVG: text outside the root element");
+      }
+    } else if (open_.back().style) {
+      AppendDecoded(text, style_);
+    }
+    return {};
+  }
+
+  // Reads what starts with the '<' at the front.
+  Status ReadMarkup() {
+    if (Skip("<?")) {
+      return TakeThrough("?>") ? Status{} : Fail("SVG: an instruction is not closed");
+    }
+    if (Skip("<!--")) {
+      return TakeThrough("-->") ? Status{} : Fail("SVG: a comment is not closed");
+    }
+    if (Skip("<![CDATA[")) {
+      const std::optional<std::string_view> data = TakeThrough("]]>");
+      if (!data || open_.empty()) {
+        return Fail("SVG: a CDATA section is not closed or outside the root element");
+      }
+      if (open_.back().style) {
+        style_ += *data;
+      }
+      return {};
+    }
+    if (contents_.elements.empty() && Skip("<!DOCTYPE")) {
+      return SkipDoctype();
+    }
+    if (Skip("</")) {
+      return ReadEndTag();
+    }
+    text_.remove_prefix(1);
+    return ReadStartTag();
+  }
+
+  // Its declarations are in brackets, and can hold '>' in quotes and comments.
+  Status SkipDoctype() {
+    int depth = 0;
+    while (!text_.empty()) {
+      if (Skip("<!--")) {
+        if (!TakeThrough("-->")) {
+          break;
+        }
+        continue;
+      }
+      const char c = text_.front();
+      text_.remove_prefix(1);
+      if (c == '"' || c == '\'') {
+        if (!TakeThrough(std::string_view(&c, 1))) {
+          break;
+        }
+      } else if (c == '[') {
+        ++depth;
+      } else if (c == ']' && depth > 0) {
+        --depth;
+      } else if (c == '>' && depth == 0) {
+        return {};
+      }
+    }
+    return Fail("SVG: the DOCTYPE is not closed");
+  }
+
+  Status ReadEndTag() {
+    const std::string_view name = TakeName();
+    SkipSvgSpace(text_);
+    if (open_.empty() || open_.back().name != name || !Skip(">")) {
+      return Fail("SVG: an end tag does not match");
+    }
+    if (open_.back().style) {
+      AddStyle();
+    }
+    open_.pop_back();
+    return {};
+  }
+
+  // Reads a tag after its '<'.
+  Status ReadStartTag() {
+    const std::string_view name = TakeName();
+    if (name.empty()) {
+      return Fail("SVG: a tag has no name");
+    }
+    if (open_.empty() && !contents_.elements.empty()) {
+      return Fail("SVG: there is a second root element");
+    }
+    if (open_.size() >= kMaxSvgFileDepth) {
+      return Fail("SVG: the elements are too deep");
+    }
+    if (++count_ > kMaxSvgFileElements) {
+      return Fail("SVG: there are too many elements");
+    }
+
+    std::string_view local = name;
+    bool known_prefix = true;
+    if (const size_t colon = name.find(':'); colon != std::string_view::npos) {
+      known_prefix = name.substr(0, colon) == "svg";
+      local = name.substr(colon + 1);
+    }
+    // Nothing within a skipped element, or within <style>, is read.
+    const bool in_kept = open_.empty() || open_.back().element != SvgElement::kNone;
+    const bool style = in_kept && known_prefix && local == "style" && !open_.empty();
+    const size_t kind =
+      in_kept && known_prefix ? FindSvgElementName(local) : kSvgElementNames.size();
+    const bool kept = kind != kSvgElementNames.size();
+    if (open_.empty() && (!kept || kSvgElementNames[kind].kind != SvgKind::kSvg)) {
+      return Fail("SVG: the root element is not <svg>");
+    }
+
+    attributes_.clear();
+    if (Status status = ReadAttributes(kept); !status) {
+      return status;
+    }
+    const bool empty = Skip("/>");
+    if (!empty && !Skip(">")) {
+      return Fail("SVG: a tag is not closed");
+    }
+
+    Open open{.name = name, .style = style};
+    if (kept) {
+      open.element = AddElement(kind);
+      if (open.element == SvgElement::kNone) {
+        return Fail("SVG: an attribute is there twice");
+      }
+    }
+    if (!empty) {
+      open_.push_back(open);
+    }
+    return {};
+  }
+
+  // Reads up to the end of a tag. Those of a skipped element are only checked for their form.
+  Status ReadAttributes(bool keep) {
+    while (true) {
+      const size_t before = text_.size();
+      SkipSvgSpace(text_);
+      if (text_.empty() || text_.front() == '/' || text_.front() == '>') {
+        return {};
+      }
+      const bool separated = text_.size() < before;
+      const std::string_view name = TakeName();
+      SkipSvgSpace(text_);
+      if (!separated || name.empty() || !Skip("=")) {
+        return Fail("SVG: an attribute is not well formed");
+      }
+      SkipSvgSpace(text_);
+      if (text_.empty() || (text_.front() != '"' && text_.front() != '\'')) {
+        return Fail("SVG: an attribute has no quotes");
+      }
+      const char quote = text_.front();
+      text_.remove_prefix(1);
+      const std::optional<std::string_view> value = TakeThrough(std::string_view(&quote, 1));
+      if (!value) {
+        return Fail("SVG: an attribute is not closed");
+      }
+      if (keep) {
+        AddAttribute(name, *value);
+      }
+    }
+  }
+
+  void AddAttribute(std::string_view name, std::string_view value) {
+    bool xlink = false;
+    if (const size_t colon = name.find(':'); colon != std::string_view::npos) {
+      xlink = name.substr(0, colon) == "xlink";
+      if (!xlink) {
+        return;
+      }
+      name.remove_prefix(colon + 1);
+    }
+    if (name == "xmlns") {
+      return;
+    }
+    if (value.contains('&')) {
+      std::string& decoded = contents_.strings.emplace_back();
+      AppendDecoded(value, decoded);
+      value = decoded;
+    }
+    if (name == "style" && value.contains("/*")) {
+      std::string& stripped = contents_.strings.emplace_back(value);
+      StripSvgCssComments(stripped);
+      value = stripped;
+    }
+    attributes_.push_back({.name = name, .value = value, .xlink = xlink});
+  }
+
+  // Adds an element with the attributes read. Returns kNone if a name is there twice.
+  size_t AddElement(size_t name) {
+    // An attribute without a prefix comes before the one of xlink, and wins over it.
+    std::ranges::sort(attributes_, [](const RawAttribute& a, const RawAttribute& b) {
+      return a.name != b.name ? a.name < b.name : a.xlink < b.xlink;
+    });
+    const auto twice =
+      std::ranges::adjacent_find(attributes_, [](const RawAttribute& a, const RawAttribute& b) {
+        return a.name == b.name && a.xlink == b.xlink;
+      });
+    if (twice != attributes_.end()) {
+      return SvgElement::kNone;
+    }
+
+    const size_t index = contents_.elements.size();
+    SvgElement& element = contents_.elements.emplace_back();
+    element.kind = kSvgElementNames[name].kind;
+    contents_.names.push_back(name);
+    element.attributes.reserve(attributes_.size());
+    for (const RawAttribute& attribute : attributes_) {
+      if (element.attributes.empty() || element.attributes.back().name != attribute.name) {
+        element.attributes.push_back({.name = attribute.name, .value = attribute.value});
+      }
+    }
+    if (!open_.empty()) {
+      Open& parent = open_.back();
+      element.parent = parent.element;
+      size_t& link = parent.last_child == SvgElement::kNone
+                       ? contents_.elements[parent.element].first_child
+                       : contents_.elements[parent.last_child].next_sibling;
+      link = index;
+      parent.last_child = index;
+    }
+    return index;
+  }
+
+  // Each <style> is a sheet of its own: what one leaves open does not reach into the next.
+  void AddStyle() {
+    std::string& css = contents_.strings.emplace_back(std::move(style_));
+    style_.clear();
+    StripSvgCssComments(css);
+    contents_.sheet.Add(css);
+  }
+
+  std::string_view text_;  // What is left to read.
+  Contents contents_;
+  std::vector<Open> open_;
+  std::vector<RawAttribute> attributes_;  // Of the tag being read.
+  std::string style_;                     // The text of the <style> being read.
+  size_t count_ = 0;                      // Elements, skipped ones included.
+};
+
+}  // namespace
+
+std::string_view SvgElement::Attribute(std::string_view name) const {
+  const auto found = std::ranges::lower_bound(attributes, name, {}, &SvgAttribute::name);
+  return found != attributes.end() && found->name == name ? found->value : std::string_view{};
+}
+
+std::expected<SvgDocument, Error> SvgDocument::Parse(std::string_view svg) {
+  std::expected<Contents, Error> contents = XmlReader(svg).Read();
+  if (!contents) {
+    return std::unexpected(std::move(contents).error());
+  }
+  SvgDocument document;
+  document.elements_ = std::move(contents->elements);
+  document.strings_ = std::move(contents->strings);
+  document.sheet_ = std::move(contents->sheet);
+  // Only now are all the names of the selectors known.
+  document.subjects_.reserve(document.elements_.size());
+  for (size_t i = 0; i < document.elements_.size(); ++i) {
+    const SvgElement& element = document.elements_[i];
+    const std::string_view id = element.Attribute("id");
+    if (!id.empty()) {
+      document.ids_.try_emplace(id, i);
+    }
+    document.subjects_.push_back({.parent = element.parent,
+                                  .name = contents->names[i],
+                                  .id = document.sheet_.Id(id),
+                                  .classes = document.sheet_.Classes(element.Attribute("class"))});
+  }
+  return document;
+}
+
+std::optional<size_t> SvgDocument::Find(std::string_view id) const {
+  const auto found = ids_.find(id);
+  return found == ids_.end() ? std::nullopt : std::optional(found->second);
+}
+
+SvgDeclarations SvgDocument::Declared(size_t element) const {
+  const SvgElement& declaring = elements_[element];
+  SvgDeclarations declared;
+  for (size_t i = 0; i < kSvgProperties; ++i) {
+    declared[static_cast<SvgProperty>(i)] = TrimSvgSpace(declaring.Attribute(kSvgPropertyNames[i]));
+  }
+  SvgCascade sheet;
+  sheet_.Apply(subjects_, element, sheet);
+  SvgCascade style;
+  ReadSvgDeclarations(declaring.Attribute("style"), style);
+  declared.Overlay(sheet.normal);
+  declared.Overlay(style.normal);
+  declared.Overlay(sheet.important);
+  declared.Overlay(style.important);
+  return declared;
+}
+
+}  // namespace mimikit

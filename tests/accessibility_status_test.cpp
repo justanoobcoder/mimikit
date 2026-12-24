@@ -4,11 +4,14 @@
 
 #include <poll.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <doctest/doctest.h>
+#include <systemd/sd-bus.h>
 
 #include "fake_accessibility.hpp"
 #include "platform/linux/session_bus.hpp"
@@ -75,6 +78,66 @@ TEST_CASE("the address is known while accessibility is on") {
     CHECK(fixture.status->poll_fd().fd == -1);
     CHECK(!fixture.status->deadline());
   }
+}
+
+TEST_CASE("a screen reader alone turns accessibility on") {
+  Fixture fixture;
+  REQUIRE(fixture.status);
+  fixture.Start(true);
+  fixture.service->property = "ScreenReaderEnabled";
+  fixture.Settle();
+  CHECK(fixture.status->address() == kAddress);
+  fixture.service->Enable(false);
+  fixture.Settle();
+  CHECK(fixture.status->address().empty());
+}
+
+TEST_CASE("an answer that is an error or of the wrong type gives no address") {
+  Fixture fixture;
+  REQUIRE(fixture.status);
+  fixture.Start(true);
+  const char* method = nullptr;
+  std::function<int(sd_bus_message*)> wrong;
+  const auto error = [](sd_bus_message* call) {
+    return sd_bus_reply_method_errorf(call, "org.freedesktop.DBus.Error.Failed", "no");
+  };
+  const auto number = [](sd_bus_message* call) {
+    return sd_bus_reply_method_return(call, "u", 1U);
+  };
+  SUBCASE("GetAll fails") {
+    method = "GetAll";
+    wrong = error;
+  }
+  SUBCASE("GetAll gives no properties") {
+    method = "GetAll";
+    wrong = number;
+  }
+  SUBCASE("GetAll gives a property that is no bool") {
+    method = "GetAll";
+    wrong = [](sd_bus_message* call) {
+      return sd_bus_reply_method_return(call, "a{sv}", 1, "IsEnabled", "s", "yes");
+    };
+  }
+  SUBCASE("GetAddress fails") {
+    method = "GetAddress";
+    wrong = error;
+  }
+  SUBCASE("GetAddress gives no string") {
+    method = "GetAddress";
+    wrong = number;
+  }
+  fixture.service->answer = [&](sd_bus_message* call) {
+    return std::string_view(sd_bus_message_get_member(call)) == method ? wrong(call) : 0;
+  };
+  fixture.Settle();
+  CHECK(fixture.status->address().empty());
+  CHECK(fixture.service->asked == (std::string_view(method) == "GetAll" ? 0 : 1));
+
+  // The next change asks again.
+  fixture.service->answer = nullptr;
+  fixture.service->Enable(true);
+  fixture.Settle();
+  CHECK(fixture.status->address() == kAddress);
 }
 
 TEST_CASE("signals that another process sends are not taken") {

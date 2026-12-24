@@ -440,6 +440,24 @@ TEST_CASE("a registry that starts after the app asked for it gets the applicatio
   CHECK(app.registry->embedded == 1);
 }
 
+TEST_CASE("an accessibility bus where nobody listens is left alone") {
+  App app;
+  app.service.emplace(app.session, "unix:path=/nonexistent/accessibility", true);
+  app.window->SetAccessibleSource(&app.source);
+  app.Settle();
+  const auto before = ThreadCpuTime();
+  app.window->AccessibleChanged();
+  RunFor(*app.platform, milliseconds(300));
+  CHECK(ThreadCpuTime() - before < milliseconds(100));
+  CHECK(app.source.reads == 0);
+
+  // One that works is taken.
+  app.service.reset();
+  app.Settle();
+  app.Start(true);
+  app.Until([&] { return !app.registry->app.empty() && app.source.reads > 0; });
+}
+
 TEST_CASE("the application has the window, which has its nodes") {
   App app;
   app.Show();

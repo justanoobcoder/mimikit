@@ -35,6 +35,8 @@ struct Answer {
   std::vector<std::string> uris{};  // Left out if empty.
   std::string filter{};             // Its name; with the pattern "*". Left out if empty.
   bool before_reply = false;        // Sent before the reply to the call, as some portals do.
+  // Writes the arguments of the Response in place of those that the others describe.
+  std::function<void(sd_bus_message*)> body{};
 };
 
 // The file chooser and the opener of links of a desktop portal, on the private bus and its own
@@ -111,6 +113,29 @@ class FakePortal {
     return " " + std::string(option) + "=" + value;
   }
 
+  static void AppendResults(sd_bus_message* signal, const Answer& answer) {
+    sd_bus_message_append(signal, "u", answer.response);
+    sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "{sv}");
+    if (!answer.filter.empty()) {
+      sd_bus_message_append(signal, "{sv}", "current_filter", "(sa(us))", answer.filter.c_str(), 1,
+                            0U, "*");
+    }
+    if (!answer.uris.empty()) {
+      sd_bus_message_append(signal, "{sv}", "writable", "b", 1);
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_DICT_ENTRY, "sv");
+      sd_bus_message_append(signal, "s", "uris");
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_VARIANT, "as");
+      sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "s");
+      for (const std::string& uri : answer.uris) {
+        sd_bus_message_append(signal, "s", uri.c_str());
+      }
+      for (int i = 0; i < 3; ++i) {
+        sd_bus_message_close_container(signal);
+      }
+    }
+    sd_bus_message_close_container(signal);
+  }
+
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
     static constexpr const char* kRequest = "/org/freedesktop/portal/desktop/request/1/a";
     auto* portal = static_cast<FakePortal*>(data);
@@ -149,26 +174,11 @@ class FakePortal {
                                       "org.freedesktop.portal.Request", "Response") >= 0);
     sd_bus_message_set_destination(signal, sd_bus_message_get_sender(call));
     const Answer& answer = *portal->answer_;
-    sd_bus_message_append(signal, "u", answer.response);
-    sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "{sv}");
-    if (!answer.filter.empty()) {
-      sd_bus_message_append(signal, "{sv}", "current_filter", "(sa(us))", answer.filter.c_str(), 1,
-                            0U, "*");
+    if (answer.body) {
+      answer.body(signal);
+    } else {
+      AppendResults(signal, answer);
     }
-    if (!answer.uris.empty()) {
-      sd_bus_message_append(signal, "{sv}", "writable", "b", 1);
-      sd_bus_message_open_container(signal, SD_BUS_TYPE_DICT_ENTRY, "sv");
-      sd_bus_message_append(signal, "s", "uris");
-      sd_bus_message_open_container(signal, SD_BUS_TYPE_VARIANT, "as");
-      sd_bus_message_open_container(signal, SD_BUS_TYPE_ARRAY, "s");
-      for (const std::string& uri : answer.uris) {
-        sd_bus_message_append(signal, "s", uri.c_str());
-      }
-      for (int i = 0; i < 3; ++i) {
-        sd_bus_message_close_container(signal);
-      }
-    }
-    sd_bus_message_close_container(signal);
     sd_bus_send(sd_bus_message_get_bus(call), signal, nullptr);
     sd_bus_message_unref(signal);
     if (answer.before_reply) {
@@ -394,6 +404,29 @@ TEST_CASE("a dialog that cannot be shown is an error") {
   SUBCASE("one of several files elsewhere") {
     bus.emplace();
     portal.emplace(Answer{.uris = {"file:///a", "sftp://host/a"}});
+  }
+  SUBCASE("a response that is no number") {
+    bus.emplace();
+    portal.emplace(
+      Answer{.body = [](sd_bus_message* signal) { sd_bus_message_append(signal, "s", "0"); }});
+  }
+  SUBCASE("results that are no dictionary") {
+    bus.emplace();
+    portal.emplace(Answer{.body = [](sd_bus_message* signal) {
+      sd_bus_message_append(signal, "us", 0U, "file:///a");
+    }});
+  }
+  SUBCASE("files that are no list") {
+    bus.emplace();
+    portal.emplace(Answer{.body = [](sd_bus_message* signal) {
+      sd_bus_message_append(signal, "ua{sv}", 0U, 1, "uris", "s", "file:///a");
+    }});
+  }
+  SUBCASE("files that are no strings") {
+    bus.emplace();
+    portal.emplace(Answer{.body = [](sd_bus_message* signal) {
+      sd_bus_message_append(signal, "ua{sv}", 0U, 1, "uris", "au", 1, 7U);
+    }});
   }
   SUBCASE("a title that is not UTF-8") {
     bus.emplace();

@@ -1092,7 +1092,8 @@ Element Row(FlexOptions options, Children... children) {
 // The pointer gets to the uppermost child that has something at its place. Where a child is only a
 // Column, a Row, a Stack or a Box without a `fill`, that is what is in it, and the rest lets the
 // pointer through to what lies below. All else takes the pointer everywhere, such as a Text or a
-// Scroll. Tab goes through the children in their order.
+// Scroll, but a Box never beyond a fixed width or height of its own. Tab goes through the children
+// in their order.
 //
 //   ui::Stack({.horizontal = ui::Align::kEnd, .vertical = ui::Align::kStart},
 //             ui::Image(photo), ui::Button({.label = "Remove"}))

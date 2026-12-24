@@ -189,5 +189,18 @@ TEST_CASE("a separator has whole pixels at a scale of 1.5") {
   CHECK(line.rect.height * 1.5F == doctest::Approx(2));
 }
 
+TEST_CASE("a stretched box of a fixed size takes no pointer beside what it draws") {
+  int clicks = 0;
+  TestWindow window(Stack({}, Button({.label = "below", .on_click = [&clicks] { ++clicks; }}),
+                          Box({.fill = kRed, .width = 30, .height = 20}, Column({}))));
+  window.Paint();
+  Press(window, 150, 80);
+  Release(window, 150, 80);
+  CHECK(clicks == 1);
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  CHECK(clicks == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

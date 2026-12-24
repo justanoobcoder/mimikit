@@ -36,6 +36,12 @@ class BoxWidget : public Widget {
 
   bool only_places() const override { return !fill_; }
 
+  // Beside a fixed side that was stretched, the box itself is not there.
+  Widget* HitTest(Point point) override {
+    Widget* hit = Widget::HitTest(point);
+    return hit == this && !Contains(Area(), point) ? nullptr : hit;
+  }
+
   void Paint(Painter& painter) override {
     if (fill_ || border_) {
       const Theme& theme = painter.theme();

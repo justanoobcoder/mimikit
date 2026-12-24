@@ -458,9 +458,12 @@ ui::Element ReplacementRow(const Replacement& item,
                                                          .placeholder = "vd: cty",
                                                          .invalid = duplicate,
                                                          .focus = item.focus,
+                                                         .frame = ui::FieldFrame::kOnFocus,
                                                          .accessible_name = "Từ gõ tắt"})),
-            ui::Grow(ui::TextField(
-              {.value = item.text, .placeholder = "vd: công ty", .accessible_name = "Thay bằng"})),
+            ui::Grow(ui::TextField({.value = item.text,
+                                    .placeholder = "vd: công ty",
+                                    .frame = ui::FieldFrame::kOnFocus,
+                                    .accessible_name = "Thay bằng"})),
             RemoveButton([list, id = item.id] { Remove(list, id); })));
 }
 

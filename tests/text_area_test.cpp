@@ -809,7 +809,7 @@ TEST_CASE("A settled area asks for no frame") {
 }
 
 TEST_CASE("An area without a frame is its rows of text, with no padding") {
-  AreaWindow area({.value = Signal<std::string>("ab\ncd"), .rows = 2, .frame = false});
+  AreaWindow area({.value = Signal<std::string>("ab\ncd"), .rows = 2, .frame = FieldFrame::kNone});
   area.Focus();
   area.Ctrl(Key::kHome);
   const Frame frame = area.Paint();
@@ -824,12 +824,23 @@ TEST_CASE("An area without a frame is its rows of text, with no padding") {
   CHECK(area.window.host.text_input == nullptr);
 }
 
+TEST_CASE("an area with its frame on focus has only a background without it") {
+  AreaWindow area({.placeholder = "Notes", .rows = 2, .frame = FieldFrame::kOnFocus});
+  CHECK(Filled(area.Paint(), kLightTheme.bare_field).size() == 1);
+  CHECK(Runs(area.Paint()).at(0).color == kLightTheme.secondary_text);
+  Send(area.window, PointerAction::kMove, 50, 20);
+  CHECK(Filled(area.Paint(), kLightTheme.bare_field_hovered).size() == 1);
+  area.Focus();
+  CHECK(Filled(area.Paint(), kLightTheme.field).size() == 1);
+  CHECK(Runs(area.Paint()).at(0).color == kLightTheme.placeholder);
+}
+
 TEST_CASE("The indicator of an area without a frame has room beside the text") {
   const std::string text(100, 'm');
   const auto right_of_text = [](const AreaWindow& area) { return area.caret().x; };
   const Signal<ScrollbarMode> mode{ScrollbarMode::kAlways};
   AreaWindow area(
-    {.value = Signal<std::string>(text), .rows = 2, .scrollbar = mode, .frame = false});
+    {.value = Signal<std::string>(text), .rows = 2, .scrollbar = mode, .frame = FieldFrame::kNone});
   area.Focus();
   area.Ctrl(Key::kHome);
   area.Key(Key::kEnd);

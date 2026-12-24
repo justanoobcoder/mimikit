@@ -671,7 +671,7 @@ ui::Element DraftField(const std::string& name, const ui::Signal<std::string>& v
   return ui::TextField({.value = value,
                         .placeholder = placeholder,
                         .focus = std::move(focus),
-                        .frame = false,
+                        .frame = ui::FieldFrame::kNone,
                         .accessible_name = name});
 }
 
@@ -809,7 +809,7 @@ ui::Element DraftPanel(ui::App& app, const State& state, const std::function<voi
                        ui::TextArea({.value = draft.text,
                                      .placeholder = "Write your message…",
                                      .rows = 17,
-                                     .frame = false,
+                                     .frame = ui::FieldFrame::kNone,
                                      .accessible_name = "Message"}))),
       ui::Separator(), DraftActions(app, state, send)));
 }

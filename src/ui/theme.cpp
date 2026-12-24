@@ -160,6 +160,8 @@ Theme OnAccent(const Theme& theme) {
   }
   result.button = shade(0.2F);
   result.hovered_row = shade(0.2F);
+  result.bare_field = shade(0.2F);
+  result.bare_field_hovered = shade(0.3F);
   result.track = shade(0.3F);
   result.button_hovered = shade(0.3F);
   result.field = shade(0.3F);

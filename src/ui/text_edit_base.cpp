@@ -30,16 +30,16 @@ const TextLayout* TextEditBase::Note::Layout(Shaper& shaper, std::optional<float
   return layout_ ? &*layout_ : nullptr;
 }
 
-TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed,
+TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, FieldFrame frame,
                            bool digits_only)
     : MenuOwner(Role::kTextField),
       value_(value),
       editor_(value_.Peek(), lines, digits_only),
-      framed_(framed) {}
+      frame_(frame) {}
 
-float TextEditBase::PaddingX() const { return framed_ ? style::kFieldPaddingX : 0; }
+float TextEditBase::PaddingX() const { return framed() ? style::kFieldPaddingX : 0; }
 
-float TextEditBase::PaddingY() const { return framed_ ? style::kFieldPaddingY : 0; }
+float TextEditBase::PaddingY() const { return framed() ? style::kFieldPaddingY : 0; }
 
 void TextEditBase::Start(Prop<bool> disabled, Prop<bool> invalid,
                          const std::optional<FocusHandle>& focus,
@@ -75,6 +75,13 @@ bool TextEditBase::OnContextMenu(ContextRequest& request) {
   }
   OpenMenu(MenuItems(), request.anchor);
   return true;
+}
+
+void TextEditBase::OnHover(bool hovered) {
+  hovered_ = hovered;
+  if (bare() && !disabled_) {
+    RequestPaint();
+  }
 }
 
 void TextEditBase::OnFocusChange(bool focused, bool /*ring*/) {
@@ -250,17 +257,24 @@ bool TextEditBase::PreeditCaretShown() const {
 
 void TextEditBase::PaintFrame(Painter& painter) {
   answering_ = false;
-  if (!framed_) {
+  if (!framed()) {
     return;
   }
   const Theme& theme = painter.theme();
+  const bool wrong = invalid_ && !disabled_;
+  if (bare()) {
+    painter.DrawRect({.rect = bounds(),
+                      .radius = style::kFieldRadius,
+                      .fill = hovered_ && !disabled_ ? theme.bare_field_hovered : theme.bare_field,
+                      .border_width = wrong ? style::kFieldBorderWidth : 0,
+                      .border_color = wrong ? theme.error : Color{}});
+    return;
+  }
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kFieldRadius,
                     .fill = disabled_ ? theme.button_disabled : theme.field,
                     .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
-                    .border_color = invalid_ && !disabled_
-                                      ? theme.error
-                                      : FrameColor(theme, focused_, disabled_)});
+                    .border_color = wrong ? theme.error : FrameColor(theme, focused_, disabled_)});
 }
 
 TextEditBase::Snapshot TextEditBase::Observe() const {

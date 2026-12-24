@@ -48,6 +48,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   bool OnContextMenu(ContextRequest& request) override;
   bool has_context_menu() const override { return true; }
+  void OnHover(bool hovered) override;
   void OnFocusChange(bool focused, bool ring) override;
   void OnTextInput(const TextInputEdit& edit) override;
   void OnTextInputLost() override { FinishPreedit(); }
@@ -80,8 +81,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
     std::optional<TextLayout> layout_;
   };
 
-  // Without `framed`, the widget has no background, border or padding.
-  TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed,
+  TextEditBase(const Signal<std::string>& value, LineMode lines, FieldFrame frame,
                bool digits_only = false);
 
   // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
@@ -91,7 +91,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   TextEditor& editor() { return editor_; }
   const TextEditor& editor() const { return editor_; }
-  bool framed() const { return framed_; }
+  // Whether there is padding, for a frame that is always there or comes with the focus.
+  bool framed() const { return frame_ != FieldFrame::kNone; }
   // The space around the text.
   float PaddingX() const;
   float PaddingY() const;
@@ -142,10 +143,14 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   // Whether the input method has a caret in its preedit, rather than a selection or nothing.
   bool PreeditCaretShown() const;
-  // Draws the background and the border or focus ring of a widget that is framed. Every Paint must
+  // Draws the background and the border or focus ring, as far as FieldFrame asks. Every Paint must
   // call it, also without a frame: it ends the time in which what the app sets is an answer to the
   // last edit. Without that, later values would not be undo steps of their own.
   void PaintFrame(Painter& painter);
+  // Of the placeholder and what looks like it, on what PaintFrame draws.
+  Color PlaceholderColor(const Theme& theme) const {
+    return bare() ? theme.secondary_text : theme.placeholder;
+  }
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 
  private:
@@ -173,6 +178,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   // what an edit had made.
   virtual void OnValueSet(bool /*answer*/) {}
 
+  // Whether the frame waits for the focus.
+  bool bare() const { return frame_ == FieldFrame::kOnFocus && !focused_; }
   Snapshot Observe() const;
   void Report(TextChangeCause cause, const Snapshot& before);
   void Changed(TextChangeCause cause);
@@ -192,11 +199,12 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   const Signal<std::string> value_;
   TextEditor editor_;
-  const bool framed_;
+  const FieldFrame frame_;
   bool wants_focus_ = false;  // Once a Root shows it.
   bool disabled_ = false;
   bool invalid_ = false;
   bool focused_ = false;
+  bool hovered_ = false;
   bool dragging_ = false;
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
   bool keep_view_ = false;             // See keeps_view().

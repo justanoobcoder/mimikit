@@ -6,6 +6,7 @@
 
 - The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a child that is
   not to fill the view, such as an `Image`, a `Clickable` or a `Box` with a `fill`, into a `Column`
+- `frame` of a `TextField` and a `TextArea` is a `FieldFrame`: use `FieldFrame::kNone` instead of `false`
 
 ### Added
 
@@ -13,6 +14,7 @@
 - `TextFieldOptions::digits_only` takes only the digits 0 to 9
 - `invalid` of a `TextField` and a `TextArea` marks a text that is wrong, and `ThemeColor::kError` is the color for the
   message beside it
+- `FieldFrame::kOnFocus` shows the border of a `TextField` or a `TextArea` only while it has the focus or is `invalid`
 - `TextOptions::align` centers the lines of a `Text` or puts them at the end
 - `WindowOptions::on_close` can keep a window open that the user closes, and `WindowOptions::open` closes it
 - `App::OpenUrl` opens a link in the browser or the mail app

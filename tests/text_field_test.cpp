@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -953,7 +954,7 @@ TEST_CASE("The labels of the menu of a field can be changed") {
 }
 
 TEST_CASE("A field without a frame is its line of text, with no padding") {
-  FieldWindow field({.value = Signal<std::string>("abc"), .frame = false});
+  FieldWindow field({.value = Signal<std::string>("abc"), .frame = FieldFrame::kNone});
   field.window.root.OnKey({.key = Key::kTab});
   const Frame frame = field.window.Paint();
   // Only the selection and the caret: no background, border or ring.
@@ -981,7 +982,8 @@ TEST_CASE("A field without a frame is its line of text, with no padding") {
 }
 
 TEST_CASE("The icon and the hint of a field without a frame reach its edges") {
-  FieldWindow field({.icon = ImageSource::Bytes("<svg/>"), .hint = "/", .frame = false});
+  FieldWindow field(
+    {.icon = ImageSource::Bytes("<svg/>"), .hint = "/", .frame = FieldFrame::kNone});
   const Frame frame = field.window.Paint();
   float right = 0;
   for (const FrameItem& item : frame.items) {
@@ -1161,7 +1163,7 @@ TEST_CASE("the handler that closes two dialogs can give the focus to a field beh
 }
 
 TEST_CASE("two clicks on either half of the last letter of a word select the word") {
-  FieldWindow field({.value = Signal<std::string>("Hello a world"), .frame = false});
+  FieldWindow field({.value = Signal<std::string>("Hello a world"), .frame = FieldFrame::kNone});
   const auto pick = [&field](float x) {
     field.window.host.primary.clear();
     field.window.root.OnPointer({.action = PointerAction::kPress,
@@ -1220,6 +1222,53 @@ TEST_CASE("an invalid field has a frame in the color of errors, with or without 
   CHECK(framed());
   invalid.set(false);
   CHECK_FALSE(framed());
+}
+
+TEST_CASE("a field with its frame on focus has only a background without it") {
+  const Signal<bool> invalid(false);
+  const Signal<bool> disabled(false);
+  FieldWindow field({.placeholder = "Name",
+                     .icon = ImageSource::Bytes("<svg/>"),
+                     .invalid = invalid,
+                     .disabled = disabled,
+                     .frame = FieldFrame::kOnFocus});
+  const auto back = [&field] {
+    const Frame frame = field.window.Paint();
+    const auto* rect = std::get_if<RoundedRect>(&frame.items.at(0));
+    REQUIRE(rect != nullptr);
+    return *rect;
+  };
+  const Rect place{.x = 0, .y = 0, .width = 200, .height = std::round(FieldHeight())};
+  CHECK(back().rect == place);
+  CHECK(back().fill == kLightTheme.bare_field);
+  CHECK(back().border_width == 0);
+  CHECK(Runs(field.window.Paint()).at(0).color == kLightTheme.secondary_text);
+
+  // Also over the icon.
+  for (const float x : {100.0F, kLeft + 2}) {
+    Send(field.window, PointerAction::kMove, x, FieldHeight() / 2);
+    CHECK(back().fill == kLightTheme.bare_field_hovered);
+  }
+  disabled.set(true);
+  CHECK(back().fill == kLightTheme.bare_field);
+  disabled.set(false);
+  Send(field.window, PointerAction::kLeave, 0, 0);
+  CHECK(back().fill == kLightTheme.bare_field);
+
+  invalid.set(true);
+  CHECK(back().fill == kLightTheme.bare_field);
+  CHECK(back().border_width == style::kFieldBorderWidth);
+  CHECK(back().border_color == kLightTheme.error);
+  invalid.set(false);
+
+  field.Focus();
+  CHECK(back().rect == place);
+  CHECK(back().fill == kLightTheme.field);
+  CHECK(back().border_width == style::kRingWidth);
+  CHECK(back().border_color == kLightTheme.ring);
+  CHECK(Runs(field.window.Paint()).at(0).color == kLightTheme.placeholder);
+  field.Key(Key::kTab);
+  CHECK(back().border_width == 0);
 }
 
 TEST_CASE("the handler that makes a field appear can give it the focus") {

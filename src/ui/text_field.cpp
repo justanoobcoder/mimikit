@@ -142,7 +142,7 @@ class TextFieldWidget : public TextEditBase {
     PaintFrame(painter);
     const Theme& theme = painter.theme();
     const Color outer = painter.text_color();
-    painter.set_text_color(disabled() ? theme.disabled_text : theme.placeholder);
+    painter.set_text_color(disabled() ? theme.disabled_text : PlaceholderColor(theme));
     Widget::Paint(painter);  // The icon.
     painter.set_text_color(outer);
     Update();
@@ -344,7 +344,7 @@ class TextFieldWidget : public TextEditBase {
     if (const TextLayout* layout = placeholder_.Layout(*shaper())) {
       painter.DrawText(*layout,
                        {.x = box.x, .y = box.y + ascent_ - layout->lines().front().baseline},
-                       painter.theme().placeholder);
+                       PlaceholderColor(painter.theme()));
     }
   }
 
@@ -373,7 +373,7 @@ class TextFieldWidget : public TextEditBase {
     painter.DrawText(
       *layout,
       {.x = frame.x + ((width - text.width) / 2), .y = frame.y + style::kFieldHintPaddingY},
-      disabled() ? painter.theme().disabled_text : painter.theme().placeholder);
+      disabled() ? painter.theme().disabled_text : PlaceholderColor(painter.theme()));
     return width + style::kIconGap;
   }
 

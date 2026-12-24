@@ -99,7 +99,10 @@ class TextAreaWidget : public TextEditBase {
     }
   }
 
-  void OnHover(bool hovered) override { bar_.OnHover(hovered); }
+  void OnHover(bool hovered) override {
+    TextEditBase::OnHover(hovered);
+    bar_.OnHover(hovered);
+  }
 
   void OnUseChange() override { bar_.OnUseChange(); }
 
@@ -226,7 +229,7 @@ class TextAreaWidget : public TextEditBase {
     painter.PushClip(ClipBox(), {});
     if (display_->text().empty()) {
       if (const TextLayout* layout = placeholder_.Layout(*shaper(), box.width)) {
-        painter.DrawText(*layout, {.x = box.x, .y = box.y}, painter.theme().placeholder);
+        painter.DrawText(*layout, {.x = box.x, .y = box.y}, PlaceholderColor(painter.theme()));
       }
     } else {
       PaintText(painter, box);

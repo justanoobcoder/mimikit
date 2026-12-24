@@ -168,6 +168,19 @@ class FocusHandle {
   Signal<uint64_t> request_{0};
 };
 
+// What is drawn around the text of a TextField or a TextArea.
+enum class FieldFrame : uint8_t {
+  // A background and a border, which the focus ring replaces.
+  kAlways,
+  // As kAlways while the field has the focus. Without it, only a background, which stands out from
+  // what is around it and changes under the pointer, or the border of `invalid`. For fields that
+  // repeat, as in the rows of a table, where many borders are too much. The size is the same.
+  kOnFocus,
+  // No background, border, focus ring or padding, so that the text lines up with a label beside it
+  // and the app may put the field in a Box of its own. The caret then shows the focus.
+  kNone,
+};
+
 struct TextFieldOptions {
   // The text, shown and written: every edit of the user sets it, and setting it changes the text.
   // Line breaks, tabs and control characters are not shown, and the signal keeps them until the
@@ -198,10 +211,7 @@ struct TextFieldOptions {
   std::function<void()> on_submit{};
   // Lets the app give the field the focus.
   std::optional<FocusHandle> focus{};
-  // Without it, no background, border or focus ring is drawn, and there is no padding, so that the
-  // text lines up with a label beside it and the app may put the field in a Box of its own. The
-  // caret then shows the focus.
-  bool frame = true;
+  FieldFrame frame = FieldFrame::kAlways;
   // As for a Button. Without it, the placeholder. A Text beside the field does not name it.
   Prop<std::string> accessible_name{};
 };
@@ -242,7 +252,7 @@ struct TextAreaOptions {
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAuto};
   // As for a TextField. With or without a frame, the scrollbar has a strip of its own at the
   // right, unless `scrollbar` is kHidden.
-  bool frame = true;
+  FieldFrame frame = FieldFrame::kAlways;
   // Has Tab indent the text instead of moving the focus, for notes or code: by spaces up to the
   // next multiple of 4 letters, or all lines of a selection of several. Shift+Tab takes that back.
   // Ctrl+Tab and Ctrl+Shift+Tab then move the focus.

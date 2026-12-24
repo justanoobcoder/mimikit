@@ -318,8 +318,9 @@ TEST_CASE("the lines of a text are those on the screen, with what ends them") {
   SUBCASE("in a Text") { content = Text(text); }
   SUBCASE("in a selectable one") { content = Text(text, {.selectable = true}); }
   SUBCASE("in an area") {
-    content = TextArea(
-      {.value = Signal<std::string>(text), .scrollbar = ScrollbarMode::kHidden, .frame = false});
+    content = TextArea({.value = Signal<std::string>(text),
+                        .scrollbar = ScrollbarMode::kHidden,
+                        .frame = FieldFrame::kNone});
   }
   TestWindow window(Column({}, std::move(content)));
   window.Paint(width, 200);

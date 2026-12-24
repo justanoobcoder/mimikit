@@ -145,7 +145,9 @@ ui::Grow(ui::TextArea({.value = notes, .placeholder = "Notes"}));
 ```
 
 - Undo, copy and paste, a context menu and input methods are built in. `AppOptions::text_menu` translates the menu.
-- `.frame = false` removes the background, border and padding, to put a field into a `Box` of your own.
+- `.frame = ui::FieldFrame::kOnFocus` shows the border only with the focus or `invalid`, for many fields in a table.
+  Keep the default in a form, as a border is easier to see than the background alone.
+- `.frame = ui::FieldFrame::kNone` removes the background, border and padding, to put a field into a `Box` of your own.
 - Enter calls `on_submit` in a `TextField`, and starts a new line in a `TextArea`.
 - `.digits_only = true` makes a `TextField` take only the digits 0 to 9, without an input method.
   The app checks the range.

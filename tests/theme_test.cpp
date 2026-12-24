@@ -81,6 +81,29 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
   }
 }
 
+TEST_CASE("text is readable in a field without its frame, which shows on every background") {
+  for (const Theme& theme : {kLightTheme, kDarkTheme}) {
+    CAPTURE(theme.background.red);
+    for (const Color under : {theme.background, theme.sidebar, theme.card, theme.surface}) {
+      CAPTURE(under.red);
+      const auto seen = [under](Color fill) {
+        const float part = fill.alpha;
+        fill.alpha = 1;
+        return Mix(under, fill, part);
+      };
+      const Color normal = seen(theme.bare_field);
+      const Color hovered = seen(theme.bare_field_hovered);
+      CHECK(Contrast(normal, under) >= 1.1F);
+      CHECK(Contrast(hovered, normal) >= 1.05F);
+      for (const Color fill : {normal, hovered}) {
+        CHECK(Contrast(theme.text, fill) >= 4.5F);
+        CHECK(Contrast(theme.secondary_text, fill) >= 4.5F);
+        CHECK(Contrast(theme.error, fill) >= 3);
+      }
+    }
+  }
+}
+
 TEST_CASE("the knob of a switch is white unless the accent is too pale for it") {
   const auto knob = [](Color accent) { return WithAccent(kDarkTheme, accent).knob; };
   CHECK(knob({.red = 0.55F, .green = 0.49F, .blue = 1}) == Color{1, 1, 1});
@@ -124,8 +147,8 @@ TEST_CASE("text and marks show on a selected row, whatever the accent") {
       const Theme theme = OnAccent(around);
       for (const Color under :
            {around.accent, theme.background, theme.card, theme.sidebar, theme.button,
-            theme.button_hovered, theme.button_pressed, theme.field, theme.hovered_row,
-            theme.selected_row, theme.selection}) {
+            theme.button_hovered, theme.button_pressed, theme.field, theme.bare_field,
+            theme.bare_field_hovered, theme.hovered_row, theme.selected_row, theme.selection}) {
         CHECK(Contrast(theme.text, under) >= 4.5F);
         CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
         CHECK(Contrast(theme.error, under) >= 4.5F);

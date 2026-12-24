@@ -132,14 +132,12 @@ every request with its time. An idle window must use no CPU.
 
 ### Input methods
 
-Try `demo/form` with fcitx5 and a Vietnamese input method, in each of its modes:
+Try `demo/form` with fcitx5 and a Vietnamese input method, in each of its modes (with a preedit, with surrounding text):
 
 - `chaof`, `xin chaof`, `lax` then `s`
 - a tone added after a space and a Backspace
 - a click elsewhere in the middle of a word
 - undo and paste
-
-the log of the input method shows what it makes of it.
 
 To script this in the private compositor, run fcitx5 under `dbus-run-session` with its own `HOME`, and:
 

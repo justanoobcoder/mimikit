@@ -95,6 +95,11 @@ ones easiest to break:
 
 An input-method bug fix starts with a unit test that replays the event sequence.
 
+## Names of other projects
+
+Never name the user's private projects in code, comments, docs, tests or commit messages: this repository is meant to be
+public. Write about them in general terms, such as "an input method" or "a settings app".
+
 ## Dependencies
 
 - System libraries found through pkg-config. No Skia, Boost, Pango, Qt or GTK.

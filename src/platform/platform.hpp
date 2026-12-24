@@ -2,9 +2,11 @@
 #define MIMIKIT_PLATFORM_PLATFORM_HPP_
 
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 

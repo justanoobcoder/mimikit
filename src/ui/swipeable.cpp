@@ -160,6 +160,7 @@ class SwipeableWidget final : public OneChild<Widget> {
   Point scroll_offset() const override { return {.x = -shown_}; }
   bool clips_children() const override { return true; }
   bool swiped_open() const override { return open_ || shown_ != 0; }
+  float SwipedBy(Transition::TimePoint now) const override { return way_.At(now); }
 
   Widget* HitTest(Point point) override {
     if (!Contains(bounds(), point)) {
@@ -236,7 +237,13 @@ class SwipeableWidget final : public OneChild<Widget> {
     }
     painter.PushClip(bounds(), scroll_offset());
     PaintChild(painter, *children()[0]);
+    // A selected row has moved its fill away from below them.
+    const bool on_accent = painter.on_accent();
+    const Color text = painter.text_color();
+    painter.set_on_accent(false);
     PaintActions(painter);
+    painter.set_on_accent(on_accent);
+    painter.set_text_color(text);
     painter.PopClip();
   }
 

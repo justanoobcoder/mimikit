@@ -239,6 +239,9 @@ class Widget {
   // Whether a swipe has left this widget open: moved aside, to show something beside it. Also while
   // it is still closing.
   virtual bool swiped_open() const { return false; }
+  // How far a swipe has moved what is in this widget at `now`, more than 0 to the right, for what
+  // is painted behind it to go along.
+  virtual float SwipedBy(std::chrono::steady_clock::time_point /*now*/) const { return 0; }
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}

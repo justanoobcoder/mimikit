@@ -220,7 +220,7 @@ class ListWidget : public Widget {
       if (IsSelected(indices_[child])) {
         PaintSelected(painter, child);
       } else if (indices_[child] == hovered_row_) {
-        PaintFill(painter, children()[child]->bounds(),
+        PaintFill(painter, RowArea(painter, child),
                   Faded(painter.theme().text, style::kHoveredRowPart));
       }
     }
@@ -1078,6 +1078,22 @@ class ListWidget : public Widget {
     return style_ != RowStyle::kSidebar && !painter.on_accent() && IsSelected(indices_[child]);
   }
 
+  // Returns where the row of a child is filled: a swipe takes the fill along, so that there is none
+  // between the actions.
+  Rect RowArea(const Painter& painter, size_t child) const {
+    Rect area = children()[child]->bounds();
+    // A Swipeable may be in something that adds nothing to it, such as a ContextMenu.
+    const Widget* widget = children()[child].get();
+    while (widget != nullptr && widget->bounds() == children()[child]->bounds()) {
+      if (const float way = widget->SwipedBy(painter.now()); way != 0) {
+        area.x += way;
+        break;
+      }
+      widget = widget->children().empty() ? nullptr : widget->children()[0].get();
+    }
+    return area;
+  }
+
   // Returns what is filled below `row` in the row style.
   RoundedRect RowShape(Rect row) const {
     if (style_ == RowStyle::kPlain) {
@@ -1096,7 +1112,7 @@ class ListWidget : public Widget {
 
   void PaintSelected(Painter& painter, size_t child) const {
     const Theme& theme = painter.theme();
-    const Rect& row = children()[child]->bounds();
+    const Rect row = RowArea(painter, child);
     if (HasAccentFill(painter, child)) {
       PaintFill(painter, row, theme.accent);
       return;
@@ -1132,7 +1148,7 @@ class ListWidget : public Widget {
       PaintFocusRing(painter, row);
       return;
     }
-    RoundedRect ring = RowShape(row);
+    RoundedRect ring = RowShape(RowArea(painter, child));
     ring.rect = {.x = ring.rect.x + style::kRingWidth,
                  .y = ring.rect.y + style::kRingWidth,
                  .width = ring.rect.width - (2 * style::kRingWidth),

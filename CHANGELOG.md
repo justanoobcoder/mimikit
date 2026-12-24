@@ -15,6 +15,10 @@
   mimikit now needs `egl`, `glesv2` and `wayland-egl`
 - `ListView` highlights the row under the pointer, if the user can select it
 
+### Fixed
+
+- The fill of a selected row showed between the actions of a `Swipeable` in it
+
 ### Improved
 
 - Placeholders, labels on the accent color, and secondary text on a selected row are easier to read

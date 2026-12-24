@@ -841,7 +841,7 @@ int main() {
   auto app =
     ui::App::Create({.id = "dev.mimikit.inbox",
                      .color_scheme = ui::ColorScheme::kDark,
-                     .accent = ui::Color{.red = 0.55F, .green = 0.45F, .blue = 0.98F},
+                     .accent = ui::Color{.red = 0.45F, .green = 0.36F, .blue = 0.8F},
                      .background = ui::Color{.red = 0.05F, .green = 0.05F, .blue = 0.07F}});
   if (!app) {
     std::cerr << app.error().message << '\n';

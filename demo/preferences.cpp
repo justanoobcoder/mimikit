@@ -31,8 +31,7 @@ constexpr float kRemoveWidth = 64;  // Of the button at the end of a row.
 constexpr float kShortcutWidth = 180;
 constexpr int kMaxDelay = 1000;  // In milliseconds.
 
-// Of errors and of what went well.
-constexpr ui::Color kRed{.red = 0.9F, .green = 0.28F, .blue = 0.3F};
+// Of what went well.
 constexpr ui::Color kGreen{.red = 0.19F, .green = 0.64F, .blue = 0.42F};
 
 constexpr std::string_view kLogo =
@@ -57,6 +56,7 @@ struct Replacement {
   int id = 0;
   ui::Signal<std::string> key{std::string()};
   ui::Signal<std::string> text{std::string()};
+  ui::FocusHandle focus{};  // Of the field for the key.
 };
 
 struct Word {
@@ -96,8 +96,6 @@ struct ShortcutEntry {
   std::string note{};
   ui::Shortcut standard{};
   ui::Signal<Shortcut> value{std::nullopt};
-  // What the field shows and records. FollowShortcuts takes it over into `value`, or refuses it.
-  ui::Signal<Shortcut> field{std::nullopt};
 };
 
 struct Preferences {
@@ -225,46 +223,21 @@ std::string FindProblem(const Preferences& preferences) {
   return "";
 }
 
-// Returns why `recorded` cannot be the shortcut at `place`, or nothing.
+// Returns why `wanted` cannot be the shortcut at `place`, or nothing.
 std::string FindProblem(const Preferences& preferences, std::size_t place,
-                        const ui::Shortcut& recorded) {
+                        const ui::Shortcut& wanted) {
   // An input method that only knows the function keys and what ASCII has.
-  const bool function_key = recorded.key.size() > 1 && recorded.key[0] == 'F';
-  if (!function_key && recorded.key.size() != 1) {
+  const bool function_key = wanted.key.size() > 1 && wanted.key[0] == 'F';
+  if (!function_key && wanted.key.size() != 1) {
     return "Phím này không dùng làm phím tắt được";
   }
   for (std::size_t i = 0; i < preferences.shortcuts.size(); ++i) {
     const ShortcutEntry& other = preferences.shortcuts[i];
-    if (i != place && other.value.Peek() == recorded) {
-      return "Tổ hợp này đang dùng cho \"" + other.title + "\"";
+    if (i != place && other.value.Peek() == wanted) {
+      return ui::ShortcutLabel(wanted) + " đang dùng cho \"" + other.title + "\"";
     }
   }
   return "";
-}
-
-// Keeps the fields of the shortcuts and their values the same, as long as the effects live. A
-// ShortcutField cannot refuse a shortcut itself, so each has a signal of its own.
-std::vector<ui::Effect> FollowShortcuts(const Preferences& preferences) {
-  std::vector<ui::Effect> effects;
-  for (std::size_t i = 0; i < preferences.shortcuts.size(); ++i) {
-    const ShortcutEntry& entry = preferences.shortcuts[i];
-    effects.emplace_back([value = entry.value, field = entry.field] { field.set(value.get()); });
-    effects.emplace_back([preferences, i] {
-      const ShortcutEntry& entry = preferences.shortcuts[i];
-      const Shortcut recorded = entry.field.get();
-      if (!recorded || recorded == entry.value.Peek()) {
-        return;
-      }
-      std::string problem = FindProblem(preferences, i, *recorded);
-      if (problem.empty()) {
-        entry.value.set(recorded);
-      } else {
-        entry.field.set(entry.value.Peek());
-        preferences.error.set(std::move(problem));
-      }
-    });
-  }
-  return effects;
 }
 
 ui::Element Card(ui::Element content) {
@@ -462,22 +435,12 @@ ui::Element Table(ui::Element heading, const ui::Computed<std::vector<T>>& found
     ui::If(empty,
            [all, none_yet = std::move(none_yet), none_found = std::move(none_found)] {
              return ui::Grow(ui::Column(
-               {.padding = 16, .align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
+               {.padding = 16, .justify = ui::Justify::kCenter},
                ui::Text(
                  [all, none_yet, none_found] { return all.get().empty() ? none_yet : none_found; },
-                 {.color = ui::ThemeColor::kSecondaryText})));
+                 {.color = ui::ThemeColor::kSecondaryText, .align = ui::TextAlign::kCenter})));
            }),
     ui::If([empty] { return !empty(); }, [list] { return ui::Grow(list()); }))));
-}
-
-// A red frame around `field` while `wrong` is true.
-ui::Element Checked(std::function<bool()> wrong, ui::Element field) {
-  return ui::Box(
-    {.border = [wrong = std::move(wrong)] { return wrong() ? kRed : ui::Color{.alpha = 0}; },
-     .border_width = 2,
-     .radius = 8,
-     .padding = ui::Insets::All(2)},
-    std::move(field));
 }
 
 ui::Element ReplacementRow(const Replacement& item,
@@ -491,10 +454,11 @@ ui::Element ReplacementRow(const Replacement& item,
   return ui::Box(
     {.padding = RowPadding()},
     ui::Row({.gap = 8, .align = ui::Align::kCenter},
-            ui::Box({.width = kKeyWidth},
-                    Checked(duplicate, ui::TextField({.value = item.key,
-                                                      .placeholder = "vd: cty",
-                                                      .accessible_name = "Từ gõ tắt"}))),
+            ui::Box({.width = kKeyWidth}, ui::TextField({.value = item.key,
+                                                         .placeholder = "vd: cty",
+                                                         .invalid = duplicate,
+                                                         .focus = item.focus,
+                                                         .accessible_name = "Từ gõ tắt"})),
             ui::Grow(ui::TextField(
               {.value = item.text, .placeholder = "vd: công ty", .accessible_name = "Thay bằng"})),
             RemoveButton([list, id = item.id] { Remove(list, id); })));
@@ -513,9 +477,9 @@ ui::Element Replacements(const Preferences& preferences) {
   });
   const auto add = [preferences, list, search] {
     search.set("");
-    list.Update([&](std::vector<Replacement>& items) {
-      items.insert(items.begin(), {.id = preferences.NextId()});
-    });
+    const Replacement added{.id = preferences.NextId()};
+    list.Update([&](std::vector<Replacement>& items) { items.insert(items.begin(), added); });
+    added.focus.Focus();
   };
   const auto count = Count(found, list);
   return ui::Column(
@@ -567,14 +531,13 @@ std::string FindProblem(const std::vector<Word>& words, const std::string& text,
 }
 
 // A word with a button that turns it into a field.
-ui::Element WordRow(const Word& word, const Preferences& preferences, ui::App& app) {
+ui::Element WordRow(const Word& word, const Preferences& preferences) {
   const auto list = preferences.words;
   const ui::FocusHandle focus;
-  const auto edit = [word, focus, &app] {
+  const auto edit = [word, focus] {
     word.draft.set(word.text.Peek());
     word.editing.set(true);
-    // The field is only made after this handler, and does not hear of what came before.
-    app.Post([focus] { focus.Focus(); });
+    focus.Focus();
   };
   const auto finish = [word, list, error = preferences.error] {
     std::string problem = FindProblem(list.Peek(), word.draft.Peek(), word.id);
@@ -612,7 +575,7 @@ ui::Element WordRow(const Word& word, const Preferences& preferences, ui::App& a
             })));
 }
 
-ui::Element Words(const Preferences& preferences, ui::App& app) {
+ui::Element Words(const Preferences& preferences) {
   const ui::Signal<std::string> search{std::string()};
   const auto list = preferences.words;
   const ui::Computed<std::vector<Word>> found([list, search] {
@@ -645,10 +608,10 @@ ui::Element Words(const Preferences& preferences, ui::App& app) {
       [search] { return search.get().empty(); }, add),
     Table(Heading([count] { return "Từ · " + count(); }), found, list,
           "Chưa có từ nào. Nhập từ vào ô phía trên rồi nhấn Enter để thêm.",
-          "Không có từ nào khớp. Nhấn Enter để thêm.", [found, preferences, &app] {
+          "Không có từ nào khớp. Nhấn Enter để thêm.", [found, preferences] {
             return ui::ListView(found, &Word::id,
-                                [preferences, &app](const ui::Signal<Word>& row) {
-                                  return WordRow(row.Peek(), preferences, app);
+                                [preferences](const ui::Signal<Word>& row) {
+                                  return WordRow(row.Peek(), preferences);
                                 },
                                 {.accessible_name = "Các từ"});
           }));
@@ -671,18 +634,26 @@ ui::Element Badge(const std::string& name) {
             ui::Text(std::move(letter), {.weight = 700, .color = ui::ThemeColor::kOnAccent})));
 }
 
-ui::Element ShortcutSetting(const ShortcutEntry& entry) {
+// Records the shortcut at `place`, unless something else has it.
+ui::Element ShortcutSetting(const Preferences& preferences, std::size_t place) {
+  const ShortcutEntry& entry = preferences.shortcuts[place];
+  const auto accept = [preferences, place](const ui::Shortcut& wanted) {
+    preferences.error.set(FindProblem(preferences, place, wanted));
+    return preferences.error.Peek().empty();
+  };
+  const auto reset = [accept, value = entry.value, standard = entry.standard] {
+    if (accept(standard)) {
+      value.set(standard);
+    }
+  };
   return Setting(
     {.title = entry.title, .note = entry.note},
     ui::Row({.gap = 8},
-            ui::Box({.width = kShortcutWidth}, ui::ShortcutField({.value = entry.field,
+            ui::Box({.width = kShortcutWidth}, ui::ShortcutField({.value = entry.value,
+                                                                  .accept = accept,
                                                                   .prompt = "Nhấn tổ hợp phím…",
                                                                   .accessible_name = entry.title})),
-            // Through the field, as it may be the shortcut of something else by now.
-            ui::Button(
-              {.label = "Mặc định", .on_click = [field = entry.field, standard = entry.standard] {
-                 field.set(standard);
-               }})));
+            ui::Button({.label = "Mặc định", .on_click = reset})));
 }
 
 ui::Element ProgramRow(const Program& item, const ui::Signal<std::vector<Program>>& list) {
@@ -697,11 +668,12 @@ ui::Element ProgramRow(const Program& item, const ui::Signal<std::vector<Program
                                                             "Direct (tắt tiếng Việt)"},
                           .selected = item.mode,
                           .accessible_name = "Chế độ"})),
-      ui::Box(
-        {.width = kDelayWidth},
-        Checked([delay = item.delay] { return !IsDelay(delay.get()); },
-                ui::TextField(
-                  {.value = item.delay, .placeholder = "0", .accessible_name = "Delay (ms)"}))),
+      ui::Box({.width = kDelayWidth},
+              ui::TextField({.value = item.delay,
+                             .placeholder = "0",
+                             .digits_only = true,
+                             .invalid = [delay = item.delay] { return !IsDelay(delay.get()); },
+                             .accessible_name = "Delay (ms)"})),
       RemoveButton([list, id = item.id] { Remove(list, id); })));
 }
 
@@ -732,14 +704,14 @@ ui::Element Programs(const Preferences& preferences) {
     }
   };
   const auto count = Count(found, list);
-  const auto& [menu, delay_up, toggle] = preferences.shortcuts;
   return ui::Column(
     {.gap = 16, .padding = 28},
     PageTitle("Ứng dụng",
               "Chế độ và delay riêng cho từng ứng dụng. Để đổi phím tắt, bấm vào ô "
               "rồi nhấn tổ hợp mới (Esc để huỷ)."),
-    Card(ui::Column({}, ShortcutSetting(menu), ui::Separator(), ShortcutSetting(delay_up),
-                    ui::Separator(), ShortcutSetting(toggle))),
+    Card(ui::Column({}, ShortcutSetting(preferences, 0), ui::Separator(),
+                    ShortcutSetting(preferences, 1), ui::Separator(),
+                    ShortcutSetting(preferences, 2))),
     SearchBar(
       search, "Tìm, hoặc nhập tên chương trình để thêm…", add,
       [search] { return search.get().empty(); }, submit),
@@ -781,7 +753,8 @@ ui::Element Advanced(const Preferences& preferences) {
                     Fact("Chế độ theo ứng dụng", directory + "programs.conf")))));
 }
 
-ui::Element About(const ui::ImageSource& logo) {
+ui::Element About(const ui::ImageSource& logo, ui::App& app) {
+  const std::string source = "https://github.com/justanoobcoder/mimikit";
   return ui::Scroll(ui::Column(
     {.gap = 16, .padding = 28},
     Card(ui::Box(
@@ -796,9 +769,12 @@ ui::Element About(const ui::ImageSource& logo) {
            .radius = 10,
            .padding = {.left = 10, .top = 3, .right = 10, .bottom = 3}},
           ui::Text("Bản demo", {.size = 12, .weight = 600, .color = ui::ThemeColor::kOnAccent}))))),
-    Card(ui::Column({}, Fact("Mã nguồn", "https://github.com/justanoobcoder/mimikit"),
-                    ui::Separator(), Fact("Giấy phép", "MIT"), ui::Separator(),
-                    Fact("Giao diện", "mimikit")))));
+    Card(ui::Column(
+      {},
+      Setting(
+        {.title = "Mã nguồn", .note = source},
+        ui::Button({.label = "Mở trang web", .on_click = [&app, source] { app.OpenUrl(source); }})),
+      ui::Separator(), Fact("Giấy phép", "MIT"), ui::Separator(), Fact("Giao diện", "mimikit")))));
 }
 
 // Pale blue text is only readable on the dark sidebar.
@@ -835,7 +811,8 @@ ui::Element Sidebar(const ui::Signal<std::optional<Page>>& page, const ui::Compu
 }
 
 // What was done or went wrong, and the buttons for all pages.
-ui::Element BottomBar(const Preferences& preferences, const Changes& changes, ui::App& app) {
+ui::Element BottomBar(const Preferences& preferences, const Changes& changes,
+                      std::function<void()> close) {
   const ui::Computed<bool> dirty([changes] { return changes.Any(); });
   const ui::Signal<std::string> done{std::string()};
   const auto save = [preferences, changes, done] {
@@ -860,7 +837,7 @@ ui::Element BottomBar(const Preferences& preferences, const Changes& changes, ui
   };
   const auto color = [error = preferences.error, dirty] -> ui::ThemedColor {
     if (!error.get().empty()) {
-      return kRed;
+      return ui::ThemeColor::kError;
     }
     return dirty.get() ? ui::ThemedColor(ui::ThemeColor::kSecondaryText) : kGreen;
   };
@@ -872,10 +849,33 @@ ui::Element BottomBar(const Preferences& preferences, const Changes& changes, ui
                                      .on_click = save,
                                      .disabled = clean,
                                      .kind = ui::ButtonKind::kPrimary}),
-                         ui::Button({.label = "Đóng", .on_click = [&app] { app.Quit(); }})));
+                         ui::Button({.label = "Đóng", .on_click = std::move(close)})));
 }
 
-ui::Element Content(const Preferences& preferences, const Changes& changes, ui::App& app) {
+// Closes the window, unless there is something to save: then a dialog asks first.
+struct Closing {
+  ui::Signal<bool> open{true};
+  ui::Signal<bool> asking{false};
+};
+
+ui::Element AskToDiscard(const Closing& closing) {
+  return ui::Dialog({.open = closing.asking, .title = "Bỏ thay đổi chưa lưu?"}, [closing] {
+    return ui::Row(
+      {.gap = 8, .justify = ui::Justify::kEnd},
+      ui::Button({.label = "Sửa tiếp", .on_click = [closing] { closing.asking.set(false); }}),
+      ui::Button({.label = "Bỏ thay đổi",
+                  .on_click = [closing] { closing.open.set(false); },
+                  .kind = ui::ButtonKind::kPrimary}));
+  });
+}
+
+ui::Element Content(const Preferences& preferences, const Changes& changes, const Closing& closing,
+                    const std::function<bool()>& may_close, ui::App& app) {
+  const auto close = [closing, may_close] {
+    if (may_close()) {
+      closing.open.set(false);
+    }
+  };
   const ui::Signal<std::optional<Page>> page{Page::kGeneral};
   const ui::ImageSource logo = ui::ImageSource::Bytes(kLogo);
   const auto show = [page](Page wanted, std::function<ui::Element()> build) {
@@ -886,11 +886,11 @@ ui::Element Content(const Preferences& preferences, const Changes& changes, ui::
                  ui::Grow(ui::Column(
                    {}, show(Page::kGeneral, [preferences] { return General(preferences); }),
                    show(Page::kReplacements, [preferences] { return Replacements(preferences); }),
-                   show(Page::kWords, [preferences, &app] { return Words(preferences, app); }),
+                   show(Page::kWords, [preferences] { return Words(preferences); }),
                    show(Page::kPrograms, [preferences] { return Programs(preferences); }),
                    show(Page::kAdvanced, [preferences] { return Advanced(preferences); }),
-                   show(Page::kAbout, [logo] { return About(logo); }), ui::Separator(),
-                   BottomBar(preferences, changes, app))));
+                   show(Page::kAbout, [logo, &app] { return About(logo, app); }), ui::Separator(),
+                   BottomBar(preferences, changes, close), AskToDiscard(closing))));
 }
 
 void SetReplacements(const Preferences& preferences, const std::vector<SavedReplacement>& saved) {
@@ -1012,12 +1012,21 @@ int main() {
   }
   const Preferences preferences = Examples();
   const Changes changes = TrackAll(preferences);
-  const std::vector<ui::Effect> shortcuts = FollowShortcuts(preferences);
   const ui::Effect forget_error([&] {
     changes.Read();
     preferences.error.set("");
   });
-  app->OpenWindow({.title = "Preferences", .size = {1020, 900}, .min_size = {640, 460}},
-                  [&] { return Content(preferences, changes, *app); });
+  const Closing closing;
+  const auto may_close = [changes, closing] {
+    const bool dirty = changes.Any();
+    closing.asking.set(dirty);
+    return !dirty;
+  };
+  app->OpenWindow({.open = closing.open,
+                   .on_close = may_close,
+                   .title = "Preferences",
+                   .size = {1020, 900},
+                   .min_size = {640, 460}},
+                  [&] { return Content(preferences, changes, closing, may_close, *app); });
   return app->Run();
 }

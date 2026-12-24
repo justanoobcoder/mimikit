@@ -52,25 +52,18 @@ When two goals conflict, the earlier one wins:
   or class go in a comment beside the code. Check every statement against the code.
 - **After every large task** (a feature branch, or several tasks that belong together), before proposing a merge:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
-  2. Run the `cpp-reviewer` agent on the branch, asking for everything in the list below.
+  2. Run the `cpp-reviewer` agent (`.claude/agents/cpp-reviewer.md`) on the branch. Its file lists what it looks for.
   3. Fix every finding, in small commits like any other task. Ask the user about those that need their decision, and
      fix the others meanwhile.
   4. Repeat from step 1 with the same reviewer: are the findings fixed, and did the fixes add new ones? Stop when
-     nothing is left, or only a few nits. This replaces the 3-round limit in the global instructions; if a finding
-     comes back after two attempts to fix it, ask the user instead of trying again.
+     nothing is left, or only a few nits. The number of rounds has no limit, but if a finding comes back after two
+     attempts to fix it, ask the user instead of trying again.
   5. Record what is left in `docs/known-issues.md` with the reason.
   6. Report to the user: what was fixed and what is left.
-- **No `nix build`** in this workflow, also not where the global instructions ask for it: it rebuilds everything each
-  time, and a library has no package to install. Build and test with meson.
-- The agent's own checklist does not cover everything wanted here, so the prompt must ask for:
-  1. Bugs: memory, lifetime, data races, protocol order, unhandled errors.
-  2. Dead code: unused functions, parameters, includes, options and branches that cannot run.
-  3. Duplicated code that should be shared.
-  4. Wrong docs: `docs/`, `CLAUDE.md` and comments that no longer match the code.
-  5. Speed: better algorithms or data structures, caching, work that could move to the workers or the render thread.
-  6. Resources: less VRAM (atlas, swapchain images, buffers), RAM, CPU, wakeups and power use.
-- Findings of kinds 5 and 6 state the expected gain and its cost in complexity. Measure before and after, and drop the
-  change if the gain does not show. More threads is not a gain by itself.
+- **No `nix build`** in this workflow: it rebuilds everything each time, and a library has no package to install. Build
+  and test with meson. Both this and the review rounds override other instructions that say otherwise.
+- For a change that should make something faster or smaller, measure before and after, and drop it if the gain does not
+  show.
 
 ## Changelog
 
@@ -139,13 +132,6 @@ public. Write about them in general terms, such as "an input method" or "a setti
 
 ## Code style
 
-Google C++ Style with the user's deviations (`~/.claude/rules/cpp-style.md`), checked by `.clang-format` (100 columns)
-and `.clang-tidy`. Built with `-fno-exceptions -fno-rtti`; anything that can fail returns `std::expected`.
-
-- Two deliberate exceptions: `Prop<T>` and `ThemedColor` have implicit constructors
-  (`NOLINT(google-explicit-constructor)`), and `Signal<T>` holds a `std::shared_ptr`.
-- In structs meant for designated initializers, every member has an initializer (`Color fill{};`). Otherwise
-  `{.gap = 12}` warns about the omitted members under `-Wextra`, also in the code of apps.
-- clang-tidy accepts any `snake_case` method, because it cannot recognise accessors. Only accessors and mutators may
-  use it; everything else is `PascalCase`.
-- Prefer fixing a clang-tidy finding to silencing it. A `NOLINT` names its check and gives the reason.
+Google C++ Style with a few deviations. Read `.claude/rules/cpp-style.md` before writing C++; `.clang-format` and
+`.clang-tidy` check a part of it. The build has `-fno-exceptions -fno-rtti`; anything that can fail returns
+`std::expected`.

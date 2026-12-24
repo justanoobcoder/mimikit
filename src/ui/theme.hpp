@@ -58,7 +58,7 @@ inline constexpr Theme kLightTheme{
   .button_disabled = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
   .field = {.red = 1, .green = 1, .blue = 1},
   .field_border = {.red = 0.75F, .green = 0.75F, .blue = 0.79F},
-  .placeholder = {.red = 0.5F, .green = 0.5F, .blue = 0.54F},
+  .placeholder = {.red = 0.4F, .green = 0.4F, .blue = 0.44F},
   .selection = {.red = 0.72F, .green = 0.83F, .blue = 0.98F},
   .ring = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
   .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.35F},

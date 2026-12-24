@@ -56,10 +56,10 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
     }
     CHECK(Contrast(theme.accent, theme.background) >= 3);
     CHECK(Contrast(theme.ring, theme.background) >= 3);
-    // Fainter on purpose.
-    CHECK(Contrast(theme.placeholder, theme.field) >= 3);
+    // In a field, and in a Select under the pointer.
+    CHECK(Contrast(theme.placeholder, theme.field) >= 4.5F);
+    CHECK(Contrast(theme.placeholder, theme.hovered_row) >= 4.5F);
   }
-  CHECK(Contrast(kDarkTheme.placeholder, kDarkTheme.field) >= 4.5F);
 }
 
 TEST_CASE("the knob of a switch is white unless the accent is too pale for it") {

@@ -9,6 +9,10 @@
   mimikit now needs `egl`, `glesv2` and `wayland-egl`
 - `ListView` highlights the row under the pointer, if the user can select it
 
+### Improved
+
+- Placeholders are easier to read in the light theme
+
 ## 0.1.0
 
 First release.

@@ -133,7 +133,10 @@ struct Preferences {
     ShortcutEntry{.title = "Bật/tắt tiếng Việt",
                   .note = "Chuyển VI ⟷ EN cho ứng dụng đang dùng.",
                   .standard = {.control = true, .key = " "}}};
-  // Why something was not done. Any change clears it.
+  // What is searched for, or typed to add it.
+  ui::Signal<std::string> word_search{std::string()};
+  ui::Signal<std::string> program_search{std::string()};
+  // Why something was not done. Any change clears it, also of what was typed for it.
   ui::Signal<std::string> error{std::string()};
   ui::Signal<int> next_id{0};
 
@@ -579,7 +582,7 @@ ui::Element WordRow(const Word& word, const Preferences& preferences) {
 }
 
 ui::Element Words(const Preferences& preferences) {
-  const ui::Signal<std::string> search{std::string()};
+  const auto search = preferences.word_search;
   const auto list = preferences.words;
   const ui::Computed<std::vector<Word>> found([list, search] {
     std::vector<Word> items = list.get();
@@ -681,7 +684,7 @@ ui::Element ProgramRow(const Program& item, const ui::Signal<std::vector<Program
 }
 
 ui::Element Programs(const Preferences& preferences) {
-  const ui::Signal<std::string> search{std::string()};
+  const auto search = preferences.program_search;
   const auto list = preferences.programs;
   const ui::Computed<std::vector<Program>> found([list, search] {
     std::vector<Program> items = list.get();
@@ -1017,6 +1020,12 @@ int main() {
   const Changes changes = TrackAll(preferences);
   const ui::Effect forget_error([&] {
     changes.Read();
+    preferences.word_search.get();
+    preferences.program_search.get();
+    for (const Word& word : preferences.words.get()) {
+      word.editing.get();
+      word.draft.get();
+    }
     preferences.error.set("");
   });
   const Closing closing;

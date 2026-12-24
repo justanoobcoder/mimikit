@@ -12,7 +12,7 @@ In no order.
 | Input | Touch, pen |
 | Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
-| Lists | Selecting several rows, reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
+| Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 
@@ -87,7 +87,9 @@ In no order.
 - **A row of a `ListView` loses its state when it leaves the view.** Keep that in signals of the app. This also closes a
   dialog that belongs to the row.
 - **The rows of a `Reorderable` all exist**, as in a `For`, and cannot be dragged to another list.
-- **Swiping a row of a `ListView` with the pointer selects it**, as the press before the drag does. A touchpad does not.
+- **Swiping a row of a `ListView` with the pointer selects it**, as the press before the drag does, also where several
+  rows can be selected: then only that row is. A touchpad does not.
+- **A drag over the rows of a `ListView` does not select them**: there is no rubber band.
 - **A `Swipeable` that leaves the view of a `ListView` is closed when it comes back.** A `ContextMenu` in a `Swipeable`
   does not open by the keys of a `ListView`; put it around it.
 - **A removed row disappears at once**: the rows below it do not slide up.

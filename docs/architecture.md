@@ -170,6 +170,10 @@ A `ListView` has only the rows in view, one more on each side, and the focused o
 position is not a distance from the top but a row and an offset from it. Scrolling therefore costs the same however long
 the list is. Only the scrollbar is an estimate.
 
+Where several rows can be selected, the list keeps the places of the selected items, sorted, and finds them again from
+the keys when the items or the signal change. So painting costs the same however many are selected. A change by the user
+is taken before the signal is set, so that only a change by the app moves the list.
+
 ### Dialogs, popups and tooltips
 
 | | What it is | Can leave the window |

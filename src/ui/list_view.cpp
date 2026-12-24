@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -58,7 +59,9 @@ class ListWidget : public Widget {
     } else {
       items_effect_.emplace([this] { Sync(); });
     }
-    if (rows_->selectable()) {
+    if (rows_->multiple()) {
+      selected_effect_.emplace([this] { TakeSelection(rows_->Selection()); });
+    } else if (rows_->selectable()) {
       selected_effect_.emplace([this] { FollowSelected(); });
     }
   }
@@ -146,10 +149,16 @@ class ListWidget : public Widget {
     if (!rows_->enabled(index)) {
       return;
     }
+    const bool multiple = rows_->multiple();
     if (selects) {
-      SelectInPlace(index);
+      if (multiple) {
+        Click(index, event.modifiers);
+      } else {
+        SelectInPlace(index);
+      }
     }
-    if (activates) {
+    // A double click with Ctrl or Shift is two changes of the selection.
+    if (activates && !(multiple && (event.modifiers.control || event.modifiers.shift))) {
       rows_->Activate(index);
     }
   }
@@ -200,15 +209,21 @@ class ListWidget : public Widget {
 
   void Paint(Painter& painter) override {
     painter.PushClip(bounds(), scroll_offset());
-    if (const auto row = std::ranges::find(indices_, selected_); row != indices_.end()) {
-      const auto child = static_cast<size_t>(row - indices_.begin());
-      PaintSelected(painter, children()[child]->bounds());
+    for (size_t child = 0; child < children().size(); ++child) {
+      if (IsSelected(indices_[child])) {
+        PaintSelected(painter, children()[child]->bounds());
+      }
     }
     Widget::Paint(painter);
+    // With several rows selected, only the ring tells where the keys are.
+    const std::optional<size_t> ringed = ring_ ? RingedChild() : std::nullopt;
+    if (ringed) {
+      PaintFocusRing(painter, children()[*ringed]->bounds());
+    }
     painter.PopClip();
     PaintIndicator(painter);
     TellNearEnd();
-    if (ring_) {
+    if (ring_ && !ringed) {
       PaintFocusRing(painter, bounds());
     }
   }
@@ -230,7 +245,7 @@ class ListWidget : public Widget {
       node.count = static_cast<int64_t>(rows_->count());
     }
     node.states.selectable = enabled && rows_->selectable();
-    node.states.selected = index == selected_;
+    node.states.selected = IsSelected(index);
     node.clickable = enabled && rows_->selectable();
     return true;
   }
@@ -436,9 +451,94 @@ class ListWidget : public Widget {
     anchor_top_ = offset_ - (static_cast<float>(part) * layout.Height(anchor_));
   }
 
+  bool IsSelected(size_t index) const {
+    return rows_->multiple() ? std::ranges::binary_search(selection_, index) : index == current_;
+  }
+
+  // Returns the child of the current row, if several rows can be selected and it is in view.
+  std::optional<size_t> RingedChild() const {
+    if (!rows_->multiple() || !current_) {
+      return std::nullopt;
+    }
+    const auto found = std::ranges::lower_bound(indices_, *current_);
+    if (found == indices_.end() || *found != *current_) {
+      return std::nullopt;
+    }
+    const auto child = static_cast<size_t>(found - indices_.begin());
+    const bool in_view = End(child) > offset_ && Top(child) < offset_ + bounds().height;
+    return in_view ? std::optional(child) : std::nullopt;
+  }
+
+  // Selects the items at `places`, as the user does. They are taken first, so that the effect that
+  // follows the signal sees nothing new, and does not move.
+  void Put(std::vector<size_t> places, bool keep_missing) {
+    selection_ = std::move(places);
+    rows_->SetSelection(selection_, keep_missing);
+    RequestPaint();
+  }
+
+  void SelectOnly(size_t index) {
+    current_ = index;
+    range_start_ = index;
+    Put({index}, false);
+  }
+
+  void Toggle(size_t index) {
+    current_ = index;
+    range_start_ = index;
+    std::vector<size_t> places = selection_;
+    const auto found = std::ranges::lower_bound(places, index);
+    if (found != places.end() && *found == index) {
+      places.erase(found);
+    } else {
+      places.insert(found, index);
+    }
+    Put(std::move(places), true);
+  }
+
+  // Selects the enabled rows from `from` to `to`, in either order, and no others unless `add`.
+  void SelectRange(size_t from, size_t to, bool add) {
+    std::vector<size_t> range;
+    for (size_t index = std::min(from, to); index <= std::max(from, to); ++index) {
+      if (rows_->enabled(index)) {
+        range.push_back(index);
+      }
+    }
+    if (add) {
+      std::vector<size_t> both;
+      std::ranges::set_union(selection_, range, std::back_inserter(both));
+      range = std::move(both);
+    }
+    Put(std::move(range), add);
+  }
+
+  // A click on an enabled row of a list that several can be selected in.
+  void Click(size_t index, const KeyModifiers& held) {
+    if (held.shift) {
+      current_ = index;
+      SelectRange(range_start_.value_or(index), index, held.control);
+    } else if (held.control) {
+      Toggle(index);
+    } else {
+      SelectOnly(index);
+    }
+  }
+
+  // A press for a context menu on an enabled row.
+  void PressForMenu(size_t index) {
+    if (!rows_->multiple()) {
+      SelectInPlace(index);
+    } else if (IsSelected(index)) {
+      current_ = index;
+      RequestPaint();
+    } else {
+      SelectOnly(index);
+    }
+  }
+
   // A row that is partly in view stays there, for a second click to hit it too.
   void SelectInPlace(size_t index) {
-    if (rows_->selectable() && index != selected_) {
+    if (rows_->selectable() && index != current_) {
       clicked_ = true;
       rows_->Select(index);
     }
@@ -452,7 +552,7 @@ class ListWidget : public Widget {
       return false;
     }
     if (rows_->enabled(indices_[*child])) {
-      SelectInPlace(indices_[*child]);
+      PressForMenu(indices_[*child]);
     }
     Widget& row = *children()[*child];
     Widget* from = row.HitTest({.x = point.x, .y = point.y + offset_});
@@ -471,14 +571,14 @@ class ListWidget : public Widget {
   // Scrolls to the selected row and asks it, and what only wraps its content, for a menu at it. A
   // menu of what is around the list goes there too.
   bool AskSelectedRow(ContextRequest& request) {
-    if (!selected_) {
+    if (!current_) {
       return false;
     }
     // The row may be out of view or not exist, and the menu is wanted now.
-    GoTo(*selected_);
+    GoTo(*current_);
     LayoutContext context{.shaper = *shaper()};  // There is one, as the key came through a Root.
     Arrange(bounds(), context);
-    const auto found = std::ranges::find(indices_, *selected_);
+    const auto found = std::ranges::find(indices_, *current_);
     Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
     // A row as high as the list may leave no room beside it, so the corner of the list is better.
     if (widget->bounds().height < bounds().height) {
@@ -622,19 +722,70 @@ class ListWidget : public Widget {
     SetChildren({}, order);
     placed_ = false;
     RequestLayout();
-    // An item that was selected before it came is shown.
-    const bool missing = !selected_;
-    selected_ = rows_->Selected();
-    if (missing && selected_) {
-      GoTo(*selected_);
+    if (rows_->multiple()) {
+      FollowRows(to);
+      return;
     }
+    // An item that was selected before it came is shown.
+    const bool missing = !current_;
+    current_ = rows_->Selected();
+    if (missing && current_) {
+      GoTo(*current_);
+    }
+  }
+
+  // Moves the current row, the start of a range and the selection with their items. `to` has the
+  // new place of each old one.
+  void FollowRows(const std::vector<size_t>& to) {
+    const auto follow = [this, &to](std::optional<size_t> place) -> std::optional<size_t> {
+      if (!place || to[*place] != detail::kNewRow) {
+        return place ? std::optional(to[*place]) : std::nullopt;
+      }
+      if (rows_->count() == 0) {
+        return std::nullopt;
+      }
+      // The next one that stays takes its place, or else the last one.
+      size_t next = *place;
+      while (next < to.size() && to[next] == detail::kNewRow) {
+        ++next;
+      }
+      return Nearest(next < to.size() ? to[next] : rows_->count() - 1, true);
+    };
+    const bool current_gone = current_ && to[*current_] == detail::kNewRow;
+    current_ = follow(current_);
+    range_start_ = current_gone ? current_ : follow(range_start_);
+    std::vector<size_t> kept;
+    for (const size_t index : selection_) {
+      if (to[index] != detail::kNewRow) {
+        kept.push_back(to[index]);
+      }
+    }
+    std::ranges::sort(kept);
+    selection_ = std::move(kept);
+    // A selected item may have come, or the app may have selected it along with adding it.
+    TakeSelection(rows_->Selection());
+  }
+
+  // Takes what is selected now. If that is not what the list has, the app selected it or its items
+  // came: then the keys go on from the first one, unless their row is among them.
+  void TakeSelection(std::vector<size_t> places) {
+    if (places == selection_) {
+      return;
+    }
+    selection_ = std::move(places);
+    if (!selection_.empty() && !(current_ && IsSelected(*current_))) {
+      current_ = selection_.front();
+      range_start_ = current_;
+      GoTo(*current_);
+    }
+    RequestPaint();
   }
 
   // Runs only when another key is selected. Sync may have found its row already.
   void FollowSelected() {
-    selected_ = rows_->Selected();
-    if (!std::exchange(clicked_, false) && selected_) {
-      GoTo(*selected_);
+    current_ = rows_->Selected();
+    if (!std::exchange(clicked_, false) && current_) {
+      GoTo(*current_);
     }
     RequestPaint();
   }
@@ -728,7 +879,7 @@ class ListWidget : public Widget {
     const auto text_of = [this](size_t index) {
       return rows_->enabled(index) ? rows_->Text(index) : std::string();
     };
-    if (const auto found = type_ahead_.Type(text, now, rows_->count(), text_of, selected_)) {
+    if (const auto found = type_ahead_.Type(text, now, rows_->count(), text_of, current_)) {
       rows_->Select(*found);
       GoTo(*found);
     }
@@ -747,17 +898,17 @@ class ListWidget : public Widget {
     bool down = false;  // Where to go from a disabled one.
     switch (event.key) {
       case Key::kUp:
-        wanted = selected_ ? *selected_ - std::min<size_t>(*selected_, 1) : last;
+        wanted = current_ ? *current_ - std::min<size_t>(*current_, 1) : last;
         break;
       case Key::kDown:
-        wanted = selected_ ? std::min(*selected_ + 1, last) : 0;
+        wanted = current_ ? std::min(*current_ + 1, last) : 0;
         down = true;
         break;
       case Key::kPageUp:
-        wanted = selected_ ? *selected_ - std::min(*selected_, page) : 0;
+        wanted = current_ ? *current_ - std::min(*current_, page) : 0;
         break;
       case Key::kPageDown:
-        wanted = selected_ ? std::min(*selected_ + page, last) : last;
+        wanted = current_ ? std::min(*current_ + page, last) : last;
         down = true;
         break;
       case Key::kHome:
@@ -768,10 +919,10 @@ class ListWidget : public Widget {
         wanted = last;
         break;
       case Key::kEnter:
-        if (selected_ && !event.repeated && rows_->enabled(*selected_)) {
-          rows_->Activate(*selected_);
+        if (current_ && !event.repeated && rows_->enabled(*current_)) {
+          rows_->Activate(*current_);
         }
-        return selected_.has_value();
+        return current_.has_value();
       default:
         return false;
     }
@@ -867,12 +1018,18 @@ class ListWidget : public Widget {
   size_t anchor_ = 0;
   float anchor_top_ = 0;  // Of the anchor, in the same coordinates as offset_.
   float offset_ = 0;
-  bool placed_ = false;             // front_, back_ and the places of the children are up to date.
-  bool can_scroll_ = false;         // As last arranged.
-  std::optional<size_t> reveal_;    // The next layout shows this row.
-  std::optional<size_t> selected_;  // If it is in the list.
-  std::optional<double> jump_;      // The next layout puts this row at the top, see MoveAnchorTo.
-  Grabbed grab_;                    // While the scrollbar is dragged.
+  bool placed_ = false;           // front_, back_ and the places of the children are up to date.
+  bool can_scroll_ = false;       // As last arranged.
+  std::optional<size_t> reveal_;  // The next layout shows this row.
+  // Where the keys go on from, if it is in the list. Unless several rows can be selected, this is
+  // the selected row.
+  std::optional<size_t> current_;
+  // Only if several rows can be selected: where a range with Shift starts from, and the places of
+  // the selected items that are in the list, ascending.
+  std::optional<size_t> range_start_;
+  std::vector<size_t> selection_;
+  std::optional<double> jump_;  // The next layout puts this row at the top, see MoveAnchorTo.
+  Grabbed grab_;                // While the scrollbar is dragged.
   Scrollbar bar_;
   bool clicked_ = false;  // The selection is about to change because of a click.
   bool ring_ = false;

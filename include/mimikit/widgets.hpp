@@ -4,12 +4,15 @@
 // The widgets of mimikit. Each function returns an Element, which goes into a container or is the
 // content of a window. Lengths are logical pixels.
 
+#include <algorithm>
+#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -701,6 +704,15 @@ class ListRows {
   // to the selection.
   virtual std::optional<std::size_t> Selected() const = 0;
   virtual void Select(std::size_t index) = 0;
+  // Whether several rows can be selected at once. Selection and SetSelection are then used, and
+  // not Selected and Select.
+  virtual bool multiple() const { return false; }
+  // Returns the places of the selected items that are in the list, ascending, and subscribes the
+  // running effect to the selection.
+  virtual std::vector<std::size_t> Selection() const { return {}; }
+  // Selects the items at `places`, which are ascending. With `keep_missing`, what is selected of
+  // the items that are not in the list stays selected.
+  virtual void SetSelection(std::span<const std::size_t> /*places*/, bool /*keep_missing*/) {}
   virtual void Activate(std::size_t index) = 0;
   // Whether the item at `index` can be selected and activated: not every row of a menu can, nor a
   // heading in a list.
@@ -1038,10 +1050,21 @@ struct ListOptions {
   // The key may be of an item that is not in the list. Without the signal, no row can be selected
   // and the keys only scroll.
   std::optional<Signal<std::optional<Key>>> selected{};
-  // Called with the key of a row after a double click on it, or Enter while it is selected.
+  // Instead of `selected`, never both: the keys of the selected rows, of which there may be any
+  // number. A click selects one row, Ctrl+click adds or removes one, Shift+click selects all from
+  // the last of those to it, and Ctrl+Shift+click adds them. What the user selects is in the order
+  // of the list. The app selects by setting the signal, which also scrolls to the first selected
+  // row, unless the row where the keys are stays selected. A key may be of an item that is not in
+  // the list, such as one that a filter hides: it stays until the user selects anew, and Ctrl and
+  // Select all keep it. So before acting on all selected items, skip those that are not shown.
+  std::optional<Signal<std::vector<Key>>> selection{};
+  // Called with the key of a row after a double click on it, or Enter while it is selected. With
+  // `selection`, Enter is for the row where the keys are, and a double click with Ctrl or Shift
+  // does nothing.
   std::function<void(const Key&)> on_activate{};
   // Returns the text of an item, which typing goes by, as for a Select: the row that starts with
-  // what is typed is selected. Without it, or without `selected`, typing does nothing. It is called
+  // what is typed is selected. Without it, or without `selected` or `selection`, typing does
+  // nothing. It is called
   // for one item after another on each key, so keep it cheap.
   std::function<std::string(const T&)> text{};
   // Returns whether the row of an item can be selected and activated, by the user; without it, all
@@ -1075,7 +1098,10 @@ class LazyRows final : public ListRows {
            ListOptions<T, Key> options)
       : items_(std::move(items), std::move(key)),
         builder_(std::move(builder)),
-        options_(std::move(options)) {}
+        options_(std::move(options)) {
+    // Not a constant, though clang-tidy takes it for one.
+    assert(!(options_.selected && options_.selection));  // NOLINT(misc-static-assert)
+  }
 
   bool is_constant() const override { return items_.is_constant(); }
   std::size_t count() const override { return list_.size(); }
@@ -1110,7 +1136,7 @@ class LazyRows final : public ListRows {
     }
   }
 
-  bool selectable() const override { return options_.selected.has_value(); }
+  bool selectable() const override { return options_.selected || options_.selection; }
   std::optional<std::size_t> Selected() const override {
     const std::optional<Key> key = options_.selected ? options_.selected->get() : std::nullopt;
     const std::size_t place = key ? items_.Find(*key) : kNewRow;
@@ -1120,6 +1146,38 @@ class LazyRows final : public ListRows {
     if (options_.selected) {
       options_.selected->set(items_.KeyFor(list_[index]));
     }
+  }
+  bool multiple() const override { return options_.selection.has_value(); }
+  std::vector<std::size_t> Selection() const override {
+    std::vector<std::size_t> places;
+    if (options_.selection) {
+      for (const Key& key : options_.selection->get()) {
+        if (const std::size_t place = items_.Find(key); place != kNewRow) {
+          places.push_back(place);
+        }
+      }
+      std::ranges::sort(places);
+      places.erase(std::ranges::unique(places).begin(), places.end());
+    }
+    return places;
+  }
+  void SetSelection(std::span<const std::size_t> places, bool keep_missing) override {
+    if (!options_.selection) {
+      return;
+    }
+    std::vector<Key> keys;
+    keys.reserve(places.size());
+    for (const std::size_t place : places) {
+      keys.push_back(items_.KeyFor(list_[place]));
+    }
+    if (keep_missing) {
+      for (const Key& key : options_.selection->Peek()) {
+        if (items_.Find(key) == kNewRow) {
+          keys.push_back(key);
+        }
+      }
+    }
+    options_.selection->set(std::move(keys));
   }
   void Activate(std::size_t index) override {
     if (options_.on_activate) {

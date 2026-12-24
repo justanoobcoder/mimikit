@@ -209,6 +209,38 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 - `selectable` leaves out rows such as headings.
 - `row_style` changes how the selected row looks, such as `kSidebar` for a list of pages.
 
+### Selecting several rows
+
+Give `selection` instead of `selected`. It holds the keys of the selected rows:
+
+```cpp
+const ui::Signal<std::vector<int>> selection{std::vector<int>{}};
+// In the options of the ListView: {.selection = selection}
+```
+
+| To | Pointer |
+|---|---|
+| Select one row | Click |
+| Add or remove a row | Ctrl+click |
+| Select all from the last of those rows to here | Shift+click |
+| Add such a range | Ctrl+Shift+click |
+
+A context menu on a selected row keeps the selection, so its items can act on all of it. On another row it selects that
+row first.
+
+**A selected key stays when its item leaves the list**, such as when a filter hides it, so it shows as selected when the
+item is back. A plain click drops such keys, Ctrl keeps them. So an action on the whole selection must skip the keys
+that are not shown:
+
+```cpp
+const std::vector<int> keys = selection.Peek();
+for (const File& file : shown.Peek()) {
+  if (std::ranges::contains(keys, file.id)) {
+    Delete(file);
+  }
+}
+```
+
 ### Loading more items
 
 `on_near_end` is called when the end of a `ListView` comes near, and for an empty one. Load the next page there:

@@ -1014,5 +1014,234 @@ TEST_CASE("the wheel glides through rows that are made on the way, until a row i
   CHECK(numbers.Y(500) == 70);
 }
 
+constexpr KeyModifiers kShift{.shift = true};
+constexpr KeyModifiers kCtrl{.control = true};
+constexpr KeyModifiers kCtrlShift{.shift = true, .control = true};
+
+// A window of 200 by 300 with a list of numbers, of which several can be selected, in rows of 30.
+// The multiples of 100 above 0 are headings.
+struct Many {
+  explicit Many(Ints list) : items(std::move(list)) {
+    std::unique_ptr<Widget> made =
+      ListView(
+        items, [](int item) { return item; },
+        [this](const Signal<int>& item) {
+          return Element(std::make_unique<RowProbe>(&rows, item.Peek(), 30));
+        },
+        {.selection = selection,
+         .on_activate = [this](int item) { activated.push_back(item); },
+         .text = [](int item) { return std::to_string(item); },
+         .selectable = [](int item) { return item == 0 || item % 100 != 0; }})
+        .Take();
+    widget = made.get();
+    window.emplace(Element(std::move(made)));
+    window->root.OnFocusChange(true);
+    Paint();
+  }
+
+  Frame Paint() { return window->Paint(200, 300); }
+  float Y(int item) const {
+    REQUIRE(rows.contains(item));
+    return rows.at(item)->bounds().y - widget->scroll_offset().y;
+  }
+  // Presses the primary button, or `button`, on the row of `item`, which must be in view.
+  void Click(int item, KeyModifiers held = {}, int clicks = 1,
+             PointerButton button = PointerButton::kPrimary) {
+    const Point at{.x = 5, .y = Y(item) + 15};
+    window->root.OnPointer({.action = PointerAction::kPress,
+                            .position = at,
+                            .button = button,
+                            .modifiers = held,
+                            .clicks = clicks});
+    window->root.OnPointer(
+      {.action = PointerAction::kRelease, .position = at, .button = button, .modifiers = held});
+    Paint();
+  }
+  Ints Selected() const { return selection.Peek(); }
+  void Set(Ints next) {
+    items.set(std::move(next));
+    Paint();
+  }
+
+  Signal<Ints> items;
+  Signal<Ints> selection{Ints{}};
+  Ints activated;
+  std::map<int, RowProbe*> rows;
+  Widget* widget = nullptr;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("clicks with Ctrl and Shift select several rows of a ListView") {
+  Many many(Range(10));
+  many.Click(2);
+  CHECK(many.Selected() == Ints{2});
+  many.Click(5, kShift);
+  CHECK(many.Selected() == Ints{2, 3, 4, 5});
+  // From the same row again, the other way.
+  many.Click(0, kShift);
+  CHECK(many.Selected() == Ints{0, 1, 2});
+  many.Click(7, kCtrl);
+  CHECK(many.Selected() == Ints{0, 1, 2, 7});
+  many.Click(1, kCtrl);
+  CHECK(many.Selected() == Ints{0, 2, 7});
+  // The range starts at the row of the last click with Ctrl.
+  many.Click(3, kCtrlShift);
+  CHECK(many.Selected() == Ints{0, 1, 2, 3, 7});
+  many.Click(4);
+  CHECK(many.Selected() == Ints{4});
+  many.Click(4, kCtrl);
+  CHECK(many.Selected().empty());
+  CHECK(many.activated.empty());
+}
+
+TEST_CASE("a range starts at the clicked row if there is no other") {
+  Many many(Range(10));
+  many.Click(5, kShift);
+  CHECK(many.Selected() == Ints{5});
+  many.Click(7, kShift);
+  CHECK(many.Selected() == Ints{7});
+}
+
+TEST_CASE("only a double click without Ctrl and Shift activates a row among several") {
+  Many many(Range(10));
+  many.Click(2);
+  many.Click(4, kCtrl);
+  many.Click(4, {}, 2);
+  CHECK(many.activated == Ints{4});
+  CHECK(many.Selected() == Ints{4});
+  many.Click(5, kCtrl, 2);
+  many.Click(6, kShift, 2);
+  CHECK(many.activated == Ints{4});
+}
+
+TEST_CASE("a range of rows leaves out the headings") {
+  Many many({98, 99, 100, 101, 102});
+  many.Click(100);
+  CHECK(many.Selected().empty());
+  many.Click(99);
+  many.Click(101, kShift);
+  CHECK(many.Selected() == Ints{99, 101});
+}
+
+TEST_CASE("a ListView paints every selected row") {
+  Many many(Range(100));
+  many.selection.set({1, 3, 50});
+  const Frame frame = many.Paint();
+  const std::vector<Rect> filled = Filled(frame, kLightTheme.selected_row);
+  REQUIRE(filled.size() == 2);
+  CHECK(filled[0].y == 30);
+  CHECK(filled[1].y == 90);
+}
+
+TEST_CASE("the app selects several rows, and the list scrolls to the first one") {
+  Many many(Range(100));
+  many.selection.set({60, 50});
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  // The row where the keys are is still selected: nothing moves.
+  many.selection.set({50, 90});
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  many.selection.set({});
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  many.selection.set({90, 80});
+  many.Paint();
+  CHECK(many.Y(80) == 270);
+}
+
+TEST_CASE("the app adds items and selects one of them at once") {
+  Many many(Range(20));
+  many.Click(1);
+  {
+    const Batch batch;
+    Ints next = Range(20);
+    next.push_back(1000);
+    many.items.set(next);
+    many.selection.set({1000});
+  }
+  many.Paint();
+  CHECK(many.Y(1000) == 270);
+}
+
+TEST_CASE("selecting with the pointer does not scroll to the first selected row") {
+  Many many(Range(100));
+  many.Click(2);
+  many.window->root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 600}});
+  many.Paint();
+  const float y = many.Y(22);
+  // The row where the keys are is no longer selected, but others are.
+  many.Click(22, kCtrl);
+  many.Click(22, kCtrl);
+  CHECK(many.Selected() == Ints{2});
+  CHECK(many.Y(22) == y);
+}
+
+TEST_CASE("a range starts from its item wherever that goes") {
+  Many many(Range(10));
+  many.Click(3);
+  many.Set({7, 0, 1, 2, 9, 4, 5, 3, 6, 8});
+  CHECK(many.Selected() == Ints{3});
+  many.Click(5, kShift);
+  CHECK(many.Selected() == Ints{5, 3});
+  // Its item is gone: the next one that stays takes its place, without being selected.
+  many.Click(2);
+  many.Set({7, 0, 1, 4, 5, 6, 8});
+  CHECK(many.Selected() == Ints{2});
+  many.Click(5, kShift);
+  CHECK(many.Selected() == Ints{4, 5});
+}
+
+TEST_CASE("a selected item that a filter hides stays selected until the user selects anew") {
+  Many many(Range(10));
+  many.Click(2);
+  many.Click(3, kCtrl);
+  const Ints filtered{0, 1, 2, 4, 5};
+  many.Set(filtered);
+  CHECK(many.Selected() == Ints{2, 3});
+  many.Set(Range(10));
+  CHECK(Filled(many.Paint(), kLightTheme.selected_row).size() == 2);
+  // Ctrl keeps what is hidden, after the others.
+  many.Set(filtered);
+  many.Click(5, kCtrl);
+  CHECK(many.Selected() == Ints{2, 5, 3});
+  many.Click(1, kCtrlShift);
+  CHECK(many.Selected() == Ints{1, 2, 4, 5, 3});
+  // A click or a range with Shift does not.
+  many.Click(4, kShift);
+  CHECK(many.Selected() == Ints{4, 5});
+  many.Click(0, kCtrl);
+  many.selection.set({3, 1});
+  many.Click(2);
+  CHECK(many.Selected() == Ints{2});
+}
+
+TEST_CASE("a press for a menu keeps a selection that its row is part of") {
+  Many many(Range(10));
+  many.Click(2);
+  many.Click(5, kShift);
+  many.Click(3, {}, 1, PointerButton::kSecondary);
+  CHECK(many.Selected() == Ints{2, 3, 4, 5});
+  many.Click(7, {}, 1, PointerButton::kSecondary);
+  CHECK(many.Selected() == Ints{7});
+  // It is where a range starts now.
+  many.Click(8, kShift);
+  CHECK(many.Selected() == Ints{7, 8});
+}
+
+TEST_CASE("Ctrl and Shift do nothing to a ListView with one selected row") {
+  Numbers numbers(Range(10));
+  numbers.Paint();
+  for (const KeyModifiers held : {kCtrl, kShift}) {
+    numbers.window->root.OnPointer({.action = PointerAction::kPress,
+                                    .position = {.x = 5, .y = 35},
+                                    .button = PointerButton::kPrimary,
+                                    .modifiers = held,
+                                    .clicks = 2});
+    CHECK(numbers.selected.Peek() == 1);
+  }
+  CHECK(numbers.activated == Ints{1, 1});
+}
+
 }  // namespace
 }  // namespace mimikit

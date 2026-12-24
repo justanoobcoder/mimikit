@@ -151,6 +151,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A changed file is not noticed.** Make a new `ImageSource`.
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
+- **Some valid SVGs are refused by the safety check.** It takes a style rule with `mask`, `clip-path` or a marker for
+  every element that the last part of its selector may match, so a `*` rule with `clip-path` seems to clip the clip
+  path by itself. Classes, as editors export them, work.
 - **A crafted SVG can keep a worker busy** for long, for example with huge dashed strokes.
 
 ## Graphics

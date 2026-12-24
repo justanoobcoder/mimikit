@@ -28,6 +28,8 @@
 ### Fixed
 
 - A crafted SVG could take all memory while its references were read
+- A crafted SVG could crash the app or take all memory through style rules or markers, past the limits on
+  references
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
 - Another process on the session bus could answer a file dialog or change the color scheme
 - The color scheme and the choice for less motion were not read from a desktop portal that started late or restarted

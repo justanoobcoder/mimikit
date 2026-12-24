@@ -655,6 +655,111 @@ TEST_CASE("references are followed up to a limit") {
   CHECK_FALSE(DecodeImage(Text(Svg(deep)), {}).has_value());
 }
 
+TEST_CASE("references of style rules are followed up to the same limits") {
+  // Masks in a chain, each `depth` elements deep, linked by a rule for each.
+  const auto masks = [](int count, int depth) {
+    std::string css = "<style>";
+    std::string content;
+    for (int i = 0; i < count; ++i) {
+      css += std::format("#r{}{{mask:url(#m{})}}", i, i + 1);
+      content += std::format(R"(<mask id="m{}">)", i);
+      for (int j = 0; j < depth; ++j) {
+        content += "<g>";
+      }
+      content += std::format(R"(<rect id="r{}" width="4" height="2"/>)", i);
+      for (int j = 0; j < depth; ++j) {
+        content += "</g>";
+      }
+      content += "</mask>";
+    }
+    return Svg(css + "</style>" + content + R"~(<rect width="4" height="2" mask="url(#m0)"/>)~");
+  };
+  CHECK(DecodeImage(Text(masks(1, 200)), {}).has_value());
+  CHECK_FALSE(DecodeImage(Text(masks(3, 200)), {}).has_value());
+  CHECK_FALSE(DecodeImage(Text(masks(500, 200)), {}).has_value());
+
+  // Markers at every vertex of markers, nine times over, however they are set.
+  const auto markers = [](std::string_view style, std::string_view before, std::string_view after) {
+    std::string css = "<style>";
+    std::string content;
+    for (int i = 0; i < 9; ++i) {
+      css += std::format("#p{}{{marker-mid:url(#m{})}}", i, i + 1);
+      content += std::format(
+        R"(<marker id="m{}">{}<path id="p{}" d="M0 0L1 1L2 2L3 3L4 4L5 5L6 6L7 7L8 8L9 9"/>{}</marker>)",
+        i, before, i, after);
+    }
+    content += R"(<marker id="m9"><path d="M0 0L1 1"/></marker>)";
+    content += R"~(<path d="M0 0L4 4L5 5" marker-mid="url(#m0)"/>)~";
+    return Svg((style.empty() ? css + "</style>" : std::string(style)) + content);
+  };
+  CHECK_FALSE(DecodeImage(Text(markers("", "", "")), {}).has_value());
+  // A class that all of them share is taken for each of them.
+  CHECK_FALSE(DecodeImage(Text(Svg(R"~(<style>.a{marker-mid:url(#m)}</style>
+    <marker id="m"><path class="a" d="M0 0L4 4"/></marker><path class="a" d="M0 0L4 4"/>)~")),
+                          {})
+                .has_value());
+}
+
+TEST_CASE("markers that are inherited or drawn by a copy are counted") {
+  // Each marker holds what draws the one before at every vertex, in a way of `shape`.
+  const auto markers = [](std::string_view shape) {
+    std::string content = R"(<marker id="m0"><path d="M0 0L1 1"/></marker>)";
+    for (int i = 1; i <= 7; ++i) {
+      const int last = i - 1;
+      content += std::format(R"(<marker id="m{}">{}</marker>)", i,
+                             std::vformat(shape, std::make_format_args(last)));
+    }
+    return Svg(content + R"~(<path d="M0 0L4 4L5 5" marker-mid="url(#m7)"/>)~");
+  };
+  constexpr std::string_view kPath = "M0 0L1 1L2 2L3 3L4 4L5 5L6 6L7 7L8 8L9 9";
+  for (const std::string& shape :
+       {std::format(R"~(<g marker-mid="url(#m{{}})"><path d="{}"/></g>)~", kPath),
+        std::format(R"~(<g style="marker-mid: url(#m{{}})"><path d="{}"/></g>)~", kPath),
+        std::format(
+          R"~(<defs><path id="p" d="{}"/></defs><use href="#p" marker-mid="url(#m{{}})"/>)~",
+          kPath)}) {
+    CAPTURE(shape);
+    CHECK_FALSE(DecodeImage(Text(markers(shape)), {}).has_value());
+  }
+}
+
+TEST_CASE("an ordinary SVG with style rules and markers is drawn") {
+  CHECK(Drawn(Svg(R"~(<style>.a{clip-path:url(#b)} .b, g > rect.c:first-child{mask:url(#m)}</style>
+    <clipPath id="b"><rect width="4" height="2"/></clipPath>
+    <mask id="m"><rect width="4" height="2" fill="#fff"/></mask>
+    <g class="a"><rect class="b" width="4" height="2"/></g>)~")));
+  // The arrow is a path inside the group whose lines end in it.
+  CHECK(Drawn(Svg(R"~(<g marker-end="url(#arrow)"><defs><marker id="arrow"><path d="M0 0L1 1"/>
+    </marker></defs><path d="M0 0L4 2"/><rect width="4" height="2"/></g>)~")));
+}
+
+TEST_CASE("references are read as lunasvg reads them") {
+  // Each mask masks itself, which only shows if the id is read whole.
+  for (
+    const char* content :
+    {R"~(<mask id="a'b"><rect mask="url(#a'b)"/></mask>)~",
+     R"~(<mask id="a)"><rect mask="url('#a)')"/></mask>)~",
+     R"~(<mask id="m"><rect style="ma/**/sk: url(#m)"/></mask>)~",
+     R"~(<style>@import "x"; [fill="{"] {mask:url(#m)}</style><mask id="m"><rect/></mask>)~",
+     R"~(<style>re/**/ct{mask :url("#m")!important}</style><mask id="m"><rect/></mask>)~",
+     R"~(<style>.a{mask:</style><style>url(#m)}</style><mask id="m"><rect class="x a"/></mask>)~"}) {
+    CAPTURE(std::string_view(content));
+    CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
+  }
+}
+
+TEST_CASE("style rules that take too long to apply are an error") {
+  std::string content = "<style>";
+  for (int i = 0; i < 5000; ++i) {
+    content += std::format(".c{}{{mask:url(#m)}}", i);
+  }
+  content += "</style>";
+  for (int i = 0; i < 5000; ++i) {
+    content += "<g/>";
+  }
+  CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
+}
+
 TEST_CASE("an SVG with many references that do not end is read in little memory") {
   std::string paint;
   while (paint.size() < 1'000'000) {

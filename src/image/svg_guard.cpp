@@ -4,11 +4,13 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "image/fail.hpp"
+#include "image/svg_styles.hpp"
 
 namespace mimikit {
 namespace {
@@ -17,6 +19,11 @@ constexpr std::string_view kSpace = " \t\r\n";
 
 // How many bytes of CSS may be gone through to remove the comments, all of them for each comment.
 constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
+
+// How many comparisons it may take to apply the style rules and inherited markers to the elements,
+// and how many references that may add to them.
+constexpr size_t kMaxStyleWork = size_t{1} << 24;
+constexpr size_t kMaxStyleReferences = size_t{1} << 20;
 
 void AppendUtf8(std::string& out, uint32_t code) {
   if (code < 0x80) {
@@ -81,48 +88,64 @@ std::string Decode(std::string_view text) {
 
 // An element, with what counts towards its expansion.
 struct Node {
+  std::string_view tag{};
+  size_t parent = 0;
   std::vector<size_t> children{};
-  std::vector<std::string> references{};  // The ids it points to.
-  bool style = false;
+  std::vector<std::string> ids{};
+  std::vector<std::string> classes{};
+  std::vector<SvgReference> declared{};  // By its attributes.
+  // All that may apply: those it declares, those of style rules and the markers it inherits.
+  std::vector<const SvgReference*> references{};
   bool visiting = false;
   int height = 0;  // 0 until measured.
   int count = 0;
+  // The vertices of its path or points, and what is in its expansion, for the markers.
+  int own_vertices = 0;
+  int shapes = 0;
+  int vertices = 0;
 };
+
+// No count of shapes or vertices matters past what is too many anyway.
+int Saturate(int64_t count) {
+  return static_cast<int>(std::min(count, int64_t{kMaxSvgElements} + 1));
+}
+
+bool IsShape(std::string_view tag) {
+  return tag == "path" || tag == "line" || tag == "polyline" || tag == "polygon" || tag == "rect" ||
+         tag == "circle" || tag == "ellipse";
+}
+
+// At least how many vertices the path or points in `data` have: one for each run of digits and each
+// command.
+int Vertices(std::string_view data) {
+  int64_t count = 1;
+  bool digits = false;
+  for (const char c : data) {
+    const bool digit = c >= '0' && c <= '9';
+    count += (digit && !digits) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ? 1 : 0;
+    digits = digit;
+  }
+  return Saturate(count);
+}
 
 // Adds the ids that the value of an attribute points to.
 void AddReferences(std::string_view name, std::string_view value,
-                   std::vector<std::string>& references) {
+                   std::vector<SvgReference>& references) {
   if (name == "href" || name == "xlink:href") {
     const size_t start = value.find_first_not_of(kSpace);
     if (start != std::string_view::npos && value[start] == '#') {
       const size_t end = value.find_last_not_of(kSpace);
-      references.emplace_back(value.substr(start + 1, end - start));
+      references.push_back({.id = std::string(value.substr(start + 1, end - start))});
     }
     return;
   }
-  for (size_t from = 0;;) {
-    const size_t at = value.find("url", from);
-    if (at == std::string_view::npos) {
-      return;
-    }
-    from = at + 3;
-    size_t start = value.find_first_not_of(kSpace, from);
-    if (start == std::string_view::npos || value[start] != '(') {
-      continue;
-    }
-    start = value.find_first_not_of(" \t\r\n'\"", start + 1);
-    if (start == std::string_view::npos || value[start] != '#') {
-      continue;
-    }
-    const size_t end = value.find_first_of("'\")", start);
-    // lunasvg takes none without an end. Going on after it keeps the ids no longer than the value.
-    if (end == std::string_view::npos) {
-      return;
-    }
-    from = end;
-    const std::string_view id = value.substr(start + 1, end - start - 1);
-    references.emplace_back(id.substr(0, id.find_last_not_of(kSpace) + 1));
+  SvgReferenceKind kind = SvgReferenceKind::kOther;
+  if (name == "marker-mid") {
+    kind = SvgReferenceKind::kMarkerMid;
+  } else if (name == "marker-start" || name == "marker-end") {
+    kind = SvgReferenceKind::kMarker;
   }
+  AddSvgUrls(value, kind, references);
 }
 
 // The elements of a document, read the way lunasvg reads them.
@@ -150,6 +173,9 @@ class Document {
     if (!open_.empty() || nodes_.empty()) {
       return "SVG is not complete";
     }
+    if (!ApplyStyles() || !InheritMarkers()) {
+      return "SVG has style rules or inherited markers that take too long to apply";
+    }
     if (!Measure(0, 1)) {
       return "SVG refers to itself, or is too deep or large once expanded";
     }
@@ -158,21 +184,27 @@ class Document {
 
  private:
   bool CheckText(std::string text) {
-    return open_.empty() || !nodes_[open_.back()].style || CheckComments(std::move(text));
+    if (open_.empty() || nodes_[open_.back()].tag != "style") {
+      return true;
+    }
+    const std::optional<std::string> css = RemoveComments(std::move(text));
+    css_ += css.value_or("");
+    return css.has_value();
   }
 
   // Removes the comments from `css` as lunasvg does, which loops forever on some that are not
-  // closed, and starts from the front for each one. Returns whether it gets through soon enough.
-  bool CheckComments(std::string css) {
+  // closed, and starts from the front for each one. Returns nothing if it does not get through
+  // soon enough.
+  std::optional<std::string> RemoveComments(std::string css) {
     for (size_t start = css.find("/*"); start != std::string::npos; start = css.find("/*")) {
       const size_t end = css.find("*/", start + 2);
       if (end == std::string::npos || css.size() > comment_work_) {
-        return false;
+        return std::nullopt;
       }
       comment_work_ -= css.size();
       css.erase(start, end + 2 - start);
     }
-    return true;
+    return css;
   }
 
   // Reads what starts at the '<' at `open`, and returns where it ends, or npos.
@@ -226,7 +258,7 @@ class Document {
     constexpr std::string_view kNameEnd = " \t\r\n/>=";
     size_t at = std::min(svg.find_first_of(kNameEnd, open + 1), svg.size());
     const std::string_view tag = svg.substr(open + 1, at - open - 1);
-    Node node{.style = tag == "style"};
+    Node node{.tag = tag};
     while (true) {
       at = svg.find_first_not_of(kSpace, at);
       if (at == std::string_view::npos) {
@@ -249,17 +281,13 @@ class Document {
       if (end == std::string_view::npos) {
         return end;
       }
-      const std::string value = Decode(svg.substr(quote + 1, end - quote - 1));
-      if (name == "style" && !CheckComments(value)) {
+      if (!ReadAttribute(name, Decode(svg.substr(quote + 1, end - quote - 1)), node)) {
         return std::string_view::npos;
       }
-      if (name == "id") {
-        ids_.emplace(value, nodes_.size());
-      }
-      AddReferences(name, value, node.references);
       at = end + 1;
     }
     if (!open_.empty()) {
+      node.parent = open_.back();
       nodes_[open_.back()].children.push_back(nodes_.size());
     }
     const bool empty = svg[at] == '/';
@@ -268,6 +296,110 @@ class Document {
     }
     nodes_.push_back(std::move(node));
     return at + (empty ? 2 : 1);
+  }
+
+  // Takes what matters of an attribute of the element that is being read. Returns false for a
+  // style that cannot be given to lunasvg.
+  bool ReadAttribute(std::string_view name, std::string value, Node& node) {
+    if (name == "style") {
+      const std::optional<std::string> css = RemoveComments(std::move(value));
+      if (css) {
+        AddSvgDeclarations(*css, ";", node.declared);
+      }
+      return css.has_value();
+    }
+    if (name == "id") {
+      ids_.emplace(value, nodes_.size());
+      node.ids.push_back(std::move(value));
+    } else if (name == "class") {
+      for (size_t at = value.find_first_not_of(kSpace); at != std::string::npos;
+           at = value.find_first_not_of(kSpace, at)) {
+        const size_t end = std::min(value.find_first_of(kSpace, at), value.size());
+        node.classes.push_back(value.substr(at, end - at));
+        at = end;
+      }
+    } else {
+      if (name == "d" || name == "points") {
+        node.own_vertices = Saturate(int64_t{node.own_vertices} + Vertices(value));
+      }
+      AddReferences(name, value, node.declared);
+    }
+    return true;
+  }
+
+  // Takes `cost` from the work that is left for styles and markers, if there is that much.
+  bool Spend(size_t cost) {
+    if (cost > style_work_) {
+      return false;
+    }
+    style_work_ -= cost;
+    return true;
+  }
+
+  bool Add(Node& node, const SvgReference& reference) {
+    node.references.push_back(&reference);
+    return ++style_references_ <= kMaxStyleReferences;
+  }
+
+  // Gives each element what it declares, and what each rule of the style sheet that may match it
+  // points to. Returns false if that takes too long.
+  bool ApplyStyles() {
+    rules_ = ParseSvgStyleSheet(css_);
+    for (Node& node : nodes_) {
+      for (const SvgReference& reference : node.declared) {
+        node.references.push_back(&reference);
+      }
+      for (const SvgStyleRule& rule : rules_) {
+        bool matches = false;
+        for (size_t i = 0; !matches && i < rule.selectors.size(); ++i) {
+          const SvgSelector& selector = rule.selectors[i];
+          if (!Spend(1 + (selector.classes.size() * node.classes.size()))) {
+            return false;
+          }
+          matches = Matches(selector, node);
+        }
+        for (size_t i = 0; matches && i < rule.references.size(); ++i) {
+          if (!Add(node, rule.references[i])) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  static bool Matches(const SvgSelector& selector, const Node& node) {
+    return (selector.tag.empty() || selector.tag == node.tag) &&
+           (selector.id.empty() || std::ranges::contains(node.ids, selector.id)) &&
+           std::ranges::all_of(selector.classes, [&node](std::string_view name) {
+             return std::ranges::contains(node.classes, name);
+           });
+  }
+
+  // Markers are inherited, so each element takes those of the one around it. Returns false if that
+  // takes too long.
+  bool InheritMarkers() {
+    // In the order of the document, so the parent already has its own.
+    for (size_t index = 1; index < nodes_.size(); ++index) {
+      Node& node = nodes_[index];
+      const Node& parent = nodes_[node.parent];
+      for (const SvgReference* reference : parent.references) {
+        if (!Spend(1 + node.references.size())) {
+          return false;
+        }
+        // Within a marker lunasvg does not draw that marker again.
+        const bool recursive =
+          parent.tag == "marker" && std::ranges::contains(parent.ids, reference->id);
+        const bool has = std::ranges::any_of(node.references, [reference](const SvgReference* own) {
+          return own->kind == reference->kind && own->id == reference->id;
+        });
+        if (reference->kind != SvgReferenceKind::kOther && !recursive && !has &&
+            !Add(node, *reference)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   // Finds the height and size of the expansion of a node at `depth`, and returns whether both are
@@ -281,39 +413,77 @@ class Document {
       return false;
     }
     node.visiting = true;
+    const bool use = node.tag == "use";
     int height = 1;
-    int count = 1;
-    const auto add = [&](size_t next) {
-      if (!Measure(next, depth + 1)) {
+    int64_t count = 1;
+    node.shapes = IsShape(node.tag) ? 1 : 0;
+    // Rectangles, circles and ellipses have no more than 10.
+    node.vertices = node.shapes == 0 ? 0 : std::max(node.own_vertices, 10);
+    // Adds `times` copies of `next`, `below` elements further down.
+    const auto add = [&](size_t next, int times, int below) {
+      if (!Measure(next, depth + below)) {
         return false;
       }
-      height = std::max(height, nodes_[next].height + 1);
-      count += nodes_[next].count;
+      height = std::max(height, below + nodes_[next].height);
+      count += int64_t{times} * nodes_[next].count;
       return count <= kMaxSvgElements;
     };
+    const auto hold = [&node](const Node& next) {
+      node.shapes = Saturate(int64_t{node.shapes} + next.shapes);
+      node.vertices = Saturate(int64_t{node.vertices} + next.vertices);
+    };
+    // lunasvg takes one element of an id; counting all of them is never too little.
+    const auto targets = [this](const std::string& id) {
+      const auto [first, last] = ids_.equal_range(id);
+      return std::ranges::subrange(first, last);
+    };
     for (const size_t child : node.children) {
-      if (!add(child)) {
+      if (!add(child, 1, 1)) {
         return false;
       }
+      hold(nodes_[child]);
     }
-    for (const std::string& reference : node.references) {
-      // lunasvg takes one element of an id; counting all of them is never too little.
-      const auto [first, last] = ids_.equal_range(reference);
-      for (auto it = first; it != last; ++it) {
-        if (!add(it->second)) {
+    for (const SvgReference* reference : node.references) {
+      if (reference->kind != SvgReferenceKind::kOther) {
+        continue;
+      }
+      for (const auto& [id, next] : targets(reference->id)) {
+        if (!add(next, 1, 1)) {
+          return false;
+        }
+        if (use) {
+          hold(nodes_[next]);
+        }
+      }
+    }
+    // Only shapes have markers. Those of a <use> are drawn by the shapes of its copy, at its end.
+    const int below = use ? height : 1;
+    for (const SvgReference* reference : node.references) {
+      const int times =
+        reference->kind == SvgReferenceKind::kMarkerMid ? node.vertices : node.shapes;
+      if (reference->kind == SvgReferenceKind::kOther || times == 0 ||
+          (!use && !IsShape(node.tag))) {
+        continue;
+      }
+      for (const auto& [id, next] : targets(reference->id)) {
+        if (!add(next, times, below)) {
           return false;
         }
       }
     }
     node.height = height;
-    node.count = count;
+    node.count = static_cast<int>(count);
     return true;
   }
 
   std::vector<Node> nodes_;
   std::vector<size_t> open_;  // The elements around what is read, outermost first.
   std::unordered_multimap<std::string, size_t> ids_;
+  std::string css_;  // The style sheet, without its comments.
+  std::vector<SvgStyleRule> rules_;
   size_t comment_work_ = kMaxCssCommentWork;  // What is left of it.
+  size_t style_work_ = kMaxStyleWork;         // What is left of it.
+  size_t style_references_ = 0;               // How many were added to elements.
 };
 
 }  // namespace

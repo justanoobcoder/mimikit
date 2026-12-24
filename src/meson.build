@@ -16,6 +16,7 @@ mimikit_sources = files(
   'image/raster.cpp',
   'image/svg_decoder.cpp',
   'image/svg_guard.cpp',
+  'image/svg_styles.cpp',
   'image/webp_decoder.cpp',
   'platform/linux/accessibility_status.cpp',
   'platform/linux/atspi_bridge.cpp',

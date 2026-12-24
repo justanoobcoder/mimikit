@@ -1226,7 +1226,8 @@ class LazyRows final : public ListRows {
 // with its state, unless it has the focus. So keep in signals of the app what must last.
 //
 // When the items change, the first row in view stays where it is. A click on something in a row
-// that takes the focus, such as a Button, goes there and does not select the row.
+// that takes the focus, such as a Button, goes there and does not select the row. The row under the
+// pointer is highlighted if the user can select it.
 //
 // The indicator of the position at the right edge can be dragged, and a press beside it scrolls by
 // a page. Neither selects a row or moves the focus. With rows of different heights its place and

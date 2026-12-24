@@ -750,6 +750,94 @@ TEST_CASE("a sidebar marks its selected row with a round fill and a bar") {
   CHECK(without_bar[0].radius == marks[0].radius);
 }
 
+// The rows that are highlighted under the pointer.
+std::vector<RoundedRect> Hovered(const Frame& frame) {
+  std::vector<RoundedRect> found;
+  for (const FrameItem& item : frame.items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect != nullptr && rect->fill == Faded(kLightTheme.text, 0.07F)) {
+      found.push_back(*rect);
+    }
+  }
+  return found;
+}
+
+void MoveTo(TestWindow& window, float x, float y) {
+  window.root.OnPointer({.action = PointerAction::kMove, .position = {.x = x, .y = y}});
+}
+
+TEST_CASE("a ListView highlights the row under the pointer") {
+  Numbers numbers(Range(100));
+  numbers.Paint();
+  const auto hovered = [&] { return Hovered(numbers.Paint()); };
+  MoveTo(*numbers.window, 10, 40);
+  REQUIRE(hovered().size() == 1);
+  CHECK(hovered()[0].rect == Rect{0, 30, 200, 30});
+
+  // Only another row asks for a frame.
+  const int before = numbers.window->host.invalidations;
+  MoveTo(*numbers.window, 12, 45);
+  CHECK(numbers.window->host.invalidations == before);
+  MoveTo(*numbers.window, 12, 65);
+  CHECK(numbers.window->host.invalidations == before + 1);
+
+  // The rows move under a resting pointer.
+  numbers.Scroll(30);
+  REQUIRE(hovered().size() == 1);
+  CHECK(hovered()[0].rect == Rect{0, 60, 200, 30});
+  numbers.items.set({7});
+  CHECK(hovered().empty());
+  numbers.items.set(Range(100));
+  CHECK(hovered().size() == 1);
+
+  // A selected row keeps its color.
+  Press(*numbers.window, 12, 65);
+  Release(*numbers.window, 12, 65);
+  CHECK(hovered().empty());
+
+  MoveTo(*numbers.window, 12, 5);
+  CHECK(hovered().size() == 1);
+  MoveTo(*numbers.window, 198, 5);  // The scrollbar.
+  CHECK(hovered().empty());
+  MoveTo(*numbers.window, 12, 5);
+  numbers.window->root.OnPointer({.action = PointerAction::kLeave});
+  CHECK(hovered().empty());
+}
+
+TEST_CASE("a row stays highlighted while the pointer is over a button in it") {
+  Numbers numbers(Range(100));
+  numbers.content = [](int) { return Button({.label = "Button"}); };
+  numbers.window->root.Invalidate();
+  numbers.Paint();
+  MoveTo(*numbers.window, 10, 10);
+  CHECK(Hovered(numbers.Paint()).size() == 1);
+  numbers.window->root.OnPointer({.action = PointerAction::kLeave});
+  CHECK(Hovered(numbers.Paint()).empty());
+}
+
+TEST_CASE("rows that cannot be selected are not highlighted") {
+  Numbers numbers(Range(100), false);
+  numbers.Paint();
+  MoveTo(*numbers.window, 10, 10);
+  CHECK(Hovered(numbers.Paint()).empty());
+
+  TestWindow window(ListView(Ints{0, 1}, std::identity(),
+                             [](const Signal<int>&) {
+                               return Element(
+                                 std::make_unique<Probe>(Size{.width = 10, .height = 30}));
+                             },
+                             {.selected = Selection{std::nullopt},
+                              .selectable = [](int item) { return item != 0; },
+                              .row_style = RowStyle::kRounded}));
+  window.Paint();
+  MoveTo(window, 10, 10);
+  CHECK(Hovered(window.Paint()).empty());
+  MoveTo(window, 10, 40);
+  const std::vector<RoundedRect> hovered = Hovered(window.Paint());
+  REQUIRE(hovered.size() == 1);
+  CHECK(hovered[0].radius == style::kRoundedRowRadius);
+}
+
 TEST_CASE("typing into a text field in a row does not select rows") {
   const Signal<std::string> text("");
   const Selection selected{std::nullopt};

@@ -22,6 +22,7 @@
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/type_ahead.hpp"
 #include "ui/widget.hpp"
 
@@ -34,6 +35,10 @@ namespace {
 // multiples of 1/120), so that nothing is rounded differently.
 constexpr float kRebaseDistance = 20000;
 constexpr float kRebaseStep = 120;
+
+// How much of the text color lies on the row under the pointer. Not Theme::hovered_row, which is
+// opaque and does not show on every background that a list may have, such as that of a sidebar.
+constexpr float kHoveredPart = 0.07F;
 
 // Its children are the rows in view and one more on each side, for Tab to go to, in the order of
 // the items. A row out of view that has the focus stays too, as the first or last child.
@@ -111,13 +116,7 @@ class ListWidget : public Widget {
 
   // A hand over the rows that a click chooses.
   CursorShape cursor(Point point) const override {
-    if ((!popup_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
-        !Contains(bounds(), point)) {
-      return CursorShape::kDefault;
-    }
-    const std::optional<size_t> child = ChildAt(point.y);
-    return child && rows_->enabled(indices_[*child]) ? CursorShape::kPointer
-                                                     : CursorShape::kDefault;
+    return RowToChoose(point) ? CursorShape::kPointer : CursorShape::kDefault;
   }
 
   void OnPointer(const PointerEvent& event) override {
@@ -164,6 +163,15 @@ class ListWidget : public Widget {
   }
 
   void OnHover(bool hovered) override { bar_.OnHover(hovered); }
+
+  // In a popup the pointer selects the row instead.
+  void OnPointerWithin(std::optional<Point> point) override {
+    const std::optional<size_t> row = point && !popup_ ? RowToChoose(*point) : std::nullopt;
+    if (row != hovered_row_) {
+      hovered_row_ = row;
+      RequestPaint();
+    }
+  }
 
   void OnUseChange() override { bar_.OnUseChange(); }
 
@@ -215,6 +223,8 @@ class ListWidget : public Widget {
     for (size_t child = 0; child < children().size(); ++child) {
       if (IsSelected(indices_[child])) {
         PaintSelected(painter, children()[child]->bounds());
+      } else if (indices_[child] == hovered_row_) {
+        PaintFill(painter, children()[child]->bounds(), Faded(painter.theme().text, kHoveredPart));
       }
     }
     Widget::Paint(painter);
@@ -871,6 +881,17 @@ class ListWidget : public Widget {
     return row != children().end() ? std::optional<size_t>(row - children().begin()) : std::nullopt;
   }
 
+  // Returns the index of the row at `point` if a click there chooses it.
+  std::optional<size_t> RowToChoose(Point point) const {
+    if ((!popup_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
+        !Contains(bounds(), point)) {
+      return std::nullopt;
+    }
+    const std::optional<size_t> child = ChildAt(point.y);
+    return child && rows_->enabled(indices_[*child]) ? std::optional(indices_[*child])
+                                                     : std::nullopt;
+  }
+
   // The edges of a row, in the coordinates of offset_.
   float Top(size_t child) const { return children()[child]->bounds().y - bounds().y; }
   float End(size_t child) const { return Top(child) + children()[child]->bounds().height; }
@@ -1054,16 +1075,21 @@ class ListWidget : public Widget {
     return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
   }
 
-  void PaintSelected(Painter& painter, Rect row) const {
-    const Theme& theme = painter.theme();
+  // Paints what lies below a row in the shape of the row style.
+  void PaintFill(Painter& painter, Rect row, Color fill) const {
     if (style_ == RowStyle::kPlain) {
-      painter.DrawRect({.rect = row, .fill = theme.selected_row});
+      painter.DrawRect({.rect = row, .fill = fill});
       return;
     }
     row.y += style::kRoundedRowGap / 2;
     row.height -= style::kRoundedRowGap;
-    painter.DrawRect({.rect = row, .radius = style::kRoundedRowRadius, .fill = theme.selected_row});
-    if (style_ == RowStyle::kRounded) {
+    painter.DrawRect({.rect = row, .radius = style::kRoundedRowRadius, .fill = fill});
+  }
+
+  void PaintSelected(Painter& painter, const Rect& row) const {
+    const Theme& theme = painter.theme();
+    PaintFill(painter, row, theme.selected_row);
+    if (style_ != RowStyle::kSidebar) {
       return;
     }
     painter.DrawRect({.rect = {.x = row.x + style::kSidebarBarInset,
@@ -1139,6 +1165,9 @@ class ListWidget : public Widget {
   // the selected items that are in the list, ascending.
   std::optional<size_t> range_start_;
   std::vector<size_t> selection_;
+  // Under the pointer, if a click there chooses it. Found again before each Paint, so it need not
+  // follow the items.
+  std::optional<size_t> hovered_row_;
   std::optional<double> jump_;  // The next layout puts this row at the top, see MoveAnchorTo.
   Grabbed grab_;                // While the scrollbar is dragged.
   Scrollbar bar_;

@@ -242,6 +242,10 @@ class Widget {
   // The pointer came over this widget or left it; children do not count. During a press only the
   // pressed widget is hovered. May ask for a repaint, but not for a layout.
   virtual void OnHover(bool /*hovered*/) {}
+  // The pointer is at `point`, in the coordinates of bounds(), over this widget or one below it, or
+  // no longer over any of them: null. As for OnHover during a press. Called after each pointer
+  // event and layout, so only ask for a repaint if something changes, and never for a layout.
+  virtual void OnPointerWithin(std::optional<Point> /*point*/) {}
   // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}

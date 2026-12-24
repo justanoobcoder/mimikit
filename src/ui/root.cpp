@@ -161,6 +161,15 @@ bool ShiftCounts(const std::string& key) {
   return !sign;
 }
 
+// Returns whether `widget` is `top` or below it. Unlike Root::IsWithin, not for what is in a dialog
+// that belongs to a widget there.
+bool IsBelow(const Widget* widget, const Widget& top) {
+  while (widget != nullptr && widget != &top) {
+    widget = widget->parent();
+  }
+  return widget != nullptr;
+}
+
 }  // namespace
 
 Root::Root(Shaper& shaper, RootHost& host, Element content)
@@ -716,14 +725,8 @@ void Root::ClosePopup(const Widget& owner) {
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
 
 bool Root::IsInUse(const Widget& top) const {
-  // Unlike IsWithin, not for what is in a dialog that belongs to a widget there.
-  const auto has = [&top](const Widget* widget) {
-    while (widget != nullptr && widget != &top) {
-      widget = widget->parent();
-    }
-    return widget != nullptr;
-  };
-  return has(hovered_) || has(pressed_) || (window_focused_ && has(focused_));
+  return IsBelow(hovered_, top) || IsBelow(pressed_, top) ||
+         (window_focused_ && IsBelow(focused_, top));
 }
 
 bool Root::IsWithin(const Widget* widget, const Widget& top) const {
@@ -889,6 +892,9 @@ void Root::UpdateHover() {
     hit = nullptr;
   }
   SetHover(hit);
+  for (Widget* widget = hovered_; widget != nullptr; widget = widget->parent()) {
+    widget->OnPointerWithin(widget->FromWindow(*pointer_));
+  }
   if (tooltip_.owner != nullptr && TooltipOwner() != tooltip_.owner) {
     SetTooltip({});
   }
@@ -985,6 +991,9 @@ void Root::SetHover(Widget* widget) {
   Widget* old = std::exchange(hovered_, widget);
   if (old != nullptr) {
     old->OnHover(false);
+  }
+  for (Widget* left = old; left != nullptr && !IsBelow(hovered_, *left); left = left->parent()) {
+    left->OnPointerWithin(std::nullopt);
   }
   if (hovered_ != nullptr) {
     hovered_->OnHover(true);

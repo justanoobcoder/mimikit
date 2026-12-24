@@ -2043,6 +2043,8 @@ TEST_CASE("another client's selection from before a copy counts once the copy is
   CopyAndPasteOver(session, {"text/plain;charset=utf-8"}, "mine");
   CHECK(session.pasted() == std::vector<std::string>{"mine"});
   CHECK(session.compositor.state().received_types.empty());
+  // Once more, as the answer to the copy may come after that to the last one.
+  session.Sync();
   // The compositor names no selection for the copy, so it refused it.
   session.Answer(session.RequestPaste(), "theirs");
   CHECK(session.pasted() == std::vector<std::string>{"mine", "theirs"});

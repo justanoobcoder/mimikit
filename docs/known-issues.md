@@ -169,6 +169,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
   is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
   does not count.
+- **A small crafted SVG can still take about 650 MB** while it is drawn, with 250,000 copied elements whose values reach
+  the limit of 256 MiB. Lower limits would refuse large plots.
 - **A crafted SVG with a very large mask or clip path can crash the app** or take gigabytes, as lunasvg allocates the
   whole box of the element. The fix belongs in lunasvg and plutovg.
 - **Some ordinary SVGs keep a worker busy for ever**: those with an arc that ends where it starts, such as an icon of

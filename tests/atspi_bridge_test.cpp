@@ -415,6 +415,16 @@ TEST_CASE("a registry that restarts gets the application again") {
   CHECK(app.GetString("1_7_0", kAccessible, "Name") == "Send");
 }
 
+TEST_CASE("another process cannot have the application told again") {
+  App app;
+  app.Show();
+  const Intruder intruder(app.accessibility.address());
+  intruder.Send(app.registry->app, "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "NameOwnerChanged", "sss", "org.a11y.atspi.Registry", ":1.0", ":1.99");
+  app.Settle();
+  CHECK(app.registry->embedded == 1);
+}
+
 TEST_CASE("the application has the window, which has its nodes") {
   App app;
   app.Show();

@@ -15,8 +15,8 @@ namespace mimikit {
 
 // A call of the desktop portal that is answered once the user has decided, such as a file dialog.
 // The owner drives it as it does a SessionBus until it is finished, and then calls Tell. It has a
-// connection of its own, so destroying it also closes the dialog, and every answer that arrives is
-// its own. Belongs to one thread.
+// connection of its own, so destroying it also closes the dialog, and every answer of the portal
+// that arrives there is its own. What others send is ignored. Belongs to one thread.
 class PortalRequest {
  public:
   PortalRequest(const PortalRequest&) = delete;

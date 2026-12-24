@@ -84,6 +84,37 @@ class PrivateBus {
   pid_t pid_ = -1;
 };
 
+// Another process on a private bus, which sends signals straight to one connection.
+class Intruder {
+ public:
+  explicit Intruder(const std::string& address) {
+    REQUIRE(sd_bus_new(&bus_) >= 0);
+    REQUIRE(sd_bus_set_address(bus_, address.c_str()) >= 0);
+    REQUIRE(sd_bus_set_bus_client(bus_, 1) >= 0);
+    REQUIRE(sd_bus_start(bus_) >= 0);
+  }
+  Intruder(const Intruder&) = delete;
+  Intruder& operator=(const Intruder&) = delete;
+  ~Intruder() { sd_bus_close_unref(bus_); }
+
+  // Sends a signal to the connection named `to`, which the daemon has passed on once this returns.
+  template <typename... Args>
+  void Send(const std::string& to, const char* path, const char* interface, const char* member,
+            const char* types, Args... args) const {
+    sd_bus_message* signal = nullptr;
+    REQUIRE(sd_bus_message_new_signal(bus_, &signal, path, interface, member) >= 0);
+    REQUIRE(sd_bus_message_set_destination(signal, to.c_str()) >= 0);
+    REQUIRE(sd_bus_message_append(signal, types, args...) >= 0);
+    REQUIRE(sd_bus_send(bus_, signal, nullptr) >= 0);
+    sd_bus_message_unref(signal);
+    REQUIRE(sd_bus_call_method(bus_, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                               "org.freedesktop.DBus", "GetId", nullptr, nullptr, "") >= 0);
+  }
+
+ private:
+  sd_bus* bus_ = nullptr;
+};
+
 // Answers the calls to the desktop portal on the private bus, on a thread of its own.
 class PortalThread {
  public:

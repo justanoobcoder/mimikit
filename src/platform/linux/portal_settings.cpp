@@ -41,6 +41,11 @@ std::unique_ptr<PortalSettings> PortalSettings::Open() {
     return nullptr;
   }
   std::unique_ptr<PortalSettings> portal(new PortalSettings(std::move(bus)));
+  // Before the questions, so that the sender of a change is known once one is answered.
+  portal->portal_ = portal->bus_->Watch(kPortalName, [](bool /*had_owner*/, bool /*has_owner*/) {});
+  if (!portal->portal_) {
+    return nullptr;
+  }
   for (Setting* setting : {&portal->dark_, &portal->reduced_motion_}) {
     // Subscribed first, so that no change between the answer and the subscription is lost.
     if (!portal->Subscribe(*setting) || !portal->Ask(*setting, "ReadOne", setting->read_one)) {
@@ -73,12 +78,14 @@ bool PortalSettings::Ask(Setting& setting, const char* method, BusSlot& slot) {
 }
 
 int PortalSettings::HandleChange(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  // The match has checked the namespace and the key.
-  if (sd_bus_message_skip(message, "ss") < 0) {
+  auto& setting = *static_cast<Setting*>(data);
+  // The match has checked the namespace and the key. A change that is dropped before the owner is
+  // known is in the answer that follows.
+  if (!setting.portal->portal_->IsFromOwner(message) || sd_bus_message_skip(message, "ss") < 0) {
     return 0;
   }
   if (const std::optional<bool> on = ReadOn(message)) {
-    static_cast<Setting*>(data)->on = on;
+    setting.on = on;
   }
   return 0;
 }
@@ -103,6 +110,7 @@ int PortalSettings::HandleReply(sd_bus_message* message, void* data, sd_bus_erro
 void PortalSettings::Process() {
   bus_->Process();
   if (bus_->get() == nullptr) {
+    portal_.reset();
     for (Setting* setting : {&dark_, &reduced_motion_}) {
       setting->GiveUp();
       setting->change.reset();

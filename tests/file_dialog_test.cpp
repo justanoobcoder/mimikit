@@ -34,6 +34,7 @@ struct Answer {
   uint32_t response = 0;
   std::vector<std::string> uris{};  // Left out if empty.
   std::string filter{};             // Its name; with the pattern "*". Left out if empty.
+  bool before_reply = false;        // Sent before the reply to the call, as some portals do.
 };
 
 // The file chooser and the opener of links of a desktop portal, on the private bus and its own
@@ -43,6 +44,12 @@ class FakePortal {
   // Answers each call with `answer`, if there is one, or refuses it.
   explicit FakePortal(std::optional<Answer> answer, bool refuses = false, uint32_t version = 4)
       : answer_(std::move(answer)), refuses_(refuses), version_(version) {}
+
+  // Has `forge` called with the bus name of the app before each call is answered.
+  void Forge(std::function<void(const std::string& app)> forge) {
+    const std::scoped_lock lock(mutex_);
+    forge_ = std::move(forge);
+  }
 
   // Each as "method parent title", with the link for a title, followed by " option=value" for each
   // option.
@@ -123,13 +130,19 @@ class FakePortal {
       const std::scoped_lock lock(portal->mutex_);
       portal->calls_.push_back(std::string(sd_bus_message_get_member(call)) + " " + parent + " " +
                                title + options);
+      if (portal->forge_) {
+        portal->forge_(sd_bus_message_get_sender(call));
+      }
     }
     if (portal->refuses_) {
       return sd_bus_reply_method_errorf(call, "org.freedesktop.DBus.Error.UnknownMethod", "no");
     }
-    sd_bus_reply_method_return(call, "o", kRequest);
     if (!portal->answer_) {
+      sd_bus_reply_method_return(call, "o", kRequest);
       return 1;
+    }
+    if (!portal->answer_->before_reply) {
+      sd_bus_reply_method_return(call, "o", kRequest);
     }
     sd_bus_message* signal = nullptr;
     REQUIRE(sd_bus_message_new_signal(sd_bus_message_get_bus(call), &signal, kRequest,
@@ -158,6 +171,9 @@ class FakePortal {
     sd_bus_message_close_container(signal);
     sd_bus_send(sd_bus_message_get_bus(call), signal, nullptr);
     sd_bus_message_unref(signal);
+    if (answer.before_reply) {
+      sd_bus_reply_method_return(call, "o", kRequest);
+    }
     return 1;
   }
 
@@ -165,8 +181,9 @@ class FakePortal {
   const bool refuses_;
   const uint32_t version_;
   std::mutex mutex_;
-  std::vector<std::string> calls_;      // Guarded by `mutex_`.
-  PortalThread thread_{&Handle, this};  // Last, as it uses the others.
+  std::vector<std::string> calls_;                 // Guarded by `mutex_`.
+  std::function<void(const std::string&)> forge_;  // Guarded by `mutex_`.
+  PortalThread thread_{&Handle, this};             // Last, as it uses the others.
 };
 
 class Delegate final : public WindowDelegate {
@@ -396,6 +413,39 @@ TEST_CASE("a dialog that cannot be shown is an error") {
   App app;
   app.Show(app.window.get(), options);
   CHECK_FALSE(app.Result());
+}
+
+TEST_CASE("another process cannot answer a dialog, or end it") {
+  const PrivateBus bus;
+  const Intruder intruder(bus.address());
+  FakePortal portal(Answer{.uris = {"file:///a"}});
+  SUBCASE("with a Response") {
+    portal.Forge([&](const std::string& app) {
+      intruder.Send(app, "/org/freedesktop/portal/desktop/request/1/a",
+                    "org.freedesktop.portal.Request", "Response", "ua{sv}", 1U, 0);
+    });
+  }
+  SUBCASE("with a new owner of the portal's name") {
+    portal.Forge([&](const std::string& app) {
+      intruder.Send(app, "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged", "sss",
+                    "org.freedesktop.portal.Desktop", ":1.0", "");
+    });
+  }
+  App app;
+  app.Show(app.window.get());
+  const FilesResult result = app.Result();
+  REQUIRE(result);
+  CHECK(*result == std::vector<std::string>{"/a"});
+}
+
+TEST_CASE("an answer that comes before the reply to the call counts") {
+  const PrivateBus bus;
+  FakePortal portal(Answer{.uris = {"file:///a"}, .before_reply = true});
+  App app;
+  app.Show(app.window.get());
+  const FilesResult result = app.Result();
+  REQUIRE(result);
+  CHECK(*result == std::vector<std::string>{"/a"});
 }
 
 TEST_CASE("a portal or a bus that goes away ends the dialog") {

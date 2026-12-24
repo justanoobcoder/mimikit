@@ -57,12 +57,14 @@ class FakeService {
   void Process() const { peer_.Process(); }
 
   int asked = 0;
+  std::string client;  // The bus name of the one who asked last.
 
  private:
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
     auto* service = static_cast<FakeService*>(data);
     if (sd_bus_message_is_method_call(call, kPropertiesInterface, "GetAll") > 0) {
       ++service->asked;
+      service->client = sd_bus_message_get_sender(call);
       return sd_bus_reply_method_return(call, "a{sv}", 2, "Other", "s", "x", "IsEnabled", "b",
                                         static_cast<int>(service->enabled_));
     }

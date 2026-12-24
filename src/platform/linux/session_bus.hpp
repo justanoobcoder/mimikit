@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include <systemd/sd-bus.h>
@@ -30,7 +31,9 @@ struct UnrefMessage {
   void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
 };
 
-// Tells when a name of a bus gets or loses its owner. Made by SessionBus::Watch.
+// Follows who owns a name of a bus. Made by SessionBus::Watch. Anybody can send a signal straight
+// to a connection, past the sender of its match rule, so each signal of a service is checked with
+// IsFromOwner.
 class NameWatch {
  public:
   // Told whether the name had an owner before the change and whether it has one now.
@@ -40,15 +43,22 @@ class NameWatch {
   NameWatch& operator=(const NameWatch&) = delete;
   ~NameWatch() = default;
 
+  // Whether the owner of the name sent `message`. The owner is asked for when the watch is made, so
+  // it is known for what the service sends in answer to any later call.
+  bool IsFromOwner(sd_bus_message* message) const;
+
  private:
   friend class SessionBus;
 
   explicit NameWatch(Handler handler) : handler_(std::move(handler)) {}
 
   static int HandleChange(sd_bus_message* message, void* data, sd_bus_error* error);
+  static int HandleOwner(sd_bus_message* message, void* data, sd_bus_error* error);
 
   const Handler handler_;
   BusSlot change_;
+  BusSlot asked_;
+  std::string owner_;  // Its unique name. Empty while there is none, or before it is known.
 };
 
 // A connection to the session bus or another one, for an event loop of the owner. Nothing here

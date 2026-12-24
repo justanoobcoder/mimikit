@@ -354,6 +354,9 @@ as frames in flight still read the old one.
 
 All of these speak D-Bus through sd-bus and never block. The first three go through the desktop portal.
 
+Another process can send a signal straight to the app, whatever the sender in its match rule. So a `NameWatch` follows the
+owner of each service, and a signal is only taken from it.
+
 - **Light or dark**: the first frame waits at most 100 ms for the answer, so that a window does not start light and then
   turn dark.
 - **Less motion**: the `reduced-motion` setting, from the same connection. Nothing waits for it.

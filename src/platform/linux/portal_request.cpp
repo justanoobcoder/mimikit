@@ -79,6 +79,11 @@ int PortalRequest::HandleReply(sd_bus_message* message, void* data, sd_bus_error
 int PortalRequest::HandleResponse(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
   constexpr uint32_t kCancelled = 1;
   auto* request = static_cast<PortalRequest*>(data);
+  // The path of the request is not looked at: the connection is of this request alone, and the
+  // answer may come before the reply that tells the path.
+  if (!request->portal_->IsFromOwner(message)) {
+    return 0;
+  }
   uint32_t response = 0;
   if (sd_bus_message_read(message, "u", &response) <= 0 || response > kCancelled) {
     request->Fail("the desktop portal gave up");

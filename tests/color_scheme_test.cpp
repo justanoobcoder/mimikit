@@ -52,6 +52,10 @@ class FakePortal {
   }
 
   int calls() const { return calls_; }  // About the color scheme.
+  std::string app() {                   // Its bus name, once it has called.
+    const std::scoped_lock lock(mutex_);
+    return app_;
+  }
 
  private:
   static int Handle(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
@@ -64,6 +68,10 @@ class FakePortal {
     const bool scheme = std::string_view(key) == "color-scheme";
     const uint32_t value = scheme ? portal->options_.scheme : portal->options_.reduced_motion;
     portal->calls_ += scheme ? 1 : 0;
+    {
+      const std::scoped_lock lock(portal->mutex_);
+      portal->app_ = sd_bus_message_get_sender(call);
+    }
     if (!portal->options_.answers) {
       return 1;
     }
@@ -89,6 +97,7 @@ class FakePortal {
   std::atomic<int> calls_ = 0;
   std::mutex mutex_;
   std::vector<std::pair<std::string, uint32_t>> changes_;  // Guarded by `mutex_`.
+  std::string app_;                                        // Guarded by `mutex_`.
   // Last, as it uses the others.
   PortalThread thread_{&Handle, this, [this](sd_bus* bus) { SendChanges(bus); }};
 };
@@ -218,6 +227,22 @@ TEST_CASE("changes of the color scheme are told, and of nothing else") {
   portal.Change("color-scheme", 2);
   app.RunUntil([&] { return app.told.size() == 3; });
   CHECK(app.told == std::vector{false, true, false});
+}
+
+TEST_CASE("another process cannot change the color scheme") {
+  const PrivateBus bus;
+  const Intruder intruder(bus.address());
+  FakePortal portal({.scheme = 2});
+  App app;
+  app.Watch();
+  app.RunUntil([&] { return !app.told.empty() && !portal.app().empty(); });
+  intruder.Send(portal.app(), kPath, kSettings, "SettingChanged", "ssv",
+                "org.freedesktop.appearance", "color-scheme", "u", 1U);
+  app.RunFor(milliseconds(50));
+  CHECK(app.told == std::vector{false});
+  portal.Change("color-scheme", 1);
+  app.RunUntil([&] { return app.told.size() == 2; });
+  CHECK(app.told == std::vector{false, true});
 }
 
 TEST_CASE("the choice for less motion is told, and its changes") {

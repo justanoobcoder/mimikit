@@ -59,6 +59,7 @@ class PortalSettings {
   bool Ask(Setting& setting, const char* method, BusSlot& slot);
 
   std::unique_ptr<SessionBus> bus_;  // Never null.
+  std::unique_ptr<NameWatch> portal_;
   Setting dark_{.portal = this, .key = "color-scheme"};
   Setting reduced_motion_{.portal = this, .key = "reduced-motion"};
 };

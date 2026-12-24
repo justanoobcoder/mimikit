@@ -74,19 +74,43 @@ std::unique_ptr<NameWatch> SessionBus::Watch(const char* name, NameWatch::Handle
       "member='NameOwnerChanged',arg0='") +
     name + "'";
   watch->change_ = Match(rule.c_str(), &NameWatch::HandleChange, watch.get());
-  if (!watch->change_) {
+  // Asked after the match, so that no change is lost.
+  sd_bus_slot* asked = nullptr;
+  if (!watch->change_ ||
+      sd_bus_call_method_async(bus_.get(), &asked, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                               "org.freedesktop.DBus", "GetNameOwner", &NameWatch::HandleOwner,
+                               watch.get(), "s", name) < 0) {
     return nullptr;
   }
+  watch->asked_.reset(asked);
   return watch;
 }
 
+bool NameWatch::IsFromOwner(sd_bus_message* message) const {
+  const char* sender = sd_bus_message_get_sender(message);
+  return sender != nullptr && owner_ == sender;
+}
+
 int NameWatch::HandleChange(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  const char* sender = sd_bus_message_get_sender(message);
   const char* before = nullptr;
   const char* after = nullptr;
-  if (sd_bus_message_skip(message, "s") >= 0 &&
+  if (sender != nullptr && std::string_view(sender) == "org.freedesktop.DBus" &&
+      sd_bus_message_skip(message, "s") >= 0 &&
       sd_bus_message_read(message, "ss", &before, &after) > 0) {
-    static_cast<NameWatch*>(data)->handler_(!std::string_view(before).empty(),
-                                            !std::string_view(after).empty());
+    auto* watch = static_cast<NameWatch*>(data);
+    watch->owner_ = after;
+    watch->handler_(!std::string_view(before).empty(), !std::string_view(after).empty());
+  }
+  return 0;
+}
+
+int NameWatch::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  // An error says that there is no owner.
+  const char* owner = nullptr;
+  if (sd_bus_message_is_method_error(message, nullptr) <= 0 &&
+      sd_bus_message_read(message, "s", &owner) > 0) {
+    static_cast<NameWatch*>(data)->owner_ = owner;
   }
   return 0;
 }

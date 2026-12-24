@@ -77,6 +77,23 @@ TEST_CASE("the address is known while accessibility is on") {
   }
 }
 
+TEST_CASE("signals that another process sends are not taken") {
+  Fixture fixture;
+  REQUIRE(fixture.status);
+  fixture.Start(true);
+  fixture.Settle();
+  REQUIRE(fixture.status->address() == kAddress);
+  const Intruder intruder(fixture.session.address());
+  const std::string& app = fixture.service->client;
+  intruder.Send(app, "/org/a11y/bus", kPropertiesInterface, "PropertiesChanged", "sa{sv}as",
+                "org.a11y.Status", 0, 0);
+  intruder.Send(app, "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged", "sss",
+                "org.a11y.Bus", ":1.0", "");
+  fixture.Settle();
+  CHECK(fixture.service->asked == 1);
+  CHECK(fixture.status->address() == kAddress);
+}
+
 TEST_CASE("without a session bus there is no status") { CHECK(!AccessibilityStatus::Open()); }
 
 }  // namespace

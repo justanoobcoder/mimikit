@@ -28,6 +28,7 @@
 ### Fixed
 
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
+- Another process on the session bus could answer a file dialog or change the color scheme
 
 ## 0.2.0
 

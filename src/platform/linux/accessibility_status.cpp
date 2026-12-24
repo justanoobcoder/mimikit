@@ -106,10 +106,13 @@ void AccessibilityStatus::OnServiceChange(bool running) {
   }
 }
 
-int AccessibilityStatus::HandleChange(sd_bus_message* /*message*/, void* data,
+int AccessibilityStatus::HandleChange(sd_bus_message* message, void* data,
                                       sd_bus_error* /*error*/) {
+  auto* status = static_cast<AccessibilityStatus*>(data);
   // What changed may be one of two properties, so both are asked for.
-  static_cast<AccessibilityStatus*>(data)->AskStatus();
+  if (status->service_->IsFromOwner(message)) {
+    status->AskStatus();
+  }
   return 0;
 }
 

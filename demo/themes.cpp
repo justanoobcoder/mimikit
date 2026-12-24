@@ -3,6 +3,7 @@
 // window and the pictures take their colors from it. The last picture is for colors of the user.
 
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -11,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -130,6 +132,7 @@ struct Look {
   ui::Signal<int> set{0};     // The place in Sets, or CustomPlace.
   ui::Signal<Palette> custom_light{Sets()[0].light};
   ui::Signal<Palette> custom_dark{Sets()[0].dark};
+  ui::Signal<int> icons{0};  // Of the sidebar: 0 for one color each, 1 for that of the text.
 
   static int CustomPlace() { return static_cast<int>(Sets().size()); }
 
@@ -236,6 +239,18 @@ ui::Element Dots(const PaletteOf& palette) {
                    dot(4, &Palette::alert));
 }
 
+// An icon of 16 by 16 made of lines.
+ui::ImageSource Lines(std::string_view path) {
+  return ui::ImageSource::Bytes(
+    std::string(R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" )"
+                R"(stroke="black" stroke-width="1.3" stroke-linecap="round" )"
+                R"(stroke-linejoin="round"><path d=")") +
+    std::string(path) + R"("/></svg>)");
+}
+
+constexpr std::string_view kBell =
+  "M4 6.5a4 4 0 0 1 8 0c0 3 1.5 4.5 1.5 4.5h-11S4 9.5 4 6.5M6.8 13.5a1.4 1.4 0 0 0 2.4 0";
+
 ui::Element Card(ui::Element content) {
   return ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 12},
                  std::move(content));
@@ -289,12 +304,261 @@ ui::Element SetChoice(const Look& look) {
                          .accessible_name = "Colors"});
 }
 
-ui::Element Appearance(const Look& look) {
+// What the user edits of the custom colors.
+struct Editor {
+  ui::Signal<int> dark{0};     // Which palette: 0 for the light one, 1 for the dark one.
+  ui::Signal<int> role{0};     // The place in kRoles.
+  ui::Signal<int> swatch{-1};  // The place in kSwatches of its color, -1 for another.
+  ui::Signal<std::string> hex{std::string()};  // What is in the field for it.
+};
+
+struct Role {
+  const char* name = nullptr;
+  ui::Color Palette::* color = nullptr;
+};
+
+constexpr std::array<Role, 9> kRoles = {{{"Background", &Palette::background},
+                                         {"Text", &Palette::text},
+                                         {"Sidebar", &Palette::sidebar},
+                                         {"Sidebar text", &Palette::sidebar_text},
+                                         {"Accent", &Palette::accent},
+                                         {"Gradient end", &Palette::gradient_end},
+                                         {"Delete & alerts", &Palette::alert},
+                                         {"Stars & reminders", &Palette::star},
+                                         {"Done", &Palette::done}}};
+
+constexpr std::array<unsigned int, 16> kSwatches = {
+  0x0E0E14, 0x000000, 0x2B323E, 0x4A4A55, 0xFFFFFF, 0xF3F1EE, 0xE6EBF2, 0xFF4B33,
+  0xFFB454, 0xFFD75E, 0x16A765, 0x5EE6A8, 0x2A9DB5, 0x3B82F6, 0x8B7CFF, 0xFF7EB6};
+
+std::string ToHex(ui::Color color) {
+  constexpr std::string_view kDigits = "0123456789ABCDEF";
+  std::string text = "#";
+  for (const float channel : {color.red, color.green, color.blue}) {
+    const auto value = static_cast<std::size_t>(std::lround(channel * 255));
+    text += kDigits[value / 16];
+    text += kDigits[value % 16];
+  }
+  return text;
+}
+
+// Reads "#RRGGBB", also without the "#".
+std::optional<ui::Color> FromHex(std::string_view text) {
+  if (text.starts_with('#')) {
+    text.remove_prefix(1);
+  }
+  unsigned int hex = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), hex, 16);
+  if (text.size() != 6 || error != std::errc() || end != text.data() + text.size()) {
+    return std::nullopt;
+  }
+  return Rgb(hex);
+}
+
+const ui::Signal<Palette>& Edited(const Look& look, int dark) {
+  return dark == 1 ? look.custom_dark : look.custom_light;
+}
+
+// Sets the color that is edited now. Subscribes nothing.
+void SetColor(const Look& look, const Editor& editor, ui::Color color) {
+  const ui::Signal<Palette>& edited = Edited(look, editor.dark.Peek());
+  Palette palette = edited.Peek();
+  palette.*kRoles[static_cast<std::size_t>(editor.role.Peek())].color = color;
+  edited.set(palette);
+}
+
+// Keeps the color that is edited, the field for it and the dots below that the same, and starts
+// with the palette that is shown, for as long as the effects live.
+std::vector<ui::Effect> Connect(const Look& look, const Editor& editor,
+                                const ui::Computed<bool>& shown_dark) {
+  std::vector<ui::Effect> effects;
+  effects.reserve(4);
+  effects.emplace_back([editor, shown_dark] { editor.dark.set(shown_dark.get() ? 1 : 0); });
+  effects.emplace_back([look, editor] {
+    const Role& role = kRoles[static_cast<std::size_t>(editor.role.get())];
+    const ui::Color color = Edited(look, editor.dark.get()).get().*role.color;
+    // Not while the user types the same color in another way.
+    if (FromHex(editor.hex.Peek()) != color) {
+      editor.hex.set(ToHex(color));
+    }
+    int swatch = -1;
+    for (std::size_t i = 0; i < kSwatches.size(); ++i) {
+      if (Rgb(kSwatches[i]) == color) {
+        swatch = static_cast<int>(i);
+      }
+    }
+    editor.swatch.set(swatch);
+  });
+  effects.emplace_back([look, editor] {
+    if (const std::optional<ui::Color> color = FromHex(editor.hex.get())) {
+      SetColor(look, editor, *color);
+    }
+  });
+  effects.emplace_back([look, editor] {
+    if (const int swatch = editor.swatch.get(); swatch >= 0) {
+      SetColor(look, editor, Rgb(kSwatches[static_cast<std::size_t>(swatch)]));
+    }
+  });
+  return effects;
+}
+
+ui::Element Names(ui::Prop<std::string> title, std::string note) {
+  return ui::Column(
+    {.gap = 1}, ui::Text(std::move(title), {.weight = 600}),
+    ui::Text(std::move(note), {.size = 12, .color = ui::ThemeColor::kSecondaryText}));
+}
+
+// A part of a card with the control at the right.
+ui::Element Beside(ui::Prop<std::string> title, std::string note, ui::Element control) {
+  return ui::Row({.gap = 16, .align = ui::Align::kCenter},
+                 ui::Grow(Names(std::move(title), std::move(note))), std::move(control));
+}
+
+ui::Element Part(ui::Element content) {
+  return ui::Column(
+    {}, ui::Separator(),
+    ui::Box({.padding = {.left = 16, .top = 12, .right = 16, .bottom = 12}}, std::move(content)));
+}
+
+// A picture of a window that shows every color of `palette`.
+ui::Element LargePreview(const PaletteOf& palette) {
+  constexpr float kInner = kPreviewRadius - 1;
+  static const ui::ImageSource kStar =
+    Lines("M8 1.8l1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z");
+  static const ui::ImageSource kTick = Lines("M3 8.5l3.5 3.5L13 4.5");
+  static const ui::ImageSource kAlert = Lines(kBell);
+  const auto folder = [&palette](ui::Color Palette::* color) {
+    return ui::Row(
+      {.gap = 5, .align = ui::Align::kCenter},
+      ui::Box({.fill = From(palette, color), .radius = 2, .width = 5, .height = 5}, ui::Column({})),
+      ui::Grow(Bar(From(palette, &Palette::sidebar_text), 0.8F)));
+  };
+  const auto mail = [&palette](const ui::ImageSource& icon, ui::Color Palette::* color) {
+    return ui::Row({.gap = 8, .align = ui::Align::kCenter},
+                   ui::Grow(ui::Column({.gap = 4}, Bar(From(palette, &Palette::text), 0.8F),
+                                       Bar(Dimmed(palette, &Palette::text, 0.5F), 0.6F))),
+                   ui::Icon(icon, {.size = 12, .color = From(palette, color)}));
+  };
+  return Framed(
+    144,
+    ui::Row(
+      {},
+      ui::Box(
+        {.fill = From(palette, &Palette::sidebar),
+         .corners = ui::Corners{.top_left = kInner, .bottom_left = kInner},
+         .padding = ui::Insets::All(8),
+         .width = 58},
+        ui::Column({.gap = 9}, Bar(From(palette, &Palette::accent), 1), folder(&Palette::accent),
+                   folder(&Palette::alert), folder(&Palette::star), folder(&Palette::done))),
+      ui::Box({.fill = Dimmed(palette, &Palette::text, 0.12F), .width = 1}, ui::Column({})),
+      ui::Grow(ui::Box(
+        {.fill = From(palette, &Palette::background),
+         .corners = ui::Corners{.top_right = kInner, .bottom_right = kInner},
+         .padding = ui::Insets::All(10)},
+        ui::Column(
+          {.gap = 12}, mail(kStar, &Palette::star), mail(kTick, &Palette::done),
+          mail(kAlert, &Palette::alert),
+          ui::Row({.justify = ui::Justify::kEnd},
+                  ui::Box({.fill = From(palette, &Palette::accent),
+                           .fill_end = From(palette, &Palette::gradient_end),
+                           .fill_direction = ui::GradientDirection::kRight,
+                           .radius = 5,
+                           .padding = {.left = 12, .top = 4, .right = 12, .bottom = 4}},
+                          ui::Text("Send", {.size = 11,
+                                            .weight = 600,
+                                            .color = From(palette, &Palette::background)}))))))));
+}
+
+ui::Element RoleChoice(const Editor& editor, const PaletteOf& palette) {
+  std::vector<ui::ChoiceItem> items;
+  items.reserve(kRoles.size());
+  for (const Role& role : kRoles) {
+    items.push_back({role.name, [role, palette] {
+                       return ui::Box({.border = ui::ThemeColor::kBorder,
+                                       .radius = 6,
+                                       .padding = {.left = 8, .top = 5, .right = 8, .bottom = 5}},
+                                      ui::Row({.gap = 8, .align = ui::Align::kCenter},
+                                              Dot(From(palette, role.color), 16),
+                                              ui::Text(role.name, {.max_lines = 1})));
+                     }});
+  }
+  return ui::ChoiceGrid({.items = std::move(items),
+                         .selected = editor.role,
+                         .columns = 2,
+                         .radius = 6,
+                         .show_names = false,
+                         .accessible_name = "Color to change"});
+}
+
+ui::Element Swatches(const Editor& editor) {
+  constexpr float kSize = 20;
+  std::vector<ui::ChoiceItem> items;
+  items.reserve(kSwatches.size());
+  for (const unsigned int hex : kSwatches) {
+    items.push_back({ToHex(Rgb(hex)), [hex] { return Dot(Rgb(hex), kSize); }});
+  }
+  return ui::ChoiceGrid({.items = std::move(items),
+                         .selected = editor.swatch,
+                         .radius = kSize / 2,
+                         .show_names = false,
+                         .accessible_name = "Suggested colors"});
+}
+
+// Shown below the sets while the custom one is chosen.
+ui::Element CustomColors(const Look& look, const Editor& editor) {
+  const auto copy_items = [look] {
+    std::vector<ui::MenuItem> items;
+    items.reserve(Sets().size());
+    for (const ColorSet& set : Sets()) {
+      items.push_back({.label = set.name, .on_click = [look, &set] {
+                         look.custom_light.set(set.light);
+                         look.custom_dark.set(set.dark);
+                       }});
+    }
+    return items;
+  };
+  const PaletteOf palette = [look, dark = editor.dark] { return Edited(look, dark.get()).get(); };
+  const auto wrong = [hex = editor.hex] { return !FromHex(hex.get()); };
+  return ui::Column(
+    {},
+    Part(Beside("Start from", "Copies the light and dark colors of a set, to change from there",
+                ui::MenuButton({.label = "Choose…", .items = copy_items}))),
+    Part(Beside(
+      "Editing", "The light and dark themes each have their own colors",
+      ui::Segmented(
+        {.items = {"Light", "Dark"}, .selected = editor.dark, .accessible_name = "Editing"}))),
+    Part(ui::Row({.gap = 8}, ui::Box({.padding = {.top = 8}, .width = 176}, LargePreview(palette)),
+                 ui::Grow(RoleChoice(editor, palette)))),
+    Part(ui::Column(
+      {.gap = 8},
+      Beside(
+        [role = editor.role] {
+          return std::string(kRoles[static_cast<std::size_t>(role.get())].name);
+        },
+        "A hex color, or one of these",
+        ui::Box(
+          {.width = 110},
+          ui::TextField({.value = editor.hex, .invalid = wrong, .accessible_name = "Hex color"}))),
+      ui::If(wrong,
+             [] {
+               return ui::Text("Write it as #8B7CFF. Until then, the color stays as it was.",
+                               {.size = 12, .color = ui::ThemeColor::kError});
+             }),
+      Swatches(editor))),
+    Part(Beside("Sidebar icons", "Each in its own color, or all in that of the sidebar text",
+                ui::Segmented({.items = {"Multicolor", "One color"},
+                               .selected = look.icons,
+                               .accessible_name = "Sidebar icons"}))));
+}
+
+ui::Element Appearance(const Look& look, const Editor& editor) {
   return ui::Column(
     {.gap = 12, .padding = 32}, ui::Text("Appearance", {.size = 26, .weight = 700}),
     Heading("THEME"), Card(ui::Box({.padding = ui::Insets::All(12)}, SchemeChoice(look))),
     Heading("COLORS"),
-    Card(ui::Column({}, ui::Box({.padding = ui::Insets::All(12)}, SetChoice(look)))));
+    Card(ui::Column({}, ui::Box({.padding = ui::Insets::All(12)}, SetChoice(look)),
+                    ui::If([set = look.set] { return set.get() == Look::CustomPlace(); },
+                           [look, editor] { return CustomColors(look, editor); }))));
 }
 
 struct Page {
@@ -302,15 +566,6 @@ struct Page {
   ui::ImageSource icon{};
   ui::Color Palette::* color = nullptr;  // Of the icon.
 };
-
-// An icon of 16 by 16 made of lines.
-ui::ImageSource Lines(std::string_view path) {
-  return ui::ImageSource::Bytes(
-    std::string(R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" )"
-                R"(stroke="black" stroke-width="1.3" stroke-linecap="round" )"
-                R"(stroke-linejoin="round"><path d=")") +
-    std::string(path) + R"("/></svg>)");
-}
 
 std::array<Page, 5> Pages() {
   return {{
@@ -323,9 +578,7 @@ std::array<Page, 5> Pages() {
     {"Appearance",
      Lines("M1.5 8C4 2.7 12 2.7 14.5 8C12 13.3 4 13.3 1.5 8M8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4"),
      &Palette::accent},
-    {"Notifications",
-     Lines("M4 6.5a4 4 0 0 1 8 0c0 3 1.5 4.5 1.5 4.5h-11S4 9.5 4 6.5M6.8 13.5a1.4 1.4 0 0 0 2.4 0"),
-     &Palette::alert},
+    {"Notifications", Lines(kBell), &Palette::alert},
     {"About", Lines("M8 1.8a6.2 6.2 0 1 0 0 12.4a6.2 6.2 0 1 0 0-12.4M8 7.5v3.5M8 5h.1"),
      &Palette::gradient_end},
   }};
@@ -333,12 +586,14 @@ std::array<Page, 5> Pages() {
 
 constexpr int kAppearancePage = 2;
 
-ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page,
+ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page, const Look& look,
                     const PaletteOf& palette) {
   const auto fill = [page, place, palette] {
     return Faded(palette().accent, page.get() == place ? 0.18F : 0);
   };
-  const auto icon = [palette, color = item.color] { return palette().*color; };
+  const auto icon = [icons = look.icons, palette, color = item.color] {
+    return palette().*(icons.get() == 0 ? color : &Palette::sidebar_text);
+  };
   return ui::Box(
     {.fill = fill, .radius = 6},
     ui::Clickable(
@@ -349,11 +604,11 @@ ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page,
                 ui::Text(item.title, {.color = From(palette, &Palette::sidebar_text)})))));
 }
 
-ui::Element Content(const Look& look, const PaletteOf& palette) {
+ui::Element Content(const Look& look, const PaletteOf& palette, const Editor& editor) {
   const ui::Signal<int> page{kAppearancePage};
   const std::array<Page, 5> pages = Pages();
   const auto row = [&](std::size_t place) {
-    return PageRow(pages[place], static_cast<int>(place), page, palette);
+    return PageRow(pages[place], static_cast<int>(place), page, look, palette);
   };
   return ui::Row(
     {},
@@ -361,16 +616,16 @@ ui::Element Content(const Look& look, const PaletteOf& palette) {
       {.fill = ui::ThemeColor::kSidebar, .padding = ui::Insets::All(12), .width = kSidebarWidth},
       ui::Column({.gap = 2}, row(0), row(1), row(2), row(3), row(4))),
     ui::VerticalSeparator(),
-    ui::Grow(ui::Column({},
-                        ui::If([page] { return page.get() == kAppearancePage; },
-                               [look] { return ui::Grow(ui::Scroll(Appearance(look))); }),
-                        ui::If([page] { return page.get() != kAppearancePage; },
-                               [] {
-                                 return ui::Column(
-                                   {.padding = 32},
-                                   ui::Text("This page is empty in the demo.",
-                                            {.color = ui::ThemeColor::kSecondaryText}));
-                               }))));
+    ui::Grow(
+      ui::Column({},
+                 ui::If([page] { return page.get() == kAppearancePage; },
+                        [look, editor] { return ui::Grow(ui::Scroll(Appearance(look, editor))); }),
+                 ui::If([page] { return page.get() != kAppearancePage; },
+                        [] {
+                          return ui::Column({.padding = 32},
+                                            ui::Text("This page is empty in the demo.",
+                                                     {.color = ui::ThemeColor::kSecondaryText}));
+                        }))));
 }
 
 }  // namespace
@@ -393,7 +648,9 @@ int main() {
   }
   const ui::Effect follow(
     [look, palette, dark = app->dark()] { palette.set(look.Of(dark.get())); });
+  const Editor editor;
+  const std::vector<ui::Effect> effects = Connect(look, editor, app->dark());
   app->OpenWindow({.title = "Settings", .size = {860, 640}, .min_size = {800, 400}},
-                  [&] { return Content(look, [palette] { return palette.get(); }); });
+                  [&] { return Content(look, [palette] { return palette.get(); }, editor); });
   return app->Run();
 }

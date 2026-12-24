@@ -155,11 +155,7 @@ TEST_CASE("the copy of a picture for the GPU is destroyed when it is asked to re
       slot->Prepare(TextFrame({Picture{.bitmap = picture, .rect = {0, 0, 64, 64}}})).has_value());
     auto commands = slot->Begin();
     REQUIRE(commands.has_value());
-    TransitionImage(
-      *commands, target->handle(),
-      {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE},
-      {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-       VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+    TransitionImage(*commands, target->handle(), kUndefinedImage, kColorAttachmentImage);
     REQUIRE(slot->Render(pipelines, kFormat, view->get(), kExtent, Color{.alpha = 1}).has_value());
     REQUIRE(slot->Submit(VK_NULL_HANDLE, VK_NULL_HANDLE).has_value());
     const VkDeviceSize held = allocated();
@@ -230,12 +226,10 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
       REQUIRE(current.slot.Prepare(frame).has_value());
       auto commands = current.slot.Begin();
       REQUIRE(commands.has_value());
-      TransitionImage(
-        *commands, current.image.handle(),
-        {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-         VK_ACCESS_2_NONE},
-        {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+      TransitionImage(*commands, current.image.handle(),
+                      {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                       VK_ACCESS_2_NONE},
+                      kColorAttachmentImage);
       REQUIRE(
         current.slot.Render(pipelines, kFormat, current.view.get(), kExtent, Color{.alpha = 1})
           .has_value());

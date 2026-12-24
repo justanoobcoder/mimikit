@@ -158,18 +158,14 @@ std::expected<SwapchainTarget::Outcome, Error> SwapchainTarget::Present(
   TransitionImage(
     *commands, image.image,
     {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE},
-    {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+    kColorAttachmentImage);
   if (auto rendered = frame_in_flight.slot.Render(
         pipelines_, swapchain_->format(), image.view.get(), swapchain_->extent(), frame.background);
       !rendered) {
     return std::unexpected(rendered.error());
   }
-  TransitionImage(
-    *commands, image.image,
-    {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT},
-    {VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE});
+  TransitionImage(*commands, image.image, kColorAttachmentImage,
+                  {VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE});
   VkSemaphore render_finished = image.render_finished.get();
   if (auto submitted =
         frame_in_flight.slot.Submit(frame_in_flight.image_acquired.get(), render_finished);

@@ -25,8 +25,8 @@ struct ImageUse {
   VkAccessFlags2 access;
 };
 
-// An image whose contents do not matter, one that was just copied to, and one that fragment shaders
-// read.
+// An image whose contents do not matter, one that was just copied to, one that fragment shaders
+// read, and one that is being drawn into.
 inline constexpr ImageUse kUndefinedImage{VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE,
                                           VK_ACCESS_2_NONE};
 inline constexpr ImageUse kCopiedImage{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -35,6 +35,9 @@ inline constexpr ImageUse kCopiedImage{VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 inline constexpr ImageUse kSampledImage{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
+inline constexpr ImageUse kColorAttachmentImage{
+  VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+  VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT};
 
 // Records the barrier that takes a color image from one use to the next.
 void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& before,

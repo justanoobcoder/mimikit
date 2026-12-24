@@ -44,12 +44,9 @@ std::expected<Surfaces, Error> CreateSurfaces(const Device& device, VkExtent2D e
 
 // Copies the drawn image to the buffer and makes the copy visible to the host.
 void RecordReadback(VkCommandBuffer commands, const Surfaces& surfaces, VkExtent2D extent) {
-  TransitionImage(
-    commands, surfaces.image.handle(),
-    {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT},
-    {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
-     VK_ACCESS_2_TRANSFER_READ_BIT});
+  TransitionImage(commands, surfaces.image.handle(), kColorAttachmentImage,
+                  {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT,
+                   VK_ACCESS_2_TRANSFER_READ_BIT});
   const VkBufferImageCopy region{
     .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
     .imageExtent = {extent.width, extent.height, 1},
@@ -90,11 +87,7 @@ std::expected<Snapshot, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pi
   if (!commands) {
     return std::unexpected(commands.error());
   }
-  TransitionImage(
-    *commands, surfaces->image.handle(),
-    {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE},
-    {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+  TransitionImage(*commands, surfaces->image.handle(), kUndefinedImage, kColorAttachmentImage);
   if (auto rendered =
         slot.Render(pipelines, kFormat, surfaces->view.get(), extent, frame.background);
       !rendered) {

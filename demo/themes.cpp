@@ -1,7 +1,8 @@
 // A template for an app whose user chooses its colors: the Appearance page of its settings. Copy it
-// and put the colors of your app into Sets: each entry is one more picture on the page, and the
+// and put the colors of your app into kSets: each entry is one more picture on the page, and the
 // window and the pictures take their colors from it. The last picture is for colors of the user.
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -56,85 +57,82 @@ struct Palette {
 };
 
 struct ColorSet {
-  std::string name{};
+  const char* name = nullptr;
   Palette light{};
   Palette dark{};
 };
 
 // Examples: put those of your app here.
-const std::vector<ColorSet>& Sets() {
-  static const std::vector<ColorSet> kSets = {
-    {.name = "Violet",
-     .light = {.background = Rgb(0xFFFFFF),
-               .text = Rgb(0x1B1B22),
-               .sidebar = Rgb(0xF3F1EE),
-               .accent = Rgb(0x6D55F5),
-               .sidebar_text = Rgb(0x4A4A55),
-               .gradient_end = Rgb(0xD9468F),
-               .alert = Rgb(0xD0312D),
-               .star = Rgb(0xB86E00),
-               .done = Rgb(0x16835A)},
-     .dark = {.background = Rgb(0x0E0E14),
-              .text = Rgb(0xF4F3EF),
-              .sidebar = Rgb(0x101017),
-              .accent = Rgb(0x8B7CFF),
-              .sidebar_text = Rgb(0xB4B3BD),
-              .gradient_end = Rgb(0xFF7EB6),
-              .alert = Rgb(0xFF7EB6),
-              .star = Rgb(0xFFB454),
-              .done = Rgb(0x5EE6A8)}},
-    {.name = "Mono",
-     .light = {.background = Rgb(0xFFFFFF),
-               .text = Rgb(0x111111),
-               .sidebar = Rgb(0xF7F7F7),
-               .accent = Rgb(0x222222),
-               .sidebar_text = Rgb(0x444444),
-               .gradient_end = Rgb(0x777777),
-               .alert = Rgb(0xB3261E),
-               .star = Rgb(0x8A6100),
-               .done = Rgb(0x2E7D4F)},
-     .dark = {.background = Rgb(0x000000),
-              .text = Rgb(0xF2F2F2),
-              .sidebar = Rgb(0x0A0A0A),
-              .accent = Rgb(0xD0D0D0),
-              .sidebar_text = Rgb(0xB0B0B0),
-              .gradient_end = Rgb(0x8A8A8A),
-              .alert = Rgb(0xFF8A80),
-              .star = Rgb(0xE6C15A),
-              .done = Rgb(0x8FD6A8)}},
-    {.name = "Slate",
-     .light = {.background = Rgb(0xF6F8FB),
-               .text = Rgb(0x1F2937),
-               .sidebar = Rgb(0xE6EBF2),
-               .accent = Rgb(0x2F6FB0),
-               .sidebar_text = Rgb(0x445064),
-               .gradient_end = Rgb(0x2A8C9E),
-               .alert = Rgb(0xBF3B4B),
-               .star = Rgb(0x9A6700),
-               .done = Rgb(0x2B7F5C)},
-     .dark = {.background = Rgb(0x2B323E),
-              .text = Rgb(0xE8ECF3),
-              .sidebar = Rgb(0x242A35),
-              .accent = Rgb(0x86BFD3),
-              .sidebar_text = Rgb(0xC2CAD8),
-              .gradient_end = Rgb(0x9DB6E8),
-              .alert = Rgb(0xF29AA3),
-              .star = Rgb(0xEBCB8B),
-              .done = Rgb(0xA9D39A)}},
-  };
-  return kSets;
-}
+constexpr auto kSets = std::to_array<ColorSet>({
+  {.name = "Violet",
+   .light = {.background = Rgb(0xFFFFFF),
+             .text = Rgb(0x1B1B22),
+             .sidebar = Rgb(0xF3F1EE),
+             .accent = Rgb(0x6D55F5),
+             .sidebar_text = Rgb(0x4A4A55),
+             .gradient_end = Rgb(0xD9468F),
+             .alert = Rgb(0xD0312D),
+             .star = Rgb(0xB86E00),
+             .done = Rgb(0x16835A)},
+   .dark = {.background = Rgb(0x0E0E14),
+            .text = Rgb(0xF4F3EF),
+            .sidebar = Rgb(0x101017),
+            .accent = Rgb(0x8B7CFF),
+            .sidebar_text = Rgb(0xB4B3BD),
+            .gradient_end = Rgb(0xFF7EB6),
+            .alert = Rgb(0xFF7EB6),
+            .star = Rgb(0xFFB454),
+            .done = Rgb(0x5EE6A8)}},
+  {.name = "Mono",
+   .light = {.background = Rgb(0xFFFFFF),
+             .text = Rgb(0x111111),
+             .sidebar = Rgb(0xF7F7F7),
+             .accent = Rgb(0x222222),
+             .sidebar_text = Rgb(0x444444),
+             .gradient_end = Rgb(0x777777),
+             .alert = Rgb(0xB3261E),
+             .star = Rgb(0x8A6100),
+             .done = Rgb(0x2E7D4F)},
+   .dark = {.background = Rgb(0x000000),
+            .text = Rgb(0xF2F2F2),
+            .sidebar = Rgb(0x0A0A0A),
+            .accent = Rgb(0xD0D0D0),
+            .sidebar_text = Rgb(0xB0B0B0),
+            .gradient_end = Rgb(0x8A8A8A),
+            .alert = Rgb(0xFF8A80),
+            .star = Rgb(0xE6C15A),
+            .done = Rgb(0x8FD6A8)}},
+  {.name = "Slate",
+   .light = {.background = Rgb(0xF6F8FB),
+             .text = Rgb(0x1F2937),
+             .sidebar = Rgb(0xE6EBF2),
+             .accent = Rgb(0x2F6FB0),
+             .sidebar_text = Rgb(0x445064),
+             .gradient_end = Rgb(0x2A8C9E),
+             .alert = Rgb(0xBF3B4B),
+             .star = Rgb(0x9A6700),
+             .done = Rgb(0x2B7F5C)},
+   .dark = {.background = Rgb(0x2B323E),
+            .text = Rgb(0xE8ECF3),
+            .sidebar = Rgb(0x242A35),
+            .accent = Rgb(0x86BFD3),
+            .sidebar_text = Rgb(0xC2CAD8),
+            .gradient_end = Rgb(0x9DB6E8),
+            .alert = Rgb(0xF29AA3),
+            .star = Rgb(0xEBCB8B),
+            .done = Rgb(0xA9D39A)}},
+});
 
 // What the user chose. An app would save it whenever it changes, and load it before the App is
 // made; mail_settings.cpp writes and reads a file on a worker.
 struct Look {
   ui::Signal<int> scheme{0};  // The place in ColorScheme.
-  ui::Signal<int> set{0};     // The place in Sets, or CustomPlace.
-  ui::Signal<Palette> custom_light{Sets()[0].light};
-  ui::Signal<Palette> custom_dark{Sets()[0].dark};
+  ui::Signal<int> set{0};     // The place in kSets, or CustomPlace.
+  ui::Signal<Palette> custom_light{kSets[0].light};
+  ui::Signal<Palette> custom_dark{kSets[0].dark};
   ui::Signal<int> icons{0};  // Of the sidebar: 0 for one color each, 1 for that of the text.
 
-  static int CustomPlace() { return static_cast<int>(Sets().size()); }
+  static int CustomPlace() { return static_cast<int>(kSets.size()); }
 
   // The palette of the chosen set.
   Palette Of(bool dark) const {
@@ -142,7 +140,7 @@ struct Look {
     if (place == CustomPlace()) {
       return (dark ? custom_dark : custom_light).get();
     }
-    const ColorSet& chosen = Sets()[static_cast<std::size_t>(place)];
+    const ColorSet& chosen = kSets[static_cast<std::size_t>(place)];
     return dark ? chosen.dark : chosen.light;
   }
 };
@@ -281,8 +279,8 @@ ui::Element SchemeChoice(const Look& look) {
 ui::Element SetChoice(const Look& look) {
   constexpr float kHeight = 74;
   std::vector<ui::ChoiceItem> items;
-  items.reserve(Sets().size() + 1);
-  for (const ColorSet& set : Sets()) {
+  items.reserve(kSets.size() + 1);
+  for (const ColorSet& set : kSets) {
     items.push_back({set.name, [&set] {
                        return Preview(
                          kHeight, [&set] { return set.light; }, [&set] { return set.dark; });
@@ -359,12 +357,25 @@ const ui::Signal<Palette>& Edited(const Look& look, int dark) {
   return dark == 1 ? look.custom_dark : look.custom_light;
 }
 
-// Sets the color that is edited now. Subscribes nothing.
+// The color that is edited now. Subscribes nothing.
+ui::Color ColorNow(const Look& look, const Editor& editor) {
+  return Edited(look, editor.dark.Peek()).Peek().*
+         kRoles[static_cast<std::size_t>(editor.role.Peek())].color;
+}
+
+// Sets that color, and has the field and the dots show it.
 void SetColor(const Look& look, const Editor& editor, ui::Color color) {
   const ui::Signal<Palette>& edited = Edited(look, editor.dark.Peek());
   Palette palette = edited.Peek();
   palette.*kRoles[static_cast<std::size_t>(editor.role.Peek())].color = color;
   edited.set(palette);
+  // Not while the user types the same color in another way.
+  if (FromHex(editor.hex.Peek()) != color) {
+    editor.hex.set(ToHex(color));
+  }
+  const auto* const swatch =
+    std::ranges::find_if(kSwatches, [color](unsigned int hex) { return Rgb(hex) == color; });
+  editor.swatch.set(swatch == kSwatches.end() ? -1 : static_cast<int>(swatch - kSwatches.begin()));
 }
 
 // Keeps the color that is edited, the field for it and the dots below that the same, and starts
@@ -374,24 +385,16 @@ std::vector<ui::Effect> Connect(const Look& look, const Editor& editor,
   std::vector<ui::Effect> effects;
   effects.reserve(4);
   effects.emplace_back([editor, shown_dark] { editor.dark.set(shown_dark.get() ? 1 : 0); });
+  // Before the two below, which would else write what is in the field to another role.
   effects.emplace_back([look, editor] {
     const Role& role = kRoles[static_cast<std::size_t>(editor.role.get())];
-    const ui::Color color = Edited(look, editor.dark.get()).get().*role.color;
-    // Not while the user types the same color in another way.
-    if (FromHex(editor.hex.Peek()) != color) {
-      editor.hex.set(ToHex(color));
-    }
-    int swatch = -1;
-    for (std::size_t i = 0; i < kSwatches.size(); ++i) {
-      if (Rgb(kSwatches[i]) == color) {
-        swatch = static_cast<int>(i);
-      }
-    }
-    editor.swatch.set(swatch);
+    SetColor(look, editor, Edited(look, editor.dark.get()).get().*role.color);
   });
   effects.emplace_back([look, editor] {
     if (const std::optional<ui::Color> color = FromHex(editor.hex.get())) {
       SetColor(look, editor, *color);
+    } else {
+      editor.swatch.set(-1);  // So that a click on any dot is a change.
     }
   });
   effects.emplace_back([look, editor] {
@@ -423,10 +426,10 @@ ui::Element Part(ui::Element content) {
 // A picture of a window that shows every color of `palette`.
 ui::Element LargePreview(const PaletteOf& palette) {
   constexpr float kInner = kPreviewRadius - 1;
-  static const ui::ImageSource kStar =
+  const ui::ImageSource star =
     Lines("M8 1.8l1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z");
-  static const ui::ImageSource kTick = Lines("M3 8.5l3.5 3.5L13 4.5");
-  static const ui::ImageSource kAlert = Lines(kBell);
+  const ui::ImageSource tick = Lines("M3 8.5l3.5 3.5L13 4.5");
+  const ui::ImageSource alert = Lines(kBell);
   const auto folder = [&palette](ui::Color Palette::* color) {
     return ui::Row(
       {.gap = 5, .align = ui::Align::kCenter},
@@ -456,8 +459,8 @@ ui::Element LargePreview(const PaletteOf& palette) {
          .corners = ui::Corners{.top_right = kInner, .bottom_right = kInner},
          .padding = ui::Insets::All(10)},
         ui::Column(
-          {.gap = 12}, mail(kStar, &Palette::star), mail(kTick, &Palette::done),
-          mail(kAlert, &Palette::alert),
+          {.gap = 12}, mail(star, &Palette::star), mail(tick, &Palette::done),
+          mail(alert, &Palette::alert),
           ui::Row({.justify = ui::Justify::kEnd},
                   ui::Box({.fill = From(palette, &Palette::accent),
                            .fill_end = From(palette, &Palette::gradient_end),
@@ -504,21 +507,34 @@ ui::Element Swatches(const Editor& editor) {
                          .accessible_name = "Suggested colors"});
 }
 
+// A new field for each role of each palette, or Undo would bring the color of one to another.
+ui::Element HexField(const Editor& editor) {
+  const auto edited = [editor] { return std::vector{(2 * editor.role.get()) + editor.dark.get()}; };
+  return ui::Box({.width = 110},
+                 ui::For(
+                   edited, [](int key) { return key; },
+                   [hex = editor.hex](const ui::Signal<int>& /*key*/) {
+                     return ui::TextField({.value = hex,
+                                           .invalid = [hex] { return !FromHex(hex.get()); },
+                                           .accessible_name = "Hex color"});
+                   }));
+}
+
 // Shown below the sets while the custom one is chosen.
 ui::Element CustomColors(const Look& look, const Editor& editor) {
-  const auto copy_items = [look] {
+  const auto copy_items = [look, editor] {
     std::vector<ui::MenuItem> items;
-    items.reserve(Sets().size());
-    for (const ColorSet& set : Sets()) {
-      items.push_back({.label = set.name, .on_click = [look, &set] {
+    items.reserve(kSets.size());
+    for (const ColorSet& set : kSets) {
+      items.push_back({.label = set.name, .on_click = [look, editor, &set] {
                          look.custom_light.set(set.light);
                          look.custom_dark.set(set.dark);
+                         SetColor(look, editor, ColorNow(look, editor));
                        }});
     }
     return items;
   };
   const PaletteOf palette = [look, dark = editor.dark] { return Edited(look, dark.get()).get(); };
-  const auto wrong = [hex = editor.hex] { return !FromHex(hex.get()); };
   return ui::Column(
     {},
     Part(Beside("Start from", "Copies the light and dark colors of a set, to change from there",
@@ -529,22 +545,19 @@ ui::Element CustomColors(const Look& look, const Editor& editor) {
         {.items = {"Light", "Dark"}, .selected = editor.dark, .accessible_name = "Editing"}))),
     Part(ui::Row({.gap = 8}, ui::Box({.padding = {.top = 8}, .width = 176}, LargePreview(palette)),
                  ui::Grow(RoleChoice(editor, palette)))),
-    Part(ui::Column(
-      {.gap = 8},
-      Beside(
-        [role = editor.role] {
-          return std::string(kRoles[static_cast<std::size_t>(role.get())].name);
-        },
-        "A hex color, or one of these",
-        ui::Box(
-          {.width = 110},
-          ui::TextField({.value = editor.hex, .invalid = wrong, .accessible_name = "Hex color"}))),
-      ui::If(wrong,
-             [] {
-               return ui::Text("Write it as #8B7CFF. Until then, the color stays as it was.",
+    Part(ui::Column({.gap = 8},
+                    Beside(
+                      [role = editor.role] {
+                        return std::string(kRoles[static_cast<std::size_t>(role.get())].name);
+                      },
+                      "A hex color, or one of these", HexField(editor)),
+                    ui::If([hex = editor.hex] { return !FromHex(hex.get()); },
+                           [] {
+                             return ui::Text(
+                               "Write it as #8B7CFF. Until then, the color stays as it was.",
                                {.size = 12, .color = ui::ThemeColor::kError});
-             }),
-      Swatches(editor))),
+                           }),
+                    Swatches(editor))),
     Part(Beside("Sidebar icons", "Each in its own color, or all in that of the sidebar text",
                 ui::Segmented({.items = {"Multicolor", "One color"},
                                .selected = look.icons,

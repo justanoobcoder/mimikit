@@ -53,6 +53,7 @@ unit_tests = executable(
   'stack_test.cpp',
   'structure_test.cpp',
   'svg_path_test.cpp',
+  'svg_raster_test.cpp',
   'swipeable_test.cpp',
   'task_queue_test.cpp',
   'test_fonts.cpp',

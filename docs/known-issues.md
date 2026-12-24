@@ -169,6 +169,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   Breeze. The app then does not end either, as it waits for running jobs. The fault is in lunasvg and plutovg.
 - **A crafted SVG with huge dashed strokes can take all memory and crash the app**, or keep a worker busy for long, as
   lunasvg and plutovg do not limit how many dashes they cut a path into. The fault is in them.
+- **A crafted SVG can also keep a worker busy** with many siblings under `:first-child`, `:last-child`, `:only-child`,
+  `+` or `~` rules, or with very many shapes, masks or markers that each cover the whole picture.
 
 ## Graphics
 

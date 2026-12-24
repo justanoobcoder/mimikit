@@ -916,6 +916,32 @@ TEST_CASE("what lunasvg copies for each element is limited") {
   CHECK(Drawn(Svg(R"(<g stroke="red" stroke-dasharray="1 1">)" + rects + "</g>")));
 }
 
+TEST_CASE("chains of gradients that shapes are painted with are limited") {
+  const auto chain = [](int links) {
+    std::string gradients;
+    for (int i = 0; i < links; ++i) {
+      gradients += std::format(R"(<linearGradient id="g{}" href="#g{}"/>)", i, i + 1);
+    }
+    return gradients + std::format(R"(<linearGradient id="g{}"><stop/></linearGradient>)", links);
+  };
+  const std::string rects = Repeat(2000, R"(<rect width="4" height="2"/>)");
+  const std::string filled = Repeat(2000, R"~(<rect width="4" height="2" fill="url(#g0)"/>)~");
+  const std::string styled =
+    Repeat(2000, R"~(<rect width="4" height="2" style="fill:url(#g0)"/>)~");
+  for (const std::string& content :
+       {filled, styled, std::format("<style>rect{{stroke:url(#g0)}}</style>{}", rects),
+        std::format(R"~(<g fill="url(#g0)">{}</g>)~", rects),
+        std::format(R"~(<defs><g id="s">{}</g></defs><use href="#s" fill="url(#g0)"/>)~", rects)}) {
+    CAPTURE(content.substr(0, 60));
+    CHECK(Refused(Svg(chain(200) + content)));
+    CHECK_FALSE(Refused(Svg(chain(3) + content)));
+  }
+  // Around, as lunasvg takes it: once.
+  CHECK(Drawn(Svg(R"~(<linearGradient id="a" href="#b"/><linearGradient id="b" href="#a">)~"
+                  R"(<stop stop-color="red"/></linearGradient>)" +
+                  Repeat(2000, R"~(<rect width="4" height="2" fill="url(#a)"/>)~"))));
+}
+
 TEST_CASE("an empty id of what applies to every element is an error") {
   // lunasvg takes an element with such an id wherever nothing is named.
   for (const char* tag : {"mask", "clipPath", "marker", "linearGradient", "radialGradient"}) {

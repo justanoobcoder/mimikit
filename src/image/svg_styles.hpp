@@ -46,11 +46,12 @@ SvgTag SvgTagOf(std::string_view name);
 
 // What an element points to, by how lunasvg draws it.
 enum class SvgReferenceKind {
-  kUse,    // The `href` of a <use>: a copy.
-  kPaint,  // A `fill` or `stroke`: a gradient.
-  kClip,   // A clip path: once.
-  kMask,   // A mask: once.
-  // The markers, which lunasvg inherits.
+  kUse,       // The `href` of a <use>: a copy.
+  kGradient,  // The `href` of a gradient: one that it takes what it lacks from.
+  kClip,      // A clip path: once.
+  kMask,      // A mask: once.
+  // The paints and markers, which lunasvg inherits.
+  kPaint,      // A `fill` or `stroke`: a gradient, walked for each shape.
   kMarker,     // At one end of a shape: once for each shape.
   kMarkerMid,  // At each vertex between the ends.
 };

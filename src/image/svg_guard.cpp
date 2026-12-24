@@ -186,8 +186,15 @@ int Saturate(int64_t count) {
   return static_cast<int>(std::min(count, int64_t{kMaxSvgElements} + 1));
 }
 
-bool IsMarker(SvgReferenceKind kind) {
-  return kind == SvgReferenceKind::kMarker || kind == SvgReferenceKind::kMarkerMid;
+// Whether lunasvg hands such a reference on to what is in an element, and follows it only where a
+// shape is drawn.
+bool IsInherited(SvgReferenceKind kind) {
+  return kind == SvgReferenceKind::kPaint || kind == SvgReferenceKind::kMarker ||
+         kind == SvgReferenceKind::kMarkerMid;
+}
+
+bool IsGradient(SvgTag tag) {
+  return tag == SvgTag::kLinearGradient || tag == SvgTag::kRadialGradient;
 }
 
 // Whether lunasvg takes an element with this tag for such a reference; it ignores the others.
@@ -199,8 +206,9 @@ bool Takes(SvgReferenceKind kind, SvgTag tag) {
              tag == SvgTag::kLine || tag == SvgTag::kPath || tag == SvgTag::kPolygon ||
              tag == SvgTag::kPolyline || tag == SvgTag::kRect || tag == SvgTag::kSvg ||
              tag == SvgTag::kSymbol || tag == SvgTag::kUse;
+    case SvgReferenceKind::kGradient:
     case SvgReferenceKind::kPaint:
-      return tag == SvgTag::kLinearGradient || tag == SvgTag::kRadialGradient;
+      return IsGradient(tag);
     case SvgReferenceKind::kClip:
       return tag == SvgTag::kClipPath;
     case SvgReferenceKind::kMask:
@@ -216,7 +224,7 @@ bool Takes(SvgReferenceKind kind, SvgTag tag) {
 // not again while it draws it: a reference back to it is not followed, however long the way around.
 bool IsDrawnOnce(SvgTag tag) {
   return tag == SvgTag::kMarker || tag == SvgTag::kMask || tag == SvgTag::kClipPath ||
-         tag == SvgTag::kLinearGradient || tag == SvgTag::kRadialGradient;
+         IsGradient(tag);
 }
 
 bool IsShape(SvgTag tag) {
@@ -280,7 +288,7 @@ class Document {
     if (const char* problem = ApplyStyles()) {
       return problem;
     }
-    if (!InheritMarkers()) {
+    if (!InheritReferences()) {
       return kStyleWorkProblem;
     }
     if (!Measure(0, 1, 1)) {
@@ -299,7 +307,7 @@ class Document {
   static constexpr const char* kFormProblem = "SVG is not well formed";
   static constexpr const char* kCommentProblem = "SVG has an unterminated CSS comment, or too many";
   static constexpr const char* kStyleWorkProblem =
-    "SVG has style rules or inherited markers that take too long to apply";
+    "SVG has style rules or inherited paints or markers that take too long to apply";
 
   // Takes the text that stands in the current element. lunasvg reads CSS from that of a <style>
   // that it does not skip, comments and CDATA sections included.
@@ -462,13 +470,14 @@ class Document {
     } else if (name == "d" || name == "points") {
       node.own_vertices = Saturate(int64_t{node.own_vertices} + Vertices(Decode(raw)));
     } else if (name == "href" || name == "xlink:href") {
-      // Only that of a <use> makes lunasvg draw anything twice.
+      // Only those of a <use> and of a gradient make lunasvg look at another element.
       const std::string value = Decode(raw);
       const size_t start = value.find_first_not_of(kSpace);
-      if (node.tag == SvgTag::kUse && start != std::string::npos && value[start] == '#') {
+      const bool use = node.tag == SvgTag::kUse;
+      if ((use || IsGradient(node.tag)) && start != std::string::npos && value[start] == '#') {
         const size_t end = value.find_last_not_of(kSpace);
-        references.push_back(
-          {.id = value.substr(start + 1, end - start), .kind = SvgReferenceKind::kUse});
+        references.push_back({.id = value.substr(start + 1, end - start),
+                              .kind = use ? SvgReferenceKind::kUse : SvgReferenceKind::kGradient});
       }
     } else if (name == "opacity") {
       node.declared.translucent = node.declared.translucent || IsSvgTranslucent(Decode(raw));
@@ -553,9 +562,9 @@ class Document {
            });
   }
 
-  // Markers are inherited, so each element takes those of the one around it. Returns false if that
-  // takes too long.
-  bool InheritMarkers() {
+  // Paints and markers are inherited, so each element takes those of the one around it. Returns
+  // false if that takes too long.
+  bool InheritReferences() {
     // In the order of the document, so the parent already has its own.
     for (size_t index = 1; index < nodes_.size(); ++index) {
       Node& node = nodes_[index];
@@ -567,7 +576,7 @@ class Document {
         const bool has = std::ranges::any_of(node.references, [reference](const SvgReference* own) {
           return own->kind == reference->kind && own->id == reference->id;
         });
-        if (IsMarker(reference->kind) && !has && !Add(node, *reference)) {
+        if (IsInherited(reference->kind) && !has && !Add(node, *reference)) {
           return false;
         }
       }
@@ -638,7 +647,7 @@ class Document {
       hold(nodes_[child]);
     }
     for (const SvgReference* reference : node.references) {
-      if (IsMarker(reference->kind)) {
+      if (IsInherited(reference->kind)) {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {
@@ -662,12 +671,13 @@ class Document {
         }
       }
     }
-    // Only shapes have markers. Those of a <use> are drawn by the shapes of its copy, at its end.
+    // Only shapes are painted and have markers. What a <use> has is for the shapes of its copy, at
+    // its end.
     const int below = use ? height : 1;
     for (const SvgReference* reference : node.references) {
       const int times =
         reference->kind == SvgReferenceKind::kMarkerMid ? node.vertices : node.shapes;
-      if (!IsMarker(reference->kind) || times == 0 || (!use && !IsShape(node.tag))) {
+      if (!IsInherited(reference->kind) || times == 0 || (!use && !IsShape(node.tag))) {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {

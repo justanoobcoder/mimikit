@@ -19,6 +19,7 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Topic | Choice | Why |
 |---|---|---|
 | Language | C++23, Meson, no modules | Tools support modules unevenly |
+| Library version | The soname has the minor version until 1.0, such as `libmimikit.so.0.1` | Each minor version may break the ABI, and an app must not load one it was not built for |
 | Errors | `std::expected`, no exceptions, no RTTI | The code style asks for it, and failures show in the type |
 | UI style | Declarative, built once, updated by signals | No tree diff, and state and UI cannot drift apart |
 | Layout | Own rows and columns | Only a small subset of flexbox is needed |

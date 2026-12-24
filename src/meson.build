@@ -89,6 +89,7 @@ mimikit_deps = [
 subdir('platform/wayland')
 subdir('renderer/vulkan')
 
+version_parts = meson.project_version().split('.')
 mimikit_lib = shared_library(
   'mimikit',
   mimikit_sources,
@@ -101,6 +102,8 @@ mimikit_lib = shared_library(
   dependencies: mimikit_deps,
   include_directories: include_dirs,
   version: meson.project_version(),
+  # Any minor version may break the ABI before 1.0. From then on, the major version is enough.
+  soversion: '@0@.@1@'.format(version_parts[0], version_parts[1]),
   install: true,
 )
 

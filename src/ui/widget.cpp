@@ -265,11 +265,14 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
   }
   Root* const root = FindRoot();
   if (root != nullptr) {
+    std::vector<const Widget*> leaving;
     for (size_t i = 0; i < old_count; ++i) {
       if (!stays[i]) {
-        root->Detach(*children_[i]);
+        leaving.push_back(children_[i].get());
       }
     }
+    // Together, or a layer of one could give the focus back to another.
+    root->Detach(leaving);
   }
   std::vector<Widget*> attached;
   for (std::unique_ptr<Widget>& child : added) {

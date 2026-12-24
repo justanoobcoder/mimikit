@@ -143,9 +143,11 @@ class Root final : public AccessibleSource {
   void InvalidateOnReturn() { awaits_pointer_ = true; }
   // Whether the primary button is held on a widget.
   bool pressing() const { return pressed_ != nullptr; }
-  // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
-  // or belong to a widget in it, are closed.
-  void Detach(const Widget& top);
+  // For the widgets: all of `tops`, with all below them, are about to leave the tree. The layers
+  // that are in them, or belong to a widget in them, are closed. Nothing gives the input back to a
+  // widget in one of them, so what leaves together comes in one call.
+  void Detach(std::span<const Widget* const> tops);
+  void Detach(const Widget& top) { Detach(std::array{&top}); }
   // For a Dialog: shows the tree at `top` over everything else, until it is detached. Until then,
   // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to,
   // and `shortcuts`, which must live as long, are what keys do that no widget in the layer uses.
@@ -204,6 +206,8 @@ class Root final : public AccessibleSource {
   // Whether `widget`, which may be null, is `top` or below it, or in a layer that belongs to such
   // a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
+  // As IsWithin, for any of `tops`.
+  bool IsWithinAny(const Widget* widget, std::span<const Widget* const> tops) const;
   void Arrange(Size size, LayoutContext& context);
   // Returns the widget at `point` of the window, in the title bar or the top tree, or null.
   Widget* HitTest(Point point) const;
@@ -235,8 +239,8 @@ class Root final : public AccessibleSource {
   // Widget::scrolls_at_edges.
   void ScrollAtEdge();
   Place PlaceOf(const Widget& widget) const;
-  // Closes the layers that `removed`, which is about to leave, takes with it.
-  void CloseLayers(const Widget& removed);
+  // Closes the layers that `removed`, which are about to leave, take with them.
+  void CloseLayers(std::span<const Widget* const> removed);
   // Returns the widget with this id in the top tree, or null.
   Widget* Find(uint64_t id) const;
   // A widget and its text, which is null if it has none that can be told.
@@ -247,7 +251,7 @@ class Root final : public AccessibleSource {
   // Finds them in all trees, as what a dialog covers can still be read.
   TextNode FindText(AccessibleId id) const;
   // Gives the focus back after the top layer has gone.
-  void Restore(const Below& below, const Widget& removed);
+  void Restore(const Below& below, std::span<const Widget* const> removed);
   // Focuses the first widget of a popup or a layer that is new. Without one, tries again the next
   // time, unless it is `arranged`.
   void FocusFirst(bool arranged);

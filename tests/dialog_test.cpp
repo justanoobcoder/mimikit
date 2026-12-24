@@ -551,6 +551,60 @@ TEST_CASE("what is swiped open in a dialog is forgotten when the dialog goes wit
   Release(window, 10, 10);
 }
 
+// The layer of a later row gives the focus back to what an earlier one had it on.
+TEST_CASE("rows of a For that go together do not give the focus back to each other") {
+  Log log;
+  const Signal<std::vector<int>> items{std::vector<int>{0, 1}};
+  const Signal<bool> open{false};
+  Control* after = nullptr;
+  TestWindow window(Column({},
+                           For(
+                             items, [](int item) { return item; },
+                             [&](const Signal<int>& item) {
+                               return item.Peek() == 0 ? Recorder(log, "first")
+                                                       : Dialog({.open = open},
+                                                                [&] { return Recorder(log, "x"); });
+                             }),
+                           Recorder(log, "after", &after)));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  Tab(window);
+  open.set(true);
+  Paint(window);
+  log.clear();
+
+  items.set({});
+  CHECK_FALSE(Has(log, "first ring"));
+  CHECK(Scrims(Paint(window)) == 0);
+  Tab(window);
+  CHECK(after->HasFocusWithin());
+}
+
+TEST_CASE("rows of a ListView that go together do not give the focus back to each other") {
+  Log log;
+  const Signal<std::vector<int>> numbers{std::vector<int>{0, 1}};
+  const Signal<bool> open{false};
+  TestWindow window(ListView(
+    numbers, [](int number) { return number; },
+    [&](const Signal<int>& number) {
+      return number.Peek() == 0 ? Recorder(log, "first")
+                                : Dialog({.open = open}, [&] { return Recorder(log, "x"); });
+    }));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  Tab(window);
+  open.set(true);
+  Paint(window);
+  log.clear();
+
+  numbers.set({});
+  CHECK(Scrims(Paint(window)) == 0);
+  CHECK_FALSE(Has(log, "first ring"));
+  Tab(window);
+  Down(window, Key::kEnter);
+  Paint(window);
+}
+
 TEST_CASE("a dialog in a row of a ListView goes with the row, also while painting") {
   std::vector<int> numbers(100);
   std::ranges::iota(numbers, 0);

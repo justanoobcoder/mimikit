@@ -43,6 +43,8 @@
 - An input method could carry its composition into the next window after the focused one was closed
 - A paste gave the text of a copy that the compositor had refused, rather than the clipboard
 - The app could crash after a `Dialog` with a swiped `Swipeable` in it went together with the widgets around it
+- The app could crash when rows of a `For` or a `ListView` went together, one with the focus and one with an open
+  `Dialog`
 
 ## 0.2.0
 

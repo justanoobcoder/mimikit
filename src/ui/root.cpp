@@ -899,24 +899,30 @@ void Root::ReleaseInput(const Widget& top) {
   }
 }
 
-void Root::Detach(const Widget& top) {
+bool Root::IsWithinAny(const Widget* widget, std::span<const Widget* const> tops) const {
+  return std::ranges::any_of(tops, [&](const Widget* top) { return IsWithin(widget, *top); });
+}
+
+void Root::Detach(std::span<const Widget* const> tops) {
   // Before the layers go, which IsWithin follows.
-  if (IsWithin(tooltip_.owner, top)) {
+  if (IsWithinAny(tooltip_.owner, tops)) {
     SetTooltip({});
   }
   for (std::optional<Glide>& glide : glides_) {
-    if (glide && IsWithin(glide->view, top)) {
+    if (glide && IsWithinAny(glide->view, tops)) {
       glide.reset();
     }
   }
-  if (IsWithin(swiped_, top)) {
+  if (IsWithinAny(swiped_, tops)) {
     swiped_ = nullptr;
   }
   if (!layers_.empty()) {
-    CloseLayers(top);
+    CloseLayers(tops);
   }
-  DropInput(top);
-  if (IsWithin(hovered_, top)) {
+  for (const Widget* top : tops) {
+    DropInput(*top);
+  }
+  if (IsWithinAny(hovered_, tops)) {
     SetHover(nullptr);
   }
 }
@@ -946,12 +952,12 @@ void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowSho
   Invalidate();
 }
 
-void Root::CloseLayers(const Widget& removed) {
+void Root::CloseLayers(std::span<const Widget* const> removed) {
   std::vector<Layer> kept;
   // What was below the lowest of a run of closed layers is below the one above the run.
   std::optional<Below> below;
   for (const Layer& layer : layers_) {
-    if (IsWithin(layer.top, removed)) {
+    if (IsWithinAny(layer.top, removed)) {
       if (!below) {
         below = layer.below;
       }
@@ -980,7 +986,7 @@ void Root::CloseLayers(const Widget& removed) {
     Restore(*below, removed);
     // Not found while another layer is above it, which the same handler may close next.
     Widget* const wanted = focus_request_ ? Find(*focus_request_) : nullptr;
-    if (wanted != nullptr && !IsWithin(wanted, removed)) {
+    if (wanted != nullptr && !IsWithinAny(wanted, removed)) {
       focus_request_.reset();
       TakeFocus(*wanted);
     }
@@ -994,13 +1000,13 @@ Widget* Root::Find(uint64_t id) const {
   return FindIn(tree, id);
 }
 
-void Root::Restore(const Below& below, const Widget& removed) {
+void Root::Restore(const Below& below, std::span<const Widget* const> removed) {
   if (!below.place) {
     return;
   }
   if (below.focused) {
     Widget* const widget = Find(below.place->id);
-    if (widget != nullptr && widget->focusable() && !IsWithin(widget, removed)) {
+    if (widget != nullptr && widget->focusable() && !IsWithinAny(widget, removed)) {
       SetFocus(widget, keyboard_, below.by_press && !keyboard_);
       return;
     }

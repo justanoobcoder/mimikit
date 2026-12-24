@@ -39,6 +39,7 @@ mimikit_sources = files(
   'ui/accessible_tree.cpp',
   'ui/box.cpp',
   'ui/button.cpp',
+  'ui/choices.cpp',
   'ui/clickable.cpp',
   'ui/context_menu.cpp',
   'ui/dialog.cpp',

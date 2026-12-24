@@ -206,6 +206,12 @@ void Root::OnPointer(const PointerEvent& event) {
   } else if (event.action == PointerAction::kMove) {
     SwipeByPointer(event.position);
   }
+  // The focus stays where it is for a press on the frame, but a click ends a composition, also as
+  // the close button would lose it.
+  if (event.action == PointerAction::kPress && focused_ != nullptr &&
+      (edge || (bar_ && IsBelow(hovered_, *bar_)))) {
+    focused_->FinishEdit();
+  }
   // A press at an edge of the window is for resizing it, and nothing else gets it.
   if (event.action == PointerAction::kPress && edge) {
     if (event.button == PointerButton::kPrimary) {

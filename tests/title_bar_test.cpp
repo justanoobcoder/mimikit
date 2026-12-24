@@ -11,7 +11,9 @@
 #include <doctest/doctest.h>
 
 #include "core/accessibility.hpp"
+#include "core/text_input.hpp"
 #include "core/window_frame.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/style.hpp"
 #include "ui_test.hpp"
@@ -264,6 +266,30 @@ TEST_CASE("the title bar never takes the focus from the content") {
   // Tab stays in the content.
   Down(window, Key::kTab);
   CHECK(log == Log{"a ring"});
+}
+
+TEST_CASE("a press on the title bar or an edge ends a composition, so that closing loses nothing") {
+  const Signal<std::string> value(std::string{});
+  TestWindow window(TextField({.value = value}));
+  Show(window);
+  Press(window, 100, kBar + 10);
+  Release(window, 100, kBar + 10);
+  REQUIRE(window.host.text_input != nullptr);
+  window.root.OnTextInput({.preedit = "chào"});
+  CHECK(value.Peek().empty());
+  window.host.changes.clear();
+
+  SUBCASE("the bar") { Press(window, 50, kButtonY); }
+  SUBCASE("a button") {
+    Press(window, kClose, kButtonY);
+    Release(window, kClose, kButtonY);
+    CHECK(window.host.closes == 1);
+  }
+  SUBCASE("an edge") { Press(window, 2, 100); }
+  CHECK(value.Peek() == "chào");
+  // Which has the input method start anew.
+  CHECK(window.host.changes == std::vector{TextChangeCause::kOther});
+  CHECK(window.host.text_input != nullptr);
 }
 
 TEST_CASE("a drag of the title bar moves the window once it has gone far enough") {

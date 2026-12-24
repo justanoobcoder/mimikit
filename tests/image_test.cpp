@@ -909,7 +909,9 @@ TEST_CASE("what lunasvg copies for each element is limited") {
         std::format(R"(<g style="stroke:red;stroke-dasharray:{}">{}</g>)", dashes, rects),
         std::format(R"(<defs><g id="g">{}</g></defs><use href="#g" stroke-dasharray="{}"/>)", rects,
                     dashes),
-        std::format(R"(<g font-family="{}">{}</g>)", path, rects + rects + rects)}) {
+        // 2 MB of a name, kept once for each of 200 levels.
+        std::format(R"(<g font-family="{}">{}<g/>{})", Repeat(20, path), Repeat(200, "<g>"),
+                    Repeat(201, "</g>"))}) {
     CAPTURE(content.substr(0, 60));
     CHECK(Refused(Svg(content)));
   }
@@ -919,8 +921,10 @@ TEST_CASE("what lunasvg copies for each element is limited") {
   const std::string numbers =
     std::format(R"(<path id="n" d="M0 0L{}"/>)", Repeat(5600, "1.234567890123456 "));
   CHECK_FALSE(Refused(Svg("<defs>" + numbers + Repeat(500, R"(<use href="#n"/>)") + "</defs>")));
-  // 160 MB of copies.
+  // 160 MB of copies, and a name of 100 kB that 3000 elements have, but that they do not keep.
   CHECK_FALSE(Refused(Svg(defs + "<defs>" + Repeat(200, R"(<use href="#p"/>)") + "</defs>")));
+  CHECK_FALSE(Refused(
+    Svg(std::format(R"(<defs><g font-family="{}">{}</g></defs>)", path, Repeat(3, rects)))));
 }
 
 TEST_CASE("style sheets may have many rules for many elements") {

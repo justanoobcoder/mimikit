@@ -147,11 +147,14 @@ struct Node {
   bool translucent = false;          // By its attributes or a style rule.
   bool clips = false;                // Whether one of its references is a clip path.
   std::optional<bool> needs_mask{};  // Set the first time that it clips something.
-  // What lunasvg takes for its values, what it takes again for each element within it, and what it
-  // takes for it and all that is in it or copied into it.
+  // What lunasvg takes for its values, again for each element within it for its dashes, again for
+  // each level within it for its other inherited strings, and for it with all that is in it or
+  // copied into it.
   int64_t own_bytes = 0;
-  int64_t inherited_bytes = 0;
+  int64_t dash_bytes = 0;
+  int64_t string_bytes = 0;
   int64_t bytes = 0;
+  std::string href{};     // That of a gradient, without its '#'.
   int visiting = 0;       // Its depth while it is being measured, else 0.
   bool measured = false;  // Whether what follows holds on every way to it.
   bool grows = false;     // Whether what follows depends on how often it is built.
@@ -490,7 +493,8 @@ class Document {
     for (Node& node : nodes_) {
       node.translucent = node.declared.translucent;
       size_t bytes = 0;  // On top of what its attributes take.
-      size_t inherited = node.declared.inherited_bytes;
+      size_t dashes = node.declared.dash_bytes;
+      size_t strings = node.declared.string_bytes;
       for (const SvgReference& reference : node.declared.references) {
         node.references.push_back(&reference);
       }
@@ -505,19 +509,23 @@ class Document {
         }
         node.translucent = node.translucent || (matches && rule.style.translucent);
         bytes += matches ? rule.style.bytes : 0;
-        inherited += matches ? rule.style.inherited_bytes : 0;
+        dashes += matches ? rule.style.dash_bytes : 0;
+        strings += matches ? rule.style.string_bytes : 0;
         for (size_t i = 0; matches && i < rule.style.references.size(); ++i) {
           if (!Add(node, rule.style.references[i])) {
             return kStyleWorkProblem;
           }
         }
       }
-      // The element has its own copy of what it hands on. No more than too many matter, which keeps
-      // the products in Measure small.
+      // The element has its own copy of its dashes. No more than too many matter, which keeps the
+      // products in Measure small.
       const auto declared = static_cast<int64_t>(node.declared.bytes);
-      node.own_bytes =
-        declared + static_cast<int64_t>(std::min(bytes + inherited, kMaxSvgBytes + 1));
-      node.inherited_bytes = static_cast<int64_t>(std::min(inherited, kMaxSvgBytes + 1));
+      const auto limited = [](size_t size) {
+        return static_cast<int64_t>(std::min(size, kMaxSvgBytes + 1));
+      };
+      node.own_bytes = declared + limited(bytes + dashes);
+      node.dash_bytes = limited(dashes);
+      node.string_bytes = limited(strings);
       max_bytes_ += declared;
       // Once, as an element can have many references.
       node.clips = std::ranges::any_of(node.references, [](const SvgReference* to) {
@@ -607,7 +615,7 @@ class Document {
         return false;
       }
       if (held) {
-        bytes += (int64_t{times} * target.bytes) + (node.inherited_bytes * copied);
+        bytes += (int64_t{times} * target.bytes) + (node.dash_bytes * copied);
       }
       return bytes <= max_bytes_;
     };
@@ -668,6 +676,8 @@ class Document {
         }
       }
     }
+    // The states of the layout, one for each level, hold the inherited strings.
+    bytes += node.string_bytes * height;
     if (bytes > max_bytes_) {
       return false;
     }

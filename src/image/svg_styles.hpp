@@ -79,7 +79,7 @@ void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
 size_t CountSvgNumbers(std::string_view data);
 
 // How much memory lunasvg takes for a value, as measured: so much for each, and one byte for each
-// character, more for the dashes that each shape keeps. The path and points, which it parses, take
+// character, more for a list of dashes. The path and points, which it parses, take
 // more for each number or command, and at most so much for each character.
 inline constexpr size_t kSvgBytesPerValue = 64;
 inline constexpr size_t kSvgBytesPerNumber = 16;
@@ -90,10 +90,11 @@ inline constexpr size_t kSvgBytesPerDashChar = 4;
 struct SvgStyle {
   std::vector<SvgReference> references{};
   bool translucent = false;  // Whether it sets an `opacity` below 1.
-  // What lunasvg takes for each element that has these values, and what it takes again for each
-  // element within that one.
-  size_t bytes = 0;
-  size_t inherited_bytes = 0;
+  size_t bytes = 0;          // What lunasvg takes for each element that has these values.
+  // What it takes again within such an element: a list of dashes for each element, which its shapes
+  // keep, and other strings that are inherited once for each level of nesting, while it lays out.
+  size_t dash_bytes = 0;
+  size_t string_bytes = 0;
 };
 
 // Adds what a value of `name` takes to `style`.

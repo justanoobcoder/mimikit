@@ -360,9 +360,11 @@ void AddSvgValueBytes(std::string_view name, std::string_view value, SvgStyle& s
       std::min(size * kSvgBytesPerPathChar, size + (CountSvgNumbers(value) * kSvgBytesPerNumber));
   }
   style.bytes += size + kSvgBytesPerValue;
-  if (name == "fill" || name == "stroke" || name == "stroke-dasharray" || name == "font-family" ||
-      name == "marker-start" || name == "marker-mid" || name == "marker-end") {
-    style.inherited_bytes += value.size() * (name == "stroke-dasharray" ? kSvgBytesPerDashChar : 1);
+  if (name == "stroke-dasharray") {
+    style.dash_bytes += value.size() * kSvgBytesPerDashChar;
+  } else if (name == "fill" || name == "stroke" || name == "font-family" ||
+             name == "marker-start" || name == "marker-mid" || name == "marker-end") {
+    style.string_bytes += value.size();
   }
 }
 

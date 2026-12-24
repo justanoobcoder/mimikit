@@ -2,7 +2,6 @@
 // and the message beside it. The button at the top of the sidebar hides it, and it then comes while
 // the pointer is at the left edge. "/" goes to the search. The messages are made up, and nothing is
 // sent.
-// to the search. The messages are made up, and nothing is sent.
 
 #include <algorithm>
 #include <array>

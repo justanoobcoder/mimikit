@@ -1271,6 +1271,48 @@ TEST_CASE("a field with its frame on focus has only a background without it") {
   CHECK(back().border_width == 0);
 }
 
+TEST_CASE("a field with its frame on focus keeps it under its menu, but not without the window") {
+  MenuField field({.frame = FieldFrame::kOnFocus});
+  const auto bare = [&field] {
+    const Frame frame = field.window.Paint();
+    return Filled(frame, kLightTheme.field).empty();
+  };
+  field.RightClick(5);
+  field.Shown();
+  CHECK_FALSE(bare());
+  field.window.root.OnPopupClosed();
+  field.window.root.OnFocusChange(true);
+  CHECK_FALSE(bare());
+  field.window.root.OnFocusChange(false);
+  CHECK(bare());
+}
+
+TEST_CASE("only a field without its frame is painted again for the pointer") {
+  const auto repaints = [](FieldFrame frame, bool focus) {
+    FieldWindow field({.frame = frame});
+    if (focus) {
+      field.Focus();
+      Send(field.window, PointerAction::kLeave, 0, 0);
+    }
+    field.window.Paint();
+    field.window.host.invalidations = 0;
+    Send(field.window, PointerAction::kMove, 100, FieldHeight() / 2);
+    return field.window.host.invalidations > 0;
+  };
+  CHECK(repaints(FieldFrame::kOnFocus, false));
+  CHECK_FALSE(repaints(FieldFrame::kOnFocus, true));
+  CHECK_FALSE(repaints(FieldFrame::kAlways, false));
+  CHECK_FALSE(repaints(FieldFrame::kNone, false));
+}
+
+TEST_CASE("the pointer that leaves a focused field is not over it once the focus goes") {
+  FieldWindow field({.frame = FieldFrame::kOnFocus});
+  field.Focus();
+  Send(field.window, PointerAction::kLeave, 0, 0);
+  field.Key(Key::kTab);
+  CHECK(Filled(field.window.Paint(), kLightTheme.bare_field).size() == 1);
+}
+
 TEST_CASE("the handler that makes a field appear can give it the focus") {
   const FocusHandle focus;
   const Signal<bool> shown(false);

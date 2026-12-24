@@ -178,8 +178,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   // what an edit had made.
   virtual void OnValueSet(bool /*answer*/) {}
 
-  // Whether the frame waits for the focus.
-  bool bare() const { return frame_ == FieldFrame::kOnFocus && !focused_; }
+  // Whether the frame waits for the focus, which the open menu of the field only borrows.
+  bool bare() const { return frame_ == FieldFrame::kOnFocus && !focused_ && !menu_open(); }
   Snapshot Observe() const;
   void Report(TextChangeCause cause, const Snapshot& before);
   void Changed(TextChangeCause cause);

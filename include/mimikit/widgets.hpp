@@ -172,9 +172,10 @@ class FocusHandle {
 enum class FieldFrame : uint8_t {
   // A background and a border, which the focus ring replaces.
   kAlways,
-  // As kAlways while the field has the focus. Without it, only a background, which stands out from
-  // what is around it and changes under the pointer, or the border of `invalid`. For fields that
-  // repeat, as in the rows of a table, where many borders are too much. The size is the same.
+  // As kAlways while the field has the focus or its menu is open. Else only a background, which
+  // stands out from what is around it and changes under the pointer, or the border of `invalid`.
+  // For fields that repeat, as in the rows of a table, where many borders are too much. The size is
+  // the same.
   kOnFocus,
   // No background, border, focus ring or padding, so that the text lines up with a label beside it
   // and the app may put the field in a Box of its own. The caret then shows the focus.
@@ -202,7 +203,8 @@ struct TextFieldOptions {
   // methods are off in the field, as digits need none.
   bool digits_only = false;
   // Gives the frame the color ThemeColor::kError and tells assistive technology that the text is
-  // wrong. Say beside the field what is wrong. A disabled field does not show it.
+  // wrong. Say beside the field what is wrong. A disabled field does not show it, nor does one with
+  // FieldFrame::kNone.
   Prop<bool> invalid{};
   // A disabled field is greyed out, ignores input and cannot have the focus. It still follows
   // `value`.
@@ -211,6 +213,7 @@ struct TextFieldOptions {
   std::function<void()> on_submit{};
   // Lets the app give the field the focus.
   std::optional<FocusHandle> focus{};
+  // What is drawn around the text.
   FieldFrame frame = FieldFrame::kAlways;
   // As for a Button. Without it, the placeholder. A Text beside the field does not name it.
   Prop<std::string> accessible_name{};

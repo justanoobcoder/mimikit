@@ -65,14 +65,18 @@ struct SvgReference {
 void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
                 std::vector<SvgReference>& references);
 
-// What lunasvg takes to keep a value, beyond its characters.
+// How much memory lunasvg takes for a value, as measured: so much for each, and for each of its
+// characters one byte, more for the path or points, which it parses, and for the dashes that each
+// shape keeps.
 inline constexpr size_t kSvgBytesPerValue = 64;
+inline constexpr size_t kSvgBytesPerPathChar = 8;
+inline constexpr size_t kSvgBytesPerDashChar = 4;
 
 // What matters of the properties that an element or a style rule sets.
 struct SvgStyle {
   std::vector<SvgReference> references{};
   bool translucent = false;  // Whether it sets an `opacity` below 1.
-  // What lunasvg copies for each element that has these values, and what it copies again for each
+  // What lunasvg takes for each element that has these values, and what it takes again for each
   // element within that one.
   size_t bytes = 0;
   size_t inherited_bytes = 0;
@@ -95,17 +99,15 @@ struct SvgSelector {
   std::vector<std::string_view> classes{};
 };
 
-// A rule of a style sheet. It may apply to each element that one of its selectors
-// matches.
+// A rule of a style sheet. It may apply to each element that one of its selectors matches.
 struct SvgStyleRule {
   std::vector<SvgSelector> selectors{};
   SvgStyle style{};
 };
 
 // Returns the rules of `css`, which has no comments: those up to the first that lunasvg cannot
-// read. Returns nothing for a style sheet that it cannot be given: with a pseudo
-// class that it never gets through, selectors too deep in one another, or too much to copy for each
-// selector.
+// read. Returns nothing for a style sheet that it cannot be given: with a pseudo class that it
+// never gets through, selectors too deep in one another, or too much to copy for each selector.
 std::optional<std::vector<SvgStyleRule>> ParseSvgStyleSheet(std::string_view css);
 
 }  // namespace mimikit

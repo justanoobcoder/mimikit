@@ -5,11 +5,13 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
+#include "image/decoder.hpp"
 #include "image/fail.hpp"
 #include "image/svg_styles.hpp"
 
@@ -89,6 +91,14 @@ constexpr size_t kMaxStyleReferences = size_t{1} << 20;
 // masks or clip paths is measured once on each way to it.
 constexpr size_t kMaxExpansionWork = size_t{1} << 24;
 
+// No more of what the attributes of a document take can come on top of kMaxSvgBytes: a file has no
+// more than this. Measure adds up to kMaxSvgElements times as much as both, and what is inherited
+// as often, which must fit.
+constexpr int64_t kMaxDocumentBytes =
+  int64_t{kMaxImageBytes} * (kSvgBytesPerValue + kSvgBytesPerPathChar);
+static_assert(kMaxDocumentBytes + (2 * int64_t{kMaxSvgBytes}) <
+              std::numeric_limits<int64_t>::max() / 2 / (kMaxSvgElements + 1));
+
 void AppendUtf8(std::string& out, uint32_t code) {
   if (code < 0x80) {
     if (code != 0) {
@@ -163,8 +173,8 @@ struct Node {
   bool translucent = false;          // By its attributes or a style rule.
   bool clips = false;                // Whether one of its references is a clip path.
   std::optional<bool> needs_mask{};  // Set the first time that it clips something.
-  // What lunasvg copies for it, what it copies again for each element within it, and what it copies
-  // for all of its expansion.
+  // What lunasvg takes for its values, what it takes again for each element within it, and what it
+  // takes for it and all that is in it or copied into it.
   int64_t own_bytes = 0;
   int64_t inherited_bytes = 0;
   int64_t bytes = 0;
@@ -519,7 +529,7 @@ class Document {
     rules_ = *std::move(rules);
     for (Node& node : nodes_) {
       node.translucent = node.declared.translucent;
-      size_t bytes = node.declared.bytes;
+      size_t bytes = 0;  // On top of what its attributes take.
       size_t inherited = node.declared.inherited_bytes;
       for (const SvgReference& reference : node.declared.references) {
         node.references.push_back(&reference);
@@ -544,8 +554,11 @@ class Document {
       }
       // The element has its own copy of what it hands on. No more than too many matter, which keeps
       // the products in Measure small.
-      node.own_bytes = static_cast<int64_t>(std::min(bytes + inherited, kMaxSvgBytes + 1));
+      const auto declared = static_cast<int64_t>(node.declared.bytes);
+      node.own_bytes =
+        declared + static_cast<int64_t>(std::min(bytes + inherited, kMaxSvgBytes + 1));
       node.inherited_bytes = static_cast<int64_t>(std::min(inherited, kMaxSvgBytes + 1));
+      max_bytes_ = std::min(max_bytes_ + declared, int64_t{kMaxSvgBytes} + kMaxDocumentBytes);
       // Once, as an element can have many references.
       node.clips = std::ranges::any_of(node.references, [](const SvgReference* to) {
         return to->kind == SvgReferenceKind::kClip;
@@ -615,7 +628,9 @@ class Document {
     // Rectangles, circles and ellipses have no more than 10.
     node.vertices = node.shapes == 0 ? 0 : std::max(node.own_vertices, 10);
     // Adds `times` copies of `next`, `below` elements further down, each built `next_builds` times.
-    const auto add = [&](size_t next, int times, int below, int next_builds) {
+    // Only what is `held`, in the node or as a copy in it, takes memory; what is referred to is
+    // only drawn again.
+    const auto add = [&](size_t next, int times, int below, int next_builds, bool held) {
       const Node& target = nodes_[next];
       if (target.visiting != 0 && IsDrawnOnce(target.tag)) {
         stopped_at_ = std::min(stopped_at_, target.visiting);
@@ -626,9 +641,15 @@ class Document {
       }
       height = std::max(height, below + nodes_[next].height);
       layers = std::max(layers, nodes_[next].layers);
-      count += int64_t{times} * nodes_[next].count;
-      bytes += int64_t{times} * (target.bytes + (node.inherited_bytes * target.count));
-      return count <= kMaxSvgElements && std::cmp_less_equal(bytes, kMaxSvgBytes);
+      const int64_t copied = int64_t{times} * target.count;
+      count += copied;
+      if (count > kMaxSvgElements) {
+        return false;
+      }
+      if (held) {
+        bytes += (int64_t{times} * target.bytes) + (node.inherited_bytes * copied);
+      }
+      return bytes <= max_bytes_;
     };
     const auto hold = [&node](const Node& next) {
       node.shapes = Saturate(int64_t{node.shapes} + next.shapes);
@@ -640,7 +661,7 @@ class Document {
       return std::ranges::subrange(first, last);
     };
     for (const size_t child : node.children) {
-      if (!add(child, 1, 1, builds)) {
+      if (!add(child, 1, 1, builds, true)) {
         return false;
       }
       grows = grows || nodes_[child].grows;
@@ -662,7 +683,7 @@ class Document {
         grows = grows || copies;
         const int last_builds = copies ? builds + 1 : 1;
         for (int next_builds = copies ? 2 : 1; next_builds <= last_builds; ++next_builds) {
-          if (!add(next, 1, 1, next_builds)) {
+          if (!add(next, 1, 1, next_builds, copies)) {
             return false;
           }
           if (use) {
@@ -682,12 +703,12 @@ class Document {
       }
       for (const auto& [id, next] : targets(reference->id)) {
         if (!SpendExpansion(1 + (id.size() / 64)) ||
-            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below, 1))) {
+            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below, 1, false))) {
           return false;
         }
       }
     }
-    if (std::cmp_greater(bytes, kMaxSvgBytes)) {
+    if (bytes > max_bytes_) {
       return false;
     }
     node.bytes = bytes;
@@ -757,6 +778,7 @@ class Document {
   size_t style_work_ = kMaxStyleWork;          // What is left of it.
   size_t style_references_ = 0;                // How many were added to elements.
   size_t expansion_work_ = kMaxExpansionWork;  // What is left of it.
+  int64_t max_bytes_ = kMaxSvgBytes;           // With what the attributes of the document take.
   int stopped_at_ = INT_MAX;                   // As Measure keeps it.
 };
 

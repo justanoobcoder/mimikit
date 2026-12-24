@@ -20,10 +20,11 @@ namespace mimikit {
 // followed.
 inline constexpr int kMaxSvgDepth = 256;
 inline constexpr int kMaxSvgElements = 250000;
-// How many bytes lunasvg may copy and keep for the elements: the values of their attributes and of
-// the declarations of the rules that may match them, with what each inherits, counted through
-// references as the elements are. It takes up to about 10 bytes of memory for one of a path.
-inline constexpr size_t kMaxSvgBytes = size_t{16} << 20;
+// How much memory lunasvg may take for values that the document holds only once: those of the
+// copies that <use> makes, and those that style rules and inheritance give to elements. What the
+// attributes of the document take comes on top, which the size of the file limits. See
+// kSvgBytesPerValue for how the memory is counted.
+inline constexpr size_t kMaxSvgBytes = size_t{128} << 20;
 // How many elements that lunasvg draws into a surface of their own may be inside one another, again
 // counted through references: those with an opacity below 1, a mask, or a clip path that needs one.
 // Each holds up to two surfaces of the size of the whole picture while what is in it is drawn, so 8

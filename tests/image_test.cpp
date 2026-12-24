@@ -909,11 +909,26 @@ TEST_CASE("what lunasvg copies for each element is limited") {
         std::format(R"(<g style="stroke:red;stroke-dasharray:{}">{}</g>)", dashes, rects),
         std::format(R"(<defs><g id="g">{}</g></defs><use href="#g" stroke-dasharray="{}"/>)", rects,
                     dashes),
-        std::format(R"(<g font-family="{}">{}</g>)", path, rects)}) {
+        std::format(R"(<g font-family="{}">{}</g>)", path, rects + rects)}) {
     CAPTURE(content.substr(0, 60));
     CHECK(Refused(Svg(content)));
   }
   CHECK(Drawn(Svg(R"(<g stroke="red" stroke-dasharray="1 1">)" + rects + "</g>")));
+}
+
+TEST_CASE("only what lunasvg copies counts, not what the document holds or draws again") {
+  // Path data of 17 MiB, and 60000 elements with a style rule of five declarations.
+  const std::string path = "M0 0h" + Repeat(17 << 19, "1 ");
+  CHECK_FALSE(Refused(Svg(std::format(R"(<defs><path d="{}"/></defs>)", path))));
+  CHECK_FALSE(Refused(
+    Svg("<style>rect{fill:red;stroke:red;opacity:1;color:red;display:inline}</style><defs>" +
+        Repeat(60000, "<rect/>") + "</defs>")));
+
+  // A clip path is drawn for each element that it clips, but not copied.
+  const std::string clip = std::format(
+    R"(<clipPath id="c"><rect width="4" height="2" class="{}"/></clipPath>)", Repeat(100000, "x"));
+  CHECK_FALSE(
+    Refused(Svg(clip + Repeat(300, R"~(<rect width="1" height="1" clip-path="url(#c)"/>)~"))));
 }
 
 TEST_CASE("chains of gradients that shapes are painted with are limited") {

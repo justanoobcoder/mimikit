@@ -153,12 +153,13 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A changed file is not noticed.** Make a new `ImageSource`.
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
-- **Some valid SVGs may be refused by the safety check.** It takes a style rule for every element that the last part of
-  its selector may match, so it can count more layers and references than are drawn. A `*` rule with `clip-path` or
-  `mask` makes every element a layer where the clip path or mask needs one, so only a few groups may nest then. A style
-  sheet with `:first-of-type` or `:last-of-type` is refused too, as lunasvg never gets through them. So is a mask, clip path,
-  marker or gradient with an empty `id`, which lunasvg would apply to every element. And the values of attributes and
-  style declarations may add up to 16 MiB, those of copies included, which a very large drawing such as a map can pass.
+- **Some valid SVGs may be refused by the safety check:**
+  - It takes a style rule for every element that the last part of its selector may match, so it can count more layers
+    and references than are drawn. A `*` rule with `clip-path` or `mask` makes every element a layer where the clip path
+    or mask needs one, so only a few groups may nest then.
+  - A style sheet with `:first-of-type` or `:last-of-type`, as lunasvg never gets through them.
+  - A mask, clip path, marker or gradient with an empty `id`, which lunasvg would apply to every element.
+  - Copies by `<use>`, style rules and inherited values that would take more than 128 MiB.
 - **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
   is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
   does not count.

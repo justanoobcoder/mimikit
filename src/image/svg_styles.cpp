@@ -354,10 +354,11 @@ bool IsSvgTranslucent(std::string_view value) {
 }
 
 void AddSvgValueBytes(std::string_view name, std::string_view value, SvgStyle& style) {
-  style.bytes += value.size() + kSvgBytesPerValue;
+  const size_t per_char = name == "d" || name == "points" ? kSvgBytesPerPathChar : 1;
+  style.bytes += (value.size() * per_char) + kSvgBytesPerValue;
   if (name == "fill" || name == "stroke" || name == "stroke-dasharray" || name == "font-family" ||
       name == "marker-start" || name == "marker-mid" || name == "marker-end") {
-    style.inherited_bytes += value.size();
+    style.inherited_bytes += value.size() * (name == "stroke-dasharray" ? kSvgBytesPerDashChar : 1);
   }
 }
 

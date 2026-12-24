@@ -76,6 +76,7 @@ instead of that of a `ui::ContextMenu` around the text.
 | | |
 |---|---|
 | `Column`, `Row` | Children below or beside each other, with `gap`, `padding`, `align` and `justify` |
+| `Stack` | Children on top of each other, the last one uppermost, such as a button in the corner of a picture |
 | `Grow(child)` | Takes the space that its siblings leave |
 | `Box` | One child with a background, a border, round corners, padding or a fixed size |
 | `Separator`, `VerticalSeparator` | A line across a `Column`, one down a `Row` |

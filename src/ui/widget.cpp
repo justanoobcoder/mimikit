@@ -158,6 +158,19 @@ Widget* Widget::HitTest(Point point) {
   return !transparent() && Contains(bounds_, point) ? this : nullptr;
 }
 
+std::vector<Widget*> Widget::PlacedChildren() const {
+  std::vector<Widget*> list;
+  list.reserve(children_.size());
+  for (const std::unique_ptr<Widget>& child : children_) {
+    if (child->transparent()) {
+      list.append_range(child->PlacedChildren());
+    } else {
+      list.push_back(child.get());
+    }
+  }
+  return list;
+}
+
 void Widget::RequestLayout() {
   // Above a widget that is already waiting for a layout, all are waiting.
   for (Widget* widget = this;

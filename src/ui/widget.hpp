@@ -131,10 +131,11 @@ class Widget {
   // anything below it is where the painter draws.
   virtual void Paint(Painter& painter);
 
-  // Whether a Column or Row places the children of this widget as its own, as for If and For.
+  // Whether a Column, Row or Stack places the children of this widget as its own, as for If and
+  // For.
   virtual bool transparent() const { return false; }
-  // For such a Column or Row, after it arranged those children: gives the transparent widgets in
-  // this subtree bounds around what they hold. Does nothing for other widgets.
+  // For such a Column, Row or Stack, after it arranged those children: gives the transparent
+  // widgets in this subtree bounds around what they hold. Does nothing for other widgets.
   void Enclose();
 
   // Scrolling. A widget may show its children moved, without arranging them again; their bounds()
@@ -167,6 +168,9 @@ class Widget {
   // their parent; a parent that clips them overrides this. Children whose extent does not contain
   // the point are not asked.
   virtual Widget* HitTest(Point point);
+  // Whether this widget only places its children and shows nothing itself, so that where none of
+  // them is, a Stack hands the pointer to what lies below.
+  virtual bool only_places() const { return false; }
 
   // Tooltips, which the Root shows.
 
@@ -325,6 +329,9 @@ class Widget {
  protected:
   explicit Widget(Role role);
 
+  // Returns the children that a Column, Row or Stack places: its own, and those of transparent ones
+  // in place of these.
+  std::vector<Widget*> PlacedChildren() const;
   // Paints `child`, one of the children, unless neither it nor anything below it is where the
   // painter draws.
   static void PaintChild(Painter& painter, Widget& child);

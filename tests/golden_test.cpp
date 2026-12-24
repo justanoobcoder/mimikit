@@ -360,6 +360,35 @@ TEST_CASE("cards match the golden images") {
   }
 }
 
+// Dots that lie over each other in the middle of a card, and a mark in its corner.
+TEST_CASE("stacks match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const auto dot = [](Color color, float left) {
+    return Box(
+      {.padding = {.left = left}},
+      Box({.fill = color, .border = ThemeColor::kText, .radius = 10, .width = 20, .height = 20},
+          Column({})));
+  };
+  TestWindow window(Box(
+    {.padding = Insets::All(8)},
+    Stack(
+      {},
+      Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10}, Text("Nền")),
+      Column({.align = Align::kCenter, .justify = Justify::kCenter},
+             Stack({.horizontal = Align::kStart}, dot({.red = 0.9F, .green = 0.3F}, 0),
+                   dot({.green = 0.7F, .blue = 0.4F}, 12), dot({.blue = 0.9F}, 24))),
+      Row({.align = Align::kEnd, .justify = Justify::kEnd}, Text("Góc")))));
+  for (const auto& [suffix, scale] : {std::pair{"1.00", 1.0F}, std::pair{"1.25", 1.25F}}) {
+    Frame frame = window.Paint(kSize.width, kSize.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                        static_cast<uint32_t>(std::lround(kSize.height * scale))};
+    CheckGolden(renderer.Draw(frame), std::string("stack-") + suffix);
+  }
+}
+
 // A row dragged out of a card, over its edge and what is below it, with its shadow. The other row
 // has made room, and the line between the two places stays.
 TEST_CASE("a dragged row matches the golden images") {

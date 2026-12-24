@@ -542,6 +542,13 @@ struct FlexOptions {
   Justify justify = Justify::kStart;
 };
 
+struct StackOptions {
+  // Where the children go that are smaller than the Stack, from the left to the right and from the
+  // top to the bottom. Stretched ones are as large as the Stack.
+  Align horizontal = Align::kStretch;
+  Align vertical = Align::kStretch;
+};
+
 struct ScrollOptions {
   // When the indicator is shown. While it is not, its strip belongs to the content, and all other
   // ways to scroll still work.
@@ -567,6 +574,7 @@ namespace detail {
 
 Element MakeColumn(FlexOptions options, std::vector<Element> children);
 Element MakeRow(FlexOptions options, std::vector<Element> children);
+Element MakeStack(StackOptions options, std::vector<Element> children);
 
 template <typename... Children>
 std::vector<Element> Collect(Children&&... children) {
@@ -796,8 +804,9 @@ auto ListOf(const Items& items) {
 // true, and destroyed, with its state, when it becomes false. `condition` is a bool, or a signal,
 // computed or function that the widget follows. What `builder` reads is not followed.
 //
-// A Column or Row places the content as its own child, so a hidden If leaves no gap, and Grow works
-// on the content; Grow on the If itself does nothing there. Elsewhere it is a Column without a gap.
+// A Column, Row or Stack places the content as its own child, so a hidden If leaves no gap, and
+// Grow works on the content; Grow on the If itself does nothing there. Elsewhere it is a Column
+// without a gap.
 //
 //   ui::If([name] { return name.get().empty(); }, [] { return ui::Text("Type a name"); })
 Element If(Prop<bool> condition, std::function<Element()> builder);
@@ -812,7 +821,7 @@ Element If(Prop<bool> condition, std::function<Element()> builder);
 // the signal of every row is set whenever the list is read.) Of items with the same key only the
 // first has a row. What `key` and `builder` read is not followed.
 //
-// Like those of an If, the rows are placed by the Column or Row around the For.
+// Like those of an If, the rows are placed by the Column, Row or Stack around the For.
 //
 //   ui::For(files, [](const File& file) { return file.path; },
 //           [](ui::Signal<File> file) {
@@ -1034,6 +1043,22 @@ Element Column(FlexOptions options, Children... children) {
 template <std::same_as<Element>... Children>
 Element Row(FlexOptions options, Children... children) {
   return detail::MakeRow(options, detail::Collect(std::move(children)...));
+}
+
+// Places its children on top of each other, the last one uppermost, and is as large as the largest
+// one. For a child in another place than the others, put it into a Box with a padding, or a Column
+// or a Row that aligns it. Grow does nothing on a child.
+//
+// The pointer gets to the uppermost child that has something at its place. Where a child is only a
+// Column, a Row, a Stack or a Box without a `fill`, that is what is in it, and the rest lets the
+// pointer through to what lies below. All else takes the pointer everywhere, such as a Text or a
+// Scroll. Tab goes through the children in their order.
+//
+//   ui::Stack({.horizontal = ui::Align::kEnd, .vertical = ui::Align::kStart},
+//             ui::Image(photo), ui::Button({.label = "Remove"}))
+template <std::same_as<Element>... Children>
+Element Stack(StackOptions options, Children... children) {
+  return detail::MakeStack(options, detail::Collect(std::move(children)...));
 }
 
 // Lets `element` take the space that its siblings in a Column or a Row leave. Several growing

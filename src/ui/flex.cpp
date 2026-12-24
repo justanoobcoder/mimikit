@@ -33,6 +33,8 @@ class Flex : public Widget {
     }
   }
 
+  bool only_places() const override { return true; }
+
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     const Solution solution = Solve(constraints.max, context);
@@ -42,7 +44,7 @@ class Flex : public Widget {
 
   // A Row needs its children side by side, a Column as much as the widest of them.
   float OnMinWidth(LayoutContext& context) override {
-    const std::vector<Widget*> list = LayoutChildren();
+    const std::vector<Widget*> list = PlacedChildren();
     float width = 0;
     for (Widget* child : list) {
       const float needed = child->MinWidth(context);
@@ -105,25 +107,6 @@ class Flex : public Widget {
   Size MakeSize(float main, float cross) const {
     return axis_ == Axis::kHorizontal ? Size{.width = main, .height = cross}
                                       : Size{.width = cross, .height = main};
-  }
-
-  // Adds what a Column or Row places for the children of `widget`.
-  static void CollectPlaced(const Widget& widget, std::vector<Widget*>& list) {
-    for (const std::unique_ptr<Widget>& child : widget.children()) {
-      if (child->transparent()) {
-        CollectPlaced(*child, list);
-      } else {
-        list.push_back(child.get());
-      }
-    }
-  }
-
-  // The widgets that this one places. Everything that lays out gets them from here.
-  std::vector<Widget*> LayoutChildren() const {
-    std::vector<Widget*> list;
-    list.reserve(children().size());
-    CollectPlaced(*this, list);
-    return list;
   }
 
   // Takes from the children that do not grow what they are too wide for `room`, each in proportion
@@ -194,7 +177,7 @@ class Flex : public Widget {
 
   // Sizes the children for a widget of at most `max`.
   Solution Solve(Size max, LayoutContext& context) const {
-    Solution solution{.children = LayoutChildren()};
+    Solution solution{.children = PlacedChildren()};
     const std::vector<Widget*>& list = solution.children;
     solution.sizes.resize(list.size());
     const float padding = 2 * options_.padding;
@@ -264,7 +247,7 @@ class Flex : public Widget {
   const FlexOptions options_;
 };
 
-// A widget that a Column or Row sees through. Anywhere else it is a Column without a gap.
+// A widget that a Column, Row or Stack sees through. Anywhere else it is a Column without a gap.
 class Transparent : public Flex {
  public:
   Transparent() : Flex(Axis::kVertical, {}, {}) {}

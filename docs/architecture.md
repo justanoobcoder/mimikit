@@ -121,7 +121,9 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 
 - A `Column` or `Row` measures the children that do not grow, then shares what is left among those in `Grow`.
 - A `Row` that is too narrow shrinks its children towards their `MinWidth`, each by its share of what they can give up.
-- `If`, `For` and `Dialog` are *transparent*: the `Column` or `Row` around them sees through them.
+- `If`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.
+- A `Stack` hands the pointer to a child further down where the upper ones hold only what `Widget::only_places`, such as
+  the empty room of a `Column`.
 
 `For`, `ListView` and `Reorderable` match old and new items by key, so rows move instead of being built again.
 

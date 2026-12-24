@@ -34,6 +34,8 @@ class BoxWidget : public Widget {
     }
   }
 
+  bool only_places() const override { return !fill_; }
+
   void Paint(Painter& painter) override {
     if (fill_ || border_) {
       const Theme& theme = painter.theme();

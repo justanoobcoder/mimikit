@@ -11,6 +11,7 @@
 ### Added
 
 - `AppOptions::text` and `AppOptions::sidebar` choose the colors of the text and of `ThemeColor::kSidebar`
+- `Stack` places its children on top of each other
 - `SidePanel` docks a panel at any side of the content, or slides it in over that while the pointer is at the edge
 - `SliderOptions::marks` shows a dot on the track at each step
 - `ShortcutFieldOptions::accept` refuses a shortcut, such as one that is taken

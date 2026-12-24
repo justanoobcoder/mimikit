@@ -158,7 +158,7 @@ To script this in the private compositor, run fcitx5 under `dbus-run-session` wi
 ## CI
 
 `.github/workflows/ci.yml` runs in the dev shell on every push to `main` and every pull request, unless only Markdown
-changed:
+other than `docs/usage.md` changed:
 
 | Job | Runs |
 |---|---|

@@ -1,15 +1,18 @@
 name: CI
 
-# Markdown never reaches the build or the tests, so changes to it alone skip CI.
+# Markdown never reaches the build or the tests, so changes to it alone skip CI. Only usage.md is part
+# of the API reference.
 on:
   push:
     branches: [main]
-    paths-ignore: &ignored
-      - "**.md"
-      - .gitignore
-      - .github/workflows/release.yml
+    paths: &checked
+      - "**"
+      - "!**.md"
+      - "!.gitignore"
+      - "!.github/workflows/release.yml"
+      - docs/usage.md
   pull_request:
-    paths-ignore: *ignored
+    paths: *checked
   workflow_dispatch:
   # A release runs all of this first, if the commit has not passed it yet.
   workflow_call:

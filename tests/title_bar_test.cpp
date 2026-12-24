@@ -88,14 +88,15 @@ TEST_CASE("the content lies below a title bar, and fills the window without one"
   Paint(window);
   CHECK(probe->bounds() == Rect{0, 0, kWidth, kHeight});
 
+  // The Paint that follows is not asked for.
   window.root.set_frame(Framed());
-  CHECK(window.host.invalidations == 1);
+  CHECK(window.host.invalidations == 0);
   Paint(window);
   CHECK(probe->bounds() == Rect{0, kBar, kWidth, kHeight - kBar});
   CHECK(window.root.window_size() == Size{kWidth, kHeight});
 
   window.root.set_frame({.fullscreen = true});
-  CHECK(window.host.invalidations == 2);
+  CHECK(window.host.invalidations == 0);
   Paint(window);
   CHECK(probe->bounds() == Rect{0, 0, kWidth, kHeight});
 }
@@ -105,14 +106,10 @@ TEST_CASE("only what changes what a title bar shows asks for a frame") {
   Paint(window);
   window.root.set_title("one");
   window.root.set_title_bar_labels({.close = "Đóng"});
-  window.root.set_frame({.active = true, .maximized = true});
   CHECK(window.host.invalidations == 0);
 
   Show(window);
   const int before = window.host.invalidations;
-  WindowFrameState frame = Framed();
-  frame.has_menu = false;
-  window.root.set_frame(frame);
   window.root.set_title("Title");
   CHECK(window.host.invalidations == before);
 
@@ -124,14 +121,21 @@ TEST_CASE("only what changes what a title bar shows asks for a frame") {
 
   window.root.set_title("two");
   CHECK(window.host.invalidations == before + 1);
-  Paint(window);
+}
+
+TEST_CASE("a new state of the window asks for no frame, as a paint follows") {
+  TestWindow window(Text("content"));
+  Show(window);
+  const int before = window.host.invalidations;
+  WindowFrameState frame = Framed();
   frame.active = false;
-  window.root.set_frame(frame);
-  CHECK(window.host.invalidations == before + 2);
-  Paint(window);
   frame.can_minimize = false;
   window.root.set_frame(frame);
-  CHECK(window.host.invalidations == before + 3);
+  window.root.set_title("two");
+  CHECK(window.host.invalidations == before);
+  Paint(window);
+  window.root.set_title("three");
+  CHECK(window.host.invalidations == before + 1);
 }
 
 TEST_CASE("the title is in the middle, moves aside for the buttons and is cut") {

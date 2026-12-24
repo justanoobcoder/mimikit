@@ -21,9 +21,9 @@ namespace mimikit {
 
 // What a window asks of its owner. All run on the UI thread.
 struct WindowCallbacks {
-  // Fills in the background and content of a frame for a window of the given logical size. The
-  // frame's pixel size and scale are already set.
-  std::function<void(Size, Frame&)> paint;
+  // Fills in the background and content of a frame for a window with these metrics. The frame's
+  // pixel size and scale are already set.
+  std::function<void(const WindowMetrics&, Frame&)> paint;
 
   std::function<void()> on_close_requested;
 

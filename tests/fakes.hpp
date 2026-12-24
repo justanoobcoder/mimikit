@@ -219,6 +219,7 @@ struct DrawLog {
   std::vector<Color> backgrounds;
   std::vector<Color> fills;  // Of the first rectangle of each frame that starts with one.
   std::vector<std::thread::id> threads;
+  std::vector<size_t> glyphs;  // How many each frame has.
   bool fail = false;
   std::vector<Error> warnings;  // Of the next frame. Set before it is submitted.
   EventLog events;
@@ -239,6 +240,13 @@ class FakeTarget final : public RenderTarget {
     }
     log_->sizes.push_back(frame.pixel_size);
     log_->backgrounds.push_back(frame.background);
+    size_t glyphs = 0;
+    for (const auto& item : frame.items) {
+      if (const auto* run = std::get_if<GlyphRun>(&item)) {
+        glyphs += run->glyphs.size();
+      }
+    }
+    log_->glyphs.push_back(glyphs);
     if (!frame.items.empty()) {
       if (const auto* rect = std::get_if<RoundedRect>(&frame.items.front())) {
         log_->fills.push_back(rect->fill);

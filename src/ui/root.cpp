@@ -661,6 +661,7 @@ void Root::set_theme(const Theme& theme) {
 }
 
 void Root::set_frame(const WindowFrameState& frame) {
+  invalid_ = true;  // Until the Paint that follows, so that nothing here asks for one.
   frame_ = frame;
   if (frame.title_bar == (bar_ != nullptr)) {
     UpdateTitleBar();
@@ -674,7 +675,6 @@ void Root::set_frame(const WindowFrameState& frame) {
     UpdateTitleBar();
     bar_->set_root(this);
   }
-  Invalidate();
 }
 
 void Root::set_title(std::string title) {

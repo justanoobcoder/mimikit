@@ -40,7 +40,7 @@ struct Fixture {
   explicit Fixture(Broken broken = Broken::kNothing,
                    Prop<ColorScheme> scheme = ColorScheme::kSystem,
                    Prop<std::optional<Color>> accent = {},
-                   Prop<std::optional<Color>> background = {}) {
+                   Prop<std::optional<Color>> background = {}, TitleBarLabels title_bar = {}) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken](std::vector<Error>& late) -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -67,7 +67,8 @@ struct Fixture {
                    },
                  .color_scheme = std::move(scheme),
                  .accent = std::move(accent),
-                 .background = std::move(background)});
+                 .background = std::move(background),
+                 .title_bar = std::move(title_bar)});
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
@@ -1300,6 +1301,216 @@ TEST_CASE("the menu of a text field pastes into its window, with the labels of t
   CHECK(std::ranges::count(events, "paste") == 1);
   window.OnPaste("pasted");
   CHECK(value.Peek() == "pasted");
+}
+
+constexpr float kBar = style::kTitleBarHeight;
+// The middles of the buttons of the title bar of a window that is 300 wide.
+constexpr Point kCloseButton{.x = 282, .y = 18};
+constexpr Point kMaximizeButton{.x = 250, .y = 18};
+constexpr Point kMinimizeButton{.x = 218, .y = 18};
+
+// Of a window of 300 by 200 that the window system leaves to the app to frame, or not.
+WindowMetrics Metrics(bool title_bar, bool active = true) {
+  WindowMetrics metrics{.size = {.width = 300, .height = 200},
+                        .pixel_size = {.width = 300, .height = 200}};
+  if (title_bar) {
+    metrics.frame = {.title_bar = true,
+                     .active = active,
+                     .resizable = {.top = true, .bottom = true, .left = true, .right = true}};
+  }
+  return metrics;
+}
+
+// Runs what waits and reports the frames as shown, until the window is idle.
+void Settle(const Fixture& f, size_t window) {
+  for (int i = 0; i < 2; ++i) {
+    CHECK(f.app->Run() == EXIT_SUCCESS);
+    Finish(*f.render_thread);
+    f.platform->delegate(window).OnFrameDone();
+  }
+}
+
+void Configure(const Fixture& f, size_t window, const WindowMetrics& metrics) {
+  f.platform->delegate(window).OnConfigure(metrics);
+  Settle(f, window);
+}
+
+void Press(WindowDelegate& window, Point at, PointerButton button = PointerButton::kPrimary) {
+  window.OnPointer({.position = at});
+  window.OnPointer({.action = PointerAction::kPress, .position = at, .button = button});
+}
+
+void Click(WindowDelegate& window, Point at) {
+  Press(window, at);
+  window.OnPointer(
+    {.action = PointerAction::kRelease, .position = at, .button = PointerButton::kPrimary});
+}
+
+TEST_CASE("a window tells the height of its title bar, which a popup has none of") {
+  Fixture f;
+  f.Open([] { return Select({.items = std::vector<std::string>{"a", "b"}}); });
+  CHECK(f.platform->windows()[0].title_bar_height == kBar);
+  Configure(f, 0, Metrics(true));
+  f.platform->delegate(0).OnKey({.key = Key::kTab});
+  f.platform->delegate(0).OnKey({.key = Key::kEnter});
+  REQUIRE(f.platform->windows().size() == 2);
+  CHECK(f.platform->windows()[1].title_bar_height == 0);
+}
+
+TEST_CASE("a title bar comes and goes with what the window system says") {
+  Fixture f;
+  Probed content;
+  Probe* const probe = content.probe;
+  const Signal<bool> open(false);
+  Probed inside(100, 500);
+  Probe* const dialog = inside.probe;
+  std::optional<Element> element(std::move(inside.element));
+  f.Open([&] {
+    return Column({.align = Align::kStretch}, Grow(std::move(content.element)),
+                  Dialog({.open = open, .padding = 0}, [&element] { return std::move(*element); }));
+  });
+  Configure(f, 0, Metrics(false));
+  CHECK(probe->bounds().y == 0);
+
+  Configure(f, 0, Metrics(true));
+  CHECK(probe->bounds().y == kBar);
+  CHECK(probe->bounds().height == 200 - kBar);
+  f.app->Post([open] { open.set(true); });
+  Settle(f, 0);
+  CHECK(dialog->bounds().y == kBar + style::kDialogMargin);
+
+  // While the pointer is on a button.
+  f.platform->delegate(0).OnPointer({.position = kCloseButton});
+  Settle(f, 0);
+  Configure(f, 0, Metrics(false));
+  CHECK(probe->bounds().y == 0);
+  CHECK(dialog->bounds().y == style::kDialogMargin);
+  Click(f.platform->delegate(0), kCloseButton);
+  Settle(f, 0);
+  CHECK(f.platform->quits == 0);
+
+  Configure(f, 0, Metrics(true));
+  CHECK(probe->bounds().y == kBar);
+  CHECK(dialog->bounds().y == kBar + style::kDialogMargin);
+  // A button of the bar works while a dialog is open.
+  Click(f.platform->delegate(0), kCloseButton);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.platform->quits == 1);
+}
+
+TEST_CASE("the close button of a title bar closes the window as a close request does") {
+  Fixture f;
+  f.Open();
+  f.Open();
+  Configure(f, 0, Metrics(true));
+  f.log.events.Take();
+  Click(f.platform->delegate(0), kCloseButton);
+  // The window is not destroyed inside its own callback.
+  CHECK(f.log.events.Take().empty());
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  Finish(*f.render_thread);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  const std::vector<std::string> events = f.log.events.Take();
+  CHECK(std::ranges::count(events, "window") == 1);
+  CHECK(f.platform->quits == 0);
+}
+
+TEST_CASE("the title bar moves, resizes, minimizes and maximizes the window and opens its menu") {
+  Fixture f;
+  f.Open([] { return Column({}); });
+  Configure(f, 0, Metrics(true));
+  WindowDelegate& window = f.platform->delegate(0);
+  const auto asked = [&f] {
+    std::vector<std::string> events = f.log.events.Take();
+    std::erase_if(events, [](const std::string& event) {
+      return event == "target";  // Of Finish.
+    });
+    return events;
+  };
+  static_cast<void>(asked());
+  Click(window, kMinimizeButton);
+  CHECK(asked() == std::vector<std::string>{"minimize"});
+  Click(window, kMaximizeButton);
+  CHECK(asked() == std::vector<std::string>{"toggle maximized"});
+  Press(window, {.x = 100, .y = 18});
+  window.OnPointer({.position = {.x = 140, .y = 18}});
+  CHECK(asked() == std::vector<std::string>{"move"});
+  Press(window, {.x = 2, .y = 100});
+  CHECK(asked() == std::vector<std::string>{"resize"});
+  Press(window, {.x = 100, .y = 18}, PointerButton::kSecondary);
+  CHECK(asked() == std::vector<std::string>{"menu"});
+}
+
+TEST_CASE("the buttons of a title bar have the names that the app gives them") {
+  Fixture f(Broken::kNothing, ColorScheme::kSystem, {}, {},
+            {.minimize = "Thu nhỏ", .maximize = "Phóng to", .close = "Đóng"});
+  f.Open([] { return Column({}); });
+  Configure(f, 0, Metrics(true));
+  AccessibleSource& source = *static_cast<FakePlatformWindow&>(*f.platform->window(0)).accessible;
+  std::vector<std::string> names;
+  for (const AccessibleNode& node : source.GetAccessibleTree().nodes) {
+    if (node.role == Role::kButton) {
+      names.push_back(node.name);
+    }
+  }
+  CHECK(names == std::vector<std::string>{"Thu nhỏ", "Phóng to", "Đóng"});
+}
+
+TEST_CASE("a title bar shows the title of its window, and a new one takes one frame") {
+  Fixture f;
+  const Signal<std::string> name{std::string("ab")};
+  f.app->OpenWindow({.title = name}, [] { return Column({}); });
+  Configure(f, 0, Metrics(true));
+  REQUIRE_FALSE(f.log.glyphs.empty());
+  CHECK(f.log.glyphs.back() == 2);
+  const size_t frames = f.Frames();
+  f.log.events.Take();
+  name.set("abcd");
+  Settle(f, 0);
+  CHECK(f.Frames() == frames + 1);
+  CHECK(f.log.glyphs.back() == 4);
+  CHECK(std::ranges::count(f.log.events.Take(), "title abcd") == 1);
+
+  f.app->OpenWindow({.title = "abc"}, [] { return Column({}); });
+  Configure(f, 1, Metrics(true));
+  CHECK(f.log.glyphs.back() == 3);
+}
+
+TEST_CASE("a window with a title bar that gets or loses the focus draws one frame") {
+  Fixture f;
+  f.Open();
+  Configure(f, 0, Metrics(true, false));
+  for (const bool active : {true, false}) {
+    const size_t frames = f.Frames();
+    Configure(f, 0, Metrics(true, active));
+    CHECK(f.Frames() == frames + 1);
+  }
+  // Also as the bar comes and goes.
+  for (const bool title_bar : {false, true}) {
+    const size_t frames = f.Frames();
+    Configure(f, 0, Metrics(title_bar));
+    CHECK(f.Frames() == frames + 1);
+  }
+}
+
+TEST_CASE("a click on the title bar closes a popup and does nothing else") {
+  Fixture f;
+  f.Open([] { return Select({.items = std::vector<std::string>{"a", "b"}}); });
+  Configure(f, 0, Metrics(true));
+  WindowDelegate& window = f.platform->delegate(0);
+  window.OnKey({.key = Key::kTab});
+  window.OnKey({.key = Key::kEnter});
+  REQUIRE(f.platform->popups.size() == 1);
+  f.Show(1);
+  f.log.events.Take();
+  Click(window, kCloseButton);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  Finish(*f.render_thread);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  const std::vector<std::string> events = f.log.events.Take();
+  CHECK(std::ranges::count(events, "popup") == 1);
+  CHECK(std::ranges::count(events, "window") == 0);
+  CHECK(f.platform->quits == 0);
 }
 
 }  // namespace

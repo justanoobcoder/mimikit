@@ -14,6 +14,8 @@
   `AppOptions::renderer` or the environment variable `MIMIKIT_RENDERER` (`vulkan` or `opengl`) chooses one. Building
   mimikit now needs `egl`, `glesv2` and `wayland-egl`
 - `ListView` highlights the row under the pointer, if the user can select it
+- mimikit draws a title bar where the compositor does not, such as on GNOME, and `AppOptions::title_bar` names its
+  buttons
 
 ### Fixed
 

@@ -171,7 +171,7 @@ void Window::DrawIfNeeded() {
   dirty_ = false;
   frame_in_flight_ = true;
   Frame frame{.pixel_size = metrics_.pixel_size, .scale = metrics_.scale};
-  callbacks_.paint(metrics_.size, frame);
+  callbacks_.paint(metrics_, frame);
   render_thread_.Submit(target_, std::move(frame), platform_window_->PrepareCommit());
 }
 

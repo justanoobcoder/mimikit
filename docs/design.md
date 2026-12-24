@@ -33,6 +33,7 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Accessible tree | The whole tree is read after a change and compared with the last one | Widgets report no changes, any platform can use it, and it costs nothing while nobody reads it |
 | Dialogs, tooltips | Drawn in the window | The same on every platform, and a tooltip does not take the place of a popup |
 | Light and dark | Colors are picked while painting | A new theme only repaints |
+| Title bar | The compositor's where it draws one, else mimikit's own | Windows then look like the others there; GNOME draws none |
 
 ## Layers
 

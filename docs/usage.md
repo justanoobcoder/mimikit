@@ -440,6 +440,9 @@ ui::Button({.label = "Delete", .on_click = Delete, .kind = ui::ButtonKind::kFlat
 `OpenWindow` works before `Run` and from handlers. `Run` returns when the last window has closed, or after `Quit`. Open
 a window before `Run`, or it returns at once. `WindowOptions::min_size` keeps a window from getting too small.
 
+Where the compositor draws no title bar, such as on GNOME, mimikit draws one. `AppOptions::title_bar` translates the
+names of its buttons.
+
 `WindowOptions::title` is a `Prop`, so it can change while the window is open:
 
 ```cpp

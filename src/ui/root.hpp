@@ -75,7 +75,8 @@ class Root final : public AccessibleSource {
   void set_shortcuts(std::vector<WindowShortcut> shortcuts) { shortcuts_ = std::move(shortcuts); }
   // What the window system says of the window. With `title_bar`, the Root draws one over the top
   // of the window, puts the content and the layers below it, and resizes the window by its edges.
-  // There is none until told otherwise.
+  // There is none until told otherwise. Belongs to the size of a Paint, which must follow: it asks
+  // for no frame.
   void set_frame(const WindowFrameState& frame);
   // What the title bar shows, and what its buttons are called.
   void set_title(std::string title);

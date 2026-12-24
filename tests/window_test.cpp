@@ -34,7 +34,7 @@ struct Fixture {
           }) {
     auto created = Window::Create(platform, render_thread, {},
                                   {.paint =
-                                     [this](Size, Frame&) {
+                                     [this](const WindowMetrics&, Frame&) {
                                        ++paints;
                                        if (animate) {
                                          window->Invalidate();

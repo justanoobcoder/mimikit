@@ -90,14 +90,14 @@ int Run(int argc, char** argv, const Demo& demo) {
      .title = "mimikit " + demo.name,
      .size = {.width = 640, .height = 400}},
     {.paint =
-       [&](mimikit::Size size, mimikit::Frame& frame) {
+       [&](const mimikit::WindowMetrics& metrics, mimikit::Frame& frame) {
          ++frames;
          const std::chrono::duration<float> elapsed = Clock::now() - start;
          if (frames == 2) {
            // Painted once the window system reported that the first frame was shown.
            std::cout << "first frame shown after " << elapsed.count() * 1000 << " ms\n";
          }
-         demo.paint(size, options.animate ? elapsed.count() : 0, frame);
+         demo.paint(metrics.size, options.animate ? elapsed.count() : 0, frame);
          // The first frame is always followed by one more, for the measurement above.
          if (options.animate || frames == 1) {
            window->Invalidate();

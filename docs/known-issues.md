@@ -10,7 +10,7 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Touch, pen |
-| Desktop | A title bar of its own, drag and drop, a clipboard for more than text, icon themes |
+| Desktop | Drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
@@ -18,7 +18,11 @@ In no order.
 
 ## Windows and desktop
 
-- **No title bar on GNOME**, as mimikit only asks the compositor to draw one.
+- **A title bar that mimikit draws has no shadow**, and the window has no round corners.
+- **The buttons of that title bar are always at the right**, whatever order and side the settings of the desktop say.
+- **An app cannot put widgets into that title bar.**
+- **A window with that title bar takes 5 pixels at its edges for resizing**, also from a scrollbar.
+- **The buttons of that title bar cannot be reached with Tab**, as the shortcuts of the desktop do the same.
 - **Blurry on compositors without fractional-scale-v1 and viewporter**: the scale is then 1.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it. A paste is cut at 1 MiB.
 - **Destroying the `App` waits for running jobs** while its windows stay on screen, frozen. A long job needs a flag that

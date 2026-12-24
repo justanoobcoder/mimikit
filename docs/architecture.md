@@ -202,8 +202,9 @@ A row that is dragged in a `Reorderable` keeps its place in the layout; only wha
 
 ### The title bar
 
-Where `WindowFrameState::title_bar` says so, the `Root` draws the bar itself (`src/ui/title_bar.hpp`). It is a widget tree
-of its own, neither content nor a layer:
+Where `WindowFrameState::title_bar` says so, the `Root` draws the bar itself (`src/ui/title_bar.hpp`). `AppCore` tells it
+the state right before each `Paint`, so that bar and size always match, and `set_frame` therefore asks for no frame. The
+bar is a widget tree of its own, neither content nor a layer:
 
 - The content and every layer are arranged below it, so their top is not 0. `Root::window_size` is still the whole window.
 - It takes input also while a dialog is open, and never the focus. Tab does not reach it.

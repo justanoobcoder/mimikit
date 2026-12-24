@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "mimikit/signal.hpp"
+#include "ui/style.hpp"
 
 namespace mimikit {
 
@@ -70,11 +71,13 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                   .height = std::max(options.size.height, options.min_size.height)};
   auto host = std::make_unique<WindowHost>(*this, id);
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
+  const std::string title = Untracked([&options] { return options.title.get(); });
   auto window = Window::Create(*platform_, *render_thread_,
                                {.app_id = options_.id,
-                                .title = Untracked([&options] { return options.title.get(); }),
+                                .title = title,
                                 .size = size,
-                                .min_size = options.min_size},
+                                .min_size = options.min_size,
+                                .title_bar_height = style::kTitleBarHeight},
                                CallbacksFor(id));
   if (!window) {
     Report(window.error());
@@ -83,12 +86,18 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   root->set_theme(theme_.Peek());
   root->set_reduced_motion(reduced_motion_.Peek());
   root->set_text_menu(options_.text_menu);
+  root->set_title(title);
+  root->set_title_bar_labels(options_.title_bar);
   root->set_shortcuts(std::move(options.shortcuts));
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
   std::optional<Effect> title_effect;
   if (!options.title.is_constant()) {
     title_effect.emplace(
-      [title = std::move(options.title), shown = window->get()] { shown->SetTitle(title.get()); });
+      [source = std::move(options.title), shown = window->get(), bar = root.get()] {
+        const std::string now = source.get();
+        shown->SetTitle(now);
+        bar->set_title(now);
+      });
   }
   windows_.emplace(id, AppWindow{.host = std::move(host),
                                  .root = std::move(root),
@@ -255,9 +264,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // in a Batch.
   return {
     .paint =
-      [this, id](Size size, Frame& frame) {
+      [this, id](const WindowMetrics& metrics, Frame& frame) {
         const AppWindow& window = windows_.find(id)->second;
-        window.root->Paint(size, frame);
+        // With the size that it belongs to.
+        window.root->set_frame(metrics.frame);
+        window.root->Paint(metrics.size, frame);
         // Whatever assistive technology can read of a window asks for a frame when it changes, or
         // tells it by itself.
         window.window->AccessibleChanged();

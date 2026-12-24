@@ -140,6 +140,9 @@ struct AppOptions {
   Prop<std::optional<Color>> background{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
+  // Of the title bars that mimikit draws. It only draws one where the window system leaves that to
+  // the app, such as on GNOME; elsewhere these are not shown.
+  TitleBarLabels title_bar{};
   // One that does not start is replaced by the other one, which on_warning is told.
   RendererKind renderer{RendererKind::kAuto};
 };
@@ -149,10 +152,11 @@ struct WindowOptions {
   //
   //   {.title = [name, dirty] { return (dirty.get() ? "*" : "") + name.get(); }}
   Prop<std::string> title{};
-  // Used when the window system lets the window choose. A tiling compositor does not.
+  // Used when the window system lets the window choose. A tiling compositor does not. Of the
+  // content, without a title bar that mimikit draws.
   Size size{.width = 640, .height = 480};
   // The window does not open smaller, and the user cannot make it so, as far as the window system
-  // allows. 0 for no limit. A tiling compositor may still do so.
+  // allows. 0 for no limit. A tiling compositor may still do so. Of the content, like `size`.
   Size min_size{};
   // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
   // goes into a focused text field, and in a focused list or Select to the item that starts with

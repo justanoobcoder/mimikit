@@ -23,8 +23,8 @@ class FrameSource {
   virtual ~FrameSource() = default;
 
   virtual PixelSize size() const = 0;
-  // Straight RGBA of size(), as the last call of Next left it, and valid until the next call of
-  // Next or Rewind.
+  // RGBA of size(), as the last call of Next left it, and valid until the next call of Next or
+  // Rewind. Whether its colors are straight, premultiplied() says.
   virtual std::span<const uint8_t> canvas() const = 0;
   // Whether the canvas has its colors premultiplied by alpha, else they are straight.
   virtual bool premultiplied() const = 0;

@@ -31,6 +31,7 @@ meson compile -C build
 - [Building](docs/building.md): dependencies, packages per distribution, installing
 - [Development](docs/development.md): testing, sanitizers, demos
 - [Known issues](docs/known-issues.md): missing features and limits
+- [Changelog](CHANGELOG.md): what changed in each version
 
 ## License
 

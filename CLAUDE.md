@@ -10,7 +10,7 @@ Docs, each the source of truth for its topic. Read the relevant one before a cha
 - `docs/architecture.md`: how the code works: modules, threads, the life of a frame, widgets, text, rendering
 - `docs/design.md`: goals, decisions with their reasons, layers, input-method rules, budgets
 - `docs/building.md`: dependencies, and building without Nix
-- `docs/development.md`: the dev shell, testing, sanitizers, trying things in a private compositor
+- `docs/development.md`: the dev shell, testing, sanitizers, trying things in a private compositor, CI, releasing
 - `docs/known-issues.md`: missing features, and limits that users notice
 
 ## Commands
@@ -46,6 +46,8 @@ When two goals conflict, the earlier one wins:
   document every type and function for app authors. When a topic has enough real content, give it its own file without
   asking, for example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the
   others link to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
+- **A change that app authors notice gets a line in `CHANGELOG.md`**, in the same commit; see "Changelog" below. Say so
+  in prompts to subagents too.
 - **Docs are for people to read**: short, the big picture and the rules that are easy to break. Details of one function
   or class go in a comment beside the code. Check every statement against the code.
 - **After every large task** (a feature branch, or several tasks that belong together), before proposing a merge:
@@ -69,6 +71,33 @@ When two goals conflict, the earlier one wins:
   6. Resources: less VRAM (atlas, swapchain images, buffers), RAM, CPU, wakeups and power use.
 - Findings of kinds 5 and 6 state the expected gain and its cost in complexity. Measure before and after, and drop the
   change if the gain does not show. More threads is not a gain by itself.
+
+## Changelog
+
+`CHANGELOG.md` is for app authors, and a release takes its notes from it. Add to `## Unreleased`, never to a version
+that is released. The sections, in this order, without the empty ones:
+
+| Section | For |
+|---|---|
+| `### Breaking` | What can break an app that worked: an API that was removed or renamed, or behaves differently |
+| `### Added` | New APIs and features |
+| `### Fixed` | Bugs that an app or its users could notice |
+| `### Improved` | What got faster, smaller or better |
+
+- One short line for each change: what changed, not how it works or why. Name the API in backticks.
+- Each change is listed once, under Breaking if it is one. For a rename or removal, name what to use instead.
+- Leave out what app authors do not notice: refactoring, tests, CI, docs, and bugs that were never released.
+- When a later commit changes something unreleased, edit its line instead of adding one.
+
+```markdown
+### Breaking
+
+- Removed `Foo`, use `Bar`
+
+### Fixed
+
+- `TextField` lost the selection after a paste
+```
 
 ## Architecture rules
 

@@ -6,6 +6,7 @@
 
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/pressable.hpp"
@@ -43,13 +44,23 @@ class ButtonWidget : public Pressable {
 
   // Returns the sizes of what is in a button of at most `max`.
   Parts MeasureParts(Size max, LayoutContext& context) const;
-  Color Fill(const Theme& theme) const;
+  // Returns the colors of a button that is filled by the app or as a primary one.
+  std::optional<FillColors> Filled(const Theme& theme) const;
+  Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;
+  void FollowColor(std::optional<Effect>& effect, std::optional<Prop<ThemedColor>> color,
+                   std::optional<ThemedColor>& shown);
 
   const std::function<void()> on_click_;
   const ButtonKind kind_;
   const bool selectable_;  // The app says whether it is selected.
   bool selected_ = false;
-  std::optional<Effect> selected_effect_;  // Last, so that it stops first.
+  // Those of the app; without them, those of the kind.
+  std::optional<ThemedColor> fill_;
+  std::optional<ThemedColor> color_;
+  // Last, so that they stop before what they write to is destroyed.
+  std::optional<Effect> selected_effect_;
+  std::optional<Effect> fill_effect_;
+  std::optional<Effect> color_effect_;
 };
 
 }  // namespace mimikit

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "ui/follow.hpp"
@@ -25,23 +26,30 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
       RequestPaint();
     }
   });
+  FollowColor(fill_effect_, std::move(options.fill), fill_);
+  FollowColor(color_effect_, std::move(options.color), color_);
 }
 
 void ButtonWidget::Paint(Painter& painter) {
   const Theme& theme = painter.theme();
-  const bool primary = kind_ == ButtonKind::kPrimary;
-  const bool disabled = look().state == State::kDisabled;
+  const std::optional<FillColors> filled = Filled(theme);
+  const State state = look().state;
+  // A flat button at rest shows no fill, so what is on it lies on what is behind the button.
+  const bool shows_fill =
+    filled && (kind_ != ButtonKind::kFlat || held() || state != State::kNormal);
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kButtonRadius,
-                    .fill = Fill(theme),
+                    .fill = Fill(theme, filled),
                     .border_width = look().ring ? style::kRingWidth : 0,
-                    // The ring has the color of a primary button.
-                    .border_color = primary ? theme.on_accent : theme.ring});
+                    // The usual ring might not show on the fill.
+                    .border_color = shows_fill ? filled->on : theme.ring});
   const Color outer = painter.text_color();
-  if (disabled) {
+  if (state == State::kDisabled) {
     painter.set_text_color(theme.disabled_text);
-  } else if (primary) {
-    painter.set_text_color(theme.on_accent);
+  } else if (color_) {
+    painter.set_text_color(Resolve(theme, *color_));
+  } else if (shows_fill) {
+    painter.set_text_color(filled->on);
   }
   Widget::Paint(painter);
   painter.set_text_color(outer);
@@ -98,25 +106,52 @@ ButtonWidget::Parts ButtonWidget::MeasureParts(Size max, LayoutContext& context)
                   .height = std::max(label.height, icon ? style::kIconSize : 0)}};
 }
 
-Color ButtonWidget::Fill(const Theme& theme) const {
-  const bool primary = kind_ == ButtonKind::kPrimary;
+std::optional<FillColors> ButtonWidget::Filled(const Theme& theme) const {
+  if (fill_ ? *fill_ == ThemedColor(ThemeColor::kAccent) : kind_ == ButtonKind::kPrimary) {
+    return FillColors{.normal = theme.accent,
+                      .hovered = theme.accent_hovered,
+                      .pressed = theme.accent_pressed,
+                      .on = theme.on_accent};
+  }
+  if (!fill_) {
+    return std::nullopt;
+  }
+  return ColorsOfFill(
+    Resolve(theme, *fill_), theme.background,
+    color_.transform([&theme](const ThemedColor& color) { return Resolve(theme, color); }));
+}
+
+Color ButtonWidget::Fill(const Theme& theme, const std::optional<FillColors>& filled) const {
   const bool flat = kind_ == ButtonKind::kFlat;
   if (look().state == State::kDisabled) {
     return flat ? Color{.alpha = 0} : theme.button_disabled;
   }
   if (held() || look().state == State::kPressed) {
-    return primary ? theme.accent_pressed : theme.button_pressed;
+    return filled ? filled->pressed : theme.button_pressed;
   }
-  if (selected_ && !primary) {
+  if (selected_ && !filled) {
     return theme.selected_row;
   }
   if (look().state == State::kHovered) {
-    return primary ? theme.accent_hovered : theme.button_hovered;
+    return filled ? filled->hovered : theme.button_hovered;
   }
   if (flat) {
     return {.alpha = 0};
   }
-  return primary ? theme.accent : theme.button;
+  return filled ? filled->normal : theme.button;
+}
+
+void ButtonWidget::FollowColor(std::optional<Effect>& effect,
+                               std::optional<Prop<ThemedColor>> color,
+                               std::optional<ThemedColor>& shown) {
+  if (color) {
+    Follow(effect, *std::move(color), [this, &shown](ThemedColor value) {
+      if (value != shown) {
+        shown = value;
+        RequestPaint();
+      }
+    });
+  }
 }
 
 Element Button(ButtonOptions options) {

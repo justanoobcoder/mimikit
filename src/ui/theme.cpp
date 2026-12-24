@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <variant>
 
 #include "mimikit/color.hpp"
@@ -13,6 +14,9 @@ constexpr Color kBlack{};
 constexpr Color kWhite{.red = 1, .green = 1, .blue = 1};
 // Below this luminance, white has more contrast to a color than black.
 constexpr float kMiddle = 0.179F;
+// How far a fill goes to white or black under the pointer and when pressed.
+constexpr float kHoveredPart = 0.12F;
+constexpr float kPressedPart = 0.3F;
 
 // The relative luminance of WCAG 2.
 float Luminance(Color color) {
@@ -63,8 +67,8 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.accent = accent;
   // Away from the color on it, so that text stays readable. A white knob on a light accent loses
   // some contrast to it meanwhile, which a shape of its size can.
-  theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, 0.12F);
-  theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, 0.3F);
+  theme.accent_hovered = Mix(accent, light ? kWhite : kBlack, kHoveredPart);
+  theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, kPressedPart);
   theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.ring = accent;
@@ -74,6 +78,30 @@ Theme WithAccent(Theme theme, Color accent) {
 }
 
 Color ColorOn(Color fill) { return Luminance(fill) > kMiddle ? kBlack : kWhite; }
+
+FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text) {
+  // Beyond these luminances a step away from the text would hardly show. One towards it leaves a
+  // contrast of at least 4.5 to black or white, whichever is on the fill.
+  constexpr float kPale = 0.4F;
+  constexpr float kDeep = 0.04F;
+
+  Color opaque = fill;
+  opaque.alpha = 1;
+  const Color seen = Mix(background, opaque, fill.alpha);
+  const float luminance = Luminance(seen);
+  const Color on = ColorOn(seen);
+  // ColorOn of the text is the end that is far from it.
+  Color end = ColorOn(text.value_or(on));
+  if (luminance > kPale) {
+    end = kBlack;
+  } else if (luminance < kDeep) {
+    end = kWhite;
+  }
+  return {.normal = fill,
+          .hovered = Mix(fill, end, kHoveredPart),
+          .pressed = Mix(fill, end, kPressedPart),
+          .on = on};
+}
 
 Color Resolve(const Theme& theme, const ThemedColor& color) {
   if (const Color* own = std::get_if<Color>(&color.value())) {

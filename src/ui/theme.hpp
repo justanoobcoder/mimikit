@@ -1,6 +1,8 @@
 #ifndef MIMIKIT_UI_THEME_HPP_
 #define MIMIKIT_UI_THEME_HPP_
 
+#include <optional>
+
 #include "mimikit/color.hpp"
 
 namespace mimikit {
@@ -124,6 +126,19 @@ Theme WithAccent(Theme theme, Color accent);
 
 // Returns black or white, whichever is easier to read on `fill`.
 Color ColorOn(Color fill);
+
+// The colors of a widget that the app gave a color to fill it with.
+struct FillColors {
+  Color normal{};
+  Color hovered{};
+  Color pressed{};
+  Color on{};  // What is easy to read on all of them.
+};
+
+// Returns the colors that go with `fill`. If it is translucent, `background` is what lies below it.
+// With `text`, the shades keep away from that color instead of from `on`.
+FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text);
+
 // Returns what `color` is in `theme`.
 Color Resolve(const Theme& theme, const ThemedColor& color);
 

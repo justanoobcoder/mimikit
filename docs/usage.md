@@ -380,6 +380,15 @@ ui::Text("warning", {.color = [dark = app->dark()] {
 }});
 ```
 
+A `Button` can have colors of its own. Give it a `fill`, and it finds the shades for the pointer and a press, and black or
+white for the label. `color` chooses that of the label instead; whether it is readable is then up to you:
+
+```cpp
+const ui::Color red{.red = 0.8F, .green = 0.2F, .blue = 0.2F};
+ui::Button({.label = "Delete", .on_click = Delete, .fill = red});
+ui::Button({.label = "Delete", .on_click = Delete, .kind = ui::ButtonKind::kFlat, .color = red});
+```
+
 ## Windows
 
 `OpenWindow` works before `Run` and from handlers. `Run` returns when the last window has closed, or after `Quit`. Open

@@ -76,9 +76,17 @@ struct ButtonOptions {
   // A disabled button is greyed out, ignores input and cannot have the focus.
   Prop<bool> disabled{};
   // Marks the button as the chosen one of several, such as those that switch between views. A
-  // primary button does not show it. A click does not change it: that is up to `on_click`.
+  // primary button and one with a `fill` do not show it. A click does not change it: that is up to
+  // `on_click`.
   Prop<bool> selected{};
   ButtonKind kind = ButtonKind::kNormal;
+  // The background, in place of that of `kind`: a Color or a ThemeColor, or what gives one, as for
+  // a Text. It gets a little lighter or darker under the pointer and when pressed. A flat button
+  // still has it only then, and a disabled one never.
+  std::optional<Prop<ThemedColor>> fill{};
+  // Of the label and the icon, unless the button is disabled. Without it, they are black or white
+  // on a `fill`, whichever is easier to read, and otherwise have the color of `kind`.
+  std::optional<Prop<ThemedColor>> color{};
   // What assistive technology, such as a screen reader, calls the button; not shown. Without it,
   // that is the label, or else the text of a Tooltip on the button. Give one to a button that only
   // has an icon, unless its tooltip is as good.

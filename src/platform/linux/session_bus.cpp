@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
 
 #include <systemd/sd-bus.h>
 
@@ -61,6 +64,31 @@ BusSlot SessionBus::Match(const char* rule, sd_bus_message_handler_t handler, vo
     return nullptr;
   }
   return BusSlot(slot);
+}
+
+std::unique_ptr<NameWatch> SessionBus::Watch(const char* name, NameWatch::Handler handler) {
+  std::unique_ptr<NameWatch> watch(new NameWatch(std::move(handler)));
+  const std::string rule =
+    std::string(
+      "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+      "member='NameOwnerChanged',arg0='") +
+    name + "'";
+  watch->change_ = Match(rule.c_str(), &NameWatch::HandleChange, watch.get());
+  if (!watch->change_) {
+    return nullptr;
+  }
+  return watch;
+}
+
+int NameWatch::HandleChange(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
+  const char* before = nullptr;
+  const char* after = nullptr;
+  if (sd_bus_message_skip(message, "s") >= 0 &&
+      sd_bus_message_read(message, "ss", &before, &after) > 0) {
+    static_cast<NameWatch*>(data)->handler_(!std::string_view(before).empty(),
+                                            !std::string_view(after).empty());
+  }
+  return 0;
 }
 
 void SessionBus::Process() {

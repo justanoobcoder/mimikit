@@ -55,7 +55,6 @@ class PortalRequest {
   const std::optional<std::string>& failure() const { return failure_; }
 
  private:
-  static int HandleOwner(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleResponse(sd_bus_message* message, void* data, sd_bus_error* error);
 
@@ -64,7 +63,7 @@ class PortalRequest {
   virtual void OnResponse(sd_bus_message* message, bool cancelled) = 0;
 
   std::unique_ptr<SessionBus> bus_;  // Null if there is none.
-  BusSlot owner_;
+  std::unique_ptr<NameWatch> portal_;
   BusSlot response_;
   BusSlot call_;
   bool finished_ = false;

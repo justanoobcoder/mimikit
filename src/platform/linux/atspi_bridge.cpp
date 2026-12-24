@@ -1190,10 +1190,9 @@ void AtspiBridge::Connect(const std::string& address) {
     bus_.reset();
     return;
   }
-  registry_ = bus_->Match(
-    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-    "member='NameOwnerChanged',arg0='org.a11y.atspi.Registry'",
-    &HandleRegistry, this);
+  registry_ = bus_->Watch("org.a11y.atspi.Registry", [this](bool had_owner, bool has_owner) {
+    OnRegistryChange(had_owner, has_owner);
+  });
 }
 
 void AtspiBridge::Disconnect() {
@@ -1235,21 +1234,13 @@ int AtspiBridge::HandleEmbedded(sd_bus_message* message, void* data, sd_bus_erro
   return 0;
 }
 
-int AtspiBridge::HandleRegistry(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  auto* bridge = static_cast<AtspiBridge*>(data);
-  const char* before = nullptr;
-  const char* after = nullptr;
-  if (sd_bus_message_skip(message, "s") < 0 ||
-      sd_bus_message_read(message, "ss", &before, &after) <= 0) {
-    return 0;
-  }
+void AtspiBridge::OnRegistryChange(bool had_owner, bool has_owner) {
   // The first one is only started by the question that is already on its way to it.
-  bridge->registry_lost_ = bridge->registry_lost_ || !std::string_view(before).empty();
-  if (bridge->embedded_ && bridge->registry_lost_ && !std::string_view(after).empty()) {
-    bridge->registry_lost_ = false;
-    bridge->Embed();
+  registry_lost_ = registry_lost_ || had_owner;
+  if (embedded_ && registry_lost_ && has_owner) {
+    registry_lost_ = false;
+    Embed();
   }
-  return 0;
 }
 
 std::optional<AtspiBridge::Target> AtspiBridge::Resolve(const char* path) const {

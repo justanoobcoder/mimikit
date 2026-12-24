@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 
 #include <systemd/sd-bus.h>
@@ -19,17 +18,20 @@ bool PortalRequest::Connect() {
   static constexpr const char* kResponse =
     "type='signal',sender='org.freedesktop.portal.Desktop',"
     "interface='org.freedesktop.portal.Request',member='Response'";
-  static constexpr const char* kOwner =
-    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-    "member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'";
   bus_ = SessionBus::Open();
   if (!bus_) {
     Fail("there is no session bus");
     return false;
   }
   response_ = bus_->Match(kResponse, &HandleResponse, this);
-  owner_ = bus_->Match(kOwner, &HandleOwner, this);
-  if (!response_ || !owner_) {
+  portal_ = bus_->Watch(kPortalName, [this](bool had_owner, bool /*has_owner*/) {
+    // Another portal in its place does not know the request. Before the portal starts, there is
+    // none.
+    if (had_owner) {
+      Fail("the desktop portal has stopped");
+    }
+  });
+  if (!response_ || !portal_) {
     Fail("the request cannot be made");
     return false;
   }
@@ -66,16 +68,6 @@ bool PortalRequest::FailIfError(sd_bus_message* reply) {
     Fail(error->message != nullptr ? error->message : error->name);
   }
   return error != nullptr;
-}
-
-int PortalRequest::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  const char* before = nullptr;
-  // Another portal in its place does not know the request. Before the portal starts, there is none.
-  if (sd_bus_message_skip(message, "s") >= 0 && sd_bus_message_read(message, "s", &before) > 0 &&
-      !std::string_view(before).empty()) {
-    static_cast<PortalRequest*>(data)->Fail("the desktop portal has stopped");
-  }
-  return 0;
 }
 
 int PortalRequest::HandleReply(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {

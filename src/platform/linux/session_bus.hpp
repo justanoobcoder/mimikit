@@ -4,8 +4,10 @@
 #include <poll.h>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include <systemd/sd-bus.h>
 
@@ -26,6 +28,27 @@ using BusSlot = std::unique_ptr<sd_bus_slot, UnrefBusSlot>;
 
 struct UnrefMessage {
   void operator()(sd_bus_message* message) const { sd_bus_message_unref(message); }
+};
+
+// Tells when a name of a bus gets or loses its owner. Made by SessionBus::Watch.
+class NameWatch {
+ public:
+  // Told whether the name had an owner before the change and whether it has one now.
+  using Handler = std::function<void(bool had_owner, bool has_owner)>;
+
+  NameWatch(const NameWatch&) = delete;
+  NameWatch& operator=(const NameWatch&) = delete;
+  ~NameWatch() = default;
+
+ private:
+  friend class SessionBus;
+
+  explicit NameWatch(Handler handler) : handler_(std::move(handler)) {}
+
+  static int HandleChange(sd_bus_message* message, void* data, sd_bus_error* error);
+
+  const Handler handler_;
+  BusSlot change_;
 };
 
 // A connection to the session bus or another one, for an event loop of the owner. Nothing here
@@ -49,6 +72,9 @@ class SessionBus {
   std::optional<Clock::time_point> deadline() const;
   // Has `handler` called with `data` for the signals that `rule` describes. Null if that failed.
   BusSlot Match(const char* rule, sd_bus_message_handler_t handler, void* data);
+  // Has `handler` called when the owner of `name` changes, until the result is gone. Null if that
+  // failed.
+  std::unique_ptr<NameWatch> Watch(const char* name, NameWatch::Handler handler);
   // Handles at most one message, so that a busy bus cannot hold up the caller.
   void Process();
 

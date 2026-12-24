@@ -50,9 +50,6 @@ bool ReadEnabled(sd_bus_message* message) {
 
 std::unique_ptr<AccessibilityStatus> AccessibilityStatus::Open() {
   // Subscribed first, so that no change between the answer and the subscription is lost.
-  static constexpr const char* kOwnerRule =
-    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-    "member='NameOwnerChanged',arg0='org.a11y.Bus'";
   static constexpr const char* kChangeRule =
     "type='signal',sender='org.a11y.Bus',path='/org/a11y/bus',"
     "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',"
@@ -62,9 +59,12 @@ std::unique_ptr<AccessibilityStatus> AccessibilityStatus::Open() {
     return nullptr;
   }
   std::unique_ptr<AccessibilityStatus> status(new AccessibilityStatus(std::move(bus)));
-  status->owner_ = status->bus_->Match(kOwnerRule, &HandleOwner, status.get());
+  status->service_ =
+    status->bus_->Watch(kName, [watcher = status.get()](bool /*had_owner*/, bool has_owner) {
+      watcher->OnServiceChange(has_owner);
+    });
   status->change_ = status->bus_->Match(kChangeRule, &HandleChange, status.get());
-  if (!status->owner_ || !status->change_) {
+  if (!status->service_ || !status->change_) {
     return nullptr;
   }
   status->AskStatus();
@@ -97,19 +97,13 @@ void AccessibilityStatus::Forget() {
   address_.clear();
 }
 
-int AccessibilityStatus::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  auto* status = static_cast<AccessibilityStatus*>(data);
-  const char* owner = nullptr;
-  if (sd_bus_message_skip(message, "ss") < 0 || sd_bus_message_read(message, "s", &owner) <= 0) {
-    return 0;
-  }
+void AccessibilityStatus::OnServiceChange(bool running) {
   // Another service has another accessibility bus.
-  status->Forget();
-  status->asked_status_.reset();
-  if (!std::string_view(owner).empty()) {
-    status->AskStatus();
+  Forget();
+  asked_status_.reset();
+  if (running) {
+    AskStatus();
   }
-  return 0;
 }
 
 int AccessibilityStatus::HandleChange(sd_bus_message* /*message*/, void* data,
@@ -149,7 +143,7 @@ void AccessibilityStatus::Process() {
   if (bus_->get() == nullptr) {
     Forget();
     asked_status_.reset();
-    owner_.reset();
+    service_.reset();
     change_.reset();
   }
 }

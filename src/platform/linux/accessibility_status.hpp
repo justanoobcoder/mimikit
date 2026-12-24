@@ -37,7 +37,6 @@ class AccessibilityStatus {
  private:
   explicit AccessibilityStatus(std::unique_ptr<SessionBus> bus) : bus_(std::move(bus)) {}
 
-  static int HandleOwner(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleChange(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleStatus(sd_bus_message* message, void* data, sd_bus_error* error);
   static int HandleAddress(sd_bus_message* message, void* data, sd_bus_error* error);
@@ -46,10 +45,12 @@ class AccessibilityStatus {
   BusSlot Call(const char* interface, const char* method, const char* argument,
                sd_bus_message_handler_t handler);
   void AskStatus();
+  // The service came, went or was replaced.
+  void OnServiceChange(bool running);
   void Forget();
 
   std::unique_ptr<SessionBus> bus_;  // Never null.
-  BusSlot owner_;
+  std::unique_ptr<NameWatch> service_;
   BusSlot change_;
   BusSlot asked_status_;  // Null while no answer is awaited, as is the next.
   BusSlot asked_address_;

@@ -76,7 +76,8 @@ void TextInputState::Leave() {
   }
   // Nothing may be requested until the next enter.
   entered_ = false;
-  left_enabled_ = enabled_ || reset_;
+  // A second leave, as after the window was destroyed, must not forget what the first one saw.
+  left_enabled_ = left_enabled_ || enabled_ || reset_;
   enabled_ = false;
   reset_ = false;
   composing_ = false;

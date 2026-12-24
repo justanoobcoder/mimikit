@@ -34,6 +34,7 @@
 - An app had no input after the compositor replaced its seat
 - A text field that was changed in response to closing a window or a popup could reach the input method late
 - Scrolling over a window that was closed could be added to the next scroll
+- An input method could carry its composition into the next window after the focused one was closed
 
 ## 0.2.0
 

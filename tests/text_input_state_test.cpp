@@ -382,6 +382,19 @@ TEST_CASE("Going to a window without a text field disables what the last window 
   CHECK(session.log.empty());
 }
 
+TEST_CASE("Leaving twice keeps in mind that the input method is on") {
+  // A focused window is destroyed, and then the compositor's leave arrives.
+  Session session;
+  Field field("a");
+  session.Enter(&field);
+  session.state.SetClient(nullptr);
+  session.state.Leave();
+  session.state.Leave();
+  session.state.Enter(&field);
+  session.state.Flush();
+  CHECK(session.Take() == Log{"disable", "commit", "enable", "a|1|1", "commit"});
+}
+
 TEST_CASE("A password is never told, only what kind of field it is") {
   Session session;
   Field field("secret");

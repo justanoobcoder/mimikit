@@ -69,6 +69,17 @@ In no order.
   (release), only while assistive technology runs.
 - **Clients read one object at a time**, as there is no `org.a11y.atspi.Cache`. libatspi and Orca do without it.
 
+## Contrast and size
+
+Where the built-in themes fall short of [the standard](design.md#look-and-accessibility):
+
+- **The label of an accent `Button`** has a contrast of 4.45 in the light theme and 3.8 in the dark one, and less under
+  the pointer (3.7 and 3.2). It needs 4.5.
+- **Secondary text on a selected row** has 3.7 in the dark theme.
+- **The bar of `RowStyle::kSidebar`** has 2.1 to its row in the dark theme. The fill of the row marks it too.
+- **The frames of fields, checkboxes and switches** have 1.5 to 2.2. They need 3.
+- **The strip of a scrollbar** is 12 pixels wide, not 24. The wheel, the touchpad and the keys scroll too.
+
 ## Layout and drawing
 
 - **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content.

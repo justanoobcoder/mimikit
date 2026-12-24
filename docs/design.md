@@ -68,6 +68,27 @@ shapes.
 - `Prop<T>` and `ThemedColor` have implicit constructors, or `.label = "Clear"` would not compile. `Signal<T>` holds a
   `std::shared_ptr`, as widgets and callbacks share it in no fixed order. These are the exceptions to the code style.
 
+## Look and accessibility
+
+**The standard is WCAG 2.2, level AA.** It is written for the web, but its numbers fit an app as well. What it means for
+a widget:
+
+- Text has a contrast of at least 4.5 to what is behind it, in every state but disabled. Large text (from 24 pixels, or
+  about 19 if bold), icons and marks that tell what a control is or its state have at least 3.
+- What is clicked is at least 24 by 24 pixels.
+- Everything works with the keyboard, and the focus can be seen.
+- Color is never the only thing that tells something.
+
+`tests/theme_test.cpp` checks the contrast of the themes: a new color, or an old one in a new place, gets a check there.
+What falls short is in [known-issues.md](known-issues.md#contrast-and-size).
+
+**The look leans towards Apple's**, after its Human Interface Guidelines: calm surfaces, round corners, one accent
+color, and little decoration around the content. It is a direction for new widgets and not a copy:
+
+- Where the two conflict, WCAG wins.
+- Behavior follows what users of a Linux desktop know, such as the shortcuts with Ctrl.
+- Fonts, icons and artwork of Apple are not used, as their licenses do not allow it here.
+
 ## Text input and surrounding text
 
 The interface is a document that the platform can query, `TextInputClient`. Wayland pushes a snapshot of the text, while

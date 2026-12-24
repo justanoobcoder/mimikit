@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <functional>
 #include <iostream>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -123,6 +124,23 @@ constexpr auto kSets = std::to_array<ColorSet>({
             .done = Rgb(0xA9D39A)}},
 });
 
+constexpr std::string_view kBell =
+  "M4 6.5a4 4 0 0 1 8 0c0 3 1.5 4.5 1.5 4.5h-11S4 9.5 4 6.5M6.8 13.5a1.4 1.4 0 0 0 2.4 0";
+
+// A line in the large picture of the Custom colors: an icon, as the path of an SVG of 16 by 16 that
+// is drawn in lines, and its color.
+struct PreviewLine {
+  std::string_view icon{};
+  ui::Color Palette::* color = nullptr;
+};
+
+// Add, remove or change lines here: the picture is as high as they need.
+constexpr auto kPreviewLines = std::to_array<PreviewLine>({
+  {"M8 1.8l1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z", &Palette::star},
+  {"M3 8.5l3.5 3.5L13 4.5", &Palette::done},
+  {kBell, &Palette::alert},
+});
+
 // What the user chose. An app would save it whenever it changes, and load it before the App is
 // made; mail_settings.cpp writes and reads a file on a worker.
 struct Look {
@@ -195,7 +213,8 @@ ui::Element Miniature(const PaletteOf& palette, float left, float right) {
              0.7F));
 }
 
-ui::Element Framed(float height, ui::Element picture) {
+// Without a height, it is as high as the picture needs.
+ui::Element Framed(std::optional<float> height, ui::Element picture) {
   return ui::Box({.border = ui::ThemeColor::kBorder,
                   .radius = kPreviewRadius,
                   .padding = ui::Insets::All(1),
@@ -245,9 +264,6 @@ ui::ImageSource Lines(std::string_view path) {
                 R"(stroke-linejoin="round"><path d=")") +
     std::string(path) + R"("/></svg>)");
 }
-
-constexpr std::string_view kBell =
-  "M4 6.5a4 4 0 0 1 8 0c0 3 1.5 4.5 1.5 4.5h-11S4 9.5 4 6.5M6.8 13.5a1.4 1.4 0 0 0 2.4 0";
 
 ui::Element Card(ui::Element content) {
   return ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 12},
@@ -426,24 +442,23 @@ ui::Element Part(ui::Element content) {
 // A picture of a window that shows every color of `palette`.
 ui::Element LargePreview(const PaletteOf& palette) {
   constexpr float kInner = kPreviewRadius - 1;
-  const ui::ImageSource star =
-    Lines("M8 1.8l1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z");
-  const ui::ImageSource tick = Lines("M3 8.5l3.5 3.5L13 4.5");
-  const ui::ImageSource alert = Lines(kBell);
   const auto folder = [&palette](ui::Color Palette::* color) {
     return ui::Row(
       {.gap = 5, .align = ui::Align::kCenter},
       ui::Box({.fill = From(palette, color), .radius = 2, .width = 5, .height = 5}, ui::Column({})),
       ui::Grow(Bar(From(palette, &Palette::sidebar_text), 0.8F)));
   };
-  const auto mail = [&palette](const ui::ImageSource& icon, ui::Color Palette::* color) {
+  const auto line = [palette](const ui::Signal<std::size_t>& place) {
+    const PreviewLine& shown = kPreviewLines[place.Peek()];
     return ui::Row({.gap = 8, .align = ui::Align::kCenter},
                    ui::Grow(ui::Column({.gap = 4}, Bar(From(palette, &Palette::text), 0.8F),
                                        Bar(Dimmed(palette, &Palette::text, 0.5F), 0.6F))),
-                   ui::Icon(icon, {.size = 12, .color = From(palette, color)}));
+                   ui::Icon(Lines(shown.icon), {.size = 12, .color = From(palette, shown.color)}));
   };
+  std::vector<std::size_t> places(kPreviewLines.size());
+  std::ranges::iota(places, std::size_t{0});
   return Framed(
-    144,
+    std::nullopt,
     ui::Row(
       {},
       ui::Box(
@@ -459,8 +474,9 @@ ui::Element LargePreview(const PaletteOf& palette) {
          .corners = ui::Corners{.top_right = kInner, .bottom_right = kInner},
          .padding = ui::Insets::All(10)},
         ui::Column(
-          {.gap = 12}, mail(star, &Palette::star), mail(tick, &Palette::done),
-          mail(alert, &Palette::alert),
+          {.gap = 12},
+          ui::For(
+            places, [](std::size_t place) { return place; }, line),
           ui::Row({.justify = ui::Justify::kEnd},
                   ui::Box({.fill = From(palette, &Palette::accent),
                            .fill_end = From(palette, &Palette::gradient_end),
@@ -543,7 +559,8 @@ ui::Element CustomColors(const Look& look, const Editor& editor) {
       "Editing", "The light and dark themes each have their own colors",
       ui::Segmented(
         {.items = {"Light", "Dark"}, .selected = editor.dark, .accessible_name = "Editing"}))),
-    Part(ui::Row({.gap = 8}, ui::Box({.padding = {.top = 8}, .width = 176}, LargePreview(palette)),
+    Part(ui::Row({.gap = 8, .align = ui::Align::kStart},
+                 ui::Box({.padding = {.top = 8}, .width = 176}, LargePreview(palette)),
                  ui::Grow(RoleChoice(editor, palette)))),
     Part(ui::Column({.gap = 8},
                     Beside(

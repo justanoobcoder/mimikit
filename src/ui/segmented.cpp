@@ -90,6 +90,7 @@ class SegmentedWidget final : public Pressable {
     for (std::size_t i = 0; i < children().size(); ++i) {
       const int place = static_cast<int>(i);
       const bool selected = place == shown_;
+      const bool held = place == under_ && look().state == State::kPressed && pressed_ == under_;
       if (selected) {
         painter.DrawRect({.rect = segments_[i],
                           .radius = style::kSegmentRadius,
@@ -98,7 +99,6 @@ class SegmentedWidget final : public Pressable {
                           .border_color = disabled ? theme.border : theme.field_border});
       } else if (place == under_ &&
                  (look().state == State::kHovered || look().state == State::kPressed)) {
-        const bool held = look().state == State::kPressed && pressed_ == under_;
         painter.DrawRect({.rect = segments_[i],
                           .radius = style::kSegmentRadius,
                           .fill = held ? theme.button_pressed : theme.hovered_row});
@@ -106,7 +106,7 @@ class SegmentedWidget final : public Pressable {
       if (disabled) {
         painter.set_text_color(theme.disabled_text);
       } else {
-        painter.set_text_color(selected ? outer : theme.secondary_text);
+        painter.set_text_color(selected || held ? outer : theme.secondary_text);
       }
       if (painter.Visible(segments_[i])) {
         children()[i]->Paint(painter);

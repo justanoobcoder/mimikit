@@ -1094,7 +1094,7 @@ class ListWidget : public Widget {
                                .width = style::kSidebarBarWidth,
                                .height = style::kSidebarBarHeight},
                       .radius = style::kSidebarBarWidth / 2,
-                      .fill = theme.accent});
+                      .fill = theme.ring});
   }
 
   // The rows that do not exist count as average ones. Exact at both ends.

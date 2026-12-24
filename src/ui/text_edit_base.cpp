@@ -5,6 +5,7 @@
 #include "ui/follow.hpp"
 #include "ui/root.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -250,7 +251,7 @@ void TextEditBase::PaintFrame(Painter& painter) {
                     .radius = style::kFieldRadius,
                     .fill = disabled_ ? theme.button_disabled : theme.field,
                     .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
-                    .border_color = focused_ ? theme.ring : theme.field_border});
+                    .border_color = FrameColor(theme, focused_, disabled_)});
 }
 
 TextEditBase::Snapshot TextEditBase::Observe() const {

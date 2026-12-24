@@ -16,6 +16,7 @@
 #include "ui/popup_panel.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/type_ahead.hpp"
 #include "ui/widget.hpp"
 
@@ -94,7 +95,7 @@ class SelectWidget : public Pressable {
                       .radius = style::kFieldRadius,
                       .fill = pointed ? theme.hovered_row : fill,
                       .border_width = look().ring ? style::kRingWidth : style::kFieldBorderWidth,
-                      .border_color = look().ring ? theme.ring : theme.field_border});
+                      .border_color = FrameColor(theme, look().ring, disabled)});
 
     const Color text = disabled ? theme.disabled_text : theme.text;
     const Color outer = painter.text_color();

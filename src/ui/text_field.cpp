@@ -365,7 +365,7 @@ class TextFieldWidget : public TextEditBase {
     painter.DrawRect({.rect = frame,
                       .radius = style::kFieldHintRadius,
                       .border_width = style::kFieldBorderWidth,
-                      .border_color = painter.theme().field_border});
+                      .border_color = painter.theme().border});
     painter.DrawText(
       *layout,
       {.x = frame.x + ((width - text.width) / 2), .y = frame.y + style::kFieldHintPaddingY},

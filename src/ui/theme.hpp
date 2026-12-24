@@ -20,11 +20,14 @@ struct Theme {
   Color button_disabled{};  // Also of a disabled text field.
 
   Color field{};
-  Color field_border{};
+  Color field_border{};  // Also of a checkbox and a switch, unless disabled.
+  Color track{};         // Of a slider and a progress bar, below the part that is filled.
   Color placeholder{};
   Color selection{};  // Behind selected text.
 
-  Color ring{};       // Around the widget that has the keyboard focus.
+  // Around the widget that has the keyboard focus, and for marks in the accent color with nothing
+  // on them. In the dark theme the accent itself is too dark for that, as white text goes on it.
+  Color ring{};
   Color scrollbar{};  // Translucent.
 
   Color accent{};  // Fill of a checked checkbox or a switch that is on.
@@ -57,17 +60,18 @@ inline constexpr Theme kLightTheme{
   .button_pressed = {.red = 0.77F, .green = 0.77F, .blue = 0.81F},
   .button_disabled = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
   .field = {.red = 1, .green = 1, .blue = 1},
-  .field_border = {.red = 0.75F, .green = 0.75F, .blue = 0.79F},
+  .field_border = {.red = 0.51F, .green = 0.51F, .blue = 0.54F},
+  .track = {.red = 0.82F, .green = 0.82F, .blue = 0.85F},
   .placeholder = {.red = 0.4F, .green = 0.4F, .blue = 0.44F},
   .selection = {.red = 0.72F, .green = 0.83F, .blue = 0.98F},
-  .ring = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
-  .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.35F},
-  .accent = {.red = 0.2F, .green = 0.45F, .blue = 0.9F},
-  .accent_hovered = {.red = 0.25F, .green = 0.51F, .blue = 0.94F},
-  .accent_pressed = {.red = 0.15F, .green = 0.37F, .blue = 0.78F},
+  .ring = {.red = 0.2F, .green = 0.44F, .blue = 0.89F},
+  .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.5F},
+  .accent = {.red = 0.2F, .green = 0.44F, .blue = 0.89F},
+  .accent_hovered = {.red = 0.18F, .green = 0.39F, .blue = 0.78F},
+  .accent_pressed = {.red = 0.14F, .green = 0.31F, .blue = 0.62F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .knob = {.red = 1, .green = 1, .blue = 1},
-  .selected_row = {.red = 0.8F, .green = 0.87F, .blue = 0.98F},
+  .selected_row = {.red = 0.82F, .green = 0.89F, .blue = 0.99F},
   .hovered_row = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
   .surface = {.red = 1, .green = 1, .blue = 1},
@@ -88,17 +92,18 @@ inline constexpr Theme kDarkTheme{
   .button_pressed = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
   .button_disabled = {.red = 0.17F, .green = 0.17F, .blue = 0.18F},
   .field = {.red = 0.16F, .green = 0.16F, .blue = 0.17F},
-  .field_border = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
-  .placeholder = {.red = 0.62F, .green = 0.62F, .blue = 0.65F},
+  .field_border = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
+  .track = {.red = 0.3F, .green = 0.3F, .blue = 0.33F},
+  .placeholder = {.red = 0.65F, .green = 0.65F, .blue = 0.68F},
   .selection = {.red = 0.2F, .green = 0.35F, .blue = 0.6F},
   .ring = {.red = 0.4F, .green = 0.62F, .blue = 1},
-  .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.35F},
-  .accent = {.red = 0.26F, .green = 0.5F, .blue = 0.92F},
-  .accent_hovered = {.red = 0.31F, .green = 0.56F, .blue = 0.95F},
-  .accent_pressed = {.red = 0.2F, .green = 0.42F, .blue = 0.8F},
+  .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.42F},
+  .accent = {.red = 0.22F, .green = 0.456F, .blue = 0.845F},
+  .accent_hovered = {.red = 0.19F, .green = 0.4F, .blue = 0.74F},
+  .accent_pressed = {.red = 0.15F, .green = 0.32F, .blue = 0.59F},
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .knob = {.red = 1, .green = 1, .blue = 1},
-  .selected_row = {.red = 0.2F, .green = 0.31F, .blue = 0.5F},
+  .selected_row = {.red = 0.15F, .green = 0.25F, .blue = 0.42F},
   .hovered_row = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},
   .surface = {.red = 0.18F, .green = 0.18F, .blue = 0.2F},
@@ -116,6 +121,14 @@ Color Mix(Color from, Color to, float part);
 inline Color Faded(Color color, float part) {
   color.alpha *= part;
   return color;
+}
+
+// Returns the color of the frame of a field, with the focus ring or without.
+inline Color FrameColor(const Theme& theme, bool ring, bool disabled) {
+  if (ring) {
+    return theme.ring;
+  }
+  return disabled ? theme.border : theme.field_border;
 }
 
 // Returns `theme` with `background` in place of its own, and the colors that lie on it moved along.

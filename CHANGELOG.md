@@ -11,7 +11,8 @@
 
 ### Improved
 
-- Placeholders are easier to read in the light theme
+- Placeholders, labels on the accent color, and secondary text on a selected row are easier to read
+- The frames of fields, checkboxes and switches, and the scrollbars, stand out more
 
 ## 0.1.0
 

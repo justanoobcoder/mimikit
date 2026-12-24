@@ -97,7 +97,7 @@ class ShortcutFieldWidget : public Pressable {
                       .radius = style::kFieldRadius,
                       .fill = Fill(theme),
                       .border_width = marked ? style::kRingWidth : style::kFieldBorderWidth,
-                      .border_color = marked ? theme.ring : theme.field_border});
+                      .border_color = FrameColor(theme, marked, look().state == State::kDisabled)});
     const Color outer = painter.text_color();
     if (look().state == State::kDisabled) {
       painter.set_text_color(theme.disabled_text);

@@ -12,6 +12,7 @@
 #include "ui/follow.hpp"
 #include "ui/pressable.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -122,11 +123,11 @@ class SliderWidget final : public Pressable {
     const bool disabled = look().state == State::kDisabled;
     painter.DrawRect({.rect = track,
                       .radius = track.height / 2,
-                      .fill = disabled ? theme.button_disabled : theme.field_border});
+                      .fill = disabled ? theme.button_disabled : theme.track});
     track.width = std::max(knob.x + (knob.width / 2) - track.x, 0.0F);
     painter.DrawRect({.rect = track,
                       .radius = track.height / 2,
-                      .fill = disabled ? theme.disabled_text : theme.accent});
+                      .fill = disabled ? theme.disabled_text : theme.ring});
     painter.DrawRect({.rect = knob, .radius = knob.width / 2, .fill = KnobColor(theme)});
     if (look().ring) {
       painter.DrawRingAround(knob, knob.width / 2);
@@ -217,10 +218,11 @@ class SliderWidget final : public Pressable {
     if (look().state == State::kDisabled) {
       return theme.disabled_text;
     }
+    // Towards the text, so that it stands out from the background even more.
     if (dragging_) {
-      return theme.accent_pressed;
+      return Mix(theme.ring, theme.text, 0.3F);
     }
-    return look().state == State::kHovered ? theme.accent_hovered : theme.accent;
+    return look().state == State::kHovered ? Mix(theme.ring, theme.text, 0.12F) : theme.ring;
   }
 
   const Signal<double> value_;

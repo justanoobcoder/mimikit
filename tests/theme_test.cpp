@@ -44,18 +44,33 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CAPTURE(under.red);
       CHECK(Contrast(theme.text, under) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
-      CHECK(Contrast(theme.accent, under) >= 3);
       // The row of a list under the pointer.
       const Color row = Mix(under, theme.text, style::kHoveredRowPart);
       CHECK(Contrast(theme.text, row) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, row) >= 4.5F);
     }
-    // Marks need less than text.
+    CHECK(Contrast(theme.secondary_text, theme.selected_row) >= 4.5F);
+    CHECK(Contrast(theme.secondary_text, theme.hovered_row) >= 4.5F);
     for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
-      CHECK(Contrast(theme.on_accent, fill) >= 3);
+      CHECK(Contrast(theme.on_accent, fill) >= 4.5F);
     }
-    CHECK(Contrast(theme.accent, theme.background) >= 3);
-    CHECK(Contrast(theme.ring, theme.background) >= 3);
+    // Marks need less than text.
+    for (const Color under :
+         {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}) {
+      CAPTURE(under.red);
+      CHECK(Contrast(theme.accent, under) >= 3);
+      CHECK(Contrast(theme.ring, under) >= 3);
+      CHECK(Contrast(theme.field_border, under) >= 3);
+      Color bar = theme.scrollbar;
+      bar.alpha = 1;
+      CHECK(Contrast(Mix(under, bar, theme.scrollbar.alpha), under) >= 3);
+    }
+    CHECK(Contrast(theme.ring, theme.selected_row) >= 3);
+    CHECK(Contrast(theme.ring, theme.track) >= 3);
+    // The knob of a switch that is off.
+    for (const Color under : {theme.field, theme.button_hovered, theme.button_pressed}) {
+      CHECK(Contrast(theme.placeholder, under) >= 3);
+    }
     // In a field, and in a Select under the pointer.
     CHECK(Contrast(theme.placeholder, theme.field) >= 4.5F);
     CHECK(Contrast(theme.placeholder, theme.hovered_row) >= 4.5F);

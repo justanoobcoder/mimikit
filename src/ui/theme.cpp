@@ -58,7 +58,7 @@ Theme WithBackground(Theme theme, Color background) {
   };
   for (Color Theme::* const member :
        {&Theme::button, &Theme::button_hovered, &Theme::button_pressed, &Theme::button_disabled,
-        &Theme::field, &Theme::field_border, &Theme::selection, &Theme::selected_row,
+        &Theme::field, &Theme::field_border, &Theme::track, &Theme::selection, &Theme::selected_row,
         &Theme::hovered_row, &Theme::surface, &Theme::surface_border, &Theme::sidebar, &Theme::card,
         &Theme::border}) {
     Color& color = theme.*member;

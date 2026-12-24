@@ -50,7 +50,7 @@ class ProgressBarWidget final : public Widget {
                .width = bounds().width,
                .height = style::kTrackHeight};
     const float radius = style::kTrackHeight / 2;
-    painter.DrawRect({.rect = track, .radius = radius, .fill = theme.field_border});
+    painter.DrawRect({.rect = track, .radius = radius, .fill = theme.track});
     if (value_) {
       track.width *= static_cast<float>(*value_);
     } else {
@@ -59,7 +59,7 @@ class ProgressBarWidget final : public Widget {
       track.x += PartPlace(painter.now()) * track.width * (1 - kPartLength);
       track.width *= kPartLength;
     }
-    painter.DrawRect({.rect = track, .radius = radius, .fill = theme.accent});
+    painter.DrawRect({.rect = track, .radius = radius, .fill = theme.ring});
   }
 
   void Describe(AccessibleNode& node) const override {

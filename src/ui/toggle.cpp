@@ -100,7 +100,7 @@ class ToggleWidget : public Pressable {
             .radius = Radius(),
             .fill = fill,
             .border_width = style::kFieldBorderWidth,
-            .border_color = theme.field_border};
+            .border_color = FrameColor(theme, false, look().state == State::kDisabled)};
   }
 
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {

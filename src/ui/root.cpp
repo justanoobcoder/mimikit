@@ -78,6 +78,14 @@ Widget* FindIn(const std::vector<Widget*>& list, uint64_t id) {
   return found != list.end() ? *found : nullptr;
 }
 
+// Returns whether the widget with this id is `top` or below it.
+bool HasId(const Widget& top, uint64_t id) {
+  return top.id() == id ||
+         std::ranges::any_of(top.children(), [id](const std::unique_ptr<Widget>& child) {
+           return HasId(*child, id);
+         });
+}
+
 // Returns where `area`, relative to the top left corner of `widget`, is in the window. Without one,
 // where the bounds of the widget are.
 Rect PlaceOfArea(const Widget& widget, const std::optional<Rect>& area) {
@@ -854,17 +862,23 @@ void Root::DropInput(const Widget& top) {
   }
 }
 
+bool Root::FocusMustShow() const {
+  return focused_ != nullptr && (!focus_by_press_ || focused_->text_input() != nullptr);
+}
+
+bool Root::MustShow(const Widget& top) const {
+  return IsBelow(popup_owner_, top) || (IsBelow(focused_, top) && FocusMustShow());
+}
+
 bool Root::HoldsOpen(const Widget& top) const {
-  return NeedsFocusShown(top) || IsBelow(pressed_, top) || IsBelow(popup_owner_, top) ||
-         std::ranges::any_of(layers_,
-                             [&](const Layer& layer) { return IsWithin(layer.owner, top); });
+  return MustShow(top) || IsBelow(pressed_, top) ||
+         std::ranges::any_of(layers_, [&](const Layer& layer) {
+           return IsWithin(layer.owner, top) ||
+                  (layer.below.must_show && HasId(top, layer.below.place->id));
+         });
 }
 
-bool Root::NeedsFocusShown(const Widget& top) const {
-  return IsBelow(focused_, top) && (!focus_by_press_ || focused_->text_input() != nullptr);
-}
-
-void Root::ReleaseInput(Widget& top) {
+void Root::ReleaseInput(const Widget& top) {
   if (IsBelow(pressed_, top) || (swipe_ && IsBelow(swipe_->widget, top))) {
     CancelPress();
   }
@@ -874,13 +888,11 @@ void Root::ReleaseInput(Widget& top) {
   if (IsBelow(focused_, top)) {
     SetFocus(nullptr, false);
   }
-  std::vector<Widget*> tree;
-  CollectTree(top, tree);
-  if (lost_ && FindIn(tree, lost_->id) != nullptr) {
+  if (lost_ && HasId(top, lost_->id)) {
     lost_.reset();
   }
   for (Layer& layer : layers_) {
-    if (layer.below.place && FindIn(tree, layer.below.place->id) != nullptr) {
+    if (layer.below.place && HasId(top, layer.below.place->id)) {
       layer.below = {};
     }
   }
@@ -915,7 +927,10 @@ void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowSho
   if (popup_owner_ != nullptr) {
     DismissPopup();  // It belongs to what the layer covers.
   }
-  Below below{.place = lost_, .focused = focused_ != nullptr, .by_press = focus_by_press_};
+  Below below{.place = lost_,
+              .focused = focused_ != nullptr,
+              .by_press = focus_by_press_,
+              .must_show = FocusMustShow()};
   if (focused_ != nullptr) {
     below.place = PlaceOf(*focused_);
   }
@@ -990,6 +1005,7 @@ void Root::Restore(const Below& below, const Widget& removed) {
     }
   }
   lost_ = below.place;
+  focus_by_press_ = below.by_press;
 }
 
 void Root::FocusFirst(bool arranged) {

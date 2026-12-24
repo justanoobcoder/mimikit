@@ -336,6 +336,69 @@ TEST_CASE("closing a dialog does not bring back a panel that was hidden meanwhil
   CHECK(panel.window.host.text_input == nullptr);
 }
 
+TEST_CASE("a dialog beside the panel gives the focus back to a field in it") {
+  const Signal<bool> open{false};
+  const Signal<std::string> text{std::string()};
+  const FocusHandle field;
+  PanelWindow panel(PanelSide::kLeft, false,
+                    Box({.width = kSize}, Column({}, TextField({.value = text, .focus = field}))),
+                    Column({}, Dialog({.open = open}, [] { return Button({.label = "ok"}); })));
+  field.Focus();
+  CHECK(panel.Shown());
+  open.set(true);
+  CHECK(panel.Shown());
+  CHECK(panel.window.host.text_input == nullptr);
+  open.set(false);
+  CHECK(panel.Shown());
+  CHECK(panel.window.host.text_input != nullptr);
+}
+
+TEST_CASE("a menu that assistive technology opens in a hidden panel brings that out") {
+  PanelWindow panel(
+    PanelSide::kLeft, false,
+    Box({.width = kSize},
+        Column({}, MenuButton({.label = "m",
+                               .items = [] { return std::vector<MenuItem>{{.label = "one"}}; }}))),
+    Text(""));
+  for (const AccessibleNode& node : panel.window.root.GetAccessibleTree().nodes) {
+    if (node.name == "m") {
+      CHECK(panel.window.root.Perform(node.id, {.kind = AccessibleAction::Kind::kClick}));
+      break;
+    }
+  }
+  REQUIRE(panel.window.host.popups.size() == 1);
+  CHECK(panel.Shown());
+  CHECK(panel.window.host.popups_closed == 0);
+  panel.window.root.OnPopupClosed();
+  CHECK_FALSE(panel.Shown());
+}
+
+TEST_CASE("a clicked button that was disabled during a dialog does not hold the panel open") {
+  const Signal<bool> open{false};
+  const Signal<bool> busy{false};
+  PanelWindow panel(PanelSide::kLeft, false,
+                    Box({.width = kSize}, Column({},
+                                                 Button({.label = "a",
+                                                         .on_click =
+                                                           [open, busy] {
+                                                             busy.set(true);
+                                                             open.set(true);
+                                                           },
+                                                         .disabled = busy}),
+                                                 Dialog({.open = open}, [] { return Text("x"); }))),
+                    Text(""));
+  panel.Move(2, 150);
+  panel.AtRest();
+  Press(panel.window, 30, 20);
+  Release(panel.window, 30, 20);
+  REQUIRE(open.get());
+  CHECK(panel.Shown());
+  panel.Move(300, 150);
+  open.set(false);
+  busy.set(false);
+  CHECK_FALSE(panel.Shown());
+}
+
 TEST_CASE("the focus is never in a panel that is out of sight") {
   const Signal<bool> open{false};
   const Signal<bool> pinned{false};

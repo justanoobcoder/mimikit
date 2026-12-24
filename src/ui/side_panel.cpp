@@ -266,7 +266,7 @@ class SidePanelWidget final : public Widget {
       const bool at_edge = pointer_ && Contains(AtSide(kRevealZone), *pointer_);
       waits_ = waits_ && at_edge;
       // Something may be dragged to the edge.
-      if (root->NeedsFocusShown(*panel_) || (at_edge && !waits_ && !root->pressing())) {
+      if (root->MustShow(*panel_) || (at_edge && !waits_ && !root->pressing())) {
         Open();
       }
       return;

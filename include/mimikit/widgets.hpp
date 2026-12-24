@@ -948,7 +948,8 @@ struct SidePanelOptions {
 // `pinned` docks it again. Nothing in the panel or the content is built anew by any of this.
 //
 // The panel also floats while Tab or a FocusHandle has the focus in it, until the focus leaves or
-// Escape is pressed. It stays while a menu of it is open, and while the user types in it.
+// Escape is pressed. It stays while a menu or a dialog of it is open, and while the user types in
+// it.
 //
 // At the left and the right the panel is as wide as it needs and fills the height, at the top and
 // the bottom the other way around: give it its size with a Box. It has round corners while it

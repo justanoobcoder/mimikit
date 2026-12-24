@@ -128,15 +128,15 @@ class Root final : public AccessibleSource {
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
   // the focus if it is there.
   void DropInput(const Widget& top);
-  // For a SidePanel. Whether the focus is on `top` or below it and needs that in sight: not on what
-  // was only clicked, unless it takes text.
-  bool NeedsFocusShown(const Widget& top) const;
-  // The same, or whether a press on `top` or below, or a popup or a layer of a widget there, keeps
-  // it in sight.
+  // For a SidePanel. Whether `top` must come in sight: for a popup of a widget there, or the focus
+  // on one, but not on what was only clicked, unless it takes text.
+  bool MustShow(const Widget& top) const;
+  // The same, or whether a press on `top` or below, a layer of a widget there, or a layer that
+  // gives such a focus back once it is closed, keeps it in sight.
   bool HoldsOpen(const Widget& top) const;
   // As DropInput, but what had the focus does not get it back, also not once a layer above is
   // closed. The layers of widgets in `top` keep their input.
-  void ReleaseInput(Widget& top);
+  void ReleaseInput(const Widget& top);
   // Whether the primary button is held on a widget.
   bool pressing() const { return pressed_ != nullptr; }
   // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
@@ -185,6 +185,7 @@ class Root final : public AccessibleSource {
     std::optional<Place> place{};  // Of the focused widget, or where the focus was lost.
     bool focused = false;          // `place` is that of the focused widget.
     bool by_press = false;         // See SetFocus.
+    bool must_show = false;        // The focused widget had to be in sight, see MustShow.
   };
   struct Layer {
     Widget* top = nullptr;
@@ -256,12 +257,14 @@ class Root final : public AccessibleSource {
   // Tells `widget`, which may be null, and those above it that the pointer, a press or the
   // focus came or left.
   static void TellUseChange(Widget* widget);
-  // `by_press` says whether the user only clicked it, see NeedsFocusShown.
+  // `by_press` says whether the user only clicked it, see MustShow.
   void SetFocus(Widget* widget, bool ring, bool by_press = false);
   // Tells the host which text field input methods write to: the focused one, but none while there
   // is a popup. The popup gets the keys, but some compositors leave the window its input method,
   // which would then take them for the field.
   void UpdateTextInput();
+  // Whether there is a focus that must be in sight, see MustShow.
+  bool FocusMustShow() const;
   // Takes the focus from the focused widget, which must be one, because it cannot keep it, and
   // remembers where it was.
   void LoseFocus();

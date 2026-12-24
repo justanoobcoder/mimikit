@@ -55,6 +55,7 @@ In no order.
 
 ## Input methods
 
+- **An on-screen keyboard may not open for a `TextField` with `digits_only`**, as the field turns no input method on.
 - **Actions, languages and preedit styles of text-input-v3 version 2 are ignored.** A preedit is always underlined.
 - **No input method composes in a `ListView` or a `Select`.** Typing plain letters finds Vietnamese words all the same.
 

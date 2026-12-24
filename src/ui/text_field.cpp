@@ -43,7 +43,10 @@ class TextFieldWidget : public TextEditBase {
   bool password() const override { return password_; }
   bool multiline() const override { return false; }
 
-  Rect GetCaretRect() const override {
+  Rect GetCaretRect() const override { return PlaceInWindow(FocusArea()); }
+
+  // The caret, also where a menu that a key asks for belongs.
+  Rect FocusArea() const override {
     Rect rect = ContentBox();
     if (!IsEmpty(bounds())) {
       Update();
@@ -52,7 +55,7 @@ class TextFieldWidget : public TextEditBase {
         rect.width = style::kCaretWidth;
       }
     }
-    return PlaceInWindow(rect);
+    return rect;
   }
 
   void OnPointer(const PointerEvent& event) override {

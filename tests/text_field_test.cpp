@@ -1192,6 +1192,18 @@ TEST_CASE("a field of digits takes only those, and turns no input method on") {
   CHECK(value.Peek() == "756");
 }
 
+TEST_CASE("the Menu key opens the menu of a field at the caret, also without an input method") {
+  bool digits_only = false;
+  SUBCASE("of text") {}
+  SUBCASE("of digits") { digits_only = true; }
+  FieldWindow field({.value = Signal<std::string>("123"), .digits_only = digits_only});
+  field.Focus();
+  field.Key(Key::kMenu);
+  REQUIRE(field.window.host.popups.size() == 1);
+  CHECK(field.window.host.popups[0].anchor.x ==
+        doctest::Approx(kLeft + Width("123")).epsilon(0.05));
+}
+
 TEST_CASE("an invalid field has a frame in the color of errors, with or without the focus") {
   const Signal<bool> invalid(false);
   FieldWindow field({.invalid = invalid});

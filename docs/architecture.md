@@ -211,7 +211,6 @@ bar is a widget tree of its own, neither content nor a layer:
 - A press near a resizable edge resizes the window. This comes before the bar and the content: nothing under the edge is
   hovered or pressed, so a scrollbar at the right edge loses that strip.
 - A move, a resize and the window menu may swallow the release, so the `Root` ends the press at once.
-- A bar that goes away is destroyed only at the next paint, as a handler of its own button may be what removed it.
 
 ### Accessibility
 

@@ -460,12 +460,11 @@ WindowFrameState WaylandWindow::ToplevelFrame() const {
   WindowFrameState frame = {
     .active = in(states, XDG_TOPLEVEL_STATE_ACTIVATED),
     .maximized = in(states, XDG_TOPLEVEL_STATE_MAXIMIZED),
-    .fullscreen = in(states, XDG_TOPLEVEL_STATE_FULLSCREEN),
     .can_minimize = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE),
     .can_maximize = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE),
     .has_menu = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU),
   };
-  frame.title_bar = !pending_server_side_ && !frame.fullscreen;
+  frame.title_bar = !pending_server_side_ && !in(states, XDG_TOPLEVEL_STATE_FULLSCREEN);
   if (frame.title_bar && !frame.maximized) {
     frame.resizable = {.top = !in(states, XDG_TOPLEVEL_STATE_TILED_TOP),
                        .bottom = !in(states, XDG_TOPLEVEL_STATE_TILED_BOTTOM),

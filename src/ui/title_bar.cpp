@@ -186,7 +186,8 @@ void TitleBar::Show(const WindowFrameState& frame, std::string_view title,
   for (TitleBarButton* button : buttons_) {
     const ButtonAction action = button->action();
     // What goes may be under the pointer.
-    if (Root* const root = FindRoot(); root != nullptr && !Shows(frame, action)) {
+    if (Root* const root = FindRoot();
+        root != nullptr && Shows(frame_, action) && !Shows(frame, action)) {
       root->Detach(*button);
     }
     const bool restores = action == ButtonAction::kMaximize && frame.maximized;
@@ -221,9 +222,6 @@ void TitleBar::Paint(Painter& painter) {
 }
 
 void TitleBar::PaintBorder(Painter& painter, Size window) const {
-  if (frame_.maximized) {
-    return;
-  }
   const Color color = painter.theme().border;
   const float thickness = painter.Thickness(style::kSeparatorWidth);
   if (frame_.resizable.top) {
@@ -336,7 +334,7 @@ void TitleBar::OnArrange(LayoutContext& context) {
 }
 
 std::optional<WindowEdge> ResizeEdgeAt(const WindowFrameState& frame, Size window, Point point) {
-  if (frame.maximized || window.width <= 0 || window.height <= 0) {
+  if (window.width <= 0 || window.height <= 0) {
     return std::nullopt;
   }
   const EdgeSet& can = frame.resizable;

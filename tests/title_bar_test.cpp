@@ -97,7 +97,7 @@ TEST_CASE("the content lies below a title bar, and fills the window without one"
   CHECK(probe->bounds() == Rect{0, kBar, kWidth, kHeight - kBar});
   CHECK(window.root.window_size() == Size{kWidth, kHeight});
 
-  window.root.set_frame({.fullscreen = true});
+  window.root.set_frame({});
   CHECK(window.host.invalidations == 0);
   Paint(window);
   CHECK(probe->bounds() == Rect{0, 0, kWidth, kHeight});
@@ -193,6 +193,7 @@ TEST_CASE("a border is drawn along the edges that can resize the window") {
   CHECK(edges(tiled) == std::vector<Rect>{{kWidth - 1, 0, 1, kHeight}});
   WindowFrameState maximized = Framed();
   maximized.maximized = true;
+  maximized.resizable = {};
   CHECK(edges(maximized).empty());
 }
 
@@ -427,6 +428,7 @@ TEST_CASE("edges that are tiled or of a maximized window do not resize") {
 
   frame = Framed();
   frame.maximized = true;
+  frame.resizable = {};
   window.root.set_frame(frame);
   Paint(window);
   Press(window, 2, 100);
@@ -579,7 +581,7 @@ TEST_CASE("a title bar can go while the pointer is on it or pressed one of its b
   Move(window, kClose, kButtonY);
   window.host.now += std::chrono::seconds(1);
   Press(window, kClose, kButtonY);
-  window.root.set_frame({.fullscreen = true});
+  window.root.set_frame({});
   Release(window, kClose, kButtonY);
   CHECK(window.host.closes == 0);
   CHECK(Runs(Paint(window)).empty());
@@ -595,25 +597,6 @@ TEST_CASE("a title bar can go while the pointer is on it or pressed one of its b
   window.root.set_frame(frame);
   Release(window, kMaximize, kButtonY);
   CHECK(window.host.maximize_toggles == 0);
-  Paint(window);
-}
-
-TEST_CASE("a click may take the title bar away at once") {
-  TestWindow window(Column({}));
-  window.host.on_maximize = [&window] { window.root.set_frame({.fullscreen = true}); };
-  Show(window);
-  Click(window, kMaximize, kButtonY);
-  CHECK(window.host.maximize_toggles == 1);
-  Paint(window);
-
-  Show(window);
-  CHECK(Perform(window, "Maximize"));
-  Paint(window);
-
-  Show(window);
-  DoubleClick(window, 50, kButtonY);
-  CHECK(window.host.maximize_toggles == 3);
-  Release(window, 50, kButtonY);
   Paint(window);
 }
 

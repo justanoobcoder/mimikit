@@ -194,12 +194,7 @@ class TestHost final : public RootHost {
   void StartMove() override { ++moves_started; }
   void StartResize(WindowEdge edge) override { resizes.push_back(edge); }
   void MinimizeWindow() override { ++minimizes; }
-  void ToggleMaximized() override {
-    ++maximize_toggles;
-    if (on_maximize) {
-      on_maximize();
-    }
-  }
+  void ToggleMaximized() override { ++maximize_toggles; }
   void ShowWindowMenu(Point position) override { window_menus.push_back(position); }
   void CloseWindow() override { ++closes; }
   void RunJob(std::unique_ptr<detail::Job> job) override { jobs.push_back(std::move(job)); }
@@ -250,7 +245,6 @@ class TestHost final : public RootHost {
   int minimizes = 0;
   int maximize_toggles = 0;
   std::vector<Point> window_menus;
-  std::function<void()> on_maximize;  // For a platform that answers at once.
   int closes = 0;
   std::vector<std::string> errors;
 };

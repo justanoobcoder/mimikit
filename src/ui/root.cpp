@@ -457,7 +457,6 @@ void Root::OnPopupClosed() {
 
 void Root::Paint(Size size, Frame& frame) {
   const Batch batch;
-  retired_bar_.reset();
   focus_request_.reset();  // The layer above it stays.
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
@@ -675,7 +674,7 @@ void Root::set_frame(const WindowFrameState& frame) {
   }
   if (bar_) {
     Detach(*bar_);
-    retired_bar_ = std::move(bar_);
+    bar_.reset();
   } else {
     bar_ = std::make_unique<TitleBar>();
     UpdateTitleBar();

@@ -76,7 +76,7 @@ class Root final : public AccessibleSource {
   // What the window system says of the window. With `title_bar`, the Root draws one over the top
   // of the window, puts the content and the layers below it, and resizes the window by its edges.
   // There is none until told otherwise. Belongs to the size of a Paint, which must follow: it asks
-  // for no frame.
+  // for no frame. Not from a handler, which may be one of the bar that goes.
   void set_frame(const WindowFrameState& frame);
   // What the title bar shows, and what its buttons are called.
   void set_title(std::string title);
@@ -346,12 +346,9 @@ class Root final : public AccessibleSource {
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
   TooltipState tooltip_;
   std::chrono::steady_clock::time_point tooltip_wake_{};  // Of the latest InvalidateAt for it.
-  // Destroyed first, so that no widget outlives what it may call.
+  // These two are destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;
   std::unique_ptr<TitleBar> bar_;  // While `frame_.title_bar`.
-  // A title bar that has gone, kept until the next Paint: a handler of one of its widgets may be
-  // what made it go.
-  std::unique_ptr<TitleBar> retired_bar_;
 };
 
 }  // namespace mimikit

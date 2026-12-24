@@ -2450,7 +2450,7 @@ TEST_CASE("the states of the window reach the app, and a maximized one cannot be
   CHECK(session.Next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED}).frame ==
         WindowFrameState{.title_bar = true, .maximized = true});
   const WindowMetrics fullscreen = session.Next(1000, 700, {XDG_TOPLEVEL_STATE_FULLSCREEN});
-  CHECK(fullscreen.frame == WindowFrameState{.fullscreen = true});
+  CHECK(fullscreen.frame == WindowFrameState{});
   CHECK(fullscreen.size == Size{1000, 700});
   CHECK(session.compositor.state().min_size == std::pair{80, 40});
 }

@@ -34,9 +34,8 @@ struct WindowFrameState {
   bool title_bar = false;
   bool active = false;  // The window is drawn as the one in use.
   bool maximized = false;
-  bool fullscreen = false;
-  // The edges that may be dragged to resize the window. None without `title_bar`, as the window
-  // system then looks after that.
+  // The edges that may be dragged to resize the window. None while it is maximized, and none
+  // without `title_bar`, as the window system then looks after that.
   EdgeSet resizable{};
   // Whether `Minimize`, `ToggleMaximized` and `ShowMenu` of the window can do anything.
   bool can_minimize = true;

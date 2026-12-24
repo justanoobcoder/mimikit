@@ -7,6 +7,8 @@
 - The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a child that is
   not to fill the view, such as an `Image`, a `Clickable` or a `Box` with a `fill`, into a `Column`
 - `frame` of a `TextField` and a `TextArea` is a `FieldFrame`: use `FieldFrame::kNone` instead of `false`
+- An SVG with more than 8 transparent, masked or clipped elements inside one another is refused, as it could take
+  gigabytes
 
 ### Added
 
@@ -28,10 +30,8 @@
 ### Fixed
 
 - A crafted SVG could take all memory while its references were read
-- A crafted SVG could crash the app or take all memory through style rules or markers, past the limits on
-  references
-- A crafted SVG with many nested transparent or masked groups could take gigabytes. More than 8 inside one
-  another are now refused
+- A crafted SVG could crash the app or take all memory through style rules or markers
+- An SVG with a marker, mask or clip path that refers back to itself was not shown
 - Vietnamese letters typed with their marks apart could come from another font than the rest of the word
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
 - Another process on the session bus could answer a file dialog or change the color scheme
@@ -48,7 +48,7 @@
 - A paste by assistive technology could land in the wrong place in a field that was composing text
 - Undo in a text field could take back the last edit together with a text that the app set after the field had
   lost the focus
-- A window no longer closes when there is no video memory to grow the glyph atlas
+- A window closed when there was no video memory to grow the glyph atlas
 - The textures of the pictures of a closed window stayed in memory until another window drew
 
 ### Improved

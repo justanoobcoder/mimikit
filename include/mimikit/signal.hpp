@@ -62,6 +62,21 @@ template <typename T>
 inline constexpr bool kHasEqual<T> =
   std::equality_comparable<T> && kHasEqual<typename T::value_type>;
 
+// Reads a signal without the copy, for a value that may be large. The reference is good until the
+// signal changes or dies.
+struct SignalView {
+  template <typename Signal>
+  static const auto& Get(const Signal& signal) {
+    signal.state_->source.Read();
+    return signal.state_->value;
+  }
+  template <typename Signal>
+  static const auto& Peek(const Signal& signal) {
+    signal.state_->source.Refresh();
+    return signal.state_->value;
+  }
+};
+
 }  // namespace detail
 
 // Holds the effects back while it lives, so that several changes become one update: they run when
@@ -126,6 +141,8 @@ class Signal {
   }
 
  private:
+  friend struct detail::SignalView;
+
   struct State {
     explicit State(T initial) : value(std::move(initial)) {}
 

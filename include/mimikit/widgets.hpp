@@ -1159,7 +1159,7 @@ class LazyRows final : public ListRows {
     if (options_.selection) {
       // Mostly in the order of the list, so each is likely right after the one before.
       std::size_t next = 0;
-      for (const Key& key : options_.selection->get()) {
+      for (const Key& key : SignalView::Get(*options_.selection)) {
         if (const std::size_t place = items_.Find(key, next); place != kNewRow) {
           places.push_back(place);
           next = place + 1;
@@ -1183,7 +1183,7 @@ class LazyRows final : public ListRows {
     }
     if (keep_missing) {
       std::size_t next = 0;
-      for (const Key& key : options_.selection->Peek()) {
+      for (const Key& key : SignalView::Peek(*options_.selection)) {
         if (const std::size_t place = items_.Find(key, next); place != kNewRow) {
           next = place + 1;
         } else {

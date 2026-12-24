@@ -43,8 +43,9 @@ class ShortcutFieldWidget : public Pressable {
     if (!recording_.Peek()) {
       return Pressable::OnKey(event);
     }
-    // Every key is for the recording, so that Escape does not also close a dialog.
-    if (!event.pressed) {
+    // Every key is for the recording, so that Escape does not also close a dialog. A held one is
+    // the same shortcut, which the app has been asked about.
+    if (!event.pressed || event.repeated) {
       return true;
     }
     if (event.key == Key::kEscape) {

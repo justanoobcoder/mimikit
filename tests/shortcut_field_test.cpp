@@ -86,6 +86,26 @@ TEST_CASE("a shortcut that the app refuses is not taken, and the field waits on"
   CHECK(asked.size() == 2);
 }
 
+TEST_CASE("a held shortcut is offered to the app once") {
+  const Signal<std::optional<Shortcut>> value{std::nullopt};
+  int asked = 0;
+  TestWindow window(
+    ShortcutField({.value = value, .accept = [&asked](const Shortcut& /*shortcut*/) {
+                     ++asked;
+                     return false;
+                   }}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kEnter);
+  KeyEvent key{.modifiers = kControl, .symbol = "a"};
+  window.root.OnKey(key);
+  key.repeated = true;
+  window.root.OnKey(key);
+  window.root.OnKey(key);
+  CHECK(asked == 1);
+}
+
 TEST_CASE("a function key needs no modifier") {
   Fixture f;
   f.Click();

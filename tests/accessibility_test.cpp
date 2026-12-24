@@ -756,6 +756,22 @@ TEST_CASE("assistive technology copies, cuts and pastes") {
   CHECK(window.host.paste_requests == 1);
 }
 
+TEST_CASE("a paste by assistive technology lands where it says in a field with a composition") {
+  const Signal<std::string> value("abcd");
+  TestWindow window(TextField({.value = value}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kHome);
+  window.root.OnTextInput({.preedit = "xy", .preedit_cursor = TextRange{.begin = 2, .end = 2}});
+  window.Paint();
+  const AccessibleTree tree = window.root.GetAccessibleTree();
+  CHECK(window.root.Perform(tree.nodes[1].id, {.kind = AccessibleAction::Kind::kPasteText,
+                                               .range = {.begin = 2, .end = 2}}));
+  window.root.OnPaste("P");
+  CHECK(value.Peek() == "xyabPcd");
+}
+
 TEST_CASE("the app may correct what assistive technology wrote, as part of the edit") {
   const Signal<std::string> value("a");
   const Effect upper([value] {

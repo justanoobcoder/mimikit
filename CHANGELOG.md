@@ -45,6 +45,7 @@
 - The app could crash after a `Dialog` with a swiped `Swipeable` in it went together with the widgets around it
 - The app could crash when rows of a `For` or a `ListView` went together, one with the focus and one with an open
   `Dialog`
+- A paste by assistive technology could land in the wrong place in a field that was composing text
 
 ## 0.2.0
 

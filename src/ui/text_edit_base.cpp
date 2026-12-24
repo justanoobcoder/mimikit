@@ -125,8 +125,10 @@ bool TextEditBase::OnAction(const AccessibleAction& action) {
       return false;
     }
     SetClipboard(ClipboardKind::kClipboard, text().substr(begin, end - begin));
-  } else if (action.kind == Kind::kPasteText) {
-    TakeFocus();  // Only what has the focus gets the answer.
+  } else if (action.kind == Kind::kPasteText && !HasFocusWithin()) {
+    // Only what has the focus gets the answer. Not for a field that has it, which would select all
+    // and end its composition, before the offset is corrected for that.
+    TakeFocus();
   }
   // The editor ends a composition itself, as it knows where the offsets are then.
   const auto edit = [this, &action] {

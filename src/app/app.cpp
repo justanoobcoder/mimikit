@@ -68,8 +68,8 @@ std::expected<App, Error> App::Create(AppOptions options) {
       return ChooseRenderer(
         kind,
         {.vulkan =
-           [](bool allow_software) {
-             return CreateVulkanRenderer({.allow_software = allow_software});
+           [display](bool allow_software) {
+             return CreateVulkanRenderer({.display = display, .allow_software = allow_software});
            },
          .opengl =
            [display](bool allow_software) {

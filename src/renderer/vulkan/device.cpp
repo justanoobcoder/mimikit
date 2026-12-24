@@ -6,6 +6,9 @@
 #include <string_view>
 #include <vector>
 
+// Only forward-declares Wayland's types, so no Wayland header is needed.
+#include <vulkan/vulkan_wayland.h>
+
 #include "renderer/vulkan/check.hpp"
 
 namespace mimikit {
@@ -57,7 +60,7 @@ std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendere
     return std::unexpected(instance.error());
   }
   self->instance_ = std::move(*instance);
-  if (auto picked = self->PickPhysicalDevice(options.allow_software); !picked) {
+  if (auto picked = self->PickPhysicalDevice(options); !picked) {
     return std::unexpected(picked.error());
   }
   if (auto created = self->CreateLogicalDevice(); !created) {
@@ -105,7 +108,7 @@ Device::~Device() {
   }
 }
 
-std::expected<void, Error> Device::PickPhysicalDevice(bool allow_software) {
+std::expected<void, Error> Device::PickPhysicalDevice(const VulkanRendererOptions& options) {
   auto devices = Enumerate<VkPhysicalDevice>(
     "vkEnumeratePhysicalDevices", [this](uint32_t* count, VkPhysicalDevice* items) {
       return vkEnumeratePhysicalDevices(instance(), count, items);
@@ -121,12 +124,18 @@ std::expected<void, Error> Device::PickPhysicalDevice(bool allow_software) {
     if (properties.apiVersion < VK_API_VERSION_1_3) {
       continue;
     }
-    if (!allow_software && properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
+    if (!options.allow_software && properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
       continue;
     }
     const std::optional<uint32_t> family = FindGraphicsFamily(device);
     auto extensions = DeviceExtensions(device);
     if (!family || !extensions || !HasExtension(*extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
+      continue;
+    }
+    // Some drivers only find out here that the compositor takes none of their buffers.
+    if (options.display != nullptr &&
+        vkGetPhysicalDeviceWaylandPresentationSupportKHR(
+          device, *family, static_cast<wl_display*>(options.display)) != VK_TRUE) {
       continue;
     }
     const int rank = Rank(properties.deviceType);
@@ -138,7 +147,7 @@ std::expected<void, Error> Device::PickPhysicalDevice(bool allow_software) {
     }
   }
   if (physical_device_ == VK_NULL_HANDLE) {
-    return std::unexpected(Error{allow_software
+    return std::unexpected(Error{options.allow_software
                                    ? "no device supports Vulkan 1.3 with graphics and swapchains"
                                    : "no GPU supports Vulkan 1.3 with graphics and swapchains"});
   }
@@ -207,15 +216,6 @@ std::expected<void, Error> Device::CreateLogicalDevice() {
   }
   device_.reset(device);
   vkGetDeviceQueue(device, queue_family_, 0, &queue_);
-  return {};
-}
-
-std::expected<void, Error> Device::CheckImageSize(PixelSize size) const {
-  if (size.width == 0 || size.height == 0 || size.width > max_image_size_ ||
-      size.height > max_image_size_) {
-    return std::unexpected(Error{"cannot draw " + std::to_string(size.width) + "x" +
-                                 std::to_string(size.height) + " pixels"});
-  }
   return {};
 }
 

@@ -5,6 +5,7 @@
 // Only forward-declares Wayland's types, so no Wayland header is needed.
 #include <vulkan/vulkan_wayland.h>
 
+#include "renderer/image_size.hpp"
 #include "renderer/vulkan/check.hpp"
 
 namespace mimikit {
@@ -80,7 +81,7 @@ std::expected<void, Error> SwapchainTarget::Draw(const Frame& frame,
   if (broken_) {
     return std::unexpected(Error{"the render target failed earlier"});
   }
-  if (auto checked = device_.CheckImageSize(frame.pixel_size); !checked) {
+  if (auto checked = CheckImageSize(frame.pixel_size, device_.max_image_size()); !checked) {
     return checked;
   }
   if (auto collected = device_.CollectGarbage(); !collected) {

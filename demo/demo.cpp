@@ -76,8 +76,9 @@ int Run(int argc, char** argv, const Demo& demo) {
       return options.opengl ? mimikit::CreateOpenGlRenderer({.display = display,
                                                              .validation = options.validate,
                                                              .on_validation_message = print})
-                            : mimikit::CreateVulkanRenderer(
-                                {.validation = options.validate, .on_validation_message = print});
+                            : mimikit::CreateVulkanRenderer({.display = display,
+                                                             .validation = options.validate,
+                                                             .on_validation_message = print});
     });
 
   int frames = 0;

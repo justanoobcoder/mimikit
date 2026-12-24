@@ -4,6 +4,7 @@
 #include <span>
 #include <utility>
 
+#include "renderer/image_size.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
 
 namespace mimikit {
@@ -41,7 +42,7 @@ bool TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
 
 std::expected<TextureCache::Entry, Error> TextureCache::Create(
   const std::shared_ptr<const Bitmap>& bitmap) {
-  if (auto fits = device_->CheckImageSize(bitmap->size()); !fits) {
+  if (auto fits = CheckImageSize(bitmap->size(), device_->max_image_size()); !fits) {
     return std::unexpected(std::move(fits).error());
   }
   if (auto created = CreateLayout(); !created) {

@@ -12,6 +12,8 @@
 namespace mimikit {
 
 struct VulkanRendererOptions {
+  // The `wl_display` that the renderer must be able to present to. Null not to ask for that.
+  void* display = nullptr;
   bool allow_software = true;  // Without it, creation fails if the CPU would do the drawing.
   bool validation = false;     // Creation fails if the validation layer is not installed.
   // Receives the validation layer's warnings and errors, possibly during a Vulkan call on any

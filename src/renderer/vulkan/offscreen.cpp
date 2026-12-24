@@ -6,6 +6,7 @@
 
 #include <vulkan/vulkan.h>
 
+#include "renderer/image_size.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
 
@@ -74,7 +75,7 @@ void RecordReadback(VkCommandBuffer commands, const Surfaces& surfaces, VkExtent
 
 std::expected<Snapshot, Error> DrawOffscreen(Device& device, FrameSlot& slot, Pipelines& pipelines,
                                              const Frame& frame) {
-  if (auto checked = device.CheckImageSize(frame.pixel_size); !checked) {
+  if (auto checked = CheckImageSize(frame.pixel_size, device.max_image_size()); !checked) {
     return std::unexpected(checked.error());
   }
   const VkExtent2D extent{frame.pixel_size.width, frame.pixel_size.height};

@@ -22,7 +22,7 @@ concurrency:
 permissions:
   contents: read
 
-# The dev shell has the pinned tools, fonts and Vulkan driver, so that CI and a checkout agree.
+# The dev shell has the pinned tools, fonts and graphics drivers, so that CI and a checkout agree.
 jobs:
   format:
     name: Format

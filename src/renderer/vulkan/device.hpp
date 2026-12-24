@@ -44,9 +44,6 @@ class Device {
   DeletionQueue& deletion_queue() { return deletion_queue_; }
   Warnings& warnings() { return warnings_; }
 
-  // Fails if an image of this size cannot exist.
-  std::expected<void, Error> CheckImageSize(PixelSize size) const;
-
   // Submits `commands`, optionally waiting for and signaling a binary semaphore, and returns the
   // timeline value that is reached once they have finished.
   std::expected<uint64_t, Error> Submit(VkCommandBuffer commands, VkSemaphore wait,
@@ -68,7 +65,7 @@ class Device {
 
   Device() = default;
 
-  std::expected<void, Error> PickPhysicalDevice(bool allow_software);
+  std::expected<void, Error> PickPhysicalDevice(const VulkanRendererOptions& options);
   std::expected<void, Error> CreateLogicalDevice();
 
   // Destroyed bottom up: queued objects first, the instance last.

@@ -307,10 +307,6 @@ ui::Prop<ui::ScrollbarMode> Scrollbars(const State& state) {
 
 ui::Element Space(float width) { return ui::Box({.width = width}, ui::Text("")); }
 
-ui::Element VerticalLine() {
-  return ui::Box({.fill = ui::ThemeColor::kBorder, .width = 1}, ui::Text(""));
-}
-
 ui::Element Small(std::string text) {
   return ui::Text(std::move(text), {.size = kSmallText,
                                     .family = "monospace",
@@ -847,11 +843,12 @@ ui::Element Writing(ui::App& app, const State& state) {
 ui::Element Content(ui::App& app, const State& state) {
   std::vector<Entry> entries = Examples();
   AddOlder(entries);
-  return ui::Row({},
-                 ui::Grow(ui::SidePanel({.pinned = state.sidebar}, Sidebar(state),
-                                        ui::Row({}, Messages(app, state, entries), VerticalLine(),
-                                                ui::Grow(Reader(state, entries))))),
-                 Writing(app, state));
+  return ui::Row(
+    {},
+    ui::Grow(ui::SidePanel({.pinned = state.sidebar}, Sidebar(state),
+                           ui::Row({}, Messages(app, state, entries), ui::VerticalSeparator(),
+                                   ui::Grow(Reader(state, entries))))),
+    Writing(app, state));
 }
 
 }  // namespace

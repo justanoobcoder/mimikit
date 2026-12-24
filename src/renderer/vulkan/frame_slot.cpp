@@ -107,7 +107,7 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
   if (!rect) {
     return std::unexpected(rect.error());
   }
-  // Made only for a frame with strokes or text, so that other apps pay nothing for them.
+  // Made only for a frame with strokes, text or pictures, so that other apps pay nothing for them.
   const QuadPipeline* stroke = nullptr;
   if (!list_.strokes.empty()) {
     auto created = pipelines.Stroke(format);

@@ -8,6 +8,7 @@
 - `TextFieldOptions::digits_only` takes only the digits 0 to 9
 - `invalid` of a `TextField` and a `TextArea` marks a text that is wrong, and `ThemeColor::kError` is the color for the
   message beside it
+- `TextOptions::align` centers the lines of a `Text` or puts them at the end
 - `ShortcutLabel` gives the text of a `Shortcut`, such as "Ctrl + K"
 
 ### Fixed

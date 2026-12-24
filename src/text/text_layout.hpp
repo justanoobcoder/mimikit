@@ -65,8 +65,8 @@ class TextLayout {
                                                  const TextStyle& style,
                                                  std::optional<float> max_width = std::nullopt);
 
-  // The width of the widest line and the height of all lines. Right-to-left lines are aligned to
-  // the maximum width, so they may lie to the right of this.
+  // The width of the widest line and the height of all lines. Lines that do not start at the left
+  // are aligned to the maximum width, so they may lie to the right of this.
   Size size() const { return size_; }
   // At least one, also for empty text.
   std::span<const TextLine> lines() const { return lines_; }
@@ -133,8 +133,10 @@ class PreparedText {
   // Breaks the lines that are longer than `max_width`, if one is given. With `max_lines` above 0,
   // text that needs more lines ends the last one with U+2026, cut between grapheme clusters so that
   // the line fits `max_width`, unless the ellipsis alone is wider. The caret functions of such a
-  // layout stop where the text is cut.
-  TextLayout Wrap(std::optional<float> max_width = std::nullopt, int max_lines = 0) const;
+  // layout stop where the text is cut. `before` is the part of the free width of a line that goes
+  // before its start: 0.5 centers it.
+  TextLayout Wrap(std::optional<float> max_width = std::nullopt, int max_lines = 0,
+                  float before = 0) const;
 
   // Returns the width of the U+2026 that ends a cut line.
   float EllipsisWidth() const { return Ellipsis().advance; }

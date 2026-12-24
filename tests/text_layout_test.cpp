@@ -549,4 +549,30 @@ TEST_CASE("only the lines near the visible range have glyph runs") {
   CHECK(layout.GlyphRuns({}, Color{}, -500, -400).empty());
 }
 
+TEST_CASE("lines are aligned in the width, and the spaces that end them do not count") {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, "ab  \n\u0628\u0628", {.size = 20});
+  REQUIRE(prepared.has_value());
+  const auto x = [&prepared](float before, size_t line) {
+    return prepared->Wrap(200, 0, before).lines()[line].x;
+  };
+  const TextLayout start = prepared->Wrap(200);
+  const float free = 200 - start.lines()[0].width;
+  const float free_arabic = 200 - start.lines()[1].width;
+  CHECK(x(0, 0) == 0);
+  CHECK(x(0.5F, 0) == doctest::Approx(free / 2));
+  CHECK(x(1, 0) == doctest::Approx(free));
+  CHECK(x(0, 1) == doctest::Approx(free_arabic));
+  CHECK(x(0.5F, 1) == doctest::Approx(free_arabic / 2));
+  CHECK(x(1, 1) == 0);
+
+  const TextLayout centered = prepared->Wrap(200, 0, 0.5F);
+  CHECK(centered.CaretX(0) == doctest::Approx(free / 2));
+  CHECK(centered.OffsetAt((free / 2) - 5) == 0);
+  CHECK(centered.size().width == start.size().width);
+  // Without room, or without a width, a line starts where it always does.
+  CHECK(prepared->Wrap(1, 1, 0.5F).lines()[0].x == 0);
+  CHECK(prepared->Wrap(std::nullopt, 0, 0.5F).lines()[0].x == 0);
+}
+
 }  // namespace mimikit

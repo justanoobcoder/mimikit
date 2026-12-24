@@ -90,7 +90,7 @@ ui::Column({.gap = 8},
 - **In a `Column`, wrap a `Scroll`, a `ListView` or a `TextArea` that fills the rest in `Grow`.**
 - A `Row` that is too narrow shrinks text, fields, sliders, lists and images, but not buttons. A `Column` shrinks
   nothing.
-- `Text` wraps. With `max_lines` it ends with an ellipsis instead.
+- `Text` wraps. With `max_lines` it ends with an ellipsis instead. `.align = ui::TextAlign::kCenter` centers its lines.
 - `Scroll` also goes to the side with `.horizontal = true`. `scrollbar` says when its scrollbar is shown. The scrollbar
   lies over the content, so leave 24 pixels at the right for what is to be clicked, or at the bottom.
 - Lengths are logical pixels.

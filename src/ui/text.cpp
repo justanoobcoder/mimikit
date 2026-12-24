@@ -27,6 +27,18 @@
 namespace mimikit {
 namespace {
 
+// Returns the part of the free width of a line that goes before its start.
+constexpr float PartBefore(TextAlign align) {
+  switch (align) {
+    case TextAlign::kCenter:
+      return 0.5F;
+    case TextAlign::kEnd:
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 // What both kinds of Text share: shaping, wrapping and painting a string. The kind follows what
 // the app gives and hands it to Show. `Base` is Widget, or MenuOwner for the kind with a menu.
 template <typename Base>
@@ -105,7 +117,8 @@ class TextBase : public Base, public WidgetText {
       : Base(Role::kText),
         style_{.font = {.family = std::move(options.family), .weight = options.weight},
                .size = options.size.value_or(style::kTextSize)},
-        max_lines_(options.max_lines) {
+        max_lines_(options.max_lines),
+        before_(PartBefore(options.align)) {
     FollowColor(*this, color_effect_, std::move(options.color), color_);
   }
 
@@ -173,13 +186,14 @@ class TextBase : public Base, public WidgetText {
   void Wrap(std::optional<float> width, LayoutContext& context) {
     Prepare(context);
     if (prepared_ && (!layout_ || width != wrapped_at_)) {
-      layout_ = prepared_->Wrap(width, max_lines_);
+      layout_ = prepared_->Wrap(width, max_lines_, before_);
       wrapped_at_ = width;
     }
   }
 
   const TextStyle style_;
   const int max_lines_;
+  const float before_;  // See PreparedText::Wrap.
   std::string text_;
   uint64_t revision_ = 0;             // Counts the texts.
   std::optional<ThemedColor> color_;  // The one of the app; without it, that of the theme.

@@ -76,6 +76,19 @@ TEST_CASE("a drag selects text, shows it and offers it to the primary selection"
   CHECK(shown.window->host.clipboard.empty());
 }
 
+TEST_CASE("centered text is drawn and selected where it is") {
+  TestWindow window(Column({}, Text("Hello", {.align = TextAlign::kCenter, .selectable = true})));
+  window.root.OnFocusChange(true);
+  const float left = (200 - Width("Hello")) / 2;
+  CHECK(Runs(window.Paint()).at(0).origin.x == doctest::Approx(left));
+  Press(window, left + Width("He"), Row(0));
+  Send(window, PointerAction::kMove, 199, Row(0));
+  Release(window, 199, Row(0));
+  CHECK(window.host.primary == "llo");
+  CHECK(Filled(window.Paint(), kLightTheme.selection).at(0).x ==
+        doctest::Approx(left + Width("He")).epsilon(0.05));
+}
+
 TEST_CASE("a click selects nothing and leaves the primary selection alone") {
   Shown shown("Hello world");
   shown.window->host.primary = "before";

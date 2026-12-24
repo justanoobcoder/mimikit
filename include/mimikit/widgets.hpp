@@ -28,6 +28,13 @@
 
 namespace mimikit {
 
+// Where the lines of a text are in the width that it has.
+enum class TextAlign : uint8_t {
+  kStart,  // At the left, or at the right for a paragraph from right to left, such as Arabic.
+  kCenter,
+  kEnd,
+};
+
 struct TextOptions {
   // Pixels per em. Without it, the size of the style.
   std::optional<float> size{};
@@ -43,6 +50,10 @@ struct TextOptions {
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
+  // Only shows where the text is wider than its longest line, as in a Column that stretches it, a
+  // Grow or a Box with a width. In a Row or a Column that centers its children, it only moves the
+  // shorter lines.
+  TextAlign align = TextAlign::kStart;
   // Lets the user select the text with the pointer: by dragging, by words with a double click and
   // by paragraphs with a triple one, also with Shift to extend. The selection goes to the primary
   // selection, so that the middle button pastes it. A drag held outside of a Scroll

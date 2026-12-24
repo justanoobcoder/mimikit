@@ -28,14 +28,14 @@ bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& break
          (breaks[end - 1] == LINEBREAK_ALLOWBREAK && text.grapheme_end[end - 1]);
 }
 
-// Puts a right-to-left line against the right edge and its hanging spaces left of it.
-void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_width) {
+// Places a line that starts `before` of its free width from the edge where it would start, with the
+// spaces that end it hanging out at its other side. One that is too wide starts at that edge.
+void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_width, float before) {
   line.right_to_left = right_to_left;
-  if (!right_to_left) {
-    return;
-  }
-  line.x = max_width ? *max_width - line.width : 0;
-  line.runs_x = line.x - (line.advance - line.width);
+  const float free = max_width ? *max_width - line.width : 0;
+  const float start = std::max(free, 0.0F) * before;
+  line.x = right_to_left ? free - start : start;
+  line.runs_x = right_to_left ? line.x - (line.advance - line.width) : line.x;
 }
 
 // Returns the code points from `begin` to `end`, with their offsets in the whole text.
@@ -405,7 +405,7 @@ TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
   }
 }
 
-TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines) const {
+TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, float before) const {
   TextLayout layout;
   layout.overhang_ = kOverhang * style_.size;
   float top = 0;
@@ -418,7 +418,7 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines) con
       lines.back() = CutLine(paragraph, lines.back().begin, max_width);
     }
     for (TextLine& line : lines) {
-      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width);
+      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, before);
       line.baseline = top + line.ascent;
       top = line.baseline + line.descent + LineGap(line, paragraph.text.primary);
       layout.size_.width = std::max(layout.size_.width, line.width);

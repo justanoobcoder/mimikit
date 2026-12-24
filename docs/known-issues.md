@@ -100,6 +100,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 ## Lists, menus and dialogs
 
+- **A `Scroll` around a `ListView` does not follow the selected row.** The arrow keys scroll only the list, so the row can
+  be out of the view of the `Scroll`.
 - **The scrollbar of a `ListView` is an estimate** if its rows have different heights.
 - **`on_near_end` of a `ListView` can repeat by itself while loading fails**, if what the app shows meanwhile takes more
   than a third of the height of the list. The list cannot tell that from the user going away and back. Keep it small, or

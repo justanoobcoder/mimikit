@@ -4,8 +4,8 @@
 
 ### Breaking
 
-- The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a `Box` with a `fill` that is
-  not to fill the view into a `Column`
+- The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a child that is
+  not to fill the view, such as an `Image`, a `Clickable` or a `Box` with a `fill`, into a `Column`
 
 ### Added
 

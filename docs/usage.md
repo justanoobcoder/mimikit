@@ -93,6 +93,7 @@ ui::Column({.gap = 8},
 - `Text` wraps. With `max_lines` it ends with an ellipsis instead. `.align = ui::TextAlign::kCenter` centers its lines.
 - The content of a `Scroll` is at least as high as the view. So for a page that ends in a list, put
   `ui::Scroll(ui::Column({}, ..., ui::Grow(list)))`: the list fills a high window, and in a low one the page scrolls.
+  Put a child that is not to fill the view, such as an `Image` or a `Box` with a `fill`, into a `Column`.
 - `Scroll` also goes to the side with `.horizontal = true`. `scrollbar` says when its scrollbar is shown. The scrollbar
   lies over the content, so leave 24 pixels at the right for what is to be clicked, or at the bottom.
 - Lengths are logical pixels.

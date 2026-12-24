@@ -50,9 +50,10 @@ When two goals conflict, the earlier one wins:
   in prompts to subagents too.
 - **Docs are for people to read**: short, the big picture and the rules that are easy to break. Details of one function
   or class go in a comment beside the code. Check every statement against the code.
-- **After every large task** (a feature branch, or several tasks that belong together), before proposing a merge:
+- **Every change to code gets a review**, however small, before it is reported as done. Only a change to nothing but docs
+  needs none. Tasks that belong together, such as a feature branch, are reviewed together at the end:
   1. Run clang-format, clang-tidy, the build and the tests. All must be clean before a review starts.
-  2. Run the `cpp-reviewer` agent (`.claude/agents/cpp-reviewer.md`) on the branch. Its file lists what it looks for.
+  2. Run the `cpp-reviewer` agent (`.claude/agents/cpp-reviewer.md`) on the change. Its file lists what it looks for.
   3. Fix every finding, in small commits like any other task. Ask the user about those that need their decision, and
      fix the others meanwhile.
   4. Repeat from step 1 with the same reviewer: are the findings fixed, and did the fixes add new ones? Stop when

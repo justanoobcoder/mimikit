@@ -55,12 +55,10 @@ bool Skip(std::string_view& text, std::string_view wanted);
 
 // What an element points to, by how lunasvg draws it.
 enum class SvgReferenceKind {
-  kUse,       // The `href` of a <use>: a copy.
-  kGradient,  // The `href` of a gradient: one that it takes what it lacks from.
-  kClip,      // A clip path: once.
-  kMask,      // A mask: once.
-  // The paints and markers, which lunasvg inherits.
-  kPaint,      // A `fill` or `stroke`: a gradient, walked for each shape.
+  kUse,   // The `href` of a <use>: a copy.
+  kClip,  // A clip path: once.
+  kMask,  // A mask: once.
+  // The markers, which lunasvg inherits.
   kMarker,     // At one end of a shape: once for each shape.
   kMarkerMid,  // At each vertex between the ends.
 };
@@ -79,8 +77,8 @@ void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
 size_t CountSvgNumbers(std::string_view data);
 
 // How much memory lunasvg takes for a value, as measured: so much for each, and one byte for each
-// character, more for a list of dashes. The path and points, which it parses, take
-// more for each number or command, and at most so much for each character.
+// character, more for a list of dashes. The path and points, which it parses, take more for each
+// number or command, and at most so much for each character.
 inline constexpr size_t kSvgBytesPerValue = 64;
 inline constexpr size_t kSvgBytesPerNumber = 16;
 inline constexpr size_t kSvgBytesPerPathChar = 8;

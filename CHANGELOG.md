@@ -12,6 +12,8 @@
 - An SVG with a mask, clip path, marker or gradient whose `id` is empty is refused, as it would apply to every element
 - An SVG whose `<use>` copies, style rules and inherited values would make it take more than 256 MiB for values beyond
   what its attributes take is refused, as it could take all memory
+- An SVG whose elements, times the stops and `href` chain of its longest gradient, are more than 4 million is refused,
+  as painting it could take minutes
 
 ### Added
 

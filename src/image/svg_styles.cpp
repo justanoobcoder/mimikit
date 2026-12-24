@@ -58,9 +58,7 @@ std::string_view TakeName(std::string_view& text) {
 // Adds what matters of one declaration.
 void AddProperty(std::string_view name, std::string_view value, SvgStyle& style) {
   AddSvgValueBytes(name, value, style);
-  if (name == "fill" || name == "stroke") {
-    AddSvgUrls(value, SvgReferenceKind::kPaint, style.references);
-  } else if (name == "clip-path") {
+  if (name == "clip-path") {
     AddSvgUrls(value, SvgReferenceKind::kClip, style.references);
   } else if (name == "mask") {
     AddSvgUrls(value, SvgReferenceKind::kMask, style.references);

@@ -952,7 +952,7 @@ TEST_CASE("only what lunasvg copies counts, not what the document holds or draws
                           Repeat(260, R"~(<rect width="1" height="1" clip-path="url(#c)"/>)~"))));
 }
 
-TEST_CASE("chains of gradients that shapes are painted with are limited") {
+TEST_CASE("gradients that take long to paint with are limited") {
   const auto chain = [](int links) {
     std::string gradients;
     for (int i = 0; i < links; ++i) {
@@ -960,18 +960,15 @@ TEST_CASE("chains of gradients that shapes are painted with are limited") {
     }
     return gradients + std::format(R"(<linearGradient id="g{}"><stop/></linearGradient>)", links);
   };
-  const std::string rects = Repeat(2000, R"(<rect width="4" height="2"/>)");
-  const std::string filled = Repeat(2000, R"~(<rect width="4" height="2" fill="url(#g0)"/>)~");
-  const std::string styled =
-    Repeat(2000, R"~(<rect width="4" height="2" style="fill:url(#g0)"/>)~");
-  for (const std::string& content :
-       {filled, styled, std::format("<style>rect{{stroke:url(#g0)}}</style>{}", rects),
-        std::format(R"~(<g fill="url(#g0)">{}</g>)~", rects),
-        std::format(R"~(<defs><g id="s">{}</g></defs><use href="#s" fill="url(#g0)"/>)~", rects)}) {
-    CAPTURE(content.substr(0, 60));
-    CHECK(Refused(Svg(chain(200) + content)));
-    CHECK_FALSE(Refused(Svg(chain(3) + content)));
-  }
+  const auto stops = [](int count) {
+    return R"(<linearGradient id="g0">)" + Repeat(count, "<stop/>") + "</linearGradient>";
+  };
+  const std::string filled = Repeat(3000, R"~(<rect width="4" height="2" fill="url(#g0)"/>)~");
+  CHECK(Refused(Svg(chain(2000) + filled)));
+  CHECK(Refused(Svg(stops(2000) + filled)));
+  CHECK_FALSE(Refused(Svg(chain(3) + filled)));
+  // 100 stops for each of 3000 shapes.
+  CHECK_FALSE(Refused(Svg(stops(100) + "<defs>" + filled + "</defs>")));
   // Around, as lunasvg takes it: once.
   CHECK(Drawn(Svg(R"~(<linearGradient id="a" href="#b"/><linearGradient id="b" href="#a">)~"
                   R"(<stop stop-color="red"/></linearGradient>)" +

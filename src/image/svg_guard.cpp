@@ -173,11 +173,8 @@ int Saturate(int64_t count) {
   return static_cast<int>(std::min(count, int64_t{kMaxSvgElements} + 1));
 }
 
-// Whether lunasvg hands such a reference on to what is in an element, and follows it only where a
-// shape is drawn.
-bool IsInherited(SvgReferenceKind kind) {
-  return kind == SvgReferenceKind::kPaint || kind == SvgReferenceKind::kMarker ||
-         kind == SvgReferenceKind::kMarkerMid;
+bool IsMarker(SvgReferenceKind kind) {
+  return kind == SvgReferenceKind::kMarker || kind == SvgReferenceKind::kMarkerMid;
 }
 
 bool IsGradient(SvgTag tag) {
@@ -193,9 +190,6 @@ bool Takes(SvgReferenceKind kind, SvgTag tag) {
              tag == SvgTag::kLine || tag == SvgTag::kPath || tag == SvgTag::kPolygon ||
              tag == SvgTag::kPolyline || tag == SvgTag::kRect || tag == SvgTag::kSvg ||
              tag == SvgTag::kSymbol || tag == SvgTag::kUse;
-    case SvgReferenceKind::kGradient:
-    case SvgReferenceKind::kPaint:
-      return IsGradient(tag);
     case SvgReferenceKind::kClip:
       return tag == SvgTag::kClipPath;
     case SvgReferenceKind::kMask:
@@ -210,8 +204,7 @@ bool Takes(SvgReferenceKind kind, SvgTag tag) {
 // Whether lunasvg draws what is in an element with this tag only where something refers to it, and
 // not again while it draws it: a reference back to it is not followed, however long the way around.
 bool IsDrawnOnce(SvgTag tag) {
-  return tag == SvgTag::kMarker || tag == SvgTag::kMask || tag == SvgTag::kClipPath ||
-         IsGradient(tag);
+  return tag == SvgTag::kMarker || tag == SvgTag::kMask || tag == SvgTag::kClipPath;
 }
 
 bool IsShape(SvgTag tag) {
@@ -253,20 +246,21 @@ class Document {
     }
     // lunasvg takes an element with such an id wherever nothing is named, so a mask, clip path,
     // marker or gradient would apply to every element.
-    const auto [first, last] = ids_.equal_range(std::string());
-    if (std::ranges::any_of(std::ranges::subrange(first, last), [this](const auto& id) {
-          return IsDrawnOnce(nodes_[id.second].tag);
-        })) {
+    const std::optional<size_t> empty = Target({});
+    if (empty && (IsDrawnOnce(nodes_[*empty].tag) || IsGradient(nodes_[*empty].tag))) {
       return "SVG has a mask, clip path, marker or gradient with an empty id";
     }
     if (const char* problem = ApplyStyles()) {
       return problem;
     }
-    if (!InheritReferences()) {
+    if (!InheritMarkers()) {
       return kStyleWorkProblem;
     }
     if (!Measure(0, 1, 1)) {
       return "SVG refers to itself, or is too deep or large once expanded";
+    }
+    if (!GradientsFit()) {
+      return "SVG has gradients that take too long to paint with";
     }
     if (nodes_[0].layers > kMaxSvgLayers) {
       return "SVG nests too many transparent, masked or clipped elements";
@@ -281,7 +275,13 @@ class Document {
   static constexpr const char* kFormProblem = "SVG is not well formed";
   static constexpr const char* kCommentProblem = "SVG has an unterminated CSS comment, or too many";
   static constexpr const char* kStyleWorkProblem =
-    "SVG has style rules or inherited paints or markers that take too long to apply";
+    "SVG has style rules or inherited markers that take too long to apply";
+
+  // The element that lunasvg takes for `id`: the first that has it.
+  std::optional<size_t> Target(const std::string& id) const {
+    const auto found = ids_.find(id);
+    return found == ids_.end() ? std::nullopt : std::optional(found->second);
+  }
 
   // Takes the text that stands in the current element. lunasvg reads CSS from that of a <style>
   // that it does not skip, comments and CDATA sections included.
@@ -301,10 +301,9 @@ class Document {
   std::optional<std::string> RemoveComments(std::string css) {
     for (size_t start = css.find("/*"); start != std::string::npos; start = css.find("/*")) {
       const size_t end = css.find("*/", start + 2);
-      if (end == std::string::npos || css.size() > comment_work_) {
+      if (end == std::string::npos || !Spend(comment_work_, css.size())) {
         return std::nullopt;
       }
-      comment_work_ -= css.size();
       css.erase(start, end + 2 - start);
     }
     return css;
@@ -429,7 +428,7 @@ class Document {
     AddSvgValueBytes(name, raw, node.declared);
     if (name == "id") {
       std::string id = Decode(raw);
-      ids_.emplace(id, nodes_.size());
+      ids_.try_emplace(id, nodes_.size());
       node.ids.push_back(std::move(id));
     } else if (name == "class") {
       const std::string value = Decode(raw);
@@ -443,19 +442,21 @@ class Document {
       const auto numbers = static_cast<int64_t>(CountSvgNumbers(Decode(raw)));
       node.own_vertices = Saturate(int64_t{node.own_vertices} + numbers);
     } else if (name == "href" || name == "xlink:href") {
-      // Only those of a <use> and of a gradient make lunasvg look at another element.
+      // Only those of a <use> and of a gradient make lunasvg look at another element. The last
+      // one counts.
       const std::string value = Decode(raw);
       const size_t start = value.find_first_not_of(kSpace);
-      const bool use = node.tag == SvgTag::kUse;
-      if ((use || IsGradient(node.tag)) && start != std::string::npos && value[start] == '#') {
+      if (start != std::string::npos && value[start] == '#') {
         const size_t end = value.find_last_not_of(kSpace);
-        references.push_back({.id = value.substr(start + 1, end - start),
-                              .kind = use ? SvgReferenceKind::kUse : SvgReferenceKind::kGradient});
+        std::string id = value.substr(start + 1, end - start);
+        if (node.tag == SvgTag::kUse) {
+          references.push_back({.id = std::move(id), .kind = SvgReferenceKind::kUse});
+        } else if (IsGradient(node.tag)) {
+          node.href = std::move(id);
+        }
       }
     } else if (name == "opacity") {
       node.declared.translucent = node.declared.translucent || IsSvgTranslucent(Decode(raw));
-    } else if (name == "fill" || name == "stroke") {
-      AddSvgUrls(Decode(raw), SvgReferenceKind::kPaint, references);
     } else if (name == "clip-path") {
       AddSvgUrls(Decode(raw), SvgReferenceKind::kClip, references);
     } else if (name == "mask") {
@@ -468,12 +469,12 @@ class Document {
     return true;
   }
 
-  // Takes `cost` from the work that is left for styles and markers, if there is that much.
-  bool Spend(size_t cost) {
-    if (cost > style_work_) {
+  // Takes `cost` from the work that is left, if there is that much.
+  static bool Spend(size_t& left, size_t cost) {
+    if (cost > left) {
       return false;
     }
-    style_work_ -= cost;
+    left -= cost;
     return true;
   }
 
@@ -502,7 +503,8 @@ class Document {
         bool matches = false;
         for (size_t i = 0; !matches && i < rule.selectors.size(); ++i) {
           const SvgSelector& selector = rule.selectors[i];
-          if (!Spend(1 + node.ids.size() + (selector.classes.size() * node.classes.size()))) {
+          if (!Spend(style_work_,
+                     1 + node.ids.size() + (selector.classes.size() * node.classes.size()))) {
             return kStyleWorkProblem;
           }
           matches = Matches(selector, node);
@@ -543,23 +545,43 @@ class Document {
            });
   }
 
-  // Paints and markers are inherited, so each element takes those of the one around it. Returns
-  // false if that takes too long.
-  bool InheritReferences() {
+  // Markers are inherited, so each element takes those of the one around it. Returns false if that
+  // takes too long.
+  bool InheritMarkers() {
     // In the order of the document, so the parent already has its own.
     for (size_t index = 1; index < nodes_.size(); ++index) {
       Node& node = nodes_[index];
       const Node& parent = nodes_[node.parent];
       for (const SvgReference* reference : parent.references) {
-        if (!Spend(1 + node.references.size())) {
+        if (!Spend(style_work_, 1 + node.references.size())) {
           return false;
         }
         const bool has = std::ranges::any_of(node.references, [reference](const SvgReference* own) {
           return own->kind == reference->kind && own->id == reference->id;
         });
-        if (IsInherited(reference->kind) && !has && !Add(node, *reference)) {
+        if (IsMarker(reference->kind) && !has && !Add(node, *reference)) {
           return false;
         }
+      }
+    }
+    return true;
+  }
+
+  // Whether the walks of lunasvg through the gradients are short enough. For each shape that it
+  // paints with one, it goes through those that it takes from, one after another until one comes
+  // again, and through the stops of one of them.
+  bool GradientsFit() {
+    const size_t longest = kMaxSvgGradientWork / static_cast<size_t>(nodes_[0].count);
+    std::vector<size_t> seen(nodes_.size());  // On which walk, by where it started.
+    for (size_t start = 1; start < nodes_.size(); ++start) {
+      size_t walk = 0;
+      for (size_t at = start; IsGradient(nodes_[at].tag) && seen[at] != start;) {
+        seen[at] = start;
+        walk += 1 + nodes_[at].children.size() + (nodes_[at].href.size() / 64);
+        if (walk > longest) {
+          return false;
+        }
+        at = Target(nodes_[at].href).value_or(0);  // The root is no gradient.
       }
     }
     return true;
@@ -580,7 +602,7 @@ class Document {
       return depth + node.height - 1 <= kMaxSvgDepth;
     }
     if (node.visiting != 0 || depth > kMaxSvgDepth ||
-        !SpendExpansion(1 + node.children.size() + node.references.size())) {
+        !Spend(expansion_work_, 1 + node.children.size() + node.references.size())) {
       return false;
     }
     node.visiting = depth;
@@ -623,11 +645,6 @@ class Document {
       node.shapes = Saturate(int64_t{node.shapes} + next.shapes);
       node.vertices = Saturate(int64_t{node.vertices} + next.vertices);
     };
-    // lunasvg takes one element of an id; counting all of them is never too little.
-    const auto targets = [this](const std::string& id) {
-      const auto [first, last] = ids_.equal_range(id);
-      return std::ranges::subrange(first, last);
-    };
     for (const size_t child : node.children) {
       if (!add(child, 1, 1, builds, true)) {
         return false;
@@ -636,44 +653,42 @@ class Document {
       hold(nodes_[child]);
     }
     for (const SvgReference* reference : node.references) {
-      if (IsInherited(reference->kind)) {
+      if (IsMarker(reference->kind)) {
         continue;
       }
-      for (const auto& [id, next] : targets(reference->id)) {
-        if (!SpendExpansion(1 + (id.size() / 64))) {
+      if (!Spend(expansion_work_, 1 + (reference->id.size() / 64))) {
+        return false;
+      }
+      const std::optional<size_t> next = Target(reference->id);
+      if (!next || !Takes(reference->kind, nodes_[*next].tag)) {
+        continue;
+      }
+      // Only a <use> copies; what else is referred to is drawn as it stands in the document.
+      const bool copies = reference->kind == SvgReferenceKind::kUse;
+      grows = grows || copies;
+      const int last_builds = copies ? builds + 1 : 1;
+      for (int next_builds = copies ? 2 : 1; next_builds <= last_builds; ++next_builds) {
+        if (!add(*next, 1, 1, next_builds, copies)) {
           return false;
         }
-        if (!Takes(reference->kind, nodes_[next].tag)) {
-          continue;
-        }
-        // Only a <use> copies; what else is referred to is drawn as it stands in the document.
-        const bool copies = reference->kind == SvgReferenceKind::kUse;
-        grows = grows || copies;
-        const int last_builds = copies ? builds + 1 : 1;
-        for (int next_builds = copies ? 2 : 1; next_builds <= last_builds; ++next_builds) {
-          if (!add(next, 1, 1, next_builds, copies)) {
-            return false;
-          }
-          if (use) {
-            hold(nodes_[next]);
-          }
+        if (use) {
+          hold(nodes_[*next]);
         }
       }
     }
-    // Only shapes are painted and have markers. What a <use> has is for the shapes of its copy, at
-    // its end.
+    // Only shapes have markers. Those of a <use> are drawn by the shapes of its copy, at its end.
     const int below = use ? height : 1;
     for (const SvgReference* reference : node.references) {
       const int times =
         reference->kind == SvgReferenceKind::kMarkerMid ? node.vertices : node.shapes;
-      if (!IsInherited(reference->kind) || times == 0 || (!use && !IsShape(node.tag))) {
+      if (!IsMarker(reference->kind) || times == 0 || (!use && !IsShape(node.tag))) {
         continue;
       }
-      for (const auto& [id, next] : targets(reference->id)) {
-        if (!SpendExpansion(1 + (id.size() / 64)) ||
-            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below, 1, false))) {
-          return false;
-        }
+      const std::optional<size_t> next = Target(reference->id);
+      if (!Spend(expansion_work_, 1 + (reference->id.size() / 64)) ||
+          (next && Takes(reference->kind, nodes_[*next].tag) &&
+           !add(*next, times, below, 1, false))) {
+        return false;
       }
     }
     // The states of the layout, one for each level, hold the inherited strings.
@@ -694,24 +709,14 @@ class Document {
     return true;
   }
 
-  bool SpendExpansion(size_t cost) {
-    if (cost > expansion_work_) {
-      return false;
-    }
-    expansion_work_ -= cost;
-    return true;
-  }
-
   // Whether lunasvg may draw `node` into a surface of its own, to blend that afterwards.
   bool Composites(const Node& node) {
     return node.translucent || std::ranges::any_of(node.references, [this](const SvgReference* to) {
              if (to->kind != SvgReferenceKind::kClip) {
                return to->kind == SvgReferenceKind::kMask;
              }
-             const auto [first, last] = ids_.equal_range(to->id);
-             return std::ranges::any_of(std::ranges::subrange(first, last), [this](const auto& id) {
-               return NeedsMask(nodes_[id.second]);
-             });
+             const std::optional<size_t> clip = Target(to->id);
+             return clip && NeedsMask(nodes_[*clip]);
            });
   }
 
@@ -723,10 +728,8 @@ class Document {
     }
     // What a <use> in it copies counts as part of it.
     const auto clipped_copy = [this](const SvgReference* to) {
-      const auto [first, last] = ids_.equal_range(to->id);
-      return to->kind == SvgReferenceKind::kUse &&
-             std::ranges::any_of(std::ranges::subrange(first, last),
-                                 [this](const auto& id) { return nodes_[id.second].clips; });
+      const std::optional<size_t> next = Target(to->id);
+      return to->kind == SvgReferenceKind::kUse && next && nodes_[*next].clips;
     };
     node.needs_mask =
       node.tag == SvgTag::kClipPath &&
@@ -741,8 +744,8 @@ class Document {
   std::vector<size_t> open_;    // The elements around what is read, outermost first.
   size_t ignoring_ = 0;         // How deep in an element that lunasvg skips.
   std::vector<size_t> hidden_;  // As hidden() returns it.
-  std::unordered_multimap<std::string, size_t> ids_;
-  std::string css_;  // The style sheet, without its comments.
+  std::unordered_map<std::string, size_t> ids_;  // The first element of each.
+  std::string css_;                              // The style sheet, without its comments.
   std::vector<SvgStyleRule> rules_;
   size_t comment_work_ = kMaxCssCommentWork;   // What is left of it.
   size_t style_work_ = kMaxStyleWork;          // What is left of it.

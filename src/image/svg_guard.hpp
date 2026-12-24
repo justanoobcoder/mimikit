@@ -24,7 +24,7 @@ inline constexpr int kMaxSvgElements = 250000;
 // copies that <use> makes, and those that style rules and inheritance give to elements. What the
 // attributes of the document take comes on top, which the size of the file limits. See
 // kSvgBytesPerValue for how the memory is counted.
-inline constexpr size_t kMaxSvgBytes = size_t{128} << 20;
+inline constexpr size_t kMaxSvgBytes = size_t{256} << 20;
 // How many elements that lunasvg draws into a surface of their own may be inside one another, again
 // counted through references: those with an opacity below 1, a mask, or a clip path that needs one.
 // Each holds up to two surfaces of the size of the whole picture while what is in it is drawn, so 8

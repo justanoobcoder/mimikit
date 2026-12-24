@@ -217,19 +217,6 @@ bool IsShape(SvgTag tag) {
          tag == SvgTag::kEllipse;
 }
 
-// At least how many vertices the path or points in `data` have: one for each run of digits and each
-// command.
-int Vertices(std::string_view data) {
-  int64_t count = 1;
-  bool digits = false;
-  for (const char c : data) {
-    const bool digit = c >= '0' && c <= '9';
-    count += (digit && !digits) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ? 1 : 0;
-    digits = digit;
-  }
-  return Saturate(count);
-}
-
 // The elements of a document, read the way lunasvg's Document::parse reads them, branch by branch.
 class Document {
  public:
@@ -450,7 +437,8 @@ class Document {
         at = end;
       }
     } else if (name == "d" || name == "points") {
-      node.own_vertices = Saturate(int64_t{node.own_vertices} + Vertices(Decode(raw)));
+      const auto numbers = static_cast<int64_t>(CountSvgNumbers(Decode(raw)));
+      node.own_vertices = Saturate(int64_t{node.own_vertices} + numbers);
     } else if (name == "href" || name == "xlink:href") {
       // Only those of a <use> and of a gradient make lunasvg look at another element.
       const std::string value = Decode(raw);

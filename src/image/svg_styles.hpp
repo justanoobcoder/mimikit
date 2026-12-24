@@ -74,10 +74,15 @@ struct SvgReference {
 void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
                 std::vector<SvgReference>& references);
 
-// How much memory lunasvg takes for a value, as measured: so much for each, and for each of its
-// characters one byte, more for the path or points, which it parses, and for the dashes that each
-// shape keeps.
+// At least how many vertices the path or points in `data` have: one for each run of digits and each
+// command.
+size_t CountSvgNumbers(std::string_view data);
+
+// How much memory lunasvg takes for a value, as measured: so much for each, and one byte for each
+// character, more for the dashes that each shape keeps. The path and points, which it parses, take
+// more for each number or command, and at most so much for each character.
 inline constexpr size_t kSvgBytesPerValue = 64;
+inline constexpr size_t kSvgBytesPerNumber = 16;
 inline constexpr size_t kSvgBytesPerPathChar = 8;
 inline constexpr size_t kSvgBytesPerDashChar = 4;
 

@@ -342,9 +342,24 @@ bool IsSvgTranslucent(std::string_view value) {
   return whole < (value.starts_with('%') ? 100 : 1);
 }
 
+size_t CountSvgNumbers(std::string_view data) {
+  size_t count = 1;
+  bool digits = false;
+  for (const char c : data) {
+    const bool digit = IsDigit(c);
+    count += (digit && !digits) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ? 1 : 0;
+    digits = digit;
+  }
+  return count;
+}
+
 void AddSvgValueBytes(std::string_view name, std::string_view value, SvgStyle& style) {
-  const size_t per_char = name == "d" || name == "points" ? kSvgBytesPerPathChar : 1;
-  style.bytes += (value.size() * per_char) + kSvgBytesPerValue;
+  size_t size = value.size();
+  if (name == "d" || name == "points") {
+    size =
+      std::min(size * kSvgBytesPerPathChar, size + (CountSvgNumbers(value) * kSvgBytesPerNumber));
+  }
+  style.bytes += size + kSvgBytesPerValue;
   if (name == "fill" || name == "stroke" || name == "stroke-dasharray" || name == "font-family" ||
       name == "marker-start" || name == "marker-mid" || name == "marker-end") {
     style.inherited_bytes += value.size() * (name == "stroke-dasharray" ? kSvgBytesPerDashChar : 1);

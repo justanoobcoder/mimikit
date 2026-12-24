@@ -159,7 +159,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
     or mask needs one, so only a few groups may nest then.
   - A style sheet with `:first-of-type` or `:last-of-type`, as lunasvg never gets through them.
   - A mask, clip path, marker or gradient with an empty `id`, which lunasvg would apply to every element.
-  - Copies by `<use>`, style rules and inherited values that would take more than 128 MiB.
+  - Copies by `<use>`, style rules and inherited values that would take more than 256 MiB.
 - **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
   is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
   does not count.

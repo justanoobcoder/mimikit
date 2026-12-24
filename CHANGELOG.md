@@ -10,7 +10,7 @@
 - An SVG with more than 8 transparent, masked or clipped elements inside one another is refused, as it could take
   gigabytes
 - An SVG with a mask, clip path, marker or gradient whose `id` is empty is refused, as it would apply to every element
-- An SVG whose `<use>` copies, style rules and inherited values would make it take more than 128 MiB for values beyond
+- An SVG whose `<use>` copies, style rules and inherited values would make it take more than 256 MiB for values beyond
   what its attributes take is refused, as it could take all memory
 
 ### Added

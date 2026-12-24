@@ -328,15 +328,27 @@ void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
 
 bool IsSvgTranslucent(std::string_view value) {
   SkipSpaces(value);
-  value.remove_prefix(value.starts_with('+') ? 1 : 0);
-  float opacity = 0;
-  const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), opacity);
-  // What is not a number counts as translucent, which is never too little.
-  if (error != std::errc()) {
-    return !value.empty();
+  value = value.substr(0, value.find_last_not_of(kSpace) + 1);
+  // lunasvg leaves these alone.
+  if (value.empty() || value == "inherit") {
+    return false;
   }
-  const bool percent = end != value.data() + value.size() && *end == '%';
-  return opacity < (percent ? 100.0F : 1.0F);
+  // Only a number that surely is 1 or more, or 100%, counts as opaque. lunasvg computes others in
+  // ways of its own: with an exponent, it can get less than 1 where the number is 1.
+  Skip(value, '+');
+  int whole = 0;
+  size_t digits = 0;
+  for (; digits < value.size() && IsDigit(value[digits]); ++digits) {
+    whole = std::min((whole * 10) + (value[digits] - '0'), 1000);
+  }
+  value.remove_prefix(digits);
+  if (Skip(value, '.')) {
+    value.remove_prefix(std::min(value.find_first_not_of("0123456789"), value.size()));
+  }
+  if (digits == 0 || value.starts_with('e') || value.starts_with('E')) {
+    return true;
+  }
+  return whole < (value.starts_with('%') ? 100 : 1);
 }
 
 void AddSvgStyleAttribute(std::string_view css, SvgStyle& style) {

@@ -898,6 +898,14 @@ TEST_CASE("style sheets that lunasvg cannot take are an error") {
   CHECK(Refused(Svg(copies + "}</style>")));
 }
 
+TEST_CASE("an opacity with an exponent counts as one below 1") {
+  // lunasvg gets a little less than 1 out of this.
+  CHECK(Refused(Svg(Groups(30, R"(opacity="10000000000000e-13")"))));
+  CHECK(Refused(Svg(Groups(30, R"(style="opacity:10000000000000e-13")"))));
+  CHECK(Refused(Svg(Groups(30, R"(opacity="0.99999999999999999999")"))));
+  CHECK_FALSE(Refused(Svg(Groups(30, R"(opacity="01.5")"))));
+}
+
 TEST_CASE("fill and stroke only take what paints") {
   CHECK(Drawn(Svg(R"~(<g id="a"><rect width="4" height="2" fill="url(#a) red"/></g>)~")));
   CHECK(Drawn(Svg(R"~(<a id="a" href="#a"><rect width="4" height="2" stroke="url(#a)"/></a>)~")));

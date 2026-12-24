@@ -177,7 +177,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **Without a GPU, starting takes a little longer**, about 16 ms for OpenGL, as each renderer is tried again on the CPU.
   Keeping the first try is not worth the extra code.
 - **The Vulkan loader must be installed**, also where only OpenGL is used, as the library links to it.
-- **An OpenGL driver may keep the memory of destroyed textures** for later ones, such as a third of it on NVIDIA.
+- **Without a GPU, OpenGL keeps the memory of a closed window's pictures** until something is drawn again.
 - **The glyph atlas never shrinks**: up to 16 MiB of video memory for text and 64 MiB for color emoji.
 - **With Vulkan, three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block
   the render thread in fullscreen. This needs a measurement first. With OpenGL the driver chooses the number.

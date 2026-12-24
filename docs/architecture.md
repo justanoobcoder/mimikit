@@ -358,11 +358,11 @@ made. Each time a new image takes its place, as frames in flight still read the 
 **Pictures** have a texture each, shared by all windows and freed once nobody holds the bitmap.
 
 **Releasing while idle.** Once its queue has been empty for 100 ms, the render thread calls `Renderer::ReleaseUnused`,
-as the next frame may be hours away. It frees the textures of bitmaps that are gone and, with Vulkan, the copies that new
-pictures went to the GPU through. With OpenGL it calls `glFinish` if textures were freed, as an idle context gets no
-memory back without it. Not sooner, so that an animation does not wait for the GPU after each frame; and only once, so
-that an idle app does not wake up again. The widgets of a closed window let go of their bitmaps only after its target was removed, so
-`AppCore` calls `RenderThread::ReleaseUnused` once they are gone.
+as the next frame may be hours away. It frees the textures of bitmaps that are gone and, with Vulkan, the copies that
+new pictures went to the GPU through. With OpenGL it calls `glFinish` if textures were freed, as a driver may give no
+memory back to an idle context without it. Not sooner, so that a smooth animation does not wait for the GPU after each
+frame; and only once, so that an idle app does not wake up again. The widgets of a closed window let go of their bitmaps
+only after its target was removed, so `AppCore` calls `RenderThread::ReleaseUnused` once they are gone.
 
 ## Desktop services
 

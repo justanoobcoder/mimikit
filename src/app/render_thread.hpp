@@ -30,7 +30,8 @@ class RenderThread {
     std::vector<Error>& warnings)>;
   using ErrorCallback = std::move_only_function<void(const Error&)>;
 
-  // Longer than the time between the frames of an animation.
+  // Longer than between the frames of a smooth animation. A slower one releases after each frame,
+  // which mostly takes well under a millisecond.
   static constexpr std::chrono::milliseconds kIdleBeforeRelease{100};
 
   // Starts the thread, which first calls `create_renderer`: connecting to the GPU driver is slow,

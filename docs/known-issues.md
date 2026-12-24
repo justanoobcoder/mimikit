@@ -34,6 +34,8 @@ In no order.
 
 ## Text
 
+- **The size of a `Text` cannot follow a signal.** For a setting that changes it, build the texts again, in a `For` with
+  the size as its one item and key. What they had, such as a selection, is lost.
 - **Every change of a `TextField` lays out the whole text**: 2 ms with 10,000 bytes, 0.2 s with 1 MiB (release build).
 - **A `TextArea` lays out the changed paragraph as a whole**, so one huge paragraph is as slow as a `TextField`.
 - **A `TextArea` takes about 80 times the memory of its text**, 82 MiB for 1 MiB.

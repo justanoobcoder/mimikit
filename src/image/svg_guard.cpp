@@ -65,6 +65,10 @@ bool SkipDoctype(std::string_view& text) {
 // How many bytes of CSS may be gone through to remove the comments, all of them for each comment.
 constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 
+// How long the paths may be in all whose arcs are replaced, by up to 20 times as much text. That is
+// room for more than 200,000 arcs.
+constexpr size_t kMaxNewPathBytes = size_t{64} << 20;
+
 // How many comparisons it may take to apply the style rules and inherited markers to the elements,
 // and how many references that may add to them.
 constexpr size_t kMaxStyleWork = size_t{1} << 26;
@@ -399,10 +403,19 @@ class Document {
       if (!value) {
         return kFormProblem;
       }
-      if (!skipped && attribute == "d" && !ReplaceArcs(*value)) {
-        return "SVG has too many arcs";
+      if (skipped) {
+        SkipSpaces(input);
+        continue;
       }
-      if (!skipped && !ReadAttribute(attribute, *value, node)) {
+      std::string_view read = *value;
+      if (attribute == "d") {
+        const std::optional<std::string_view> path = ReplaceArcs(*value);
+        if (!path) {
+          return "SVG has too many arcs";
+        }
+        read = *path;
+      }
+      if (!ReadAttribute(attribute, read, node)) {
         return kCommentProblem;
       }
       SkipSpaces(input);
@@ -426,13 +439,20 @@ class Document {
     return nullptr;
   }
 
-  // Returns false if the paths without arcs take too much memory.
-  bool ReplaceArcs(std::string_view raw) {
-    if (std::optional<std::string> path = ReplaceSvgArcs(raw.contains('&') ? Decode(raw) : raw)) {
-      new_path_bytes_ += path->size();
-      new_paths_.push_back({.old = raw, .path = *std::move(path)});
+  // Returns the path that plutovg is to get for `raw`, valid until the next call, or nothing if
+  // those without arcs take too much memory.
+  std::optional<std::string_view> ReplaceArcs(std::string_view raw) {
+    const size_t left = kMaxNewPathBytes - new_path_bytes_;
+    std::optional<std::string> path =
+      ReplaceSvgArcs(raw.contains('&') ? Decode(raw) : std::string(raw), left);
+    if (!path) {
+      return raw;
     }
-    return new_path_bytes_ <= kMaxSvgBytes;
+    if (path->size() > left) {
+      return std::nullopt;
+    }
+    new_path_bytes_ += path->size();
+    return new_paths_.emplace_back(raw, *std::move(path)).path;
   }
 
   // Takes what matters of an attribute of the element that is being read; lunasvg has no use for
@@ -775,9 +795,10 @@ class Document {
   size_t style_work_ = kMaxStyleWork;          // What is left of it.
   size_t style_references_ = 0;                // How many were added to elements.
   size_t expansion_work_ = kMaxExpansionWork;  // What is left of it.
-  // With what the attributes of the document take. A file has at most kMaxImageBytes, and each of
-  // them counts for less than 100, so this stays below 2^33. Measure multiplies it, or less, by at
-  // most kMaxSvgElements, which is below 2^18, so no product comes near the end of int64_t.
+  // With what the attributes of the document take. A file has at most kMaxImageBytes, new paths add
+  // no more than that, and each of them counts for less than 100, so this stays below 2^34. Measure
+  // multiplies it, or less, by at most kMaxSvgElements, which is below 2^18, so no product comes
+  // near the end of int64_t.
   int64_t max_bytes_ = kMaxSvgBytes;
   int stopped_at_ = INT_MAX;  // As Measure keeps it.
 };

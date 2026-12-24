@@ -646,7 +646,7 @@ TEST_CASE("the arcs of an SVG keep their shape") {
     // Radii that are too small, and an ellipse on its side.
     {64, "M0 32A1 1 0 0 1 64 32A1 1 0 0 1 0 32", 78.5},
     {64, "M32 0A32 16 90 0 1 32 64A32 16 90 0 1 32 0", 39.3},
-    // An S after an arc starts with the direction to its own control point: here straight back.
+    // An S after an arc does not reflect it: here it goes straight back.
     {64, "M0 32A32 32 0 0 1 64 32S0 32 0 32", 39.3},
   };
   for (const auto& [size, d, percent] : cases) {
@@ -989,6 +989,19 @@ TEST_CASE("what lunasvg copies for each element is limited") {
   CHECK_FALSE(Refused(Svg(defs + "<defs>" + Repeat(200, R"(<use href="#p"/>)") + "</defs>")));
   CHECK_FALSE(Refused(
     Svg(std::format(R"(<defs><g font-family="{}">{}</g></defs>)", path, Repeat(3, rects)))));
+}
+
+TEST_CASE("arcs count for the curves that they become") {
+  const std::string arcs =
+    std::format(R"(<path id="p" d="M0 0A{}"/>)", Repeat(2000, "9 8 7 101 1 9 8 7 100 0 "));
+  const auto copies = [&](int count) {
+    return Svg("<defs>" + arcs + Repeat(count, R"(<use href="#p"/>)") + "</defs>");
+  };
+  CHECK_FALSE(Refused(copies(10)));
+  CHECK(Refused(copies(600)));
+  // 24 MB of them, which would become about 400 MB.
+  CHECK(Refused(
+    Svg(std::format(R"(<path d="M0 0A{}"/>)", Repeat(1000000, "9 8 7 101 1 9 8 7 100 0 ")))));
 }
 
 TEST_CASE("style sheets may have many rules for many elements") {

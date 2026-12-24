@@ -3,11 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <format>
 #include <initializer_list>
-#include <iterator>
 #include <numbers>
 
 #include "image/svg_styles.hpp"
@@ -111,10 +110,16 @@ struct Point {
 
 void Append(std::string& out, char command, std::initializer_list<Point> points) {
   out += command;
+  const auto append = [&out](double value) {
+    // As a float, which is what plutovg reads, and shorter. 32 characters are enough for any.
+    std::array<char, 32> text{};
+    const auto number = static_cast<float>(std::clamp(value, -double{FLT_MAX}, double{FLT_MAX}));
+    out.append(text.data(), std::to_chars(text.data(), text.data() + text.size(), number).ptr);
+    out += ' ';
+  };
   for (const Point& point : points) {
-    // As floats, which is what plutovg reads, and shorter.
-    std::format_to(std::back_inserter(out), "{} {} ", static_cast<float>(point.x),
-                   static_cast<float>(point.y));
+    append(point.x);
+    append(point.y);
   }
 }
 
@@ -183,7 +188,7 @@ void AppendArc(std::string& out, Point from, Point to, const std::array<float, 7
 }  // namespace
 
 // Follows plutovg_path_parse.
-std::optional<std::string> ReplaceSvgArcs(std::string_view path) {
+std::optional<std::string> ReplaceSvgArcs(std::string_view path, size_t max_bytes) {
   if (!path.contains('A') && !path.contains('a')) {
     return std::nullopt;
   }
@@ -231,14 +236,16 @@ std::optional<std::string> ReplaceSvgArcs(std::string_view path) {
     }
     if (kind == 'A') {
       AppendArc(out, current, end, numbers);
-      after_arc = true;
-    } else {
+    } else if (kind == 'S' && after_arc) {
       // An S reflects the last curve, but not an arc, so it must not follow what replaced one.
-      if (after_arc && kind == 'S') {
-        Append(out, 'L', {current});
-      }
-      after_arc = false;
+      Append(out, 'C', {current, {.x = origin.x + numbers[0], .y = origin.y + numbers[1]}, end});
+    } else {
       out += rest.substr(0, rest.size() - path.size());
+    }
+    // What follows a replaced S reflects that, as it should.
+    after_arc = kind == 'A';
+    if (out.size() > max_bytes) {
+      break;
     }
     current = end;
     if (kind == 'M') {

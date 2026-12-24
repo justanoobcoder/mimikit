@@ -1,3 +1,7 @@
+> [!WARNING]
+> **AI slop ahead.** Most of this code is written by AI. This is a personal project, made for my own use: expect bugs and
+> breaking changes. Use it at your own risk.
+
 # mimikit
 
 A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan on its own thread, and aims for correct

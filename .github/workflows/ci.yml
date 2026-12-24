@@ -34,6 +34,16 @@ jobs:
       - run: nix develop -c ninja -C build clang-format-check
       - run: nix fmt -- --check flake.nix nix/package.nix
 
+  docs:
+    name: API reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c meson setup build
+      # Doxygen's warnings are errors.
+      - run: nix develop -c ninja -C build api-docs
+
   tidy:
     name: clang-tidy
     runs-on: ubuntu-latest

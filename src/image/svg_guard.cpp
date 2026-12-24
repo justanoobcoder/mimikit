@@ -65,8 +65,8 @@ bool SkipDoctype(std::string_view& text) {
 // How many bytes of CSS may be gone through to remove the comments, all of them for each comment.
 constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 
-// How long the paths may be in all whose arcs are replaced, by up to 20 times as much text. That is
-// room for more than 200,000 arcs.
+// How long the paths may be in all whose arcs are replaced, by many times as much text. That is
+// room for some 200,000 arcs.
 constexpr size_t kMaxNewPathBytes = size_t{64} << 20;
 
 // How many comparisons it may take to apply the style rules and inherited markers to the elements,
@@ -444,7 +444,7 @@ class Document {
   std::optional<std::string_view> ReplaceArcs(std::string_view raw) {
     const size_t left = kMaxNewPathBytes - new_path_bytes_;
     std::optional<std::string> path =
-      ReplaceSvgArcs(raw.contains('&') ? Decode(raw) : std::string(raw), left);
+      raw.contains('&') ? ReplaceSvgArcs(Decode(raw), left) : ReplaceSvgArcs(raw, left);
     if (!path) {
       return raw;
     }

@@ -229,6 +229,9 @@ class Root final : public AccessibleSource {
   // Takes the focus from the focused widget, which must be one, because it cannot keep it, and
   // remembers where it was.
   void LoseFocus();
+  // Gives the focus back to the widget that lost it, if that can have it again, as a button that
+  // was disabled while it worked. Not once the user has moved on, which clears `lost_`.
+  void RegainFocus();
   // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);

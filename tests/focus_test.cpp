@@ -683,6 +683,97 @@ TEST_CASE("disabled buttons are skipped, lose the focus and ignore input") {
   CHECK(Runs(buttons.frame).at(0).color == kLightTheme.disabled_text);
 }
 
+TEST_CASE("a button that is enabled again gets the focus back") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Tab(window);
+  Tab(window);
+  buttons.disabled[1].set(true);
+  buttons.Paint();
+  SUBCASE("with the next frame") {
+    buttons.disabled[1].set(false);
+    CHECK(buttons.Ring(1));
+  }
+  SUBCASE("before a key that comes earlier") {
+    buttons.disabled[1].set(false);
+    Down(window, Key::kEnter);
+    CHECK(buttons.clicks == Clicks{0, 1, 0});
+  }
+  SUBCASE("but not once Tab has moved on") {
+    Tab(window);
+    buttons.disabled[1].set(false);
+    CHECK(!buttons.Ring(1));
+    CHECK(buttons.Ring(2));
+  }
+  SUBCASE("but not after a press elsewhere") {
+    Press(window, 5, 190);
+    Release(window, 5, 190);
+    buttons.disabled[1].set(false);
+    buttons.Paint();
+    Down(window, Key::kEnter);
+    CHECK(buttons.clicks == Clicks{});
+  }
+}
+
+TEST_CASE("a button that was clicked with the pointer gets the focus back without the ring") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Press(window, 5, buttons.Middle(1));
+  Release(window, 5, buttons.Middle(1));
+  buttons.disabled[1].set(true);
+  buttons.Paint();
+  buttons.disabled[1].set(false);
+  CHECK(!buttons.Ring(1));
+  Down(window, Key::kEnter);
+  CHECK(buttons.clicks == Clicks{0, 2, 0});
+}
+
+TEST_CASE("a button that is enabled behind a dialog gets the focus back once that closes") {
+  int clicks = 0;
+  const Signal<bool> disabled{false};
+  const Signal<bool> open{false};
+  TestWindow window(
+    Column({}, Button({.label = "a", .on_click = [&clicks] { ++clicks; }, .disabled = disabled}),
+           Dialog({.open = open}, [] { return Button({.label = "b"}); })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Tab(window);
+  disabled.set(true);
+  open.set(true);
+  window.Paint();
+  SUBCASE("enabled before") {
+    disabled.set(false);
+    window.Paint();
+    Down(window, Key::kEnter);
+    CHECK(clicks == 0);
+    open.set(false);
+  }
+  SUBCASE("enabled after") {
+    open.set(false);
+    window.Paint();
+    disabled.set(false);
+  }
+  window.Paint();
+  Down(window, Key::kEnter);
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("a field that is enabled again gets the input method back") {
+  const Signal<std::string> value{""};
+  const Signal<bool> disabled{false};
+  TestWindow window(TextField({.value = value, .disabled = disabled}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Tab(window);
+  REQUIRE(window.host.text_input != nullptr);
+  disabled.set(true);
+  window.Paint();
+  CHECK(window.host.text_input == nullptr);
+  disabled.set(false);
+  window.Paint();
+  CHECK(window.host.text_input != nullptr);
+}
+
 TEST_CASE("a button that was always disabled is skipped") {
   int clicks = 0;
   TestWindow window(Column({}, Button({.label = "a", .disabled = true}),

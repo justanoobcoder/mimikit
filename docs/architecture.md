@@ -137,6 +137,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - **Tab**: moves the focus in tree order, between the widgets whose `tab_stop()` is true. A widget that is
   `focusable()` but no tab stop gets the focus only by a press or `TakeFocus`, and a new dialog passes it over. From
   there, and after the focused widget went away, Tab goes on from its place.
+- **A widget that is disabled** loses the focus, and gets it back when it is enabled, unless a press or a key has moved
+  the focus meanwhile.
 - **Wheel**: goes to the innermost widget that can still scroll that way. A wheel glides, a touchpad scrolls at once and
   the view goes on for a moment when the fingers leave.
 - **Swipe**: once a press has moved to the side, the `Root` looks for the innermost widget that `CanSwipe` that way,

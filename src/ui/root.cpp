@@ -342,6 +342,10 @@ void Root::OnKey(const KeyEvent& event) {
     // It has reached a widget that takes Tab, which would type it.
     return;
   }
+  if (event.pressed) {
+    // The key may come before the next frame. Tab goes on from `lost_` by itself.
+    RegainFocus();
+  }
   // Without a focus, a dialog or popup still has its Escape.
   Widget* target = focused_;
   if (target == nullptr && (popup_ || !layers_.empty())) {
@@ -443,6 +447,7 @@ void Root::Paint(Size size, Frame& frame) {
   if (focused_ != nullptr && !focused_->focusable()) {
     LoseFocus();
   }
+  RegainFocus();
   FocusFirst(true);
   const Widget* shown = std::exchange(reveal_focus_, false) ? focused_ : nullptr;
   if (const std::optional<uint64_t> asked = std::exchange(reveal_, std::nullopt)) {
@@ -1035,6 +1040,17 @@ Root::Place Root::PlaceOf(const Widget& widget) const {
 void Root::LoseFocus() {
   lost_ = PlaceOf(*focused_);
   SetFocus(nullptr, false);
+}
+
+void Root::RegainFocus() {
+  if (!lost_) {
+    return;
+  }
+  Widget* const widget = Find(lost_->id);
+  if (widget != nullptr && widget->focusable()) {
+    lost_.reset();
+    SetFocus(widget, keyboard_);
+  }
 }
 
 void Root::MoveFocus(bool backwards) {

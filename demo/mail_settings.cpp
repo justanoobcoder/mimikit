@@ -91,10 +91,8 @@ std::vector<Page> Pages() {
   };
 }
 
-const std::vector<std::string>& SwipeActions() {
-  static const std::vector<std::string> kActions = {"None",  "Done", "Snooze",
-                                                    "Trash", "Read", "Star"};
-  return kActions;
+std::vector<std::string> SwipeActions() {
+  return {"None", "Done", "Snooze", "Trash", "Read", "Star"};
 }
 
 struct Settings {
@@ -432,17 +430,20 @@ ui::Element IconButton(ui::ImageSource icon, std::string name) {
     {.icon = std::move(icon), .kind = ui::ButtonKind::kFlat, .accessible_name = std::move(name)});
 }
 
-ui::Element AccountRow(const Account& account) {
-  constexpr float kPicture = 36;
-  static const ui::ImageSource kEdit = Lines("M2 14l1-4 8-8 3 3-8 8zM9.5 3.5l3 3");
-  static const ui::ImageSource kSignOut =
-    Lines("M6 2.5H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M6 8h8M11 5l3 3-3 3");
-  static const ui::ImageSource kGrip = ui::ImageSource::Bytes(
+// One for all rows, so that each is decoded once.
+struct AccountIcons {
+  ui::ImageSource edit = Lines("M2 14l1-4 8-8 3 3-8 8zM9.5 3.5l3 3");
+  ui::ImageSource sign_out = Lines("M6 2.5H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M6 8h8M11 5l3 3-3 3");
+  ui::ImageSource grip = ui::ImageSource::Bytes(
     R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">)"
     R"(<g fill="black"><circle cx="5.5" cy="3.5" r="1.3"/>)"
     R"(<circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/>)"
     R"(<circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/>)"
     R"(<circle cx="10.5" cy="12.5" r="1.3"/></g></svg>)");
+};
+
+ui::Element AccountRow(const Account& account, const AccountIcons& icons) {
+  constexpr float kPicture = 36;
   std::string initial(1, static_cast<char>(account.address[0] - 'a' + 'A'));
   return ui::Box(
     {.padding = {.left = 14, .top = 12, .right = 8, .bottom = 12}},
@@ -456,9 +457,9 @@ ui::Element AccountRow(const Account& account) {
               ui::Column({.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
                          ui::Text(std::move(initial), {.size = 13, .weight = 700}))),
       ui::Grow(ui::Column({.gap = 1}, ui::Text(account.address), Note(account.kind))),
-      ui::Row({}, IconButton(kEdit, "Edit"), IconButton(kSignOut, "Sign out"),
+      ui::Row({}, IconButton(icons.edit, "Edit"), IconButton(icons.sign_out, "Sign out"),
               ui::DragHandle(ui::Box({.padding = {.left = 14, .top = 8, .right = 14, .bottom = 8}},
-                                     ui::Icon(kGrip, {.accessible_name = "Move"}))))));
+                                     ui::Icon(icons.grip, {.accessible_name = "Move"}))))));
 }
 
 ui::Element AccountsPage(const ui::Signal<std::vector<Account>>& accounts) {
@@ -472,7 +473,9 @@ ui::Element AccountsPage(const ui::Signal<std::vector<Account>>& accounts) {
     ui::Box({.border = kLine, .radius = 12},
             ui::Reorderable(
               accounts, [](const Account& account) { return account.address; },
-              [](const ui::Signal<Account>& account) { return AccountRow(account.Peek()); },
+              [icons = AccountIcons()](const ui::Signal<Account>& account) {
+                return AccountRow(account.Peek(), icons);
+              },
               {.on_move = move, .separators = true})),
     ui::Row({}, ui::Box({.fill = kAccent,
                          .fill_end = Rgb(0xFF7EB6),

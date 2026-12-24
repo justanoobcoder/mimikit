@@ -315,8 +315,8 @@ Linux:
 `AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
 each marked window once, compares it with the tree before by `AccessibleId`, and sends the events. The focus is told
 last, and only of the active window. While a list, a menu or a `Segmented` has the focus, its chosen item is told as its
-active descendant, which Orca follows; where several can be selected, the current one, selected or not. The windows are read at most every 50 ms, as an animation changes one in every
-frame.
+active descendant, which Orca follows; where several can be selected, the current one, selected or not. The windows are
+read at most every 50 ms, as an animation changes one in every frame.
 
 Requests about a text do not use the last tree: they ask the source for the text as it is now, so that no offset is
 wrong. AT-SPI counts characters (code points), and the source bytes, so each request converts. A password field does not

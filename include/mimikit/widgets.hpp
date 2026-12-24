@@ -1051,18 +1051,18 @@ template <typename T, typename Key>
 struct ListOptions {
   // The key of the selected row, if there is one. The user selects with a click, the arrow keys,
   // Page Up, Page Down, Home and End; the app by setting the signal, which also scrolls to the row.
-  // The key may be of an item that is not in the list. Without the signal, no row can be selected
-  // and the keys only scroll.
+  // The key may be of an item that is not in the list. Without this and `selection`, no row can be
+  // selected and the keys only scroll.
   std::optional<Signal<std::optional<Key>>> selected{};
   // Instead of `selected`, never both: the keys of the selected rows, of which there may be any
   // number. A click selects one row, Ctrl+click adds or removes one, Shift+click selects all from
   // the last of those to it, and Ctrl+Shift+click adds them. A key that moves selects one row, with
   // Shift all up to it, with Ctrl none, so that only the place where the keys are moves; Ctrl+Space
   // then adds or removes its row. Ctrl+A selects all. What the user selects is in the order of the
-  // list. The app selects by setting the signal, which also scrolls to the first selected
-  // row, unless the row where the keys are stays selected. A key may be of an item that is not in
-  // the list, such as one that a filter hides: it stays until the user selects anew, and Ctrl and
-  // Select all keep it. So before acting on all selected items, skip those that are not shown.
+  // list. The app selects by setting the signal, which also scrolls to the first selected row,
+  // unless the row where the keys are stays selected. A key may be of an item that is not in the
+  // list, such as one that a filter hides: it stays until the user selects anew, but Ctrl keeps it.
+  // So before acting on all selected items, skip those that are not shown.
   std::optional<Signal<std::vector<Key>>> selection{};
   // Called with the key of a row after a double click on it, or Enter while it is selected. With
   // `selection`, Enter is for the row where the keys are, and a double click with Ctrl or Shift
@@ -1070,8 +1070,7 @@ struct ListOptions {
   std::function<void(const Key&)> on_activate{};
   // Returns the text of an item, which typing goes by, as for a Select: the row that starts with
   // what is typed is selected. Without it, or without `selected` or `selection`, typing does
-  // nothing. It is called
-  // for one item after another on each key, so keep it cheap.
+  // nothing. It is called for one item after another on each key, so keep it cheap.
   std::function<std::string(const T&)> text{};
   // Returns whether the row of an item can be selected and activated, by the user; without it, all
   // can. The keys pass over the others, such as the headings between groups of rows. It is called

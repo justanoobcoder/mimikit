@@ -233,14 +233,14 @@ A context menu on a selected row keeps the selection, so its items can act on al
 row first.
 
 **A selected key stays when its item leaves the list**, such as when a filter hides it, so it shows as selected when the
-item is back. Selecting anew, as by a plain click, drops such keys; adding or removing, as with
-Ctrl, and Select all keep them. So an action on the whole selection must skip the keys
-that are not shown:
+item is back. Selecting anew, as by a plain click, drops such keys; what is done with Ctrl keeps them. So an action on
+the whole selection must skip the keys that are not shown:
 
 ```cpp
-const std::vector<int> keys = selection.Peek();
+const std::vector<int> selected = selection.Peek();
+const std::unordered_set<int> keys(selected.begin(), selected.end());  // There may be many.
 for (const File& file : shown.Peek()) {
-  if (std::ranges::contains(keys, file.id)) {
+  if (keys.contains(file.id)) {
     Delete(file);
   }
 }

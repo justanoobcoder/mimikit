@@ -77,6 +77,11 @@ class Renderer {
   // broken font. The same message comes only once in the life of the renderer.
   virtual std::vector<Error> TakeWarnings() = 0;
 
+  // Frees what is only kept for work that is over: copies of pictures on their way to the GPU, and
+  // the textures of bitmaps that are gone. Waits for the GPU if much can be freed by that. The
+  // render thread calls it each time it has nothing left to do.
+  virtual void ReleaseUnused() = 0;
+
   virtual AtlasStats atlas_stats() const = 0;
   virtual TextureStats texture_stats() const = 0;
 };

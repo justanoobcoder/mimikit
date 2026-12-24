@@ -49,6 +49,10 @@
 - Undo in a text field could take back the last edit together with a text that the app set after the field had
   lost the focus
 
+### Improved
+
+- With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
+
 ## 0.2.0
 
 ### Breaking

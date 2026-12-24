@@ -55,6 +55,8 @@ class OpenGlRenderer final : public Renderer {
   }
 
   std::vector<Error> TakeWarnings() override { return context_->warnings().Take(); }
+  // The context stays current without a window too.
+  void ReleaseUnused() override { painter_.ReleaseUnused(); }
 
   AtlasStats atlas_stats() const override { return painter_.atlas().stats(); }
   TextureStats texture_stats() const override { return painter_.pictures().stats(); }

@@ -1,5 +1,6 @@
 #include "app/window.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -163,6 +164,20 @@ TEST_CASE("closing a window detaches the delegate, then destroys the target, the
   // The platform's window belongs to the UI thread.
   REQUIRE(f.platform.Run().has_value());
   CHECK(f.log.events.Take() == std::vector<std::string>{"window"});
+}
+
+TEST_CASE("an idle render thread has the renderer release what it does not need, once") {
+  Fixture f;
+  f.platform.delegate().OnConfigure(kSmall);
+  f.Finish();
+  for (int i = 0; i < 500 && f.log.releases == 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(f.log.releases > 0);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  const int releases = f.log.releases;
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CHECK(f.log.releases == releases);
 }
 
 TEST_CASE("closing a window does not wait for the render thread") {

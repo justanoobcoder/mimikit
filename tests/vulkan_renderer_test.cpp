@@ -97,6 +97,61 @@ TEST_CASE("the pictures of a frame that is prepared and dropped are uploaded lat
   }
 }
 
+// Draws one large picture as a window target does, without waiting for the GPU.
+TEST_CASE("the copy of a picture for the GPU is destroyed when it is asked to release") {
+  PrepareEnvironment();
+  std::vector<std::string> messages;
+  {
+    auto device = Device::Create({
+      .validation = true,
+      .on_validation_message =
+        [&messages](std::string_view message) { messages.emplace_back(message); },
+    });
+    REQUIRE(device.has_value());
+    VulkanAtlas atlas(**device);
+    TextureCache textures(**device);
+    Pipelines pipelines((*device)->handle());
+    constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+    constexpr VkExtent2D kExtent{64, 64};
+    auto slot = FrameSlot::Create(**device, atlas, textures);
+    auto target = GpuImage::Create((*device)->allocator(), kFormat, kExtent,
+                                   VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+    REQUIRE(slot.has_value());
+    REQUIRE(target.has_value());
+    auto view = CreateColorView((*device)->handle(), target->handle(), kFormat);
+    REQUIRE(view.has_value());
+    const auto allocated = [&device] {
+      VmaTotalStatistics statistics;
+      vmaCalculateStatistics((*device)->allocator(), &statistics);
+      return statistics.total.statistics.allocationBytes;
+    };
+
+    constexpr PixelSize kSize{2048, 2048};
+    constexpr VkDeviceSize kPixels = VkDeviceSize{kSize.width} * kSize.height * 4;
+    const auto picture = Solid(kSize, kRedPixel);
+    REQUIRE(
+      slot->Prepare(TextFrame({Picture{.bitmap = picture, .rect = {0, 0, 64, 64}}})).has_value());
+    auto commands = slot->Begin();
+    REQUIRE(commands.has_value());
+    TransitionImage(
+      *commands, target->handle(),
+      {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE},
+      {VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+       VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT});
+    REQUIRE(slot->Render(pipelines, kFormat, view->get(), kExtent, Color{.alpha = 1}).has_value());
+    REQUIRE(slot->Submit(VK_NULL_HANDLE, VK_NULL_HANDLE).has_value());
+    const VkDeviceSize held = allocated();
+    textures.ReleaseUnused();
+    CHECK(allocated() + kPixels <= held);
+    CHECK(textures.stats().textures == 1);
+    // What the slot holds goes now.
+    REQUIRE((*device)->Wait((*device)->last_submitted()).has_value());
+  }
+  for (const std::string& message : messages) {
+    FAIL_CHECK(message);
+  }
+}
+
 // `DrawToImage` waits for the GPU, so this drives two slots by hand, as a window target does.
 TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight") {
   PrepareEnvironment();

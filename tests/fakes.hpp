@@ -3,6 +3,7 @@
 
 // A window system and a renderer that only record what they are asked to do.
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -234,6 +235,7 @@ struct DrawLog {
   bool fail = false;
   std::vector<Error> warnings;  // Of the next frame. Set before it is submitted.
   EventLog events;
+  std::atomic<int> releases = 0;  // Calls of `ReleaseUnused`, on the render thread.
 };
 
 class FakeTarget final : public RenderTarget {
@@ -284,6 +286,7 @@ class FakeRenderer final : public Renderer {
   }
   std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
   std::vector<Error> TakeWarnings() override { return std::exchange(log_->warnings, {}); }
+  void ReleaseUnused() override { ++log_->releases; }
   AtlasStats atlas_stats() const override { return {}; }
   TextureStats texture_stats() const override { return {}; }
 

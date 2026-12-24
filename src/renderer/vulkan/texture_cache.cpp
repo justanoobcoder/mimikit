@@ -8,6 +8,18 @@
 #include "renderer/vulkan/frame_slot.hpp"
 
 namespace mimikit {
+namespace {
+
+// Less than this may stay until the next frame, so that an animated picture of common size does not
+// make the render thread wait for each of its frames.
+constexpr VkDeviceSize kWorthAWait = VkDeviceSize{4} * 1024 * 1024;
+
+// Of the pixels of a color picture, and so at least those of any other.
+VkDeviceSize PixelBytes(VkExtent2D extent) {
+  return VkDeviceSize{extent.width} * extent.height * 4;
+}
+
+}  // namespace
 
 void TextureCache::Collect() {
   std::erase_if(entries_, [this](auto& item) {
@@ -16,9 +28,19 @@ void TextureCache::Collect() {
       return false;
     }
     // Frames in flight may still sample it.
+    retired_bytes_ += PixelBytes(entry.extent);
     device_->deletion_queue().Push(device_->last_submitted(), std::move(entry));
     return true;
   });
+}
+
+void TextureCache::ReleaseUnused() {
+  Collect();
+  // A failure means the device is lost or hangs, which the next frame reports.
+  if (std::exchange(retired_bytes_, 0) >= kWorthAWait) {
+    static_cast<void>(device_->Wait(device_->last_submitted()));
+  }
+  static_cast<void>(device_->CollectGarbage());
 }
 
 bool TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
@@ -133,6 +155,7 @@ void TextureCache::CommitUploads() {
   for (const uint64_t id : pending_) {
     if (const auto it = entries_.find(id); it != entries_.end()) {
       ++stats_.uploads;
+      retired_bytes_ += PixelBytes(it->second.extent);
       device_->deletion_queue().Push(device_->last_submitted(), std::move(it->second.staging));
     }
   }

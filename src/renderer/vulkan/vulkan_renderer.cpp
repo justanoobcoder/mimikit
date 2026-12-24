@@ -43,6 +43,7 @@ class VulkanRenderer final : public Renderer {
   }
 
   std::vector<Error> TakeWarnings() override { return device_->warnings().Take(); }
+  void ReleaseUnused() override { textures_->ReleaseUnused(); }
 
   AtlasStats atlas_stats() const override { return atlas_->stats(); }
   TextureStats texture_stats() const override { return textures_->stats(); }

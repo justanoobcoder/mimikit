@@ -98,7 +98,16 @@ void RenderThread::Enqueue(Job job) {
 void RenderThread::RunJobs(RendererFactory create_renderer) {
   renderer_ = create_renderer(creation_warnings_);
   std::unique_lock lock(mutex_);
+  bool worked = false;  // A job ran since the renderer was last asked to release.
   while (true) {
+    // Once for each time the queue runs empty, so an idle window wakes nothing.
+    if (worked && jobs_.empty() && !stopping_ && renderer_) {
+      lock.unlock();
+      (*renderer_)->ReleaseUnused();
+      worked = false;
+      lock.lock();
+      continue;  // Jobs may have come meanwhile.
+    }
     wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
     if (jobs_.empty()) {
       break;
@@ -108,6 +117,7 @@ void RenderThread::RunJobs(RendererFactory create_renderer) {
     lock.unlock();
     job();
     job = nullptr;  // Captures may be large, or refer to things that are about to go away.
+    worked = true;
     lock.lock();
   }
   lock.unlock();

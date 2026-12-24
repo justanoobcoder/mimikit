@@ -26,6 +26,9 @@ class FramePainter {
   // that is read back, whose first row is the top one.
   std::expected<void, Error> Paint(const Frame& frame, bool window);
 
+  // Destroys the textures of the bitmaps that are gone.
+  void ReleaseUnused() { pictures_.Collect(); }
+
   const OpenGlAtlas& atlas() const { return atlas_; }
   const PictureCache& pictures() const { return pictures_; }
 

@@ -356,6 +356,11 @@ as frames in flight still read the old one.
 
 **Pictures** have a texture each, shared by all windows and freed once nobody holds the bitmap.
 
+**Releasing while idle.** Each time its queue runs empty, the render thread calls `Renderer::ReleaseUnused`, as the next
+frame may be hours away. It frees the textures of bitmaps that are gone and, with Vulkan, the copies that new pictures
+went to the GPU through. Vulkan waits for the GPU there only if that frees at least 4 MiB, so that an animation does not
+make the render thread wait for each frame.
+
 ## Desktop services
 
 All of these speak D-Bus through sd-bus and never block. The first three go through the desktop portal.

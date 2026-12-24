@@ -6,7 +6,6 @@
 
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
-#include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/pressable.hpp"
@@ -49,8 +48,6 @@ class ButtonWidget : public Pressable {
   // Returns the colors of a button that is filled by the app or as a primary one.
   std::optional<FillColors> Filled(const Theme& theme) const;
   Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;
-  void FollowColor(std::optional<Effect>& effect, std::optional<Prop<ThemedColor>> color,
-                   std::optional<ThemedColor>& shown);
 
   const std::function<void()> on_click_;
   const ButtonKind kind_;

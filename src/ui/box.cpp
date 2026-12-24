@@ -7,7 +7,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "ui/follow.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -27,10 +27,10 @@ class BoxWidget : public Widget {
         width_(options.width),
         height_(options.height) {
     Append(std::move(child).Take());
-    FollowColor(fill_effect_, std::move(options.fill), fill_);
-    FollowColor(border_effect_, std::move(options.border), border_);
+    FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
+    FollowColor(*this, border_effect_, std::move(options.border), border_);
     if (fill_) {
-      FollowColor(fill_end_effect_, std::move(options.fill_end), fill_end_);
+      FollowColor(*this, fill_end_effect_, std::move(options.fill_end), fill_end_);
     }
   }
 
@@ -82,18 +82,6 @@ class BoxWidget : public Widget {
   }
 
  private:
-  void FollowColor(std::optional<Effect>& effect, std::optional<Prop<ThemedColor>> color,
-                   std::optional<ThemedColor>& shown) {
-    if (color) {
-      Follow(effect, *std::move(color), [this, &shown](ThemedColor value) {
-        if (value != shown) {
-          shown = value;
-          RequestPaint();
-        }
-      });
-    }
-  }
-
   // The part of bounds() that the box takes: a fixed side is not stretched.
   Rect Area() const {
     return {.x = bounds().x,

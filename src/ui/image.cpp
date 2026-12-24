@@ -17,6 +17,7 @@
 #include "text/text_layout.hpp"
 #include "ui/accessible_name.hpp"
 #include "ui/follow.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -311,14 +312,7 @@ class IconWidget final : public SourceWidget {
  public:
   IconWidget(Prop<ImageSource> source, IconOptions options) : size_(options.size) {
     name_.Start(*this, std::move(options.accessible_name));
-    if (options.color) {
-      Follow(color_effect_, *std::move(options.color), [this](ThemedColor value) {
-        if (value != color_) {
-          color_ = value;
-          RequestPaint();
-        }
-      });
-    }
+    FollowColor(*this, color_effect_, std::move(options.color), color_);
     Show(std::move(source));
   }
 

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "ui/follow.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/style.hpp"
 
 namespace mimikit {
@@ -26,8 +27,8 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
       RequestPaint();
     }
   });
-  FollowColor(fill_effect_, std::move(options.fill), fill_);
-  FollowColor(color_effect_, std::move(options.color), color_);
+  FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
+  FollowColor(*this, color_effect_, std::move(options.color), color_);
 }
 
 void ButtonWidget::Paint(Painter& painter) {
@@ -140,19 +141,6 @@ Color ButtonWidget::Fill(const Theme& theme, const std::optional<FillColors>& fi
     return {.alpha = 0};
   }
   return filled ? filled->normal : theme.button;
-}
-
-void ButtonWidget::FollowColor(std::optional<Effect>& effect,
-                               std::optional<Prop<ThemedColor>> color,
-                               std::optional<ThemedColor>& shown) {
-  if (color) {
-    Follow(effect, *std::move(color), [this, &shown](ThemedColor value) {
-      if (value != shown) {
-        shown = value;
-        RequestPaint();
-      }
-    });
-  }
 }
 
 Element Button(ButtonOptions options) {

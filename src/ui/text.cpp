@@ -17,6 +17,7 @@
 #include "text/text_layout.hpp"
 #include "ui/context_menu.hpp"
 #include "ui/follow.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
@@ -105,10 +106,7 @@ class TextBase : public Base, public WidgetText {
         style_{.font = {.family = std::move(options.family), .weight = options.weight},
                .size = options.size.value_or(style::kTextSize)},
         max_lines_(options.max_lines) {
-    if (options.color) {
-      Follow(color_effect_, *std::move(options.color),
-             [this](ThemedColor value) { SetColor(value); });
-    }
+    FollowColor(*this, color_effect_, std::move(options.color), color_);
   }
 
   // Shows `text` from the next layout on. Shapes nothing: that is done when it is laid out.
@@ -154,14 +152,6 @@ class TextBase : public Base, public WidgetText {
             .y = this->bounds().y + line.baseline - line.ascent,
             .width = span.right - span.left,
             .height = line.ascent + line.descent};
-  }
-
-  void SetColor(ThemedColor color) {
-    if (color == color_) {
-      return;
-    }
-    color_ = color;
-    this->RequestPaint();
   }
 
   // Makes `prepared_` show `text_`. Leaves it empty if the text cannot be shaped.

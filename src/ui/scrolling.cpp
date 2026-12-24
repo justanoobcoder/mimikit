@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "ui/follow.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 
@@ -94,14 +95,7 @@ void PaintFocusRing(Painter& painter, const Rect& bounds) {
 
 Scrollbar::Scrollbar(Widget& view, ScrollOptions options, Axis axis) : view_(view), axis_(axis) {
   Follow(mode_effect_, std::move(options.scrollbar), [this](ScrollbarMode mode) { SetMode(mode); });
-  if (options.scrollbar_color) {
-    Follow(color_effect_, *std::move(options.scrollbar_color), [this](const ThemedColor& color) {
-      if (color != color_) {
-        color_ = color;
-        view_.RequestPaint();
-      }
-    });
-  }
+  FollowColor(view_, color_effect_, std::move(options.scrollbar_color), color_);
 }
 
 void Scrollbar::SetMode(ScrollbarMode mode) {

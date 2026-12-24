@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -24,6 +25,10 @@ constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 // and how many references that may add to them.
 constexpr size_t kMaxStyleWork = size_t{1} << 24;
 constexpr size_t kMaxStyleReferences = size_t{1} << 20;
+
+// How much may be looked at to measure the expansion, as an element within a cycle of markers,
+// masks or clip paths is measured once on each way to it.
+constexpr size_t kMaxExpansionWork = size_t{1} << 24;
 
 void AppendUtf8(std::string& out, uint32_t code) {
   if (code < 0x80) {
@@ -99,8 +104,9 @@ struct Node {
   bool translucent = false;          // By its attributes or a style rule.
   bool clips = false;                // Whether one of its references is a clip path.
   std::optional<bool> needs_mask{};  // Set the first time that it clips something.
-  bool visiting = false;
-  int height = 0;  // 0 until measured.
+  int visiting = 0;                  // Its depth while it is being measured, else 0.
+  bool measured = false;             // Whether what follows holds on every way to it.
+  int height = 0;
   int count = 0;
   int layers =
     0;  // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
@@ -117,6 +123,28 @@ int Saturate(int64_t count) {
 
 bool IsMarker(SvgReferenceKind kind) {
   return kind == SvgReferenceKind::kMarker || kind == SvgReferenceKind::kMarkerMid;
+}
+
+// Whether lunasvg takes an element with this tag for such a reference; it ignores the others.
+bool Takes(SvgReferenceKind kind, std::string_view tag) {
+  switch (kind) {
+    case SvgReferenceKind::kOther:
+      return true;
+    case SvgReferenceKind::kClip:
+      return tag == "clipPath";
+    case SvgReferenceKind::kMask:
+      return tag == "mask";
+    case SvgReferenceKind::kMarker:
+    case SvgReferenceKind::kMarkerMid:
+      return tag == "marker";
+  }
+  return true;
+}
+
+// Whether lunasvg draws an element with this tag only where something refers to it, and not again
+// while it draws it: a reference back to it is not followed, however long the way around.
+bool IsDrawnOnce(std::string_view tag) {
+  return tag == "marker" || tag == "mask" || tag == "clipPath";
 }
 
 bool IsShape(std::string_view tag) {
@@ -409,16 +437,13 @@ class Document {
       Node& node = nodes_[index];
       const Node& parent = nodes_[node.parent];
       for (const SvgReference* reference : parent.references) {
-        if (!Spend(1 + node.references.size() + parent.ids.size())) {
+        if (!Spend(1 + node.references.size())) {
           return false;
         }
-        // Within a marker lunasvg does not draw that marker again.
-        const bool recursive =
-          parent.tag == "marker" && std::ranges::contains(parent.ids, reference->id);
         const bool has = std::ranges::any_of(node.references, [reference](const SvgReference* own) {
           return own->kind == reference->kind && own->id == reference->id;
         });
-        if (IsMarker(reference->kind) && !recursive && !has && !Add(node, *reference)) {
+        if (IsMarker(reference->kind) && !has && !Add(node, *reference)) {
           return false;
         }
       }
@@ -426,17 +451,21 @@ class Document {
     return true;
   }
 
-  // Finds the height and size of the expansion of a node at `depth`, and returns whether both are
-  // within the limits. A node met again on its own way is a cycle.
+  // Finds the height, size and layers of the expansion of a node at `depth`, and returns whether
+  // they are within the limits. A node met again on its own way is a cycle, which is an error
+  // unless lunasvg stops there.
   bool Measure(size_t index, int depth) {
     Node& node = nodes_[index];
-    if (node.height != 0) {
+    if (node.measured) {
       return depth + node.height - 1 <= kMaxSvgDepth;
     }
-    if (node.visiting || depth > kMaxSvgDepth) {
+    if (node.visiting != 0 || depth > kMaxSvgDepth ||
+        !SpendExpansion(1 + node.children.size() + node.references.size())) {
       return false;
     }
-    node.visiting = true;
+    node.visiting = depth;
+    // The depth of the outermost element that a reference in here stopped at.
+    const int outer = std::exchange(stopped_at_, INT_MAX);
     const bool use = node.tag == "use";
     int height = 1;
     int64_t count = 1;
@@ -446,6 +475,11 @@ class Document {
     node.vertices = node.shapes == 0 ? 0 : std::max(node.own_vertices, 10);
     // Adds `times` copies of `next`, `below` elements further down.
     const auto add = [&](size_t next, int times, int below) {
+      const Node& target = nodes_[next];
+      if (target.visiting != 0 && IsDrawnOnce(target.tag)) {
+        stopped_at_ = std::min(stopped_at_, target.visiting);
+        return true;
+      }
       if (!Measure(next, depth + below)) {
         return false;
       }
@@ -474,6 +508,12 @@ class Document {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {
+        if (!SpendExpansion(1 + (id.size() / 64))) {
+          return false;
+        }
+        if (!Takes(reference->kind, nodes_[next].tag)) {
+          continue;
+        }
         if (!add(next, 1, 1)) {
           return false;
         }
@@ -491,7 +531,8 @@ class Document {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {
-        if (!add(next, times, below)) {
+        if (!SpendExpansion(1 + (id.size() / 64)) ||
+            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below))) {
           return false;
         }
       }
@@ -499,6 +540,18 @@ class Document {
     node.layers = layers + (Composites(node) ? 1 : 0);
     node.height = height;
     node.count = static_cast<int>(count);
+    node.visiting = 0;
+    // What stopped at an element further out can be more on another way here, without it.
+    node.measured = stopped_at_ >= depth;
+    stopped_at_ = std::min(outer, node.measured ? INT_MAX : stopped_at_);
+    return true;
+  }
+
+  bool SpendExpansion(size_t cost) {
+    if (cost > expansion_work_) {
+      return false;
+    }
+    expansion_work_ -= cost;
     return true;
   }
 
@@ -542,9 +595,11 @@ class Document {
   std::unordered_multimap<std::string, size_t> ids_;
   std::string css_;  // The style sheet, without its comments.
   std::vector<SvgStyleRule> rules_;
-  size_t comment_work_ = kMaxCssCommentWork;  // What is left of it.
-  size_t style_work_ = kMaxStyleWork;         // What is left of it.
-  size_t style_references_ = 0;               // How many were added to elements.
+  size_t comment_work_ = kMaxCssCommentWork;   // What is left of it.
+  size_t style_work_ = kMaxStyleWork;          // What is left of it.
+  size_t style_references_ = 0;                // How many were added to elements.
+  size_t expansion_work_ = kMaxExpansionWork;  // What is left of it.
+  int stopped_at_ = INT_MAX;                   // As Measure keeps it.
 };
 
 }  // namespace

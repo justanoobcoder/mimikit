@@ -628,8 +628,7 @@ TEST_CASE("references are followed up to a limit") {
         R"(<g id="a"><use xlink:href="#b"/></g><g id="b"><use href="&#35;a"/></g>)",
         R"(<g id="a"><use href="#a"/></g>)",
         // Entities that lunasvg reads as the same id.
-        R"(<g id="&#233;"><use href="#é"/></g>)", R"(<g id="a"><use href="#a&nbsp;b"/></g>)",
-        R"~(<mask id="m"><rect mask="url(#m)"/></mask>)~"}) {
+        R"(<g id="&#233;"><use href="#é"/></g>)", R"(<g id="a"><use href="#a&nbsp;b"/></g>)"}) {
     CAPTURE(content);
     CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
   }
@@ -700,11 +699,6 @@ TEST_CASE("references of style rules are followed up to the same limits") {
     return Svg((style.empty() ? css + "</style>" : std::string(style)) + content);
   };
   CHECK_FALSE(DecodeImage(Text(markers("", "", "")), {}).has_value());
-  // A class that all of them share is taken for each of them.
-  CHECK_FALSE(DecodeImage(Text(Svg(R"~(<style>.a{marker-mid:url(#m)}</style>
-    <marker id="m"><path class="a" d="M0 0L4 4"/></marker><path class="a" d="M0 0L4 4"/>)~")),
-                          {})
-                .has_value());
 }
 
 TEST_CASE("markers that are inherited or drawn by a copy are counted") {
@@ -741,18 +735,82 @@ TEST_CASE("an ordinary SVG with style rules and markers is drawn") {
 }
 
 TEST_CASE("references are read as lunasvg reads them") {
-  // Each mask masks itself, which only shows if the id is read whole.
-  for (
-    const char* content :
-    {R"~(<mask id="a'b"><rect mask="url(#a'b)"/></mask>)~",
-     R"~(<mask id="a)"><rect mask="url('#a)')"/></mask>)~",
-     R"~(<mask id="m"><rect style="ma/**/sk: url(#m)"/></mask>)~",
-     R"~(<style>@import "x"; [fill="{"] {mask:url(#m)}</style><mask id="m"><rect/></mask>)~",
-     R"~(<style>re/**/ct{mask :url("#m")!important}</style><mask id="m"><rect/></mask>)~",
-     R"~(<style>.a{mask:</style><style>url(#m)}</style><mask id="m"><rect class="x a"/></mask>)~"}) {
-    CAPTURE(std::string_view(content));
-    CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
+  // A mask of four layers, used within four: one too many, if the reference to it is followed.
+  const auto masked = [](std::string_view id, std::string_view use) {
+    const std::string_view open =
+      R"(<g opacity=".9"><g opacity=".9"><g opacity=".9"><g opacity=".9">)";
+    constexpr std::string_view kClose = "</g></g></g></g>";
+    return Svg(std::format(R"(<mask id="{}">{}<rect width="4" height="2"/>{}</mask>{}{}{})", id,
+                           open, kClose, open, use, kClose));
+  };
+  CHECK(DecodeImage(Text(masked("m", R"(<rect width="4" height="2"/>)")), {}).has_value());
+  struct Case {
+    const char* id;
+    const char* use;
+  };
+  const Case cases[] = {
+    {"a'b", R"~(<rect mask="url(#a'b)"/>)~"},
+    {"a)", R"~(<rect mask="url('#a)')"/>)~"},
+    {"m", R"~(<rect style="ma/**/sk: url(#m)"/>)~"},
+    {"m", R"~(<style>@import "x"; [fill="{"] {mask:url(#m)}</style><rect/>)~"},
+    {"m", R"~(<style>re/**/ct{mask :url("#m")!important}</style><rect/>)~"},
+    {"m", R"~(<style>.a{mask:</style><style>url(#m)}</style><rect class="x a"/>)~"}};
+  for (const auto& [id, use] : cases) {
+    CAPTURE(std::string_view(use));
+    CHECK_FALSE(DecodeImage(Text(masked(id, use)), {}).has_value());
   }
+}
+
+TEST_CASE("a marker, mask or clip path within itself is drawn once, as lunasvg does") {
+  constexpr std::string_view kRect = R"(<rect width="4" height="2" fill="#fff"/>)";
+  constexpr std::string_view kArrow =
+    R"(<marker id="k" markerWidth="4" markerHeight="4"><path d="M0 0h2v2z"/></marker>)";
+  const std::string line = R"(<path d="M0 0L2 1L4 2" stroke="red"/>)";
+  const std::string cases[] = {
+    // Rules that also match what is in what they point to.
+    std::format("<style>path{{marker-end:url(#k)}}</style>{}{}", kArrow, line),
+    std::format("<style>*{{marker-mid:url(#k)}}</style>{}{}", kArrow, line),
+    std::format(R"~(<style>*{{clip-path:url(#c)}}</style><clipPath id="c">{}</clipPath>{})~", kRect,
+                kRect),
+    std::format(R"~(<style>*{{mask:url(#m)}}</style><mask id="m">{}</mask>{})~", kRect, kRect),
+    std::format(R"~(<style>.a{{marker-end:url(#k)}}</style><marker id="k">
+                    <path class="a" d="M0 0h2v2z"/></marker><path class="a" d="M0 0L2 1"/>)~"),
+    // Attributes, straight back and around.
+    std::format(R"~(<mask id="m"><rect width="4" height="2" fill="#fff" mask="url(#m)"/></mask>
+                    <rect width="4" height="2" mask="url(#m)"/>)~"),
+    std::format(R"~(<mask id="m" mask="url(#n)">{0}</mask><mask id="n" mask="url(#m)">{0}</mask>
+                    <rect width="4" height="2" mask="url(#m)"/>)~",
+                kRect),
+    std::format(R"~(<clipPath id="c" clip-path="url(#d)">{0}</clipPath>
+                    <clipPath id="d"><rect width="4" height="2" clip-path="url(#c)"/></clipPath>
+                    <rect width="4" height="2" clip-path="url(#c)"/>)~",
+                kRect),
+    std::format(R"~(<marker id="k"><path d="M0 0L2 2" stroke="red" marker-end="url(#l)"/></marker>
+                    <marker id="l"><path d="M0 0h2v2z" marker-end="url(#k)"/></marker>
+                    <path d="M0 0L2 1" marker-end="url(#k)"/>)~"),
+    // A copy of what is in a marker draws that marker.
+    std::format(R"~(<marker id="k"><path id="p" d="M0 0h2v2z" marker-end="url(#k)"/></marker>
+                    <use href="#p"/>)~"),
+    // lunasvg takes a clip path only from a clipPath.
+    R"~(<g id="a"><rect width="4" height="2" clip-path="url(#a)"/></g>)~"};
+  for (const std::string& content : cases) {
+    CAPTURE(content);
+    CHECK(Drawn(Svg(content)));
+  }
+}
+
+TEST_CASE("masks that all use one another are too large once drawn") {
+  // lunasvg draws each of them once on every way to it, and there are 9! ways.
+  std::string content;
+  for (int i = 0; i < 9; ++i) {
+    content += std::format(R"(<mask id="m{}">)", i);
+    for (int to = 0; to < 9; ++to) {
+      content += std::format(R"~(<rect width="4" height="2" mask="url(#m{})"/>)~", to);
+    }
+    content += "</mask>";
+  }
+  content += R"~(<rect width="4" height="2" mask="url(#m0)"/>)~";
+  CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
 }
 
 TEST_CASE("style rules that take too long to apply are an error") {

@@ -13,6 +13,8 @@ namespace mimikit {
 // reference, such as that of a <use>, held a copy of what it points to. A marker counts once for
 // each time it is drawn: at every shape or vertex that has it, also by inheritance. A reference of
 // a style rule counts for every element that the rule may match.
+// As in lunasvg, a reference back to a marker, mask or clip path that is being drawn is not
+// followed.
 inline constexpr int kMaxSvgDepth = 256;
 inline constexpr int kMaxSvgElements = 250000;
 // How many elements that lunasvg draws into a surface of their own may be inside one another, again
@@ -25,8 +27,8 @@ inline constexpr int kMaxSvgLayers = 8;
 // installed fonts for <text>, never stops on an unterminated CSS comment and takes quadratic time
 // for many, can crash on a <pattern>, and limits neither nesting, what <use> and markers expand to,
 // nor the memory of nested layers. It does not guard against the size of one mask or clip path,
-// which lunasvg does not limit. Returns
-// the document with these three elements renamed, so that they are not drawn, or an Error.
+// which lunasvg does not limit. Returns the document with these three elements renamed, so that
+// they are not drawn, or an Error.
 std::expected<std::string, Error> GuardSvg(std::string_view svg);
 
 }  // namespace mimikit

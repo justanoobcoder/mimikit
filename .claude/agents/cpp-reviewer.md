@@ -3,6 +3,7 @@ name: cpp-reviewer
 description: Reviews mimikit's C++ changes for bugs, dead and duplicated code, wrong docs, speed and use of resources. Use on a branch before proposing a merge, or when asked to review C++ code.
 tools: Read, Grep, Glob, Bash
 model: opus
+effort: medium
 ---
 
 <!-- Adapted from ECC agents/cpp-reviewer.md (github.com/affaan-m/ECC), MIT License, Copyright (c) 2026 Affaan Mustafa. License text: .claude/LICENSE-ECC -->

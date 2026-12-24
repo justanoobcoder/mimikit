@@ -46,6 +46,8 @@
 - The app could crash when rows of a `For` or a `ListView` went together, one with the focus and one with an open
   `Dialog`
 - A paste by assistive technology could land in the wrong place in a field that was composing text
+- Undo in a text field could take back the last edit together with a text that the app set after the field had
+  lost the focus
 
 ## 0.2.0
 

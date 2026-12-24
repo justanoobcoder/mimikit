@@ -273,6 +273,37 @@ TEST_CASE("Undo goes past what an effect of the app makes of the text") {
   CHECK(value.Peek() == "abc");
 }
 
+// The field may not be painted in between, as one that is scrolled out of view.
+TEST_CASE("what the app sets after the focus has left is an undo step of its own") {
+  const Signal<std::string> value{std::string()};
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.Type("a");
+  field.Key(Key::kTab);
+  value.set("x");
+  field.Focus();
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek() == "a");
+}
+
+TEST_CASE("Undo goes past what an effect makes of a composition that leaving the field ends") {
+  const Signal<std::string> value{std::string()};
+  const Effect limit([value] {
+    if (value.get().size() > 3) {
+      value.set(value.Peek().substr(0, 3));
+    }
+  });
+  FieldWindow field({.value = value});
+  field.Focus();
+  field.Compose("abcd", TextRange{.begin = 4, .end = 4});
+  field.Key(Key::kTab);
+  CHECK(value.Peek() == "abc");
+  // Not back to "abcd", which the app never let stand.
+  field.Focus();
+  field.Ctrl(Key::kZ);
+  CHECK(value.Peek().empty());
+}
+
 TEST_CASE("Undo does not bring back a password that the app has cleared") {
   const Signal<std::string> value{std::string()};
   FieldWindow field({.value = value, .password = true, .on_submit = [value] { value.set(""); }});

@@ -209,7 +209,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   bool dragging_ = false;
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
   bool keep_view_ = false;             // See keeps_view().
-  // From an edit to the next frame: a value set meanwhile, as by an effect, is an answer to it.
+  // From an edit to the next frame, or until the focus comes or goes: a value set meanwhile, as by
+  // an effect, is an answer to it.
   bool answering_ = false;
   uint64_t revision_ = 0;  // Counts the changes of the text and the selection.
   AccessibleName name_;

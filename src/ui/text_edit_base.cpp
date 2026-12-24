@@ -87,6 +87,9 @@ void TextEditBase::OnHover(bool hovered) {
 void TextEditBase::OnFocusChange(bool focused, bool /*ring*/) {
   if (focused != focused_) {
     focused_ = focused;
+    // What the app sets from now on is no correction of the text. Before FinishPreedit, whose
+    // edit the app may still correct.
+    answering_ = false;
     RequestPaint();
   }
   if (!focused) {

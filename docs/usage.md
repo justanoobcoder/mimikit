@@ -218,18 +218,23 @@ const ui::Signal<std::vector<int>> selection{std::vector<int>{}};
 // In the options of the ListView: {.selection = selection}
 ```
 
-| To | Pointer |
-|---|---|
-| Select one row | Click |
-| Add or remove a row | Ctrl+click |
-| Select all from the last of those rows to here | Shift+click |
-| Add such a range | Ctrl+Shift+click |
+| To | Pointer | Keys |
+|---|---|---|
+| Select one row | Click | Up, Down, Page Up, Page Down, Home, End, typing |
+| Add or remove a row | Ctrl+click | Ctrl with a key above moves only, then Ctrl+Space |
+| Select all from the last of those rows to here | Shift+click | Shift with a key above |
+| Add such a range | Ctrl+Shift+click | Ctrl+Shift with a key above |
+| Select all | | Ctrl+A |
+
+The keys start from the current row, the last one clicked or moved to, which the focus ring goes around. Enter
+activates it.
 
 A context menu on a selected row keeps the selection, so its items can act on all of it. On another row it selects that
 row first.
 
 **A selected key stays when its item leaves the list**, such as when a filter hides it, so it shows as selected when the
-item is back. A plain click drops such keys, Ctrl keeps them. So an action on the whole selection must skip the keys
+item is back. Selecting anew, as by a plain click, drops such keys; adding or removing, as with
+Ctrl, and Select all keep them. So an action on the whole selection must skip the keys
 that are not shown:
 
 ```cpp

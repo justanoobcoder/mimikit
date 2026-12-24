@@ -1052,8 +1052,10 @@ struct ListOptions {
   std::optional<Signal<std::optional<Key>>> selected{};
   // Instead of `selected`, never both: the keys of the selected rows, of which there may be any
   // number. A click selects one row, Ctrl+click adds or removes one, Shift+click selects all from
-  // the last of those to it, and Ctrl+Shift+click adds them. What the user selects is in the order
-  // of the list. The app selects by setting the signal, which also scrolls to the first selected
+  // the last of those to it, and Ctrl+Shift+click adds them. A key that moves selects one row, with
+  // Shift all up to it, with Ctrl none, so that only the place where the keys are moves; Ctrl+Space
+  // then adds or removes its row. Ctrl+A selects all. What the user selects is in the order of the
+  // list. The app selects by setting the signal, which also scrolls to the first selected
   // row, unless the row where the keys are stays selected. A key may be of an item that is not in
   // the list, such as one that a filter hides: it stays until the user selects anew, and Ctrl and
   // Select all keep it. So before acting on all selected items, skip those that are not shown.

@@ -172,7 +172,10 @@ class ListWidget : public Widget {
   bool CanScroll(Point delta) const override { return delta.y != 0 && CanScrollBy(delta.y); }
 
   bool OnKey(const KeyEvent& event) override {
-    if (!event.pressed || HasCommandModifier(event.modifiers) || rows_->count() == 0) {
+    // Only a list that several rows can be selected in takes Ctrl.
+    const KeyModifiers& held = event.modifiers;
+    if (!event.pressed || held.alt || held.super || (held.control && !rows_->multiple()) ||
+        rows_->count() == 0) {
       return false;
     }
     return rows_->selectable() ? OnSelectKey(event) : OnScrollKey(event.key);
@@ -880,8 +883,57 @@ class ListWidget : public Widget {
       return rows_->enabled(index) ? rows_->Text(index) : std::string();
     };
     if (const auto found = type_ahead_.Type(text, now, rows_->count(), text_of, current_)) {
-      rows_->Select(*found);
+      Choose(*found);
       GoTo(*found);
+    }
+  }
+
+  // Selects the row at `index` and no other.
+  void Choose(size_t index) {
+    if (rows_->multiple()) {
+      SelectOnly(index);
+    } else {
+      rows_->Select(index);
+    }
+  }
+
+  // The keys with Ctrl other than those that move, of a list that several can be selected in.
+  bool OnSelectShortcut(const KeyEvent& event) {
+    if (event.key == Key::kSpace) {
+      if (current_ && rows_->enabled(*current_)) {
+        Toggle(*current_);
+        GoTo(*current_);
+      }
+      return current_.has_value();
+    }
+    if (event.key != Key::kA || event.modifiers.shift) {
+      return false;
+    }
+    std::vector<size_t> all;
+    for (size_t index = 0; index < rows_->count(); ++index) {
+      if (rows_->enabled(index)) {
+        all.push_back(index);
+      }
+    }
+    Put(std::move(all), true);
+    return true;
+  }
+
+  // Makes the row at `next` the current one, as a key that moves does: with Shift selecting from
+  // the start of the range to it, with Ctrl selecting nothing, with both adding the range.
+  void MoveTo(size_t next, const KeyModifiers& held) {
+    if (held.shift && rows_->multiple()) {
+      // None yet if only Ctrl has moved: then it is where the keys were.
+      if (!range_start_) {
+        range_start_ = current_.value_or(next);
+      }
+      current_ = next;
+      SelectRange(*range_start_, next, held.control);
+    } else if (held.control) {
+      current_ = next;
+      RequestPaint();
+    } else {
+      Choose(next);
     }
   }
 
@@ -890,6 +942,10 @@ class ListWidget : public Widget {
     if (rows_->has_text() && type_ahead_.Takes(event.text, now)) {
       Type(event.text, now);
       return type_ahead_.typing();
+    }
+    const bool control = event.modifiers.control;
+    if (control && (event.key == Key::kSpace || event.key == Key::kA)) {
+      return OnSelectShortcut(event);
     }
     const size_t last = rows_->count() - 1;
     const auto page =
@@ -919,6 +975,9 @@ class ListWidget : public Widget {
         wanted = last;
         break;
       case Key::kEnter:
+        if (control) {
+          return false;
+        }
         if (current_ && !event.repeated && rows_->enabled(*current_)) {
           rows_->Activate(*current_);
         }
@@ -927,7 +986,7 @@ class ListWidget : public Widget {
         return false;
     }
     if (const std::optional<size_t> next = Nearest(wanted, down)) {
-      rows_->Select(*next);
+      MoveTo(*next, event.modifiers);
       // Also if it was selected, but out of view.
       GoTo(*next);
     }

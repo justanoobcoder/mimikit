@@ -1243,5 +1243,190 @@ TEST_CASE("Ctrl and Shift do nothing to a ListView with one selected row") {
   CHECK(numbers.activated == Ints{1, 1});
 }
 
+TEST_CASE("the keys select several rows of a ListView") {
+  Many many(Range(100));
+  Down(*many.window, Key::kTab);
+  const auto press = [&](Key key, KeyModifiers held = {}) {
+    Down(*many.window, key, held);
+    many.Paint();
+    return many.Selected();
+  };
+  CHECK(press(Key::kDown) == Ints{0});
+  CHECK(press(Key::kDown) == Ints{1});
+  CHECK(press(Key::kDown, kShift) == Ints{1, 2});
+  CHECK(press(Key::kDown, kShift) == Ints{1, 2, 3});
+  CHECK(press(Key::kUp, kShift) == Ints{1, 2});
+  CHECK(press(Key::kHome, kShift) == Ints{0, 1});
+  // Ctrl only moves, and Space with it adds or removes.
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kSpace, kCtrl) == Ints{0, 1, 3});
+  CHECK(press(Key::kSpace, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kSpace, kCtrl) == Ints{0, 1, 3});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1, 3});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1, 3});
+  CHECK(press(Key::kDown, kShift) == Ints{3, 4, 5, 6});
+  CHECK(press(Key::kHome) == Ints{0});
+  CHECK(press(Key::kPageDown, kShift).size() == 10);
+  CHECK(press(Key::kPageUp) == Ints{0});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0});
+  CHECK(press(Key::kSpace, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kDown, kCtrl) == Ints{0, 1});
+  CHECK(press(Key::kDown, kCtrlShift) == Ints{0, 1, 2, 3, 4});
+  CHECK(press(Key::kEnd, kShift).size() == 99);
+  CHECK(many.Y(99) == 270);
+  CHECK(press(Key::kA, kCtrl) == Range(100));
+  CHECK(press(Key::kDown) == Ints{99});
+}
+
+TEST_CASE("Shift with a key selects from where the keys were if only Ctrl has moved them") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown, kCtrl);
+  Down(*many.window, Key::kDown, kCtrl);
+  CHECK(many.Selected().empty());
+  Down(*many.window, Key::kDown, kShift);
+  Down(*many.window, Key::kDown, kShift);
+  CHECK(many.Selected() == Ints{1, 2, 3});
+}
+
+TEST_CASE("Enter and typing are for one row among several") {
+  Many many(Range(100));
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown);
+  Down(*many.window, Key::kDown, kShift);
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{1});
+  CHECK(many.Selected() == Ints{0, 1});
+  many.window->root.OnKey({.text = "4"});
+  many.window->root.OnKey({.text = "2"});
+  many.Paint();
+  CHECK(many.Selected() == Ints{42});
+  Down(*many.window, Key::kDown, kShift);
+  CHECK(many.Selected() == Ints{42, 43});
+}
+
+TEST_CASE("the keys leave the headings out of ranges and of all rows") {
+  Many many({98, 99, 100, 101, 102});
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown);
+  Down(*many.window, Key::kEnd, kShift);
+  CHECK(many.Selected() == Ints{98, 99, 101, 102});
+  Down(*many.window, Key::kHome);
+  Down(*many.window, Key::kA, kCtrl);
+  CHECK(many.Selected() == Ints{98, 99, 101, 102});
+}
+
+TEST_CASE("Select all keeps the selected items that a filter hides") {
+  Many many(Range(5));
+  many.Click(2);
+  many.Set({0, 1, 3});
+  Down(*many.window, Key::kA, kCtrl);
+  CHECK(many.Selected() == Ints{0, 1, 3, 2});
+  Down(*many.window, Key::kDown);
+  CHECK(many.Selected().size() == 1);
+}
+
+TEST_CASE("keys with Alt or Super, and with Ctrl in a single selection, are left alone") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown);
+  Down(*many.window, Key::kDown, {.alt = true});
+  Down(*many.window, Key::kA, {.super = true});
+  Down(*many.window, Key::kEnter, kCtrl);
+  CHECK(many.Selected() == Ints{0});
+  CHECK(many.activated.empty());
+
+  Numbers numbers(Range(10));
+  numbers.Paint();
+  Down(*numbers.window, Key::kTab);
+  numbers.selected.set(2);
+  numbers.Paint();
+  for (const Key key : {Key::kDown, Key::kSpace, Key::kA, Key::kEnter}) {
+    Down(*numbers.window, key, kCtrl);
+  }
+  CHECK(numbers.selected.Peek() == 2);
+  CHECK(numbers.activated.empty());
+}
+
+// Where the focus ring is drawn.
+std::vector<Rect> Rings(const Frame& frame) {
+  std::vector<Rect> rings;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* rect = std::get_if<RoundedRect>(&item);
+        rect != nullptr && rect->border_color == kLightTheme.ring) {
+      rings.push_back(rect->rect);
+    }
+  }
+  return rings;
+}
+
+TEST_CASE("the focus ring goes around the current row among several") {
+  Many many(Range(100));
+  Down(*many.window, Key::kTab);
+  const Rect list{.width = 200, .height = 300};
+  CHECK(Rings(many.Paint()) == std::vector{list});
+  Down(*many.window, Key::kDown);
+  Down(*many.window, Key::kDown, kCtrl);
+  CHECK(Rings(many.Paint()) == std::vector{Rect{.y = 30, .width = 200, .height = 30}});
+  many.window->root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 900}});
+  CHECK(Rings(many.Paint()) == std::vector{list});
+}
+
+TEST_CASE("the keys go on from the current row, which follows its item") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  many.Click(3);
+  many.Set({7, 0, 1, 2, 9, 4, 5, 3, 6, 8});
+  Down(*many.window, Key::kDown);
+  CHECK(many.Selected() == Ints{6});
+  // Its item is gone: the next one that stays takes its place, or else the last one.
+  many.Set({7, 0, 1, 2, 9, 4, 5, 3, 8});
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{8});
+  CHECK(many.Selected() == Ints{6});  // Hidden, not moved to that row.
+  many.Set({7, 0, 1});
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{8, 1});
+}
+
+TEST_CASE("the app moves the keys only if their row is not selected") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  many.Click(3);
+  many.selection.set({1, 3});
+  Down(*many.window, Key::kEnter);
+  many.selection.set({});
+  Down(*many.window, Key::kEnter);
+  many.selection.set({6, 5});
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{3, 3, 5});
+  Down(*many.window, Key::kDown, kShift);
+  CHECK(many.Selected() == Ints{5, 6});
+}
+
+TEST_CASE("the Menu key opens the menu of the current row among several") {
+  Ints asked;
+  const Signal<Ints> selection{Ints{}};
+  TestWindow window(ListView(Range(10), std::identity(),
+                             [&asked](const Signal<int>& item) {
+                               return ContextMenu(Box({.height = 30}, Text("row")), [&asked, item] {
+                                 asked.push_back(item.Peek());
+                                 return std::vector<MenuItem>{};
+                               });
+                             },
+                             {.selection = selection}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kDown);
+  Down(window, Key::kDown, kCtrl);
+  Down(window, Key::kMenu);
+  CHECK(asked == Ints{1});
+  CHECK(selection.Peek() == Ints{0});
+}
+
 }  // namespace
 }  // namespace mimikit

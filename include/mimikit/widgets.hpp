@@ -610,6 +610,10 @@ class KeyedItems {
 
   // Returns where the item with `key` is, or kNewRow.
   std::size_t Find(const Key& key) const { return places_.Find(key, std::hash<Key>()(key)); }
+  // Likewise, looking at `guess` first, which spares the hash if it is there.
+  std::size_t Find(const Key& key, std::size_t guess) const {
+    return guess < places_.keys.size() && places_.keys[guess] == key ? guess : Find(key);
+  }
 
  private:
   struct Places {
@@ -1153,12 +1157,17 @@ class LazyRows final : public ListRows {
   std::vector<std::size_t> Selection() const override {
     std::vector<std::size_t> places;
     if (options_.selection) {
+      // Mostly in the order of the list, so each is likely right after the one before.
+      std::size_t next = 0;
       for (const Key& key : options_.selection->get()) {
-        if (const std::size_t place = items_.Find(key); place != kNewRow) {
+        if (const std::size_t place = items_.Find(key, next); place != kNewRow) {
           places.push_back(place);
+          next = place + 1;
         }
       }
-      std::ranges::sort(places);
+      if (!std::ranges::is_sorted(places)) {
+        std::ranges::sort(places);
+      }
       places.erase(std::ranges::unique(places).begin(), places.end());
     }
     return places;
@@ -1173,8 +1182,11 @@ class LazyRows final : public ListRows {
       keys.push_back(items_.KeyFor(list_[place]));
     }
     if (keep_missing) {
+      std::size_t next = 0;
       for (const Key& key : options_.selection->Peek()) {
-        if (items_.Find(key) == kNewRow) {
+        if (const std::size_t place = items_.Find(key, next); place != kNewRow) {
+          next = place + 1;
+        } else {
           keys.push_back(key);
         }
       }

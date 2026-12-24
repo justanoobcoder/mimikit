@@ -25,6 +25,9 @@ In no order.
 - **The buttons of that title bar cannot be reached with Tab**, as the shortcuts of the desktop do the same.
 - **Blurry on compositors without fractional-scale-v1 and viewporter**: the scale is then 1.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it. A paste is cut at 1 MiB.
+- **A copy that the compositor refuses may still be what the app itself pastes.** It refuses one that the app makes
+  on its own, without new input, after another program has copied. The app notices once the clipboard changes or
+  its window gets the focus again, not while the window keeps it.
 - **Destroying the `App` waits for running jobs** while its windows stay on screen, frozen. A long job needs a flag that
   ends it.
 - **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again.

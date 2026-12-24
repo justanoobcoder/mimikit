@@ -303,6 +303,8 @@ clipboard devices, serials, popup grabs), and the next one is taken.
   such key. An input method that does it itself keeps these keys.
 - With Ctrl held in a non-Latin layout, a key counts as the letter another layout has on it, so Ctrl+C works.
 - The clipboard uses non-blocking pipes that the event loop polls. An owner that never answers blocks nothing.
+- This app's own clipboard text is pasted without a pipe. A compositor drops a copy with an old serial without a
+  word, so the source offers a type of its own, and a selection without it means that another client has it.
 - The primary selection is always pasted through the compositor, also this app's own text, as only its offer says whose
   text it is.
 

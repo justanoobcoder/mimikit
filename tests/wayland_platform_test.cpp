@@ -1864,8 +1864,12 @@ TEST_CASE("copied text is offered as text, with the serial of the latest input, 
   session.Copy("Xin chào");
   const FakeState state = session.compositor.state();
   CHECK(state.selection_serials == std::vector{serial});
-  CHECK(state.source_types == std::vector<std::string>{"text/plain;charset=utf-8", "UTF8_STRING",
-                                                       "text/plain", "STRING", "TEXT"});
+  REQUIRE(state.source_types.size() == 6);
+  CHECK(std::vector(state.source_types.begin(), state.source_types.begin() + 5) ==
+        std::vector<std::string>{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING",
+                                 "TEXT"});
+  // By which the client knows its own selection.
+  CHECK(state.source_types.back().starts_with("application/x-mimikit-"));
   CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "Xin chào");
   CHECK(session.ReadCopy(session.compositor.ReadSelection()) == "Xin chào");
 }
@@ -1960,7 +1964,7 @@ TEST_CASE("this client's own text is pasted in a later turn, without a pipe") {
   ClipboardSession session;
   session.Copy("mine");
   // The compositor offers the client its own selection too.
-  session.Offer();
+  session.Offer(session.compositor.state().source_types);
   session.window->RequestPaste(ClipboardKind::kClipboard);
   CHECK(session.pasted().empty());
   CHECK(Run(*session.platform));
@@ -1972,6 +1976,32 @@ TEST_CASE("this client's own text is pasted in a later turn, without a pipe") {
   session.Sync();
   session.Answer(session.RequestPaste(), "theirs");
   CHECK(session.pasted() == std::vector<std::string>{"mine", "theirs"});
+}
+
+TEST_CASE("a copy that the compositor refused is not pasted") {
+  ClipboardSession session;
+  // The compositor says nothing about a serial that is too old. What it offers next, such as when
+  // the window gets the focus again, is another client's selection.
+  session.Copy("refused");
+  session.Offer();
+  session.Answer(session.RequestPaste(), "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"theirs"});
+}
+
+TEST_CASE("a paste right after a copy gives the copied text, whatever was offered before") {
+  ClipboardSession session;
+  session.Offer();
+  session.Copy(LongText());
+  // Also when the news of another client's selection was still on its way at the copy.
+  SUBCASE("at once") {}
+  SUBCASE("after an older offer and then its own") {
+    session.Offer();
+    session.Offer(session.compositor.state().source_types);
+  }
+  session.window->RequestPaste(ClipboardKind::kClipboard);
+  CHECK(Run(*session.platform));
+  CHECK(session.pasted() == std::vector{LongText()});
+  CHECK(session.compositor.state().received_types.empty());
 }
 
 TEST_CASE("an owner that never writes holds up nothing, and the next paste replaces it") {

@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -49,7 +50,7 @@ class UniqueFd {
 class WaylandClipboard {
  public:
   // Both are kept and must outlive this. `tasks` answers a paste of this client's own clipboard.
-  WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks) : seat_(seat), tasks_(tasks) {}
+  WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks);
   WaylandClipboard(const WaylandClipboard&) = delete;
   WaylandClipboard& operator=(const WaylandClipboard&) = delete;
   ~WaylandClipboard() = default;
@@ -82,6 +83,9 @@ class WaylandClipboard {
   struct Offer {
     Proxy<T> proxy;
     size_t type = 0;  // Index into the text types; their number while there is none.
+    // For HandleOfferType: the type that marks this client's selection, and whether it was offered.
+    std::string_view own_type{};
+    bool own = false;
   };
   using DataOffer = Offer<wl_data_offer>;
   using PrimaryOffer = Offer<zwp_primary_selection_offer_v1>;
@@ -156,6 +160,11 @@ class WaylandClipboard {
   std::unique_ptr<DataOffer> drag_;          // Never accepted; kept until it leaves.
   Proxy<wl_data_source> source_;             // Set while this client owns the selection.
   std::shared_ptr<const std::string> text_;  // What `source_` offers.
+  // A type that `source_` offers besides text, which no other client does.
+  const std::string own_type_;
+  // The compositor has named another selection since the copy, so `source_` does not have it: it
+  // drops a request with an old serial without a word.
+  bool not_owner_ = false;
 
   // The same for the primary selection.
   Proxy<zwp_primary_selection_device_manager_v1> primary_manager_;

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <csignal>
 #include <cstddef>
 #include <cstdint>
@@ -104,6 +105,13 @@ UniqueFd::~UniqueFd() {
   }
 }
 
+WaylandClipboard::WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks)
+    : seat_(seat),
+      tasks_(tasks),
+      // The time too, as process ids repeat between sandboxes.
+      own_type_("application/x-mimikit-" + std::to_string(getpid()) + "-" +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())) {}
+
 void WaylandClipboard::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
   if (manager_) {
     return;
@@ -192,10 +200,12 @@ void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
   for (const char* type : kTextTypes) {
     wl_data_source_offer(source.get(), type);
   }
+  wl_data_source_offer(source.get(), own_type_.c_str());
   wl_data_device_set_selection(device_.get(), source.get(), seat_.input_serial());
   // The old source goes after the new one has taken its place.
   source_ = std::move(source);
   text_ = std::make_shared<const std::string>(std::move(text));
+  not_owner_ = false;
 }
 
 void WaylandClipboard::CopyPrimary(std::string text) {
@@ -234,7 +244,9 @@ void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
     }
     return;
   }
-  if (source_) {
+  // The own text does not come through a pipe, which would cut it. It is taken to be the selection
+  // right from the copy on.
+  if (source_ && !not_owner_) {
     const uint64_t id = ++last_receive_;
     receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = *text_});
     tasks_.Push([this, id] {
@@ -336,14 +348,15 @@ void WaylandClipboard::HandleDataOffer(void* data, wl_data_device* /*device*/,
     .action = &HandleOfferAction,
   };
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->incoming_ = std::make_unique<DataOffer>(
-    DataOffer{.proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size()});
+  self->incoming_ = std::make_unique<DataOffer>(DataOffer{
+    .proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size(), .own_type = self->own_type_});
   wl_data_offer_add_listener(offer, &kListener, self->incoming_.get());
 }
 
 void WaylandClipboard::HandleOfferType(void* data, wl_data_offer* /*offer*/, const char* type) {
   auto* offer = static_cast<DataOffer*>(data);
   offer->type = BetterType(offer->type, type);
+  offer->own = offer->own || offer->own_type == type;
 }
 
 template <typename T>
@@ -359,6 +372,8 @@ void WaylandClipboard::HandleSelection(void* data, wl_data_device* /*device*/,
                                        wl_data_offer* offer) {
   auto* self = static_cast<WaylandClipboard*>(data);
   self->selection_ = TakeIncoming(self->incoming_, offer);
+  // An older selection that was still on its way at the copy is followed by the own one.
+  self->not_owner_ = !self->selection_ || !self->selection_->own;
 }
 
 void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t /*serial*/,

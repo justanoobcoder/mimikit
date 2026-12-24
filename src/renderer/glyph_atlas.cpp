@@ -151,6 +151,10 @@ std::expected<void, Error> GlyphAtlas::Replace(bool color, uint32_t side) {
     return replaced;
   }
   pages_[color ? 1 : 0].emplace(ShelfPacker(side));
+  // The pixels of the copies that went with the old page. Those of the other page are in between.
+  if (copies(!color).empty()) {
+    pending_.clear();
+  }
   ++stats_.replacements;
   std::erase_if(
     glyphs_, [color](const auto& entry) { return !entry.second || entry.second->color == color; });

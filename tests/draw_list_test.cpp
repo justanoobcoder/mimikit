@@ -23,6 +23,8 @@ class FakeAtlas : public GlyphAtlas {
  public:
   explicit FakeAtlas(Warnings& warnings) : GlyphAtlas(4096, warnings) {}
 
+  using GlyphAtlas::pending;
+
   uint32_t largest_image = 4096;  // A larger one cannot be made, as without video memory.
 
  private:
@@ -75,6 +77,14 @@ TEST_CASE("an atlas that cannot get any new image keeps what it has") {
   REQUIRE(found.has_value());
   CHECK(found->state == GlyphAtlas::State::kDraw);
   CHECK_FALSE(warnings.Take().empty());
+}
+
+TEST_CASE("the pixels on their way into a replaced image are not uploaded") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  atlas.BeginFrame();
+  REQUIRE(FillUp(atlas) == GlyphAtlas::State::kReplaced);
+  CHECK(atlas.pending().empty());
 }
 
 TEST_CASE("an atlas without any image fails") {

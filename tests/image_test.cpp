@@ -916,6 +916,18 @@ TEST_CASE("what lunasvg copies for each element is limited") {
   CHECK(Drawn(Svg(R"(<g stroke="red" stroke-dasharray="1 1">)" + rects + "</g>")));
 }
 
+TEST_CASE("style sheets may have many rules for many elements") {
+  // 100 classes of a selector and 100 of each element are compared, 20 million in all.
+  std::string selector;
+  std::string classes;
+  for (int i = 0; i < 100; ++i) {
+    selector += std::format(".s{}", i);
+    classes += std::format("e{} ", i);
+  }
+  CHECK_FALSE(Refused(Svg(std::format(R"(<style>{}{{fill:red}}</style><defs>{}</defs>)", selector,
+                                      Repeat(2000, std::format(R"(<g class="{}"/>)", classes))))));
+}
+
 TEST_CASE("only what lunasvg copies counts, not what the document holds or draws again") {
   // Path data of 17 MiB, and 60000 elements with a style rule of five declarations.
   const std::string path = "M0 0h" + Repeat(17 << 19, "1 ");
@@ -1030,7 +1042,7 @@ TEST_CASE("fill and stroke only take what paints") {
 }
 
 TEST_CASE("style rules that take too long to apply are an error") {
-  // Each of 20 elements with 1000 classes is compared with 1000 classes, more than 16 million in
+  // Each of 70 elements with 1000 classes is compared with 1000 classes, more than 67 million in
   // all.
   std::string content = "<style>";
   std::string classes;
@@ -1039,7 +1051,7 @@ TEST_CASE("style rules that take too long to apply are an error") {
     classes += "b ";
   }
   content += "{mask:url(#m)}</style>";
-  for (int i = 0; i < 20; ++i) {
+  for (int i = 0; i < 70; ++i) {
     content += std::format(R"(<g class="{}"/>)", classes);
   }
   CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());

@@ -66,7 +66,7 @@ constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 
 // How many comparisons it may take to apply the style rules and inherited markers to the elements,
 // and how many references that may add to them.
-constexpr size_t kMaxStyleWork = size_t{1} << 24;
+constexpr size_t kMaxStyleWork = size_t{1} << 26;
 constexpr size_t kMaxStyleReferences = size_t{1} << 20;
 
 // How much may be looked at to measure the expansion, as an element within a cycle of markers,

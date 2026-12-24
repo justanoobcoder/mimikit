@@ -1099,6 +1099,32 @@ TEST_CASE("a window destroyed under the pointer and with the focus hears nothing
   CHECK(session.focus() == std::vector{true});
 }
 
+TEST_CASE("scrolling of a destroyed window is not added to the next one") {
+  InputSession session;
+  Recorder other(*session.platform);
+  auto made = session.platform->CreateWindow(
+    {.app_id = "dev.example.test", .title = "other", .size = {100, 50}}, &other);
+  REQUIRE(made);
+  session.Sync();
+  session.compositor.Configure(0, 0);
+  session.Sync();
+  session.compositor.Target(0);
+  session.compositor.PointerEnter(1, 1);
+  session.Frame();
+  // Left waiting for its frame.
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 5);
+  session.Sync();
+  session.window.reset();
+  session.Frame();
+
+  session.compositor.Target(1);
+  session.compositor.PointerEnter(2, 2);
+  session.compositor.PointerAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 7);
+  session.Frame();
+  REQUIRE(other.scroll_events.size() == 1);
+  CHECK(other.scroll_events[0].delta == Point{0, 7});
+}
+
 TEST_CASE("no input reaches a delegate before its first configure or once detached") {
   Session session({.keymap = kKeymap});
   session.Sync();

@@ -3,6 +3,7 @@
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <optional>
@@ -286,6 +287,8 @@ void WaylandSeat::Flush() {
   WaylandWindow* window = std::exchange(scroll_window_, nullptr);
   const bool by_finger = std::exchange(scroll_by_finger_, false);
   const bool stopped = std::exchange(scroll_stopped_, false);
+  // Also without a window: one destroyed since its events came leaves them behind.
+  const std::array<Axis, 2> axes = std::exchange(axes_, {});
   if (window == nullptr) {
     return;
   }
@@ -294,9 +297,9 @@ void WaylandSeat::Flush() {
   };
   ScrollEvent event = {
     .position = position_,
-    .delta = {delta(axes_[WL_POINTER_AXIS_HORIZONTAL_SCROLL]),
-              delta(axes_[WL_POINTER_AXIS_VERTICAL_SCROLL])},
-    .wheel = std::ranges::any_of(axes_, [](const Axis& axis) { return axis.notches.has_value(); }),
+    .delta = {delta(axes[WL_POINTER_AXIS_HORIZONTAL_SCROLL]),
+              delta(axes[WL_POINTER_AXIS_VERTICAL_SCROLL])},
+    .wheel = std::ranges::any_of(axes, [](const Axis& axis) { return axis.notches.has_value(); }),
     .fingers = by_finger,
   };
   // As other toolkits do on Wayland, where the compositor leaves it to the client. Modifiers are
@@ -304,7 +307,6 @@ void WaylandSeat::Flush() {
   if (event.wheel && event.delta.x == 0 && keyboard_focus_ != nullptr && xkb_.modifiers().shift) {
     std::swap(event.delta.x, event.delta.y);
   }
-  axes_ = {};
   if (event.wheel) {
     swipes_.clear();
   } else if (by_finger && event.delta != Point{}) {

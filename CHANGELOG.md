@@ -33,6 +33,7 @@
 - A screen reader did not see the app if the accessibility registry started after the app asked for it
 - An app had no input after the compositor replaced its seat
 - A text field that was changed in response to closing a window or a popup could reach the input method late
+- Scrolling over a window that was closed could be added to the next scroll
 
 ## 0.2.0
 

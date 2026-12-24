@@ -380,6 +380,26 @@ TEST_CASE("the items of a Segmented are radio buttons") {
   CHECK(Get(window, Role::kRadioButton, "Large").states.disabled);
 }
 
+TEST_CASE(
+  "the items of a ChoiceGrid are radio buttons with their names, and hide what is in them") {
+  const Signal<int> chosen(1);
+  const auto content = [] { return Column({}, Text("inside"), Text("more")); };
+  for (const bool show_names : {true, false}) {
+    TestWindow window(ChoiceGrid({.items = {{"Light", content}, {"Dark", content}},
+                                  .selected = chosen,
+                                  .show_names = show_names,
+                                  .accessible_name = "Theme"}));
+    CHECK(Outline(window) == Log{"radios Theme", "  radio Light", "  radio Dark"});
+    CHECK(Get(window, Role::kRadioButton, "Dark").states.checked);
+    CHECK(!Get(window, Role::kRadioButton, "Light").states.checked);
+    window.Paint();
+    CHECK(window.root.Perform(Get(window, Role::kRadioButton, "Light").id,
+                              {.kind = AccessibleAction::Kind::kClick}));
+    CHECK(chosen.Peek() == 0);
+    chosen.set(1);
+  }
+}
+
 TEST_CASE("the rows of a list are told with their places among all") {
   const Signal<std::optional<int>> selected(1);
   const Signal<std::vector<int>> items(Numbers(100));

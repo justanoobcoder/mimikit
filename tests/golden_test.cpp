@@ -360,6 +360,41 @@ TEST_CASE("cards match the golden images") {
   }
 }
 
+// A chosen item, one under the pointer and a plain one, with the focus ring around all.
+TEST_CASE("choice grids match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const auto tile = [](Color color) {
+    return [color] {
+      return Box({.fill = color, .border = ThemeColor::kBorder, .radius = 6, .height = 30},
+                 Column({}));
+    };
+  };
+  TestWindow window(Column({}, ChoiceGrid({.items = {{"Sáng", tile({.red = 0.9F, .green = 0.9F})},
+                                                     {"Tối", tile({.blue = 0.3F})},
+                                                     {"Tự chọn", tile({.red = 0.5F})}},
+                                           .selected = Signal(0),
+                                           .columns = 3,
+                                           .gap = 4,
+                                           .radius = 6})));
+  window.Paint(kSize.width, kSize.height);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  Send(window, PointerAction::kMove, kSize.width / 2, 20);
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kSize.width, kSize.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                          static_cast<uint32_t>(std::lround(kSize.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("choice-grid-") + theme + suffix);
+    }
+  }
+}
+
 // Dots that lie over each other in the middle of a card, and a mark in its corner.
 TEST_CASE("stacks match the golden images") {
   const TestRenderer renderer;

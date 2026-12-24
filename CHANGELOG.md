@@ -11,6 +11,7 @@
 ### Added
 
 - `AppOptions::text` and `AppOptions::sidebar` choose the colors of the text and of `ThemeColor::kSidebar`
+- `ChoiceGrid` lets the user choose one of several pictures or other contents
 - `Stack` places its children on top of each other
 - `SidePanel` docks a panel at any side of the content, or slides it in over that while the pointer is at the edge
 - `SliderOptions::marks` shows a dot on the track at each step

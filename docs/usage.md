@@ -119,6 +119,7 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |
 | `Slider` | A number in a range | `Signal<double>` |
 | `Segmented`, `Select` | One of a few, one of many | `Signal<int>`, the place or -1 |
+| `ChoiceGrid` | One of a few pictures or other contents | `Signal<int>`, the place or -1 |
 | `TextField`, `TextArea` | One line, several lines | `Signal<std::string>` |
 | `ShortcutField` | Recording a key combination | `Signal<std::optional<Shortcut>>` |
 | `ProgressBar` | Progress from 0 to 1; `std::nullopt` if unknown | `Prop<std::optional<double>>` |

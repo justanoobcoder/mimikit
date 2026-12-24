@@ -13,6 +13,7 @@ unit_tests = executable(
   'atspi_text_test.cpp',
   'atspi_tree_test.cpp',
   'box_test.cpp',
+  'choice_grid_test.cpp',
   'clickable_test.cpp',
   'context_menu_test.cpp',
   'cursor_test.cpp',

@@ -55,6 +55,13 @@ inline constexpr float kSegmentGap = 2;
 inline constexpr float kSegmentInset = 3;
 inline constexpr float kSegmentRadius = 6;
 
+// An item of a ChoiceGrid: the line that marks it, between that and the content, and between the
+// content and the name.
+inline constexpr float kChoiceLineWidth = 2;
+inline constexpr float kChoiceLineGap = 2;
+inline constexpr float kChoiceInset = kChoiceLineWidth + kChoiceLineGap;
+inline constexpr float kChoiceNameGap = 6;
+
 // A Slider. The knob and the space around it are multiples of 4, as for a Switch.
 inline constexpr float kSliderKnobSize = 16;
 inline constexpr float kSliderWidth = 200;       // Unless the layout says otherwise.

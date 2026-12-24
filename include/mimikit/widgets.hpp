@@ -486,6 +486,46 @@ struct SegmentedOptions {
 //   ui::Segmented({.items = {"Small", "Medium", "Large"}, .selected = size})
 Element Segmented(SegmentedOptions options);
 
+// One of the things to choose from in a ChoiceGrid.
+struct ChoiceItem {
+  // What it is, for assistive technology, and shown below it if `show_names` says so.
+  std::string name{};
+  // Builds what it shows, once. It gets no clicks of its own, so it must have no buttons or other
+  // controls.
+  std::function<Element()> content{};
+};
+
+struct ChoiceGridOptions {
+  std::vector<ChoiceItem> items{};
+  // As for a Segmented.
+  Signal<int> selected{-1};
+  // How many are in a row, all as wide, which together fill the width there is. Without it, each
+  // one is as wide as its content, and a row has as many as fit.
+  std::optional<int> columns{};
+  // The space between two items, to the side and down. Each item also has 4 pixels around its
+  // content, for the line that marks it.
+  float gap = 0;
+  // Of the corners of the contents, which that line follows.
+  float radius = 0;
+  // Whether the names are shown, each centered below its content and that of the chosen one in
+  // bold.
+  bool show_names = true;
+  // As for a Checkbox. The contents keep the colors that the app gave them.
+  Prop<bool> disabled{false};
+  // As for a Segmented.
+  Prop<std::string> accessible_name{};
+};
+
+// Things to look at of which one is chosen, such as pictures of themes or dots of colors. The
+// chosen one has a line in the accent color around it. A click chooses one, and so do the arrow
+// keys, Home and End while it has the focus, at once. For plain texts, use a Segmented or a Select.
+//
+//   const ui::Signal<int> color{0};
+//   ui::ChoiceGrid({.items = {{"Red", [] { return Dot(kRed); }}, {"Blue", [] { return Dot(kBlue);
+//   }}},
+//                   .selected = color, .radius = 10, .show_names = false})
+Element ChoiceGrid(ChoiceGridOptions options);
+
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
   // while the list is open.

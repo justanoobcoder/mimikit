@@ -238,7 +238,7 @@ made anew each time somebody asks and never otherwise, so widgets keep nothing f
 window and popup to the platform, and says after each paint and each change of the window's focus that it may differ.
 
 - `Widget::Describe` fills in what a widget knows of itself; the `Root` adds the place, the focus and whether it is seen.
-  `Widget::DescribeItem` is for the items of a list, a menu or a `Segmented`, which have a node of their own around that
+  `Widget::DescribeItem` is for the items of a list, a menu, a `Segmented` or a `ChoiceGrid`, which have a node of their own around that
   of the widget they hold. Their id is that of this widget with a `part` of 1, so it stays when items come and go.
 - A group without a name is left out, and so are an empty text and a picture without a name. What is in them goes to the
   next node above. What can have the focus is always there.

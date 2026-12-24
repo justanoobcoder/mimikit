@@ -331,6 +331,16 @@ class App {
   // which the dialog usually has asked about: writing replaces it.
   void SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done);
 
+  // Opens a link in the app that the user has for it: "https://..." in the browser, "mailto:..." in
+  // the mail app. Not for a file. The system may ask the user first which app to take. Returns at
+  // once, and as for OpenFile, `done` is called later: with an error if the system cannot open the
+  // link, else without, also if the user chose no app. Without `done`, on_warning gets the error.
+  // The system may give up on it if the App is gone before that.
+  //
+  //   ui::Button({.label = "Website", .on_click = [&app] { app.OpenUrl("https://example.org"); }})
+  void OpenUrl(const std::string& url,
+               std::move_only_function<void(std::expected<void, Error>)> done = {});
+
  private:
   explicit App(std::unique_ptr<AppCore> core);
 

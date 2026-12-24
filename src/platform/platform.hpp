@@ -53,6 +53,9 @@ struct FileDialogOptions {
 // system said.
 using FileDialogDone = std::move_only_function<void(FilesResult, std::optional<size_t> filter)>;
 
+// Told whether a link was handed over, or why not. No error if the user chose no app for it.
+using OpenUrlDone = std::move_only_function<void(std::expected<void, Error>)>;
+
 struct WindowMetrics {
   Size size{};  // Of the whole window, with the title bar that the app draws.
   PixelSize pixel_size{};
@@ -203,6 +206,10 @@ class Platform {
   // with the platform, which also closes the dialog. Without `multiple` it gets at most one file.
   virtual void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                               FileDialogDone done) = 0;
+
+  // Opens `url` in the app that the user has for it, such as a browser. `parent` and `done` are as
+  // for `ShowFileDialog`.
+  virtual void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) = 0;
 
   // What `NativeSurface::display` is for the windows. Usable from any thread, as long as the
   // platform lives.

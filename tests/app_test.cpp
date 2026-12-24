@@ -248,6 +248,33 @@ TEST_CASE("a file dialog belongs to the window that was used last, and answers i
   CHECK(f.platform->file_dialogs[3].parent == nullptr);
 }
 
+TEST_CASE("a link belongs to the window that was used last, and a failure is a warning") {
+  Fixture f;
+  f.Open();
+  f.platform->delegate(0).OnFocusChange(true);
+  f.app->OpenUrl("https://example.org", {});
+  REQUIRE(f.platform->links.size() == 1);
+  CHECK(f.platform->links[0].parent == f.platform->window(0));
+  CHECK(f.platform->links[0].url == "https://example.org");
+  f.platform->links[0].done({});
+  CHECK(f.warnings.empty());
+  SUBCASE("without a function to tell") {
+    f.app->OpenUrl("a", {});
+    f.platform->links[1].done(std::unexpected(Error{"no browser"}));
+    CHECK(f.warnings == std::vector<std::string>{"no browser"});
+  }
+  SUBCASE("with one") {
+    std::string told;
+    f.app->OpenUrl("a", [&told](const std::expected<void, Error>& result) {
+      told = result ? "opened" : result.error().message;
+    });
+    f.platform->links[1].done(std::unexpected(Error{"no browser"}));
+    CHECK(told == "no browser");
+    CHECK(f.warnings.empty());
+  }
+  CHECK(f.errors.empty());
+}
+
 TEST_CASE("an app can keep a window open that the user closes, and close it itself") {
   const Fixture f;
   const Signal<bool> open(true);

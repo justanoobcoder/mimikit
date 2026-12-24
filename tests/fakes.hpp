@@ -118,6 +118,10 @@ class FakePlatform final : public Platform {
                       FileDialogDone done) override {
     file_dialogs.push_back({.parent = parent, .options = options, .done = std::move(done)});
   }
+  // As for `ShowFileDialog`.
+  void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) override {
+    links.push_back({.parent = parent, .url = url, .done = std::move(done)});
+  }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
   std::expected<void, Error> Run() override {
     ++runs;
@@ -176,8 +180,15 @@ class FakePlatform final : public Platform {
     FileDialogDone done;
   };
 
+  struct Link {
+    PlatformWindow* parent = nullptr;
+    std::string url{};
+    OpenUrlDone done;
+  };
+
   std::vector<PopupOptions> popups;
   std::vector<FileDialog> file_dialogs;
+  std::vector<Link> links;
   std::vector<std::pair<std::chrono::steady_clock::time_point, std::move_only_function<void()>>>
     timers;
   std::function<void(const SystemSettings&)> settings;  // Null until it was asked for.

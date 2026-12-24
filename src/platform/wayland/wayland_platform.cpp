@@ -27,6 +27,8 @@
 #include "mimikit/error.hpp"
 #include "platform/linux/atspi_bridge.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
+#include "platform/linux/portal_link.hpp"
+#include "platform/linux/portal_request.hpp"
 #include "platform/linux/portal_settings.hpp"
 #include "platform/linux/session_bus.hpp"
 #include "platform/platform.hpp"
@@ -98,6 +100,7 @@ class WaylandPlatform final : public Platform {
   void WatchSettings(std::function<void(const SystemSettings&)> handler) override;
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                       FileDialogDone done) override;
+  void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) override;
   std::expected<void, Error> Run() override;
   void* native_display() const override { return display_.get(); }
   void Quit() override { quit_ = true; }
@@ -114,15 +117,21 @@ class WaylandPlatform final : public Platform {
     xdg_wm_base_pong(wm_base, serial);
   }
 
-  // A file dialog that is open or about to be.
-  struct FileDialog {
+  // Makes a request for the window that the portal knows by this name, which is empty for none.
+  using MakeRequest =
+    std::move_only_function<std::unique_ptr<PortalRequest>(const std::string& parent)>;
+
+  // What the portal was asked or is about to be, such as a file dialog.
+  struct Asked {
     static void HandleHandle(void* data, zxdg_exported_v2* exported, const char* handle);
 
-    FileDialogOptions options{};
-    FileDialogDone done;
-    Proxy<zxdg_exported_v2> parent;              // Names the parent as long as it exists.
-    std::optional<PortalFileChooser> chooser{};  // Empty until the parent has its name.
+    MakeRequest make;
+    Proxy<zxdg_exported_v2> parent;            // Names the parent as long as it exists.
+    std::unique_ptr<PortalRequest> request{};  // Null until the parent has its name.
   };
+
+  // Makes the request, once `parent`, which may be null, has a name.
+  void AskPortal(PlatformWindow* parent, MakeRequest make);
 
   WindowGlobals window_globals();
 
@@ -133,9 +142,9 @@ class WaylandPlatform final : public Platform {
   // Runs the tasks of `PostAt` whose time has come, but not those that they add.
   void RunTimers();
 
-  // Handles what came for the file dialogs, whose descriptors are the first of `fds`, and ends
-  // those that have a result.
-  void UpdateFileDialogs(std::span<const pollfd> fds);
+  // Handles what came for the requests in `asked_`, whose descriptors are the first of `fds`, and
+  // ends those that are finished.
+  void UpdateRequests(std::span<const pollfd> fds);
 
   // Tells the handler of `WatchSettings` what is new, then lets the windows draw.
   void UpdateSettings();
@@ -165,7 +174,7 @@ class WaylandPlatform final : public Platform {
   // For the first answer, from the first turn of the event loop on, as only that reads answers.
   std::optional<WaylandSeat::Clock::time_point> scheme_deadline_;
   // In the order they were asked for. By pointer, as the compositor calls them.
-  std::vector<std::unique_ptr<FileDialog>> file_dialogs_;
+  std::vector<std::unique_ptr<Asked>> asked_;
   std::vector<pollfd> fds_;  // Of the latest poll; kept to reuse its memory.
   bool quit_ = false;
 };
@@ -297,46 +306,55 @@ void WaylandPlatform::UpdateSettings() {
   }
 }
 
-void WaylandPlatform::FileDialog::HandleHandle(void* data, zxdg_exported_v2* /*exported*/,
-                                               const char* handle) {
-  auto* dialog = static_cast<FileDialog*>(data);
-  dialog->chooser.emplace(dialog->options, std::string("wayland:") + handle);
+void WaylandPlatform::Asked::HandleHandle(void* data, zxdg_exported_v2* /*exported*/,
+                                          const char* handle) {
+  auto* asked = static_cast<Asked*>(data);
+  asked->request = asked->make(std::string("wayland:") + handle);
+}
+
+void WaylandPlatform::AskPortal(PlatformWindow* parent, MakeRequest make) {
+  static constexpr zxdg_exported_v2_listener kListener = {.handle = &Asked::HandleHandle};
+  auto asked = std::make_unique<Asked>(std::move(make));
+  if (parent != nullptr && exporter_) {
+    asked->parent.reset(zxdg_exporter_v2_export_toplevel(
+      exporter_.get(), static_cast<wl_surface*>(parent->native_surface().surface)));
+  }
+  if (asked->parent) {
+    zxdg_exported_v2_add_listener(asked->parent.get(), &kListener, asked.get());
+  } else {
+    asked->request = asked->make("");
+  }
+  asked_.push_back(std::move(asked));
 }
 
 void WaylandPlatform::ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                                      FileDialogDone done) {
-  static constexpr zxdg_exported_v2_listener kListener = {.handle = &FileDialog::HandleHandle};
-  auto dialog = std::make_unique<FileDialog>(options, std::move(done));
-  if (parent != nullptr && exporter_) {
-    dialog->parent.reset(zxdg_exporter_v2_export_toplevel(
-      exporter_.get(), static_cast<wl_surface*>(parent->native_surface().surface)));
-  }
-  if (dialog->parent) {
-    zxdg_exported_v2_add_listener(dialog->parent.get(), &kListener, dialog.get());
-  } else {
-    dialog->chooser.emplace(options, "");
-  }
-  file_dialogs_.push_back(std::move(dialog));
+  AskPortal(parent, [options, done = std::move(done)](const std::string& name) mutable {
+    return std::make_unique<PortalFileChooser>(options, name, std::move(done));
+  });
 }
 
-void WaylandPlatform::UpdateFileDialogs(std::span<const pollfd> fds) {
+void WaylandPlatform::OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) {
+  AskPortal(parent, [url, done = std::move(done)](const std::string& name) mutable {
+    return std::make_unique<PortalLink>(url, name, std::move(done));
+  });
+}
+
+void WaylandPlatform::UpdateRequests(std::span<const pollfd> fds) {
   // Others may have been added since the poll.
   for (size_t i = 0; i < fds.size(); ++i) {
-    std::optional<PortalFileChooser>& chooser = file_dialogs_[i]->chooser;
-    if (!chooser) {
-      continue;
+    if (PortalRequest* request = asked_[i]->request.get()) {
+      ProcessIfDue(*request, fds[i]);
     }
-    ProcessIfDue(*chooser, fds[i]);
   }
-  // Taken out first, as `done` may ask for another one.
-  const auto open = std::ranges::stable_partition(file_dialogs_, [](const auto& dialog) {
-    return !dialog->chooser || !dialog->chooser->result();
-  });
-  std::vector<std::unique_ptr<FileDialog>> closed(std::move_iterator(open.begin()),
-                                                  std::move_iterator(open.end()));
-  file_dialogs_.erase(open.begin(), open.end());
-  for (const auto& dialog : closed) {
-    dialog->done(std::move(*dialog->chooser->result()), dialog->chooser->filter());
+  // Taken out first, as Tell may ask for another one.
+  const auto finished = std::ranges::stable_partition(
+    asked_, [](const auto& asked) { return !asked->request || !asked->request->finished(); });
+  std::vector<std::unique_ptr<Asked>> told(std::move_iterator(finished.begin()),
+                                           std::move_iterator(finished.end()));
+  asked_.erase(finished.begin(), finished.end());
+  for (const auto& asked : told) {
+    asked->request->Tell();
     seat_.text_input().Flush();
   }
 }
@@ -413,10 +431,10 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   fds_.push_back({.fd = tasks_->fd(), .events = POLLIN, .revents = 0});
   fds_.push_back(portal_ ? portal_->poll_fd() : kNothingToPoll);
   fds_.append_range(accessibility_.poll_fds());
-  const size_t first_dialog = fds_.size();
-  const size_t file_dialogs = file_dialogs_.size();
-  for (const auto& dialog : file_dialogs_) {
-    fds_.push_back(dialog->chooser ? dialog->chooser->poll_fd() : kNothingToPoll);
+  const size_t first_asked = fds_.size();
+  const size_t asked_count = asked_.size();
+  for (const auto& asked : asked_) {
+    fds_.push_back(asked->request ? asked->request->poll_fd() : kNothingToPoll);
   }
   clipboard_.AddPollFds(fds_);
   std::optional<WaylandSeat::Clock::time_point> deadline = seat_.next_repeat();
@@ -427,9 +445,9 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (portal_) {
     deadline = Earlier(deadline, portal_->deadline());
   }
-  for (const auto& dialog : file_dialogs_) {
-    if (dialog->chooser) {
-      deadline = Earlier(deadline, dialog->chooser->deadline());
+  for (const auto& asked : asked_) {
+    if (asked->request) {
+      deadline = Earlier(deadline, asked->request->deadline());
     }
   }
   if (settings_ && !told_settings_) {
@@ -457,14 +475,14 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   if (wl_display_dispatch_pending(display) < 0) {
     return std::unexpected(DisplayError(display, errno));
   }
-  clipboard_.HandlePoll(std::span(fds_).subspan(first_dialog + file_dialogs));
+  clipboard_.HandlePoll(std::span(fds_).subspan(first_asked + asked_count));
   // What was pasted has changed the text field.
   seat_.text_input().Flush();
   if (portal_) {
     ProcessIfDue(*portal_, fds_[2]);
   }
   UpdateSettings();
-  UpdateFileDialogs(std::span(fds_).subspan(first_dialog, file_dialogs));
+  UpdateRequests(std::span(fds_).subspan(first_asked, asked_count));
   accessibility_.HandlePoll(std::span(fds_).subspan(3, 2));
   // What was asked for may have changed the text field.
   seat_.text_input().Flush();

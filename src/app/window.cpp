@@ -109,6 +109,10 @@ void Window::ShowFileDialog(const FileDialogOptions& options, FileDialogDone don
   platform_.ShowFileDialog(platform_window_.get(), options, std::move(done));
 }
 
+void Window::OpenUrl(const std::string& url, OpenUrlDone done) {
+  platform_.OpenUrl(platform_window_.get(), url, std::move(done));
+}
+
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
   configured_ = true;

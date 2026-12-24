@@ -10,7 +10,7 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Touch, pen |
-| Desktop | Drag and drop, a clipboard for more than text, icon themes, opening a link in the browser |
+| Desktop | Drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
@@ -29,6 +29,7 @@ In no order.
   ends it.
 - **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again.
 - **An open file dialog does not block the windows**, and the app cannot close it.
+- **The browser may stay behind the window** when `App::OpenUrl` opens a link, as it gets no activation token.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**
 
 ## Text

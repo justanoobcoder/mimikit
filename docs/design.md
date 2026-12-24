@@ -28,7 +28,7 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Text | HarfBuzz, FreeType, FriBidi, libunibreak | Portable, unlike Pango, and nothing heavy to compile |
 | Fonts, keys | fontconfig and libxkbcommon, inside the Linux backends | Each platform has its own |
 | Images | libpng, libturbojpeg, libwebp, lunasvg; own GIF decoder | Small libraries. librsvg would bring GLib, Cairo and Pango |
-| Color scheme, less motion, file dialogs | The desktop portal, over sd-bus | Shared by all desktops, works in a sandbox, no GLib |
+| Color scheme, less motion, file dialogs, links | The desktop portal, over sd-bus | Shared by all desktops, works in a sandbox, no GLib |
 | Accessibility | AT-SPI written over sd-bus | `atk-bridge` would bring GLib, and AccessKit is Rust |
 | Accessible tree | The whole tree is read after a change and compared with the last one | Widgets report no changes, any platform can use it, and it costs nothing while nobody reads it |
 | Dialogs, tooltips | Drawn in the window | The same on every platform, and a tooltip does not take the place of a popup |

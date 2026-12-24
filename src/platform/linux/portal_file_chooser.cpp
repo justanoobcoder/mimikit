@@ -1,12 +1,10 @@
 #include "platform/linux/portal_file_chooser.hpp"
 
-#include <poll.h>
-
 #include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -186,35 +184,20 @@ std::string PathOfUri(std::string_view uri) {
   return path;
 }
 
-PortalFileChooser::PortalFileChooser(const FileDialogOptions& options, const std::string& parent)
-    : bus_(SessionBus::Open()), filters_(options.filters) {
-  // Subscribed first, so that no answer is lost.
-  static constexpr const char* kResponse =
-    "type='signal',sender='org.freedesktop.portal.Desktop',"
-    "interface='org.freedesktop.portal.Request',member='Response'";
-  static constexpr const char* kOwner =
-    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
-    "member='NameOwnerChanged',arg0='org.freedesktop.portal.Desktop'";
-  if (!bus_) {
-    Fail("there is no session bus");
-    return;
-  }
-  response_ = bus_->Match(kResponse, &HandleResponse, this);
-  owner_ = bus_->Match(kOwner, &HandleOwner, this);
-  if (!response_ || !owner_ || !Call(options, parent)) {
+PortalFileChooser::PortalFileChooser(const FileDialogOptions& options, const std::string& parent,
+                                     FileDialogDone done)
+    : done_(std::move(done)), filters_(options.filters) {
+  if (Connect() && !Call(options, parent)) {
     Fail("the request cannot be made");
   }
 }
 
 bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string& parent) {
-  sd_bus_message* made = nullptr;
-  if (sd_bus_message_new_method_call(bus_->get(), &made, kPortalName, kPortalPath, kInterface,
-                                     options.save ? "SaveFile" : "OpenFile") < 0) {
-    return false;
-  }
-  request_.reset(made);
+  request_ = NewCall(kInterface, options.save ? "SaveFile" : "OpenFile");
+  sd_bus_message* const made = request_.get();
   // These fail for text that is not UTF-8.
-  if (sd_bus_message_append(made, "ss", parent.c_str(), options.title.c_str()) < 0 ||
+  if (made == nullptr ||
+      sd_bus_message_append(made, "ss", parent.c_str(), options.title.c_str()) < 0 ||
       sd_bus_message_open_container(made, SD_BUS_TYPE_ARRAY, "{sv}") < 0 ||
       (!options.name.empty() &&
        sd_bus_message_append(made, "{sv}", "current_name", "s", options.name.c_str()) < 0) ||
@@ -227,50 +210,17 @@ bool PortalFileChooser::Call(const FileDialogOptions& options, const std::string
     return false;
   }
   if (!options.choose_directory) {
-    return Send();
+    return Send(made);
   }
   // An older portal ignores the option and would let the user choose a file.
   sd_bus_slot* asked = nullptr;
-  if (sd_bus_call_method_async(bus_->get(), &asked, kPortalName, kPortalPath,
+  if (sd_bus_call_method_async(bus(), &asked, kPortalName, kPortalPath,
                                "org.freedesktop.DBus.Properties", "Get", &HandleVersion, this, "ss",
                                kInterface, "version") < 0) {
     return false;
   }
   version_.reset(asked);
   return true;
-}
-
-bool PortalFileChooser::Send() {
-  sd_bus_slot* called = nullptr;
-  if (sd_bus_call_async(bus_->get(), &called, request_.get(), &HandleReply, this, 0) < 0) {
-    return false;
-  }
-  call_.reset(called);
-  return true;
-}
-
-void PortalFileChooser::Finish(FilesResult result) {
-  if (!result_) {
-    result_ = std::move(result);
-  }
-}
-
-bool PortalFileChooser::FailIfError(sd_bus_message* reply) {
-  const sd_bus_error* error = sd_bus_message_get_error(reply);
-  if (error != nullptr) {
-    Fail(error->message != nullptr ? error->message : error->name);
-  }
-  return error != nullptr;
-}
-
-int PortalFileChooser::HandleOwner(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  const char* before = nullptr;
-  // Another portal in its place does not know the request. Before the portal starts, there is none.
-  if (sd_bus_message_skip(message, "s") >= 0 && sd_bus_message_read(message, "s", &before) > 0 &&
-      !std::string_view(before).empty()) {
-    static_cast<PortalFileChooser*>(data)->Fail("the desktop portal has stopped");
-  }
-  return 0;
 }
 
 int PortalFileChooser::HandleVersion(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
@@ -282,69 +232,43 @@ int PortalFileChooser::HandleVersion(sd_bus_message* message, void* data, sd_bus
   }
   if (sd_bus_message_read(message, "v", "u", &version) <= 0 || version < kFirstWithDirectories) {
     chooser->Fail("the desktop portal is too old to choose a directory");
-  } else if (!chooser->Send()) {
+  } else if (!chooser->Send(chooser->request_.get())) {
     chooser->Fail("the request cannot be made");
   }
   return 0;
 }
 
-int PortalFileChooser::HandleReply(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
-  // Otherwise it is the name of the request, whose Response follows.
-  static_cast<PortalFileChooser*>(data)->FailIfError(message);
-  return 0;
-}
-
-int PortalFileChooser::HandleResponse(sd_bus_message* message, void* data,
-                                      sd_bus_error* /*error*/) {
-  constexpr uint32_t kChosen = 0;
-  constexpr uint32_t kCancelled = 1;
-  auto* chooser = static_cast<PortalFileChooser*>(data);
-  uint32_t response = 0;
-  if (sd_bus_message_read(message, "u", &response) <= 0 || response > kCancelled) {
-    chooser->Fail("the desktop portal gave up");
-    return 0;
-  }
-  if (response != kChosen) {
-    chooser->Finish({});
-    return 0;
+void PortalFileChooser::OnResponse(sd_bus_message* message, bool cancelled) {
+  if (cancelled) {
+    Finish();
+    return;
   }
   const Choice choice = ReadChoice(message);
   if (choice.filter) {
-    const auto same = std::ranges::find_if(chooser->filters_, [&](const FileFilter& filter) {
+    const auto same = std::ranges::find_if(filters_, [&](const FileFilter& filter) {
       return filter.name == choice.filter->name && filter.patterns == choice.filter->patterns;
     });
-    if (same != chooser->filters_.end()) {
-      chooser->filter_ = static_cast<size_t>(same - chooser->filters_.begin());
+    if (same != filters_.end()) {
+      filter_ = static_cast<size_t>(same - filters_.begin());
     }
   }
-  std::vector<std::string> paths;
-  paths.reserve(choice.uris.size());
+  paths_.reserve(choice.uris.size());
   for (const std::string& uri : choice.uris) {
-    paths.push_back(PathOfUri(uri));
+    paths_.push_back(PathOfUri(uri));
   }
   // All or none, so that no file is left out without a word.
-  if (paths.empty() || std::ranges::contains(paths, std::string())) {
-    chooser->Fail("the desktop portal gave no local file");
+  if (paths_.empty() || std::ranges::contains(paths_, std::string())) {
+    Fail("the desktop portal gave no local file");
   } else {
-    chooser->Finish(std::move(paths));
+    Finish();
   }
-  return 0;
 }
 
-pollfd PortalFileChooser::poll_fd() const { return bus_ ? bus_->poll_fd() : kNothingToPoll; }
-
-std::optional<SessionBus::Clock::time_point> PortalFileChooser::deadline() const {
-  // A result that is there from the start is not waited for.
-  return result_ ? SessionBus::Clock::time_point{} : bus_->deadline();
-}
-
-void PortalFileChooser::Process() {
-  if (result_) {
-    return;
-  }
-  bus_->Process();
-  if (bus_->get() == nullptr) {
-    Fail("the session bus is gone");
+void PortalFileChooser::Tell() {
+  if (failure()) {
+    done_(std::unexpected(Error{"cannot show the file dialog: " + *failure()}), filter_);
+  } else {
+    done_(std::move(paths_), filter_);
   }
 }
 

@@ -270,6 +270,22 @@ void AppCore::ShowFileDialog(const FileDialogOptions& options, FileDialogDone do
   }
 }
 
+void AppCore::OpenUrl(const std::string& url, OpenUrlDone done) {
+  auto in_batch = [this, done = std::move(done)](std::expected<void, Error> result) mutable {
+    const Batch batch;
+    if (done) {
+      done(std::move(result));
+    } else if (!result) {
+      options_.on_warning(result.error());
+    }
+  };
+  if (const auto it = windows_.find(used_); it != windows_.end()) {
+    it->second.window->OpenUrl(url, std::move(in_batch));
+  } else {
+    platform_->OpenUrl(nullptr, url, std::move(in_batch));
+  }
+}
+
 WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
   // A window calls these only while it is in the list. Each one that can reach code of the app runs
   // in a Batch.

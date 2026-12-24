@@ -1,4 +1,5 @@
-// ShowFileDialog of the Wayland platform, against a private dbus-daemon and a fake portal.
+// ShowFileDialog and OpenUrl of the Wayland platform, against a private dbus-daemon and a fake
+// portal.
 
 #include <chrono>
 #include <cstdint>
@@ -35,14 +36,16 @@ struct Answer {
   std::string filter{};             // Its name; with the pattern "*". Left out if empty.
 };
 
-// The file chooser of a desktop portal, on the private bus and its own thread.
+// The file chooser and the opener of links of a desktop portal, on the private bus and its own
+// thread.
 class FakePortal {
  public:
   // Answers each call with `answer`, if there is one, or refuses it.
   explicit FakePortal(std::optional<Answer> answer, bool refuses = false, uint32_t version = 4)
       : answer_(std::move(answer)), refuses_(refuses), version_(version) {}
 
-  // Each as "method parent title", followed by " option=value" for each option.
+  // Each as "method parent title", with the link for a title, followed by " option=value" for each
+  // option.
   std::vector<std::string> calls() {
     const std::scoped_lock lock(mutex_);
     return calls_;
@@ -443,6 +446,59 @@ TEST_CASE("an open dialog goes with the platform, without an answer") {
   app.window.reset();
   app.platform.reset();
   CHECK(held.use_count() == 1);
+}
+
+TEST_CASE("a link is opened for the window, and the user may choose no app for it") {
+  const PrivateBus bus;
+  Answer answer;
+  SUBCASE("opened") {}
+  SUBCASE("cancelled") { answer.response = 1; }
+  FakePortal portal(answer);
+  const App app;
+  int opened = 0;
+  app.platform->OpenUrl(app.window.get(), "https://example.org/?a=\u1ea3",
+                        [&opened](const std::expected<void, Error>& result) {
+                          CHECK(result);
+                          ++opened;
+                        });
+  CHECK(opened == 0);
+  app.RunUntil([&opened] { return opened > 0; });
+  CHECK(portal.calls() ==
+        std::vector<std::string>{"OpenURI wayland:window0 https://example.org/?a=\u1ea3"});
+}
+
+TEST_CASE("a link that cannot be opened is an error") {
+  std::optional<PrivateBus> bus;
+  std::optional<FakePortal> portal;
+  std::string url = "https://example.org";
+  SUBCASE("no bus") {}
+  SUBCASE("no portal") { bus.emplace(); }
+  SUBCASE("a portal that refuses it") {
+    bus.emplace();
+    portal.emplace(std::nullopt, true);
+  }
+  SUBCASE("a portal that gives up") {
+    bus.emplace();
+    portal.emplace(Answer{.response = 2});
+  }
+  SUBCASE("a zero byte") {
+    bus.emplace();
+    portal.emplace(Answer{});
+    url += std::string("\0a", 2);
+  }
+  SUBCASE("not UTF-8") {
+    bus.emplace();
+    portal.emplace(Answer{});
+    url += '\xFF';
+  }
+  const App app;
+  std::string error;
+  app.platform->OpenUrl(nullptr, url, [&error](const std::expected<void, Error>& result) {
+    REQUIRE_FALSE(result);
+    error = result.error().message;
+  });
+  app.RunUntil([&error] { return !error.empty(); });
+  CHECK(error.starts_with("cannot open the link: "));
 }
 
 }  // namespace

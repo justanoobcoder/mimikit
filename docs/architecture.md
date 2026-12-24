@@ -341,7 +341,8 @@ All of these speak D-Bus through sd-bus and never block. The first three go thro
 - **Light or dark**: the first frame waits at most 100 ms for the answer, so that a window does not start light and then
   turn dark.
 - **Less motion**: the `reduced-motion` setting, from the same connection. Nothing waits for it.
-- **File dialogs**: each has a connection of its own to the bus. Closing that makes the portal close the dialog.
+- **File dialogs and links**: a `PortalRequest`, each with a connection of its own to the bus. Closing that makes the
+  portal close the dialog.
   One for a directory first asks for the version of the portal, as an old one would let the user choose a file.
 - **Accessibility**: AT-SPI, for screen readers and the like, see below.
 

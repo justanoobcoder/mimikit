@@ -22,6 +22,8 @@ mimikit_sources = files(
   'platform/linux/atspi_tree.cpp',
   'platform/linux/fontconfig_provider.cpp',
   'platform/linux/portal_file_chooser.cpp',
+  'platform/linux/portal_link.cpp',
+  'platform/linux/portal_request.cpp',
   'platform/linux/portal_settings.cpp',
   'platform/linux/session_bus.cpp',
   'reactive/signal.cpp',

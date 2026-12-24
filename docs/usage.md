@@ -537,6 +537,11 @@ for the extension of a new file.
 
 The system may ignore these options, and the user may choose another type of file, so check what you get.
 
+### Opening links
+
+`app.OpenUrl("https://example.org")` opens a link in the browser. It returns at once, and a failure is a warning, see
+[Errors](#errors), unless you give it a function to tell.
+
 ## Errors
 
 mimikit uses no exceptions. `App::Create` returns `std::expected`. Later errors go to `AppOptions::on_error` and make

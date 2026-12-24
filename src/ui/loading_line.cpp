@@ -101,6 +101,8 @@ class LoadingLineWidget final : public Widget {
       return;
     }
     // In whole pixels from the edge that it shares with the line, so that they meet at any scale.
+    // At a fractional one, the other edge can be a pixel outside bounds(), as the thickness is the
+    // same at any place.
     const float height = painter.Thickness(thickness_);
     float top = painter.Snapped({.y = LineTop()}).y;
     if (side_ == StreakSide::kAbove) {

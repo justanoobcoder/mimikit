@@ -137,6 +137,34 @@ TEST_CASE("a thick streak shares an edge with the line at any scale and place") 
   }
 }
 
+TEST_CASE("a thick streak shares an edge with the line in a view that is scrolled") {
+  constexpr float kScale = 1.25F;
+  for (const StreakSide side : {StreakSide::kBelow, StreakSide::kAbove}) {
+    TestWindow window(Scroll(
+      Column({}, Probed(10, 50).element,
+             LoadingLine({.active = true, .thickness = 3, .side = side}), Probed(10, 500).element),
+      {.scrollbar = ScrollbarMode::kHidden}));
+    window.Paint(200, 100, kScale);
+    window.host.now += milliseconds(600);
+    float before = Lines(window.Paint(200, 100, kScale))[1].rect.y;
+    for (const float distance : {7.0F, 3.0F, 5.0F}) {
+      CAPTURE(distance);
+      window.root.OnScroll({.position = {.x = 50, .y = 50}, .delta = {.y = distance}});
+      const std::vector<RoundedRect> lines = Lines(window.Paint(200, 100, kScale));
+      REQUIRE(lines.size() == 4);  // Between those of the Probes.
+      const Rect line = lines[1].rect;
+      const Rect streak = lines[2].rect;
+      CHECK(line.y < before);
+      before = line.y;
+      if (side == StreakSide::kAbove) {
+        CHECK(streak.y + streak.height == doctest::Approx(line.y + line.height));
+      } else {
+        CHECK(streak.y == doctest::Approx(line.y));
+      }
+    }
+  }
+}
+
 TEST_CASE("a loading line takes the same room at rest, and is never thinner than a separator") {
   const Signal<bool> active(false);
   Probed probed(10, 10);

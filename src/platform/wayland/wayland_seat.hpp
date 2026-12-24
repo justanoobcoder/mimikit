@@ -56,6 +56,9 @@ class WaylandSeat {
   // that of a key: compositors start a drag only from a press that holds the pointer. 0 before the
   // first.
   uint32_t button_serial() const { return button_serial_; }
+  // The next press is the first of its row, whenever and wherever it comes: the last one was used
+  // for something else than a click.
+  void EndClicks() { last_click_ = {}; }
 
   // Gives `popup`, the window `window` of `parent`, the keyboard until the compositor closes it,
   // if that may be asked for: after a press of a key or a button, and only for a popup of a

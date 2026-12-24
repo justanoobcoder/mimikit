@@ -1314,6 +1314,19 @@ TEST_CASE("presses close in time and space are counted") {
   CHECK(click(10) == 1);
 }
 
+TEST_CASE("a press after a move of the window is no double click") {
+  InputSession session;
+  session.compositor.PointerEnter(10, 10);
+  session.compositor.PointerButton(BTN_LEFT, true, 1);
+  session.Frame();
+  session.window->StartMove();
+  session.compositor.PointerLeave();
+  session.compositor.PointerEnter(10, 10);
+  session.compositor.PointerButton(BTN_LEFT, true, 100);
+  session.Frame();
+  CHECK(session.pointer().back().clicks == 1);
+}
+
 TEST_CASE("pointer events carry the modifiers while the window has the keyboard") {
   InputSession session;
   session.compositor.KeyboardEnter();

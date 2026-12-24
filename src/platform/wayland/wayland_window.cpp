@@ -321,13 +321,13 @@ void WaylandWindow::SetCursor(CursorShape shape) {
 }
 
 void WaylandWindow::StartMove() {
-  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+  if (const uint32_t serial = TakeButtonPress(); serial != 0) {
     xdg_toplevel_move(toplevel_.get(), seat_->proxy(), serial);
   }
 }
 
 void WaylandWindow::StartResize(WindowEdge edge) {
-  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+  if (const uint32_t serial = TakeButtonPress(); serial != 0) {
     xdg_toplevel_resize(toplevel_.get(), seat_->proxy(), serial, ToResizeEdge(edge));
   }
 }
@@ -350,15 +350,19 @@ void WaylandWindow::ToggleMaximized() {
 }
 
 void WaylandWindow::ShowMenu(Point position) {
-  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+  if (const uint32_t serial = TakeButtonPress(); serial != 0) {
     xdg_toplevel_show_window_menu(toplevel_.get(), seat_->proxy(), serial,
                                   static_cast<int32_t>(std::lround(position.x)),
                                   static_cast<int32_t>(std::lround(position.y)));
   }
 }
 
-uint32_t WaylandWindow::ButtonSerial() const {
-  return toplevel_ && seat_->proxy() != nullptr ? seat_->button_serial() : 0;
+uint32_t WaylandWindow::TakeButtonPress() {
+  if (!toplevel_ || seat_->proxy() == nullptr) {
+    return 0;
+  }
+  seat_->EndClicks();
+  return seat_->button_serial();
 }
 
 LogicalSize WaylandWindow::MinSize() const {

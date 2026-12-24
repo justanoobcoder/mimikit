@@ -144,8 +144,9 @@ class WaylandWindow final : public PlatformWindow {
   int32_t bar_height() const { return frame_.title_bar ? title_bar_height_ : 0; }
   // The least size of the surface to ask of the compositor. 0 for no limit.
   LogicalSize MinSize() const;
-  // For a request that answers a button press. 0 if none can be made.
-  uint32_t ButtonSerial() const;
+  // Returns the serial of the latest button press for a request that takes over the pointer, which
+  // ends a row of clicks. 0 if no request can be made.
+  uint32_t TakeButtonPress();
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size);
 

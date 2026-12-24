@@ -117,6 +117,11 @@ class WaylandPlatform final : public Platform {
     xdg_wm_base_pong(wm_base, serial);
   }
 
+  struct SeatGlobal {
+    uint32_t name = 0;
+    uint32_t version = 0;
+  };
+
   // Makes a request for the window that the portal knows by this name, which is empty for none.
   using MakeRequest =
     std::move_only_function<std::unique_ptr<PortalRequest>(const std::string& parent)>;
@@ -166,10 +171,6 @@ class WaylandPlatform final : public Platform {
   Proxy<wp_cursor_shape_manager_v1> cursor_shape_manager_;
   Proxy<zwp_text_input_manager_v3> text_input_manager_;
   // The wl_seat globals there are, in the order announced. `seat_` has the first.
-  struct SeatGlobal {
-    uint32_t name = 0;
-    uint32_t version = 0;
-  };
   std::vector<SeatGlobal> seats_;
   WaylandSeat seat_;
   AtspiBridge accessibility_;   // Before `tasks_`, whose windows leave it.

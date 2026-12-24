@@ -9,7 +9,8 @@ Docs, each the source of truth for its topic. Read the relevant one before a cha
 - `docs/usage.md`: writing an app
 - `docs/architecture.md`: how the code works: modules, threads, the life of a frame, widgets, text, rendering
 - `docs/design.md`: goals, decisions with their reasons, layers, input-method rules, budgets
-- `docs/development.md`: building, testing, sanitizers, trying things in a private compositor
+- `docs/building.md`: dependencies, and building without Nix
+- `docs/development.md`: the dev shell, testing, sanitizers, trying things in a private compositor
 - `docs/known-issues.md`: missing features, and limits that users notice
 
 ## Commands

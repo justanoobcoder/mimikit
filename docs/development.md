@@ -1,7 +1,7 @@
 # Development
 
 Development happens in the flake dev shell. It has the tools, and the fonts and drivers that the tests need. To only
-build the library without Nix, see the [README](../README.md#building).
+build the library without Nix, see [Building](building.md).
 
 ```sh
 nix develop -c meson setup build -Dwerror=true      # once

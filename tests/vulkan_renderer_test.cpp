@@ -15,7 +15,6 @@
 
 // Beside the renderer's headers, so that a type name used by both fails to compile.
 #include "mimikit/signal.hpp"
-#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
 #include "renderer/vulkan/memory.hpp"
@@ -52,62 +51,6 @@ TEST_CASE("a renderer on the CPU is only made if that is allowed") {
   }
   CHECK_FALSE(CreateVulkanRenderer({.allow_software = false}).has_value());
   CHECK(CreateVulkanRenderer({}).has_value());
-}
-
-TEST_CASE("only what is drawn under another clip starts a batch") {
-  PrepareEnvironment();
-  auto device = Device::Create({});
-  REQUIRE(device.has_value());
-  VulkanAtlas atlas(**device);
-  TextureCache textures(**device);
-  const auto font = LoadTestFont("DejaVuSans.ttf");
-  const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
-  DrawList list;
-
-  // Nothing under the clips: outside them, or a clip that is empty or replaced at once.
-  Frame frame = TextFrame({box, SetClip{Rect{32, 32, 16, 16}}, box, Run(font, kDejaVuM, 8, {0, 8}),
-                           SetClip{Rect{}}, box, Run(font, kDejaVuM, 8, {0, 8}),
-                           SetClip{Rect{0, 0, 1, 1}}, SetClip{}, box});
-  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
-  REQUIRE(list.batches.size() == 1);
-  CHECK(list.batches[0].count == 2);
-  CHECK(list.glyphs.empty());
-
-  // A glyph near the clip but outside it is rasterized, as its size is not known before.
-  frame.items = {SetClip{Rect{32, 32, 16, 16}}, Run(font, kDejaVuM, 8, {20, 40})};
-  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
-  CHECK(list.glyphs.empty());
-  CHECK(list.batches.empty());
-
-  frame.items = {box, SetClip{Rect{0, 0, 4, 4}}, box, box, SetClip{}, box};
-  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
-  REQUIRE(list.batches.size() == 3);
-  CHECK(list.batches[1].first == 1);
-  CHECK(list.batches[1].count == 2);
-  CHECK(list.batches[1].scissor.width == 4);
-  CHECK(list.batches[2].scissor.width == 64);
-}
-
-TEST_CASE("a stroke outside of the clip is not in the draw list") {
-  const Stroke stroke{{4, 4}, {28, 28}, 6, kRed};
-  PrepareEnvironment();
-  auto device = Device::Create({});
-  REQUIRE(device.has_value());
-  VulkanAtlas atlas(**device);
-  TextureCache textures(**device);
-  DrawList list;
-  // Beyond the frame on each side, then in the frame but outside the clip.
-  Frame frame = TextFrame({Stroke{{-9, 0}, {-4, 9}, 6, kRed}, Stroke{{0, -9}, {9, -4}, 6, kRed},
-                           Stroke{{68, 0}, {70, 9}, 6, kRed}, Stroke{{0, 68}, {9, 70}, 6, kRed},
-                           SetClip{Rect{40, 40, 8, 8}}, stroke});
-  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
-  CHECK(list.strokes.empty());
-  CHECK(list.batches.empty());
-  // Only its round end is in the frame; neighbours share a batch.
-  frame.items = {Stroke{{-9, 8}, {-2, 8}, 6, kRed}, stroke};
-  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
-  REQUIRE(list.batches.size() == 1);
-  CHECK(list.batches[0].count == 2);
 }
 
 // As when the swapchain is out of date between preparing a frame and drawing it.

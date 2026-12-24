@@ -253,9 +253,6 @@ void Source::Changed() const {
   CheckThread(*node_);
   ++node_->version;
   Mark(*node_, ++runtime.last_stamp);
-  if (runtime.batch_depth == 0) {
-    Flush();
-  }
 }
 
 UntrackedScope::UntrackedScope() : previous_(std::exchange(runtime.running, nullptr)) {}

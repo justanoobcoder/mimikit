@@ -34,7 +34,8 @@ class Source {
   void Refresh() const;
   // Brings the value up to date and subscribes the running effect or computed to it.
   void Read() const;
-  // Tells the subscribers that the value changed. Runs their effects unless a Batch is open.
+  // Tells the subscribers that the value changed. The caller holds a Batch, whose end runs their
+  // effects.
   void Changed() const;
 
  private:

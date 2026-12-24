@@ -1,0 +1,69 @@
+name: Release
+
+# Pushing a tag such as `v0.2.0` runs CI on it and publishes a GitHub release, described by the
+# `## 0.2.0` entries of CHANGELOG.md. Versions before 1.0 and tags with a `-` (`v1.0.0-rc.1`) are
+# published as pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag must match meson.build and nix/package.nix
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          meson=$(sed -n "s/^  version: '\(.*\)',/\1/p" meson.build)
+          nix=$(sed -n 's/^  version = "\(.*\)";/\1/p' nix/package.nix)
+          if [ "$tag" != "$meson" ] || [ "$tag" != "$nix" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but meson.build has $meson and nix/package.nix has $nix"
+            exit 1
+          fi
+      - id: notes
+        name: CHANGELOG.md must have an entry for the version
+        run: |
+          # The lines under `## VERSION`, up to the next version. $(...) drops the blank lines at
+          # the end, sed those at the start.
+          notes=$(awk -v v="## ${GITHUB_REF_NAME#v}" '
+            $0 == v { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md | sed '/./,$!d')
+          if [ -z "$notes" ]; then
+            echo "::error::CHANGELOG.md has no entries under ## ${GITHUB_REF_NAME#v}"
+            exit 1
+          fi
+          {
+            echo "notes<<CHANGELOG_EOF"
+            echo "$notes"
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish the release
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NOTES: ${{ needs.version.outputs.notes }}
+      PRERELEASE: ${{ startsWith(github.ref_name, 'v0.') || contains(github.ref_name, '-') }}
+    steps:
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME"
+          --notes "$NOTES" --prerelease="$PRERELEASE"

@@ -1,0 +1,60 @@
+name: CI
+
+# Markdown never reaches the build or the tests, so changes to it alone skip CI.
+on:
+  push:
+    branches: [main]
+    paths-ignore: &ignored
+      - "**.md"
+      - .gitignore
+      - .github/workflows/release.yml
+  pull_request:
+    paths-ignore: *ignored
+  workflow_dispatch:
+  # A release runs all of this first.
+  workflow_call:
+
+# A newer push to the same branch or pull request cancels older runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The dev shell has the pinned tools, fonts and Vulkan driver, so that CI and a checkout agree.
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c meson setup build
+      - run: nix develop -c ninja -C build clang-format-check
+      - run: nix fmt -- --check flake.nix nix/package.nix
+
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c meson setup build
+      # clang-tidy needs the generated headers.
+      - run: nix develop -c meson compile -C build
+      - run: nix develop -c ninja -C build clang-tidy
+
+  test:
+    name: Build and test (${{ matrix.buildtype }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        buildtype: [debug, release]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix develop -c meson setup build -Dwerror=true --buildtype=${{ matrix.buildtype }}
+      - run: nix develop -c meson compile -C build
+      - run: nix develop -c meson test -C build --print-errorlogs

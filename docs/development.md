@@ -146,3 +146,25 @@ To script this in the private compositor, run fcitx5 under `dbus-run-session` wi
   then misses its first key.
 - Wait 300 ms after a click before typing, or the input method does not notice that the caret has moved.
 - Keep the path of `XDG_RUNTIME_DIR` short, or `umbriel msg` cannot connect.
+
+## CI
+
+`.github/workflows/ci.yml` runs in the dev shell on every push to `main` and every pull request, unless only Markdown
+changed:
+
+| Job | Runs |
+|---|---|
+| Format | `clang-format-check` and `nix fmt -- --check` |
+| clang-tidy | A build, for the generated headers, then `clang-tidy` |
+| Build and test | A debug and a release build with warnings as errors, and all tests |
+
+## Releasing
+
+1. Set the version in `meson.build` and `nix/package.nix`. In `CHANGELOG.md`, rename `## Unreleased` to the version
+   (`## 0.2.0`) and start a new empty `## Unreleased` above it. A breaking change needs a new minor version before 1.0,
+   as the soname only has that. Commit, push, and wait for CI.
+2. Tag the commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`
+
+`.github/workflows/release.yml` then checks that the tag, both versions and the changelog agree, runs CI again, and
+publishes a GitHub release with the entries of the changelog. Versions before 1.0 are marked as pre-releases. There are
+no binary packages; GitHub adds the source.

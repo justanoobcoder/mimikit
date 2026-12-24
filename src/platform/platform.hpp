@@ -25,9 +25,10 @@ struct PlatformWindowOptions {
   std::string title{};
   Size size{};      // Of the content. Used when the platform lets the window choose.
   Size min_size{};  // Of the content. Asked of the platform, which need not keep to it. 0 for none.
-  // Of the title bar that the app draws where `WindowFrameState::title_bar` says so. The platform
-  // adds it to the two sizes above there.
+  // Of the title bar that the app draws where `WindowFrameState::title_bar` says so. There the
+  // platform adds the height to the two sizes above, and asks for no less than the whole bar.
   float title_bar_height = 0;
+  float title_bar_min_width = 0;
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise

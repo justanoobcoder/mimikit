@@ -147,6 +147,9 @@ inline constexpr float kTitleButtonGap = 4;
 inline constexpr float kTitleIconSize = 10;
 inline constexpr float kTitleIconWidth = 1.5F;
 inline constexpr float kTitlePaddingX = 8;
+// All that its three buttons take.
+inline constexpr float kTitleBarMinWidth =
+  (3 * (kTitleButtonSize + kTitleButtonGap)) + kTitleButtonGap;
 // How far from an edge of a window with a title bar a press resizes it, and how far along the
 // edges from a corner it resizes both.
 inline constexpr float kResizeZone = 5;

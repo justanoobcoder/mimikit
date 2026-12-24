@@ -142,11 +142,12 @@ class WaylandWindow final : public PlatformWindow {
   WindowFrameState ToplevelFrame() const;
   // How much of the height is the title bar that the app draws.
   int32_t bar_height() const { return frame_.title_bar ? title_bar_height_ : 0; }
-  void SendMinSize();
+  // The least size of the surface to ask of the compositor. 0 for no limit.
+  LogicalSize MinSize() const;
   // For a request that answers a button press. 0 if none can be made.
   uint32_t ButtonSerial() const;
   // Runs on the render thread.
-  void ApplySurfaceState(uint32_t serial, LogicalSize size);
+  void ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size);
 
   wl_display* const display_;
   WaylandSeat* const seat_;            // UI thread only.
@@ -175,6 +176,7 @@ class WaylandWindow final : public PlatformWindow {
   LogicalSize floating_size_;
   Size min_size_{};  // Of the content, as `PlatformWindowOptions` says it.
   int32_t title_bar_height_ = 0;
+  int32_t title_bar_min_width_ = 0;
   WindowFrameState frame_{};  // As of the latest configure.
   // What waits for the next xdg_surface.configure. The sets have the bit of each value of
   // xdg_toplevel.state and of xdg_toplevel.wm_capabilities; all are capable until told.
@@ -193,6 +195,7 @@ class WaylandWindow final : public PlatformWindow {
   // Render thread only. Frames may be dropped before they are presented, so every closure carries
   // the newest serial and the one that runs first acks it.
   std::optional<uint32_t> acked_serial_;
+  LogicalSize sent_min_size_{};  // Set by the UI thread for the first commit.
 
   std::mutex frame_mutex_;
   std::vector<Proxy<wl_callback>> frame_callbacks_;  // Guarded by `frame_mutex_`.

@@ -77,7 +77,8 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                                 .title = title,
                                 .size = size,
                                 .min_size = options.min_size,
-                                .title_bar_height = style::kTitleBarHeight},
+                                .title_bar_height = style::kTitleBarHeight,
+                                .title_bar_min_width = style::kTitleBarMinWidth},
                                CallbacksFor(id));
   if (!window) {
     Report(window.error());

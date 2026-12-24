@@ -230,7 +230,8 @@ struct Session {
                                         .title = "Tiếng Việt",
                                         .size = {101, 51},
                                         .min_size = {80, 40},
-                                        .title_bar_height = title_bar_height},
+                                        .title_bar_height = title_bar_height,
+                                        .title_bar_min_width = title_bar_height * 3},
                                        recorder.get());
     REQUIRE(made);
     window = std::move(*made);
@@ -2351,20 +2352,22 @@ struct BarSession : Session {
   explicit BarSession(const testing::FakeOptions& options = {.decoration = false})
       : Session(options, kBarHeight) {}
 
-  // Configures, handles it and returns the metrics that it brought.
+  // Configures, handles it, presents a frame for it and returns the metrics that it brought.
   WindowMetrics Next(int32_t width = 0, int32_t height = 0,
                      const std::vector<uint32_t>& states = {}) {
     const size_t seen = recorder->configures.size();
     compositor.Configure(width, height, states);
     Sync();
     REQUIRE(recorder->configures.size() == seen + 1);
+    Present(window->PrepareCommit());
+    Sync();
     return recorder->configures.back();
   }
 };
 
 TEST_CASE("without xdg-decoration the app draws the title bar, which adds to its sizes") {
   BarSession session;
-  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+  CHECK(session.compositor.state().min_size == std::pair{90, 70});
   const WindowMetrics metrics = session.Next();
   CHECK(metrics.size == Size{101, 81});
   CHECK(metrics.pixel_size == PixelSize{101, 81});
@@ -2385,16 +2388,46 @@ TEST_CASE("the decoration mode applies with the next configure, and keeps the co
   BarSession session({});
   session.compositor.DecorationMode(kClientSide);
   CHECK(session.Next().size == Size{101, 81});
-  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+  CHECK(session.compositor.state().min_size == std::pair{90, 70});
 
   session.compositor.DecorationMode(kServerSide);
   session.Sync();
   CHECK(session.recorder->configures.size() == 1);
-  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+  CHECK(session.compositor.state().min_size == std::pair{90, 70});
   const WindowMetrics metrics = session.Next();
   CHECK(metrics.size == Size{101, 51});
   CHECK_FALSE(metrics.frame.title_bar);
   CHECK(session.compositor.state().min_size == std::pair{80, 40});
+}
+
+TEST_CASE("a window is no smaller than its title bar, also if the app sets no limit") {
+  BarSession session;
+  Recorder recorder(*session.platform);
+  const auto window = session.platform->CreateWindow(
+    {.size = {200, 100}, .title_bar_height = kBarHeight, .title_bar_min_width = 90}, &recorder);
+  REQUIRE(window);
+  session.Sync();
+  CHECK(session.compositor.state().min_size == std::pair{90, 30});
+}
+
+TEST_CASE("the least size changes with the frame that has the title bar") {
+  BarSession session({});
+  session.compositor.DecorationMode(kClientSide);
+  session.compositor.Configure(0, 0);
+  session.Sync();
+  CHECK(session.compositor.state().min_size == std::pair{80, 40});
+  session.Present(session.window->PrepareCommit());
+  session.Sync();
+  CHECK(session.compositor.state().min_size == std::pair{90, 70});
+}
+
+TEST_CASE("a title bar that comes while maximized adds to the size that is restored") {
+  BarSession session({});
+  CHECK(session.Next(300, 200).size == Size{300, 200});
+  CHECK(session.Next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED}).size == Size{800, 600});
+  session.compositor.DecorationMode(kClientSide);
+  CHECK(session.Next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED}).size == Size{800, 600});
+  CHECK(session.Next().size == Size{300, 230});
 }
 
 TEST_CASE("the states of the window reach the app, and a maximized one cannot be resized") {

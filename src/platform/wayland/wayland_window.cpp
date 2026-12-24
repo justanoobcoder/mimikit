@@ -225,8 +225,12 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   pending_server_side_ = decoration_ != nullptr;
   frame_.title_bar = !pending_server_side_;
   title_bar_height_ = std::max(static_cast<int32_t>(std::lround(options.title_bar_height)), 0);
+  title_bar_min_width_ = static_cast<int32_t>(std::ceil(options.title_bar_min_width));
   min_size_ = options.min_size;
-  SendMinSize();
+  sent_min_size_ = MinSize();
+  if (sent_min_size_ != LogicalSize{.width = 0, .height = 0}) {
+    xdg_toplevel_set_min_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
+  }
   return true;
 }
 
@@ -357,15 +361,14 @@ uint32_t WaylandWindow::ButtonSerial() const {
   return toplevel_ && seat_->proxy() != nullptr ? seat_->button_serial() : 0;
 }
 
-void WaylandWindow::SendMinSize() {
-  if (min_size_ == Size{}) {
-    return;
+LogicalSize WaylandWindow::MinSize() const {
+  LogicalSize least =
+    min_size_ != Size{} ? ToLogicalSize(min_size_) : LogicalSize{.width = 0, .height = 0};
+  if (frame_.title_bar) {
+    least.width = std::max(least.width, title_bar_min_width_);
+    least.height = (min_size_.height > 0 ? least.height : 0) + title_bar_height_;
   }
-  LogicalSize least = ToLogicalSize(min_size_);
-  if (min_size_.height > 0) {
-    least.height += bar_height();
-  }
-  xdg_toplevel_set_min_size(toplevel_.get(), least.width, least.height);
+  return least;
 }
 
 void WaylandWindow::SetTextInput(TextInputClient* client) {
@@ -400,15 +403,21 @@ std::move_only_function<void()> WaylandWindow::PrepareCommit() {
   // Painting may have moved the cursor. Before the frame is committed, as version 2 of text-input
   // applies the cursor rectangle with that commit.
   seat_->text_input().Flush();
-  return [this, serial = *serial_, size = size_] { ApplySurfaceState(serial, size); };
+  return [this, serial = *serial_, size = size_, min_size = MinSize()] {
+    ApplySurfaceState(serial, size, min_size);
+  };
 }
 
-void WaylandWindow::ApplySurfaceState(uint32_t serial, LogicalSize size) {
+void WaylandWindow::ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size) {
   static constexpr wl_callback_listener kFrameListener = {.done = &HandleFrameDone};
 
   if (acked_serial_ != serial) {
     acked_serial_ = serial;
     xdg_surface_ack_configure(xdg_surface_.get(), serial);
+  }
+  if (toplevel_ && sent_min_size_ != min_size) {
+    sent_min_size_ = min_size;
+    xdg_toplevel_set_min_size(toplevel_.get(), min_size.width, min_size.height);
   }
   if (viewport_) {
     wp_viewport_set_destination(viewport_.get(), size.width, size.height);
@@ -464,11 +473,7 @@ WindowFrameState WaylandWindow::ToplevelFrame() const {
 
 void WaylandWindow::ApplyConfigure() {
   if (toplevel_) {
-    const bool had_bar = frame_.title_bar;
     frame_ = ToplevelFrame();
-    if (frame_.title_bar != had_bar) {
-      SendMinSize();
-    }
   }
   const int32_t bar = bar_height();
   size_.width = pending_width_ > 0 ? pending_width_ : floating_size_.width;

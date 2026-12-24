@@ -54,7 +54,7 @@ std::expected<std::unique_ptr<SwapchainTarget>, Error> SwapchainTarget::Create(
 SwapchainTarget::~SwapchainTarget() {
   Retire(std::move(swapchain_));
   // A failure means the device is lost, and then everything may be destroyed.
-  vkQueueWaitIdle(device_.queue());
+  static_cast<void>(vkQueueWaitIdle(device_.queue()));
   // Retired swapchains must be gone before their surface.
   device_.deletion_queue().Clear();
 }
@@ -233,7 +233,7 @@ void SwapchainTarget::Retire(std::unique_ptr<Swapchain> swapchain) {
   if (!device_.has_present_fences() || !swapchain->WaitForPresents(device_.handle())) {
     // After a present that did not finish within the timeout this is the best that is left: it does
     // not cover the presentation itself, but waiting longer could hang for good.
-    vkQueueWaitIdle(device_.queue());
+    static_cast<void>(vkQueueWaitIdle(device_.queue()));
   }
   device_.deletion_queue().Push(device_.last_submitted(), std::move(swapchain));
 }

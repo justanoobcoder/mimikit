@@ -121,7 +121,7 @@ std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendere
 Device::~Device() {
   if (device_) {
     // A failure means the device is lost, and then everything may be destroyed.
-    vkDeviceWaitIdle(handle());
+    static_cast<void>(vkDeviceWaitIdle(handle()));
     deletion_queue_.Clear();
   }
 }

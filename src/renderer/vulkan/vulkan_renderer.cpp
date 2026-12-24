@@ -27,7 +27,7 @@ class VulkanRenderer final : public Renderer {
   // The other members are destroyed before the device would wait itself.
   ~VulkanRenderer() override {
     // A failure means the device is lost, and then everything may be destroyed.
-    vkDeviceWaitIdle(device_->handle());
+    static_cast<void>(vkDeviceWaitIdle(device_->handle()));
   }
 
   std::expected<std::unique_ptr<RenderTarget>, Error> CreateTarget(

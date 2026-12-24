@@ -27,7 +27,7 @@ void EglTarget::DestroySurface() {
   }
   // A surface that is current would only be destroyed later, when the native one may be gone.
   static_cast<void>(context_.MakeCurrent(EGL_NO_SURFACE));
-  eglDestroySurface(context_.display(), std::exchange(surface_, EGL_NO_SURFACE));
+  static_cast<void>(eglDestroySurface(context_.display(), std::exchange(surface_, EGL_NO_SURFACE)));
 }
 
 std::expected<void, Error> EglTarget::Prepare(PixelSize size) {

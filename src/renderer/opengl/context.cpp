@@ -84,12 +84,13 @@ OpenGlContext::~OpenGlContext() {
   if (display_ == EGL_NO_DISPLAY) {
     return;
   }
-  eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  // Failures are dropped, as nothing is left to do about them.
+  static_cast<void>(eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT));
   if (context_ != EGL_NO_CONTEXT) {
-    eglDestroyContext(display_, context_);
+    static_cast<void>(eglDestroyContext(display_, context_));
   }
-  eglTerminate(display_);
-  eglReleaseThread();
+  static_cast<void>(eglTerminate(display_));
+  static_cast<void>(eglReleaseThread());
 }
 
 std::expected<void, Error> OpenGlContext::Connect() {

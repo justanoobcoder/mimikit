@@ -43,38 +43,38 @@ struct PixelArea {
 
 // One rectangle as the shaders read it: physical pixels, premultiplied colors.
 struct RectInstance {
-  std::array<float, 4> rect;  // x, y, width, height
-  std::array<float, 4> fill;
-  std::array<float, 4> border_color;
-  std::array<float, 4> radii;     // top left, top right, bottom right, bottom left
-  std::array<float, 4> fill_end;  // At the bottom or the right; `fill` is at the other side.
-  float border_width;
-  float fill_across;  // 1 for a fill that goes to the right, 0 for one that goes down.
-  float blur;         // How far the edge fades to each side; 0 for a sharp one.
+  std::array<float, 4> rect{};  // x, y, width, height
+  std::array<float, 4> fill{};
+  std::array<float, 4> border_color{};
+  std::array<float, 4> radii{};     // top left, top right, bottom right, bottom left
+  std::array<float, 4> fill_end{};  // At the bottom or the right; `fill` is at the other side.
+  float border_width{};
+  float fill_across{};  // 1 for a fill that goes to the right, 0 for one that goes down.
+  float blur{};         // How far the edge fades to each side; 0 for a sharp one.
 };
 
 // One stroke as the shaders read it: physical pixels, a premultiplied color.
 struct StrokeInstance {
-  std::array<float, 4> ends;  // from x, y, to x, y
-  std::array<float, 4> color;
-  float radius;  // Half of the width.
+  std::array<float, 4> ends{};  // from x, y, to x, y
+  std::array<float, 4> color{};
+  float radius{};  // Half of the width.
 };
 
 // One glyph as the shaders read it: whole physical pixels and atlas texels.
 struct GlyphInstance {
-  std::array<float, 2> position;  // Top left.
-  std::array<float, 2> size;
-  std::array<float, 2> texel;  // Top left in the atlas.
-  std::array<float, 4> tint;   // Multiplies the texel.
+  std::array<float, 2> position{};  // Top left.
+  std::array<float, 2> size{};
+  std::array<float, 2> texel{};  // Top left in the atlas.
+  std::array<float, 4> tint{};   // Multiplies the texel.
 };
 
 // One picture with a texture of its own, as the shaders read it.
 struct PictureInstance {
-  std::array<float, 2> position;  // Top left, whole physical pixels.
-  std::array<float, 2> size;
-  std::array<float, 4> tint;  // Multiplies the texture.
-  std::array<float, 4> clip;  // x, y, width, height of the rounded rectangle that cuts it.
-  float radius;               // Of its corners; 0 to cut nothing.
+  std::array<float, 2> position{};  // Top left, whole physical pixels.
+  std::array<float, 2> size{};
+  std::array<float, 4> tint{};  // Multiplies the texture.
+  std::array<float, 4> clip{};  // x, y, width, height of the rounded rectangle that cuts it.
+  float radius{};               // Of its corners; 0 to cut nothing.
 };
 
 // One input of a vertex shader, a number of floats. Its location is its place in the list.

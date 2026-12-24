@@ -116,10 +116,10 @@ void AddStroke(const Frame& frame, const Stroke& source, const PixelArea& scisso
 
 // A rectangle on whole physical pixels.
 struct PixelRect {
-  float x;
-  float y;
-  float width;
-  float height;
+  float x = 0;
+  float y = 0;
+  float width = 0;
+  float height = 0;
 };
 
 // The UI puts the edges on whole pixels; rounding removes what the division by the scale left.

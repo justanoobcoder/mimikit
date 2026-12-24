@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 ### Breaking
 
 - A selected `Button` and the selected rows of a `ListView`, a `Select` and a menu have the accent color, and text without

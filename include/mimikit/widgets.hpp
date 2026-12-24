@@ -82,10 +82,12 @@ struct ButtonOptions {
   ButtonKind kind = ButtonKind::kNormal;
   // The background, in place of that of `kind`: a Color or a ThemeColor, or what gives one, as for
   // a Text. It gets a little lighter or darker under the pointer and when pressed. A flat button
-  // still has it only then, and a disabled one never.
+  // still has it only then, and a disabled one never. ThemeColor::kAccent looks as on a primary
+  // button.
   std::optional<Prop<ThemedColor>> fill{};
   // Of the label and the icon, unless the button is disabled. Without it, they are black or white
-  // on a `fill`, whichever is easier to read, and otherwise have the color of `kind`.
+  // on a `fill`, whichever is easier to read, and otherwise have the color of `kind`. A translucent
+  // fill is judged as if it lay on the background of the window: give a color if it does not.
   std::optional<Prop<ThemedColor>> color{};
   // What assistive technology, such as a screen reader, calls the button; not shown. Without it,
   // that is the label, or else the text of a Tooltip on the button. Give one to a button that only

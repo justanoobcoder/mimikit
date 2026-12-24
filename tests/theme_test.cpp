@@ -236,7 +236,27 @@ TEST_CASE("the shades of a fill can be told apart, and black or white is readabl
   const Color white{1, 1, 1};
   const FillColors colors = ColorsOfFill(kRed, kLightTheme.background, white);
   CHECK(Contrast(white, colors.pressed) > Contrast(white, kRed));
-  // What lies below a translucent fill counts.
+  // The same holds for what is seen of a translucent fill.
+  for (const Color background : {kLightTheme.background, kDarkTheme.background}) {
+    for (const Color fill :
+         {Color{0, 0, 0}, white, Color{0.38F, 0.56F, 0.56F}, Color{0.8F, 0.2F, 0.2F}}) {
+      for (const float alpha : {0.0F, 0.25F, 0.5F}) {
+        CAPTURE(background.red);
+        CAPTURE(fill.red);
+        CAPTURE(alpha);
+        const auto seen = [&background](Color shade) {
+          const float part = shade.alpha;
+          shade.alpha = 1;
+          return Mix(background, shade, part);
+        };
+        const FillColors faded =
+          ColorsOfFill({fill.red, fill.green, fill.blue, alpha}, background, std::nullopt);
+        CHECK(Contrast(seen(faded.hovered), seen(faded.normal)) > 1.05F);
+        CHECK(Contrast(seen(faded.pressed), seen(faded.hovered)) > 1.05F);
+        CHECK(Contrast(faded.on, seen(faded.pressed)) >= 4.5F);
+      }
+    }
+  }
   const Color faint{.red = 1, .alpha = 0.1F};
   CHECK(ColorsOfFill(faint, kLightTheme.background, std::nullopt).on == Color{});
   CHECK(ColorsOfFill(faint, kDarkTheme.background, std::nullopt).on == white);
@@ -301,6 +321,45 @@ TEST_CASE("a flat button shows its fill only for the pointer, and the accent is 
   Send(window, PointerAction::kMove, 5, 5);
   CHECK(fill() == kLightTheme.accent_hovered);
   CHECK(TextColors(window.Paint(100, 40)) == std::vector{kLightTheme.on_accent});
+}
+
+TEST_CASE("the ring of a flat button shows on what is behind it, and on its fill") {
+  const Signal<bool> disabled{false};
+  TestWindow window(Button(
+    {.label = "all", .disabled = disabled, .kind = ButtonKind::kFlat, .fill = Color{0.5F, 0, 0}}));
+  const auto button = [&window] {
+    return std::get<RoundedRect>(window.Paint(100, 40).items.at(0));
+  };
+  window.Paint(100, 40);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  CHECK(button().border_width == style::kRingWidth);
+  CHECK(button().border_color == kLightTheme.ring);
+  Send(window, PointerAction::kMove, 5, 5);
+  CHECK(button().border_color == Color{1, 1, 1});
+  Press(window, 5, 5);
+  CHECK(button().fill == ColorsOfFill({0.5F, 0, 0}, kLightTheme.background, std::nullopt).pressed);
+  Release(window, 5, 5);
+  disabled.set(true);
+  CHECK(button().fill.alpha == 0);
+}
+
+TEST_CASE("the shades of a button keep away from the label color of the app") {
+  TestWindow window(Button({.label = "a", .fill = kRed, .color = Color{1, 1, 1}}));
+  window.Paint(100, 40);
+  Send(window, PointerAction::kMove, 5, 5);
+  const Color hovered = std::get<RoundedRect>(window.Paint(100, 40).items.at(0)).fill;
+  CHECK(hovered.red < 1);
+  CHECK(hovered.green == 0);
+}
+
+TEST_CASE("a fill in a color of the theme follows the theme, and so does the label on it") {
+  TestWindow window(Button({.label = "a", .fill = ThemeColor::kCard}));
+  CHECK(Fills(window.Paint(100, 40)) == std::vector{kLightTheme.card});
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{Color{}});
+  window.root.set_theme(kDarkTheme);
+  CHECK(Fills(window.Paint(100, 40)) == std::vector{kDarkTheme.card});
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{Color{1, 1, 1}});
 }
 
 TEST_CASE("a text in a color of the theme follows the theme, and a function can choose another") {

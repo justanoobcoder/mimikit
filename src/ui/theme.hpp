@@ -132,11 +132,12 @@ struct FillColors {
   Color normal{};
   Color hovered{};
   Color pressed{};
-  Color on{};  // What is easy to read on all of them.
+  Color on{};  // Black or white, whichever is easier to read on `normal`.
 };
 
 // Returns the colors that go with `fill`. If it is translucent, `background` is what lies below it.
-// With `text`, the shades keep away from that color instead of from `on`.
+// The shades keep away from `text`, or without it from `on`, which is then easy to read on them
+// too.
 FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text);
 
 // Returns what `color` is in `theme`.

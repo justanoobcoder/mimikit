@@ -27,6 +27,19 @@ float Luminance(Color color) {
          (0.0722F * linear(color.blue));
 }
 
+// Returns the color of `fill` with an opaque `top` laid over it, `part` as strong.
+Color Covered(Color fill, Color top, float part) {
+  const float below = fill.alpha * (1 - part);
+  const float alpha = part + below;
+  const auto channel = [&](float under, float over) {
+    return ((over * part) + (under * below)) / alpha;
+  };
+  return {.red = channel(fill.red, top.red),
+          .green = channel(fill.green, top.green),
+          .blue = channel(fill.blue, top.blue),
+          .alpha = alpha};
+}
+
 }  // namespace
 
 Color Mix(Color from, Color to, float part) {
@@ -81,7 +94,9 @@ Color ColorOn(Color fill) { return Luminance(fill) > kMiddle ? kBlack : kWhite; 
 
 FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text) {
   // Beyond these luminances a step away from the text would hardly show. One towards it leaves a
-  // contrast of at least 4.5 to black or white, whichever is on the fill.
+  // contrast of at least 4.5 to black or white, whichever is on the fill. The step under the
+  // pointer is still faint on a few strong colors in between, such as magenta; that of a press is
+  // not.
   constexpr float kPale = 0.4F;
   constexpr float kDeep = 0.04F;
 
@@ -98,8 +113,8 @@ FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text)
     end = kWhite;
   }
   return {.normal = fill,
-          .hovered = Mix(fill, end, kHoveredPart),
-          .pressed = Mix(fill, end, kPressedPart),
+          .hovered = Covered(fill, end, kHoveredPart),
+          .pressed = Covered(fill, end, kPressedPart),
           .on = on};
 }
 

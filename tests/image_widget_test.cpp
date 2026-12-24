@@ -480,6 +480,13 @@ TEST_CASE("a button shows its icon before the label, in the color of the label")
   CHECK(Shown(window).color == kLightTheme.disabled_text);
 }
 
+TEST_CASE("the icon of a button follows the colors that the app gives the button") {
+  TestWindow filled(InRow(Button({.icon = Wide(), .fill = Color{.red = 0.5F}})));
+  CHECK(Shown(filled).color == Color{1, 1, 1});
+  TestWindow colored(InRow(Button({.icon = Wide(), .color = kRed})));
+  CHECK(Shown(colored).color == kRed);
+}
+
 TEST_CASE("a button without a label is as wide as its icon, and as high as one with a label") {
   Probed beside(10, 10);
   Probed below(10, 10);

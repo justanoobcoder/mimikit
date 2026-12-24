@@ -89,6 +89,7 @@ mimikit_deps = [
 
 # Each adds to the two lists above.
 subdir('platform/wayland')
+subdir('renderer/opengl')
 subdir('renderer/vulkan')
 
 version_parts = meson.project_version().split('.')

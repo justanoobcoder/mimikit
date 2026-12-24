@@ -117,25 +117,43 @@ test(
   args: [files('check_includes.py'), meson.project_source_root()],
 )
 
-vulkan_renderer_tests = executable(
-  'vulkan_renderer_tests',
-  'golden_test.cpp',
+renderer_internal_tests = executable(
+  'renderer_internal_tests',
+  'opengl_renderer_test.cpp',
   'test_fonts.cpp',
   'test_main.cpp',
   'vulkan_renderer_test.cpp',
-  # One test drives the renderer's parts by hand.
-  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig'), dependency('vulkan')],
+  # Some tests drive the renderer's parts by hand.
+  dependencies: [
+    mimikit_dep,
+    doctest_dep,
+    dependency('fontconfig'),
+    dependency('glesv2'),
+    dependency('vulkan'),
+  ],
   # As for the library, whose headers it includes.
   cpp_args: '-Wno-missing-field-initializers',
 )
-test(
-  'vulkan_renderer',
-  vulkan_renderer_tests,
+renderer_tests = executable(
+  'renderer_tests',
+  'golden_test.cpp',
+  'renderer_test.cpp',
+  'test_fonts.cpp',
+  'test_main.cpp',
+  dependencies: [mimikit_dep, doctest_dep, dependency('fontconfig')],
+)
+renderer_test_env = {
+  'MIMIKIT_GOLDEN_DIR': meson.current_source_dir() / 'golden',
   # Unloading the driver loses its global pointers, which LeakSanitizer then reports as leaks. The
   # loader reads this when the process starts, so the test cannot set it.
-  env: {
-    'MIMIKIT_GOLDEN_DIR': meson.current_source_dir() / 'golden',
-    'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1',
-    'TSAN_OPTIONS': 'suppressions=' + meson.current_source_dir() / 'tsan.supp',
-  },
-)
+  'VK_LOADER_DISABLE_DYNAMIC_LIBRARY_UNLOADING': '1',
+  'TSAN_OPTIONS': 'suppressions=' + meson.current_source_dir() / 'tsan.supp',
+}
+test('renderer_internals', renderer_internal_tests, env: renderer_test_env)
+foreach renderer : ['vulkan', 'opengl']
+  test(
+    renderer + '_renderer',
+    renderer_tests,
+    env: renderer_test_env + {'MIMIKIT_TEST_RENDERER': renderer},
+  )
+endforeach

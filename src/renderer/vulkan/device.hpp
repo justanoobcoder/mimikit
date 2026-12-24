@@ -68,7 +68,7 @@ class Device {
 
   Device() = default;
 
-  std::expected<void, Error> PickPhysicalDevice();
+  std::expected<void, Error> PickPhysicalDevice(bool allow_software);
   std::expected<void, Error> CreateLogicalDevice();
 
   // Destroyed bottom up: queued objects first, the instance last.

@@ -101,15 +101,16 @@ that is released. The sections, in this order, without the empty ones:
 
 ## Architecture rules
 
-- Public headers (`include/mimikit/`) include only the standard library and each other. Never Wayland, Vulkan or
-  FreeType.
-- Platform headers stay in `src/platform/<name>/`, Vulkan headers in the Vulkan renderer. `ui`, `text`, `reactive` and
-  `scene` do not know which platform or renderer runs.
+- Public headers (`include/mimikit/`) include only the standard library and each other. Never Wayland, Vulkan,
+  OpenGL or FreeType.
+- Platform headers stay in `src/platform/<name>/`, Vulkan and OpenGL headers in their renderer. `ui`, `text`, `reactive`
+  and `scene` do not know which platform or renderer runs.
 - Widgets and signals belong to the UI thread and have no locks. Other threads use `App::Post`.
-- Only the render thread commits a `wl_surface` that has a swapchain, because `vkQueuePresentKHR` commits it. Surface
-  state (`ack_configure`, geometry, viewport) travels with the frame it belongs to.
+- Only the render thread commits a `wl_surface` that has a swapchain, because `vkQueuePresentKHR` and `eglSwapBuffers`
+  commit it. Surface state (`ack_configure`, geometry, viewport) travels with the frame it belongs to.
 - Vulkan objects are owned by RAII wrappers, but a destructor must not destroy an object the GPU may still use. It hands
   the handle to the render thread's deletion queue, which destroys it once the last frame that used it has finished.
+- The Vulkan and the OpenGL renderer draw the same pixels: change both, and their shaders, together.
 - Nothing dirty, nothing drawn: an idle window uses no CPU and submits no frames.
 - Text offsets are UTF-8 bytes on code point boundaries. Caret movement and deletion work on grapheme clusters.
 

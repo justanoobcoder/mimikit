@@ -1,5 +1,5 @@
-// Compares whole pictures of text with the ones in tests/golden, on lavapipe and with fixed fonts.
-// See "Golden images" in docs/development.md for how to update them.
+// Compares whole pictures of text with the ones in tests/golden, on Mesa's CPU renderers and with
+// fixed fonts. See "Golden images" in docs/development.md for how to update them.
 
 #include <algorithm>
 #include <chrono>
@@ -23,10 +23,10 @@
 #include "renderer/renderer.hpp"
 #include "scene/frame.hpp"
 #include "test_fonts.hpp"
+#include "test_renderer.hpp"
 #include "text/shaper.hpp"
 #include "text/text_layout.hpp"
 #include "ui_test.hpp"
-#include "validated_renderer.hpp"
 
 namespace mimikit {
 namespace {
@@ -44,7 +44,7 @@ constexpr Size kTips{.width = 336, .height = 104};
 constexpr Size kAreas{.width = 240, .height = 168};
 
 // Draws `text` in black on white, wrapped to the frame.
-Snapshot DrawText(const ValidatedRenderer& renderer, std::string_view text, float scale) {
+Snapshot DrawText(const TestRenderer& renderer, std::string_view text, float scale) {
   Frame frame{.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
                              static_cast<uint32_t>(std::lround(kSize.height * scale))},
               .scale = scale,
@@ -98,7 +98,8 @@ void CheckGolden(const Snapshot& image, const std::string& name) {
   const std::string expected{std::istreambuf_iterator<char>(stream), {}};
   const std::size_t differences = CountDifferences(actual, expected);
   if (differences != 0) {
-    const auto output = std::filesystem::temp_directory_path() / ("mimikit-" + name + ".ppm");
+    const auto output = std::filesystem::temp_directory_path() /
+                        ((TestsOpenGl() ? "mimikit-opengl-" : "mimikit-") + name + ".ppm");
     std::ofstream(output, std::ios::binary) << actual;
     FAIL_CHECK(name << ": " << differences << " bytes differ, see " << output.string());
   }
@@ -110,7 +111,7 @@ struct GoldenText {
 };
 
 TEST_CASE("text matches the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -127,7 +128,7 @@ TEST_CASE("text matches the golden images") {
 
 // Each corner round in its own way, with and without a border, which must stay as wide along them.
 TEST_CASE("corners match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -150,7 +151,7 @@ TEST_CASE("corners match the golden images") {
 
 // A tick and the arrow of a select, whose joints and slanted edges single pixels do not show.
 TEST_CASE("strokes match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -169,7 +170,7 @@ TEST_CASE("strokes match the golden images") {
 
 // Off and on, enabled and disabled, one with the focus ring and one with a label of two lines.
 TEST_CASE("checkboxes and switches match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -200,7 +201,7 @@ TEST_CASE("checkboxes and switches match the golden images") {
 
 // Sliders, progress bars and the scrollbar of a Scroll, with the focus ring on the first slider.
 TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -221,7 +222,7 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
 
 // The streak in the middle of the line, and leaving it at the right.
 TEST_CASE("a loading line matches the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -274,7 +275,7 @@ std::shared_ptr<const Bitmap> MakeRing(uint32_t side) {
 // A picture at its size at scale 1 and stretched at 1.25, a mask of the exact size at both scales,
 // and the same mask stretched.
 TEST_CASE("pictures match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -293,7 +294,7 @@ TEST_CASE("pictures match the golden images") {
 }
 
 TEST_CASE("decomposed Vietnamese looks the same as composed") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -304,7 +305,7 @@ TEST_CASE("decomposed Vietnamese looks the same as composed") {
 
 // A sidebar, and a card with a line between its settings.
 TEST_CASE("cards match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -336,7 +337,7 @@ TEST_CASE("cards match the golden images") {
 // A row dragged out of a card, over its edge and what is below it, with its shadow. The other row
 // has made room, and the line between the two places stays.
 TEST_CASE("a dragged row matches the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -370,7 +371,7 @@ TEST_CASE("a dragged row matches the golden images") {
 
 // The actions beside a row while they grow, while it is open, and once letting go would run one.
 TEST_CASE("a swiped row matches the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -403,7 +404,7 @@ TEST_CASE("a swiped row matches the golden images") {
 
 // A menu button, and the tooltip of a button, which is drawn over what is below it.
 TEST_CASE("menu buttons and tooltips match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -426,7 +427,7 @@ TEST_CASE("menu buttons and tooltips match the golden images") {
 
 // A focused area with a selection across lines and a composition, scrolled, and an empty one.
 TEST_CASE("text areas match the golden images") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }
@@ -457,7 +458,7 @@ TEST_CASE("text areas match the golden images") {
 }
 
 TEST_CASE("decomposed Vietnamese looks the same as composed") {
-  const ValidatedRenderer renderer;
+  const TestRenderer renderer;
   if (renderer.get() == nullptr) {
     return;
   }

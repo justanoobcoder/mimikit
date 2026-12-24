@@ -2,7 +2,7 @@
 
 ## Dependencies
 
-To run an app: Linux, a Wayland compositor and a Vulkan 1.3 driver.
+To run an app: Linux, a Wayland compositor, the Vulkan loader, and a driver for Vulkan 1.3 or OpenGL ES 3.0.
 
 To build:
 
@@ -13,7 +13,7 @@ To build:
 | For | Libraries |
 |---|---|
 | Window system | wayland, wayland-protocols, libxkbcommon |
-| Rendering | Vulkan headers and loader, [VulkanMemoryAllocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) |
+| Rendering | Vulkan headers and loader, libglvnd (`egl` and `glesv2`), wayland-egl, which is part of wayland, [VulkanMemoryAllocator](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator) |
 | Text | fontconfig, freetype, harfbuzz, fribidi, libunibreak |
 | Images | libpng, libjpeg-turbo (`libturbojpeg`), libwebp, [lunasvg](https://github.com/sammycage/lunasvg) |
 | D-Bus | libsystemd |
@@ -26,9 +26,9 @@ On Fedora:
 
 ```sh
 sudo dnf install gcc-c++ meson pkgconf-pkg-config glslang python3 wayland-devel wayland-protocols-devel \
-  libxkbcommon-devel vulkan-headers vulkan-loader-devel VulkanMemoryAllocator-devel fontconfig-devel freetype-devel \
-  harfbuzz-devel fribidi-devel libunibreak-devel libpng-devel turbojpeg-devel libwebp-devel lunasvg-devel \
-  systemd-devel doctest-devel
+  libxkbcommon-devel vulkan-headers vulkan-loader-devel VulkanMemoryAllocator-devel libglvnd-devel fontconfig-devel \
+  freetype-devel harfbuzz-devel fribidi-devel libunibreak-devel libpng-devel turbojpeg-devel libwebp-devel \
+  lunasvg-devel systemd-devel doctest-devel
 ```
 
 On Arch Linux, `lunasvg`, `plutovg` (which it needs) and `vulkan-memory-allocator` come from the AUR, the rest from the
@@ -36,7 +36,8 @@ repositories:
 
 ```sh
 sudo pacman -S --needed base-devel meson glslang python wayland wayland-protocols libxkbcommon vulkan-headers \
-  vulkan-icd-loader fontconfig freetype2 harfbuzz fribidi libunibreak libpng libjpeg-turbo libwebp systemd-libs doctest
+  vulkan-icd-loader libglvnd fontconfig freetype2 harfbuzz fribidi libunibreak libpng libjpeg-turbo libwebp \
+  systemd-libs doctest
 ```
 
 The AUR's `lunasvg` 3.5.0-2 is a static library that cannot be linked into mimikit. Clone the package, add
@@ -46,8 +47,9 @@ On Debian testing and Ubuntu 26.10:
 
 ```sh
 sudo apt install g++ cmake curl meson pkg-config glslang-tools python3 libwayland-dev wayland-protocols \
-  libxkbcommon-dev libvulkan-dev libvulkan-memory-allocator-dev libfontconfig-dev libfreetype-dev libharfbuzz-dev \
-  libfribidi-dev libunibreak-dev libpng-dev libturbojpeg0-dev libwebp-dev libsystemd-dev doctest-dev
+  libxkbcommon-dev libvulkan-dev libvulkan-memory-allocator-dev libegl-dev libgles-dev libfontconfig-dev \
+  libfreetype-dev libharfbuzz-dev libfribidi-dev libunibreak-dev libpng-dev libturbojpeg0-dev libwebp-dev \
+  libsystemd-dev doctest-dev
 ```
 
 They have no package of `lunasvg`, so build it from source. This installs it to `/usr/local`:
@@ -79,5 +81,5 @@ nix develop -c meson compile -C build
 nix develop -c ./build/demo/hello
 ```
 
-The tests also need fixed fonts and a software Vulkan driver, which the dev shell sets up. See
+The tests also need fixed fonts and software drivers for Vulkan and OpenGL, which the dev shell sets up. See
 [Development](development.md).

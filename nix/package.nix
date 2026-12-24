@@ -10,6 +10,7 @@
   glslang,
   harfbuzz,
   inter,
+  libglvnd,
   libjpeg,
   libpng,
   libunibreak,
@@ -63,6 +64,8 @@ stdenv.mkDerivation {
     freetype
     fribidi
     harfbuzz
+    # For EGL and OpenGL ES.
+    libglvnd
     # For libturbojpeg.
     libjpeg
     libpng
@@ -95,6 +98,7 @@ stdenv.mkDerivation {
       "NotoColorEmoji.ttf" = "${noto-fonts-color-emoji}/share/fonts/noto/NotoColorEmoji.ttf";
     };
     MIMIKIT_TEST_ICD = "${mesa}/share/vulkan/icd.d/lvp_icd.${stdenv.hostPlatform.parsed.cpu.name}.json";
+    MIMIKIT_TEST_EGL_VENDOR = "${mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
     VK_ADD_LAYER_PATH = "${vulkan-validation-layers}/share/vulkan/explicit_layer.d";
   };
 

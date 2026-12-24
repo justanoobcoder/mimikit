@@ -6,6 +6,7 @@ import sys
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.MULTILINE)
 VULKAN = re.compile(r"^(vulkan/|vk_mem_alloc)")
+OPENGL = re.compile(r"^(EGL|GLES[23]|KHR)/|^wayland-egl")
 WAYLAND = re.compile(r"^(wayland-|xkbcommon/|linux/)|-client-protocol\.h$")
 LINUX = re.compile(r"^(fontconfig|systemd)/")
 TEXT = re.compile(r"^(hb|ft2build|freetype/|fribidi|linebreak|graphemebreak|wordbreak|unibreak)")
@@ -25,6 +26,10 @@ def problem(path, bracket, header):
         return None
     if VULKAN.search(header) and path.parts[1:3] != ("renderer", "vulkan"):
         return "Vulkan belongs in src/renderer/vulkan/"
+    if OPENGL.search(header):
+        if path.parts[1:3] != ("renderer", "opengl"):
+            return "OpenGL and EGL belong in src/renderer/opengl/"
+        return None
     if WAYLAND.search(header) and path.parts[1:3] != ("platform", "wayland"):
         return "Wayland belongs in src/platform/wayland/"
     if LINUX.search(header) and path.parts[1:3] != ("platform", "linux"):
@@ -62,6 +67,12 @@ def self_test():
     assert problem(p("src/ui/a.cpp"), '"', "renderer/renderer.hpp")
     assert problem(p("src/renderer/vulkan/a.cpp"), "<", "wayland-client.h")
     assert problem(p("src/platform/wayland/a.cpp"), "<", "vulkan/vulkan.h")
+    assert problem(p("src/renderer/opengl/a.cpp"), "<", "vulkan/vulkan.h")
+    assert problem(p("src/renderer/vulkan/a.cpp"), "<", "GLES3/gl3.h")
+    assert problem(p("src/platform/wayland/a.cpp"), "<", "wayland-egl.h")
+    assert problem(p("src/renderer/opengl/a.cpp"), "<", "wayland-client.h")
+    assert not problem(p("src/renderer/opengl/a.cpp"), "<", "EGL/egl.h")
+    assert not problem(p("src/renderer/opengl/a.cpp"), "<", "wayland-egl.h")
     assert not problem(p("src/platform/wayland/a.cpp"), '"', "xdg-shell-client-protocol.h")
     assert not problem(p("src/renderer/vulkan/a.cpp"), "<", "vulkan/vulkan.h")
     assert problem(p("src/text/a.cpp"), "<", "fontconfig/fontconfig.h")

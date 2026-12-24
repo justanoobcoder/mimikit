@@ -57,7 +57,7 @@ std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendere
     return std::unexpected(instance.error());
   }
   self->instance_ = std::move(*instance);
-  if (auto picked = self->PickPhysicalDevice(); !picked) {
+  if (auto picked = self->PickPhysicalDevice(options.allow_software); !picked) {
     return std::unexpected(picked.error());
   }
   if (auto created = self->CreateLogicalDevice(); !created) {
@@ -105,7 +105,7 @@ Device::~Device() {
   }
 }
 
-std::expected<void, Error> Device::PickPhysicalDevice() {
+std::expected<void, Error> Device::PickPhysicalDevice(bool allow_software) {
   auto devices = Enumerate<VkPhysicalDevice>(
     "vkEnumeratePhysicalDevices", [this](uint32_t* count, VkPhysicalDevice* items) {
       return vkEnumeratePhysicalDevices(instance(), count, items);
@@ -119,6 +119,9 @@ std::expected<void, Error> Device::PickPhysicalDevice() {
     vkGetPhysicalDeviceProperties(device, &properties);
     // Vulkan 1.3 makes dynamicRendering, synchronization2 and timelineSemaphore mandatory.
     if (properties.apiVersion < VK_API_VERSION_1_3) {
+      continue;
+    }
+    if (!allow_software && properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) {
       continue;
     }
     const std::optional<uint32_t> family = FindGraphicsFamily(device);
@@ -135,7 +138,9 @@ std::expected<void, Error> Device::PickPhysicalDevice() {
     }
   }
   if (physical_device_ == VK_NULL_HANDLE) {
-    return std::unexpected(Error{"no device supports Vulkan 1.3 with graphics and swapchains"});
+    return std::unexpected(Error{allow_software
+                                   ? "no device supports Vulkan 1.3 with graphics and swapchains"
+                                   : "no GPU supports Vulkan 1.3 with graphics and swapchains"});
   }
   return {};
 }

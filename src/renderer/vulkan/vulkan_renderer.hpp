@@ -12,10 +12,11 @@
 namespace mimikit {
 
 struct VulkanRendererOptions {
-  bool validation = false;  // Creation fails if the validation layer is not installed.
+  bool allow_software = true;  // Without it, creation fails if the CPU would do the drawing.
+  bool validation = false;     // Creation fails if the validation layer is not installed.
   // Receives the validation layer's warnings and errors, possibly during a Vulkan call on any
   // thread. The view is only valid during the call.
-  std::function<void(std::string_view)> on_validation_message;
+  std::function<void(std::string_view)> on_validation_message{};
 };
 
 // Creates a renderer on the best Vulkan 1.3 device: integrated GPUs before discrete ones, CPU

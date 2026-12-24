@@ -1,5 +1,5 @@
-#ifndef MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_
-#define MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_
+#ifndef MIMIKIT_TESTS_TEST_RENDERER_HPP_
+#define MIMIKIT_TESTS_TEST_RENDERER_HPP_
 
 #include <cstddef>
 #include <cstdlib>
@@ -11,14 +11,15 @@
 
 #include <doctest/doctest.h>
 
+#include "renderer/opengl/opengl_renderer.hpp"
 #include "renderer/renderer.hpp"
 #include "renderer/vulkan/vulkan_renderer.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
 
-// Makes Vulkan render on lavapipe when the dev shell or the package asks for it, with nothing but
-// the validation layer, which also checks synchronisation.
+// Makes Vulkan and OpenGL render on Mesa's CPU renderers when the dev shell or the package asks for
+// it, and Vulkan with nothing but the validation layer, which also checks synchronisation.
 inline void PrepareEnvironment() {
   if (const char* icd = getenv("MIMIKIT_TEST_ICD"); icd != nullptr) {
     setenv("VK_DRIVER_FILES", icd, 1);
@@ -29,27 +30,37 @@ inline void PrepareEnvironment() {
   setenv("VK_LAYER_VALIDATE_SYNC", "1", 1);
   // Without it, what shaders read is not checked, such as the atlas that uploads write to.
   setenv("VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC", "1", 1);
+  if (const char* vendor = getenv("MIMIKIT_TEST_EGL_VENDOR"); vendor != nullptr) {
+    setenv("__EGL_VENDOR_LIBRARY_FILENAMES", vendor, 1);
+    setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+  }
 }
 
-// A renderer with validation; the test fails if the layer ever complains.
-class ValidatedRenderer {
+// Whether `MIMIKIT_TEST_RENDERER` asks for OpenGL and not for Vulkan, the default.
+inline bool TestsOpenGl() {
+  const char* renderer = getenv("MIMIKIT_TEST_RENDERER");
+  return renderer != nullptr && std::string_view(renderer) == "opengl";
+}
+
+// The renderer that is tested, with validation; the test fails if the validation ever complains.
+class TestRenderer {
  public:
-  ValidatedRenderer() {
+  TestRenderer() {
     PrepareEnvironment();
-    auto created = CreateVulkanRenderer({
-      .validation = true,
-      .on_validation_message =
-        [this](std::string_view message) { messages_.emplace_back(message); },
-    });
+    const auto on_message = [this](std::string_view message) { messages_.emplace_back(message); };
+    auto created =
+      TestsOpenGl()
+        ? CreateOpenGlRenderer({.validation = true, .on_validation_message = on_message})
+        : CreateVulkanRenderer({.validation = true, .on_validation_message = on_message});
     const std::string error = created ? "" : created.error().message;
     CHECK_MESSAGE(created.has_value(), error);
     if (created) {
       renderer_ = std::move(*created);
     }
   }
-  ValidatedRenderer(const ValidatedRenderer&) = delete;
-  ValidatedRenderer& operator=(const ValidatedRenderer&) = delete;
-  ~ValidatedRenderer() {
+  TestRenderer(const TestRenderer&) = delete;
+  TestRenderer& operator=(const TestRenderer&) = delete;
+  ~TestRenderer() {
     // Destroying is validated too.
     renderer_.reset();
     for (const std::string& message : messages_) {
@@ -84,4 +95,4 @@ class ValidatedRenderer {
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_TESTS_VALIDATED_RENDERER_HPP_
+#endif  // MIMIKIT_TESTS_TEST_RENDERER_HPP_

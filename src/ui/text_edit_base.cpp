@@ -201,8 +201,8 @@ bool TextEditBase::OnMiddleButton(const PointerEvent& event) {
 }
 
 void TextEditBase::OfferSelection() {
-  if (!password() && !editor_.selected_text().empty()) {
-    SetClipboard(ClipboardKind::kPrimary, std::string(editor_.selected_text()));
+  if (!password()) {
+    CopySelection(editor_, ClipboardKind::kPrimary);
   }
 }
 
@@ -418,11 +418,7 @@ bool TextEditBase::OnShortcut(const KeyEvent& event) {
 }
 
 bool TextEditBase::Copy() {
-  if (password() || editor_.selected_text().empty()) {
-    return false;
-  }
-  SetClipboard(ClipboardKind::kClipboard, std::string(editor_.selected_text()));
-  return true;
+  return !password() && CopySelection(editor_, ClipboardKind::kClipboard);
 }
 
 void TextEditBase::Cut() {

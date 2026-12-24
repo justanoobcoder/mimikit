@@ -206,6 +206,14 @@ void MenuOwner::OnPopupClosed() {
   MenuClosed();
 }
 
+bool MenuOwner::CopySelection(const TextEditor& editor, ClipboardKind kind) {
+  if (editor.selected_text().empty()) {
+    return false;
+  }
+  SetClipboard(kind, std::string(editor.selected_text()));
+  return true;
+}
+
 void MenuOwner::MenuClosed() {
   menu_open_ = false;
   RequestPaint();

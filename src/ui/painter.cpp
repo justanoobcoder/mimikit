@@ -114,14 +114,15 @@ void Painter::DrawDownArrow(Point tip, Color color) {
 }
 
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
-  const Point shown = Scrolled(origin);
-  const Rect& clip = states_.back().clip;
-  for (GlyphRun& run : layout.GlyphRuns(shown, color, clip.y, clip.y + clip.height)) {
-    frame_.items.emplace_back(std::move(run));
-  }
+  DrawGlyphRuns(layout, origin, color);
 }
 
 void Painter::DrawText(const DocumentLayout& layout, Point origin, Color color) {
+  DrawGlyphRuns(layout, origin, color);
+}
+
+template <typename Layout>
+void Painter::DrawGlyphRuns(const Layout& layout, Point origin, Color color) {
   const Point shown = Scrolled(origin);
   const Rect& clip = states_.back().clip;
   for (GlyphRun& run : layout.GlyphRuns(shown, color, clip.y, clip.y + clip.height)) {

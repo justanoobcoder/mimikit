@@ -106,6 +106,9 @@ class Painter {
     std::function<void(Painter&)> paint{};
   };
 
+  // As DrawText, for both of its layouts.
+  template <typename Layout>
+  void DrawGlyphRuns(const Layout& layout, Point origin, Color color);
   // Returns `rect` on whole physical pixels, `offset` of them further up and left. Its edges are
   // rounded before the offset is taken off, so that it keeps its size while it scrolls.
   Rect Snapped(const Rect& rect, Point offset) const;

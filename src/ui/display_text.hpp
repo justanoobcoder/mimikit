@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/text_input.hpp"
+#include "text/text_editor.hpp"
 
 namespace mimikit {
 
@@ -24,6 +25,9 @@ class DisplayText {
   size_t FromDocument(size_t offset) const;
   // Where an offset of the preedit is shown.
   size_t FromPreedit(size_t offset) const;
+  // Where the caret is shown, for the `editor` whose document and preedit this shows. A preedit
+  // without a cursor has it at its end, which so stays in view.
+  size_t Caret(const TextEditor& editor) const;
   // The offset of the document that is shown at `offset`, or that of the cursor in the preedit.
   size_t ToDocument(size_t offset) const;
   // Where the letters of a range of the document, which is not empty, are shown, with the preedit

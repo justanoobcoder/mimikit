@@ -314,21 +314,11 @@ class TextAreaWidget : public TextEditBase {
     return layout_ ? std::max(layout_->size().height - ContentBox().height, 0.0F) : 0;
   }
 
-  // The offset of the shown text that the caret is at.
-  size_t ShownCaret() const {
-    if (editor().preedit().empty()) {
-      return display_->FromDocument(editor().selection().cursor);
-    }
-    // Without a cursor, the end of what is being composed stays in view.
-    const auto& cursor = editor().preedit_cursor();
-    return display_->FromPreedit(cursor ? cursor->begin : editor().preedit().size());
-  }
-
   // Where the caret is, in the coordinates of bounds(), also if that is out of view. Needs a
   // layout.
   Rect CaretRect() const {
     const Rect box = ContentBox();
-    const DocumentCaret caret = layout_->Caret(ShownCaret(), affinity_);
+    const DocumentCaret caret = layout_->Caret(display_->Caret(editor()), affinity_);
     const DocumentLine line = layout_->Line(caret.line);
     // Spaces that hang past a wrapped line would take it out of the area. Without padding, it
     // stays inside the text too.
@@ -352,7 +342,8 @@ class TextAreaWidget : public TextEditBase {
 
   // Scrolls as little as needed to show the line of the caret. Needs a layout.
   void ScrollToCaret() const {
-    const DocumentLine line = layout_->Line(layout_->Caret(ShownCaret(), affinity_).line);
+    const DocumentLine line =
+      layout_->Line(layout_->Caret(display_->Caret(editor()), affinity_).line);
     offset_ += RevealDistance({.y = line.top, .height = line.height}, offset_, ContentBox().height);
   }
 
@@ -378,7 +369,8 @@ class TextAreaWidget : public TextEditBase {
       const DocumentLine top = layout_->Line(layout_->LineAt(offset_));
       first = top.begin;
       into = offset_ - top.top;
-      const DocumentLine caret = layout_->Line(layout_->Caret(ShownCaret(), affinity_).line);
+      const DocumentLine caret =
+        layout_->Line(layout_->Caret(display_->Caret(editor()), affinity_).line);
       caret_seen =
         HasFocusWithin() && caret.top + caret.height > offset_ && caret.top < offset_ + height_;
     }

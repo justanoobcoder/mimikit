@@ -251,15 +251,7 @@ class TextFieldWidget : public TextEditBase {
       return;
     }
     const TextLine& line = layout_->lines().front();
-    size_t caret = 0;
-    if (editor().preedit().empty()) {
-      caret = display_->FromDocument(editor().selection().cursor);
-    } else {
-      // Without a cursor, the end of what is being composed stays in view.
-      const auto& cursor = editor().preedit_cursor();
-      caret = display_->FromPreedit(cursor ? cursor->begin : editor().preedit().size());
-    }
-    caret_x_ = layout_->CaretX(caret) - line.runs_x;
+    caret_x_ = layout_->CaretX(display_->Caret(editor())) - line.runs_x;
     scroll_ = std::max(std::min(scroll_, caret_x_), caret_x_ + style::kCaretWidth - width);
     // No room is left at the right while text is hidden at the left.
     scroll_ = std::clamp(scroll_, 0.0F, std::max(line.advance + style::kCaretWidth - width, 0.0F));

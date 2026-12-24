@@ -440,11 +440,7 @@ class SelectableText final : public TextBase<MenuOwner> {
   }
 
   // Lets the middle button paste what is selected, if anything is.
-  void OfferSelection() {
-    if (!editor_.selected_text().empty()) {
-      SetClipboard(ClipboardKind::kPrimary, std::string(editor_.selected_text()));
-    }
-  }
+  void OfferSelection() { CopySelection(editor_, ClipboardKind::kPrimary); }
 
   // All of the text, also what `max_lines` hides.
   void SelectAll() {
@@ -454,13 +450,7 @@ class SelectableText final : public TextBase<MenuOwner> {
   }
 
   // Returns whether there was a selection, which is now in the clipboard.
-  bool Copy() {
-    if (editor_.selected_text().empty()) {
-      return false;
-    }
-    SetClipboard(ClipboardKind::kClipboard, std::string(editor_.selected_text()));
-    return true;
-  }
+  bool Copy() { return CopySelection(editor_, ClipboardKind::kClipboard); }
 
   std::vector<MenuItem> MenuItems() {
     const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.

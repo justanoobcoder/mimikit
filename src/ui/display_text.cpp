@@ -56,6 +56,14 @@ size_t DisplayText::FromPreedit(size_t offset) const {
          (password_ ? DotsBefore(preedit_boundaries_, offset) * kDot.size() : offset);
 }
 
+size_t DisplayText::Caret(const TextEditor& editor) const {
+  if (editor.preedit().empty()) {
+    return FromDocument(editor.selection().cursor);
+  }
+  const auto& cursor = editor.preedit_cursor();
+  return FromPreedit(cursor ? cursor->begin : editor.preedit().size());
+}
+
 size_t DisplayText::ToDocument(size_t offset) const {
   if (password_) {
     return document_boundaries_[offset / kDot.size()];

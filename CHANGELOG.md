@@ -49,15 +49,15 @@
   lost the focus
 - A window closed when there was no video memory to grow the glyph atlas
 - The textures of the pictures of a closed window stayed in memory until another window drew
-
-### Improved
-
-- With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
 - The Menu key crashed the app on a `ListView` whose selected row has no height
 - A `ListView` whose rows have no height, such as images without a `size`, made all of them and opened at the end
 - `Segmented` marked the wrong item after a scroll under a resting pointer
 - A `Select` without items opened an empty popup
 - A `Swipeable` that was open while it had no width came back open to the other side
+
+### Improved
+
+- With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
 
 ## 0.2.0
 

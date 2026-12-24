@@ -885,6 +885,37 @@ TEST_CASE("the copies of a <use> within a copy are counted as lunasvg makes them
   CHECK(Refused(Svg(marker + UseChain(9, kLine))));
 }
 
+std::string Repeat(int count, std::string_view content) {
+  std::string out;
+  for (int i = 0; i < count; ++i) {
+    out += content;
+  }
+  return out;
+}
+
+TEST_CASE("what lunasvg copies for each element is limited") {
+  // 100 kB of a path, and of a list of dashes.
+  const std::string path = "M0 0" + Repeat(25000, "L1 1");
+  const std::string dashes = "1" + Repeat(50000, " 1");
+
+  const std::string defs = std::format(R"(<defs><path id="p" d="{}"/></defs>)", path);
+  CHECK_FALSE(Refused(Svg(defs + Repeat(2, R"(<use href="#p"/>)"))));
+  CHECK(Refused(Svg(defs + Repeat(1000, R"(<use href="#p"/>)"))));
+
+  const std::string rects = Repeat(1000, R"(<rect width="1" height="1"/>)");
+  for (const std::string& content :
+       {std::format("<style>rect{{stroke-dasharray:{}}}</style>{}", dashes, rects),
+        std::format(R"(<g stroke="red" stroke-dasharray="{}">{}</g>)", dashes, rects),
+        std::format(R"(<g style="stroke:red;stroke-dasharray:{}">{}</g>)", dashes, rects),
+        std::format(R"(<defs><g id="g">{}</g></defs><use href="#g" stroke-dasharray="{}"/>)", rects,
+                    dashes),
+        std::format(R"(<g font-family="{}">{}</g>)", path, rects)}) {
+    CAPTURE(content.substr(0, 60));
+    CHECK(Refused(Svg(content)));
+  }
+  CHECK(Drawn(Svg(R"(<g stroke="red" stroke-dasharray="1 1">)" + rects + "</g>")));
+}
+
 TEST_CASE("an empty id of what applies to every element is an error") {
   // lunasvg takes an element with such an id wherever nothing is named.
   for (const char* tag : {"mask", "clipPath", "marker", "linearGradient", "radialGradient"}) {

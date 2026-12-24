@@ -81,6 +81,7 @@ std::string_view TakeName(std::string_view& text) {
 
 // Adds what matters of one declaration.
 void AddProperty(std::string_view name, std::string_view value, SvgStyle& style) {
+  AddSvgValueBytes(name, value, style);
   // `fill` and `stroke` are left out, as a gradient draws nothing that counts.
   if (name == "clip-path") {
     AddSvgUrls(value, SvgReferenceKind::kClip, style.references);
@@ -351,6 +352,14 @@ bool IsSvgTranslucent(std::string_view value) {
   return whole < (value.starts_with('%') ? 100 : 1);
 }
 
+void AddSvgValueBytes(std::string_view name, std::string_view value, SvgStyle& style) {
+  style.bytes += value.size() + kSvgBytesPerValue;
+  if (name == "fill" || name == "stroke" || name == "stroke-dasharray" || name == "font-family" ||
+      name == "marker-start" || name == "marker-mid" || name == "marker-end") {
+    style.inherited_bytes += value.size();
+  }
+}
+
 void AddSvgStyleAttribute(std::string_view css, SvgStyle& style) {
   // lunasvg's parseInlineStyle.
   SkipSpaces(css);
@@ -390,9 +399,7 @@ std::optional<std::vector<SvgStyleRule>> ParseSvgStyleSheet(std::string_view css
     if (copies > kMaxStyleCopies) {
       return std::nullopt;
     }
-    if (!rule.style.references.empty() || rule.style.translucent) {
-      rules.push_back(std::move(rule));
-    }
+    rules.push_back(std::move(rule));
   }
   return rules;
 }

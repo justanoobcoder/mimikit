@@ -10,6 +10,8 @@
 - An SVG with more than 8 transparent, masked or clipped elements inside one another is refused, as it could take
   gigabytes
 - An SVG with a mask, clip path, marker or gradient whose `id` is empty is refused, as it would apply to every element
+- An SVG whose attribute values and style declarations add up to more than 16 MiB, those of each `<use>` counted again,
+  is refused, as it could take all memory
 
 ### Added
 

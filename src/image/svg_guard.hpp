@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_IMAGE_SVG_GUARD_HPP_
 #define MIMIKIT_IMAGE_SVG_GUARD_HPP_
 
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -18,6 +19,10 @@ namespace mimikit {
 // followed.
 inline constexpr int kMaxSvgDepth = 256;
 inline constexpr int kMaxSvgElements = 250000;
+// How many bytes lunasvg may copy and keep for the elements: the values of their attributes and of
+// the declarations of the rules that may match them, with what each inherits, counted through
+// references as the elements are. It takes up to about 10 bytes of memory for one of a path.
+inline constexpr size_t kMaxSvgBytes = size_t{16} << 20;
 // How many elements that lunasvg draws into a surface of their own may be inside one another, again
 // counted through references: those with an opacity below 1, a mask, or a clip path that needs one.
 // Each holds up to two surfaces of the size of the whole picture while what is in it is drawn, so 8

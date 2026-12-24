@@ -163,9 +163,14 @@ struct Node {
   bool translucent = false;          // By its attributes or a style rule.
   bool clips = false;                // Whether one of its references is a clip path.
   std::optional<bool> needs_mask{};  // Set the first time that it clips something.
-  int visiting = 0;                  // Its depth while it is being measured, else 0.
-  bool measured = false;             // Whether what follows holds on every way to it.
-  bool grows = false;                // Whether what follows depends on how often it is built.
+  // What lunasvg copies for it, what it copies again for each element within it, and what it copies
+  // for all of its expansion.
+  int64_t own_bytes = 0;
+  int64_t inherited_bytes = 0;
+  int64_t bytes = 0;
+  int visiting = 0;       // Its depth while it is being measured, else 0.
+  bool measured = false;  // Whether what follows holds on every way to it.
+  bool grows = false;     // Whether what follows depends on how often it is built.
   int height = 0;
   int count = 0;
   // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
@@ -431,6 +436,10 @@ class Document {
   // most. Returns false for a style that cannot be given to it.
   bool ReadAttribute(std::string_view name, std::string_view raw, Node& node) {
     std::vector<SvgReference>& references = node.declared.references;
+    if (name != "style") {
+      // As it stands, which is no shorter than what lunasvg makes of it.
+      AddSvgValueBytes(name, raw, node.declared);
+    }
     if (name == "style") {
       const std::optional<std::string> css = RemoveComments(Decode(raw));
       if (css) {
@@ -501,6 +510,8 @@ class Document {
     rules_ = *std::move(rules);
     for (Node& node : nodes_) {
       node.translucent = node.declared.translucent;
+      size_t bytes = node.declared.bytes;
+      size_t inherited = node.declared.inherited_bytes;
       for (const SvgReference& reference : node.declared.references) {
         node.references.push_back(&reference);
       }
@@ -514,12 +525,18 @@ class Document {
           matches = Matches(selector, node);
         }
         node.translucent = node.translucent || (matches && rule.style.translucent);
+        bytes += matches ? rule.style.bytes : 0;
+        inherited += matches ? rule.style.inherited_bytes : 0;
         for (size_t i = 0; matches && i < rule.style.references.size(); ++i) {
           if (!Add(node, rule.style.references[i])) {
             return kStyleWorkProblem;
           }
         }
       }
+      // The element has its own copy of what it hands on. No more than too many matter, which keeps
+      // the products in Measure small.
+      node.own_bytes = static_cast<int64_t>(std::min(bytes + inherited, kMaxSvgBytes + 1));
+      node.inherited_bytes = static_cast<int64_t>(std::min(inherited, kMaxSvgBytes + 1));
       // Once, as an element can have many references.
       node.clips = std::ranges::any_of(node.references, [](const SvgReference* to) {
         return to->kind == SvgReferenceKind::kClip;
@@ -582,6 +599,7 @@ class Document {
     const bool use = node.tag == SvgTag::kUse;
     int height = 1;
     int64_t count = 1;
+    int64_t bytes = node.own_bytes;
     int layers = 0;  // Of what is in it.
     bool grows = false;
     node.shapes = IsShape(node.tag) ? 1 : 0;
@@ -600,7 +618,8 @@ class Document {
       height = std::max(height, below + nodes_[next].height);
       layers = std::max(layers, nodes_[next].layers);
       count += int64_t{times} * nodes_[next].count;
-      return count <= kMaxSvgElements;
+      bytes += int64_t{times} * (target.bytes + (node.inherited_bytes * target.count));
+      return count <= kMaxSvgElements && std::cmp_less_equal(bytes, kMaxSvgBytes);
     };
     const auto hold = [&node](const Node& next) {
       node.shapes = Saturate(int64_t{node.shapes} + next.shapes);
@@ -658,6 +677,10 @@ class Document {
         }
       }
     }
+    if (std::cmp_greater(bytes, kMaxSvgBytes)) {
+      return false;
+    }
+    node.bytes = bytes;
     node.layers = layers + (Composites(node) ? 1 : 0);
     node.height = height;
     node.count = static_cast<int>(count);

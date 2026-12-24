@@ -859,6 +859,32 @@ TEST_CASE("only tags are renamed, not what looks like one") {
   CHECK(Drawn(Svg(R"~(<mask id="&lt;_ext"/><rect width="4" height="2" mask="url(#<text)"/>)~")));
 }
 
+// Groups that each hold a <use> of the one before. lunasvg adds a copy to a <use> each time that it
+// builds it, also when it is within a copy, so what they hold grows 3 to 4 times with each.
+std::string UseChain(int links, std::string_view first) {
+  std::string chain = std::format(R"(<g id="u0">{}</g>)", first);
+  for (int i = 1; i <= links; ++i) {
+    chain += std::format(R"(<g id="u{}"><use href="#u{}"/></g>)", i, i - 1);
+  }
+  return chain;
+}
+
+TEST_CASE("the copies of a <use> within a copy are counted as lunasvg makes them") {
+  constexpr std::string_view kRect = R"(<rect width="1" height="1"/>)";
+  CHECK_FALSE(Refused(Svg(UseChain(10, kRect))));
+  CHECK(Refused(Svg(UseChain(13, kRect))));
+
+  // The marker is drawn by each copy of the line, about 2000 with 8 links.
+  std::string marker = R"(<marker id="m">)";
+  for (int i = 0; i < 200; ++i) {
+    marker += "<g/>";
+  }
+  marker += "</marker>";
+  constexpr std::string_view kLine = R"~(<line x2="1" marker-end="url(#m)"/>)~";
+  CHECK_FALSE(Refused(Svg(marker + UseChain(4, kLine))));
+  CHECK(Refused(Svg(marker + UseChain(9, kLine))));
+}
+
 TEST_CASE("the style sheet of an SVG is read rule by rule as lunasvg reads it") {
   const std::string groups = Groups(30, R"(class="a")");
   for (const char* css : {".a{fill:red!importantopacity:.9}", ".a{fill:red !important opacity:.9}",

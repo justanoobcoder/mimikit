@@ -165,6 +165,7 @@ struct Node {
   std::optional<bool> needs_mask{};  // Set the first time that it clips something.
   int visiting = 0;                  // Its depth while it is being measured, else 0.
   bool measured = false;             // Whether what follows holds on every way to it.
+  bool grows = false;                // Whether what follows depends on how often it is built.
   int height = 0;
   int count = 0;
   // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
@@ -269,7 +270,7 @@ class Document {
     if (!InheritMarkers()) {
       return kStyleWorkProblem;
     }
-    if (!Measure(0, 1)) {
+    if (!Measure(0, 1, 1)) {
       return "SVG refers to itself, or is too deep or large once expanded";
     }
     if (nodes_[0].layers > kMaxSvgLayers) {
@@ -552,9 +553,15 @@ class Document {
   // Finds the height, size and layers of the expansion of a node at `depth`, and returns whether
   // they are within the limits. A node met again on its own way is a cycle, which is an error
   // unless lunasvg stops there.
-  bool Measure(size_t index, int depth) {
+  //
+  // `builds` is how often lunasvg builds this copy of the node, which counts for a <use> in it:
+  // each time, it adds another copy of its target, and builds all the copies that it has. So the
+  // first of them is built builds + 1 times in the end, and the last one twice. That is for a
+  // target that was built before the <use>, as each target is taken to be, which is never too
+  // little.
+  bool Measure(size_t index, int depth, int builds) {
     Node& node = nodes_[index];
-    if (node.measured) {
+    if (node.measured && (builds == 1 || !node.grows)) {
       return depth + node.height - 1 <= kMaxSvgDepth;
     }
     if (node.visiting != 0 || depth > kMaxSvgDepth ||
@@ -568,17 +575,18 @@ class Document {
     int height = 1;
     int64_t count = 1;
     int layers = 0;  // Of what is in it.
+    bool grows = false;
     node.shapes = IsShape(node.tag) ? 1 : 0;
     // Rectangles, circles and ellipses have no more than 10.
     node.vertices = node.shapes == 0 ? 0 : std::max(node.own_vertices, 10);
-    // Adds `times` copies of `next`, `below` elements further down.
-    const auto add = [&](size_t next, int times, int below) {
+    // Adds `times` copies of `next`, `below` elements further down, each built `next_builds` times.
+    const auto add = [&](size_t next, int times, int below, int next_builds) {
       const Node& target = nodes_[next];
       if (target.visiting != 0 && IsDrawnOnce(target.tag)) {
         stopped_at_ = std::min(stopped_at_, target.visiting);
         return true;
       }
-      if (!Measure(next, depth + below)) {
+      if (!Measure(next, depth + below, next_builds)) {
         return false;
       }
       height = std::max(height, below + nodes_[next].height);
@@ -596,9 +604,10 @@ class Document {
       return std::ranges::subrange(first, last);
     };
     for (const size_t child : node.children) {
-      if (!add(child, 1, 1)) {
+      if (!add(child, 1, 1, builds)) {
         return false;
       }
+      grows = grows || nodes_[child].grows;
       hold(nodes_[child]);
     }
     for (const SvgReference* reference : node.references) {
@@ -612,11 +621,17 @@ class Document {
         if (!Takes(reference->kind, nodes_[next].tag)) {
           continue;
         }
-        if (!add(next, 1, 1)) {
-          return false;
-        }
-        if (use) {
-          hold(nodes_[next]);
+        // Only a <use> copies; what else is referred to is drawn as it stands in the document.
+        const bool copies = reference->kind == SvgReferenceKind::kUse;
+        grows = grows || copies;
+        const int last_builds = copies ? builds + 1 : 1;
+        for (int next_builds = copies ? 2 : 1; next_builds <= last_builds; ++next_builds) {
+          if (!add(next, 1, 1, next_builds)) {
+            return false;
+          }
+          if (use) {
+            hold(nodes_[next]);
+          }
         }
       }
     }
@@ -630,7 +645,7 @@ class Document {
       }
       for (const auto& [id, next] : targets(reference->id)) {
         if (!SpendExpansion(1 + (id.size() / 64)) ||
-            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below))) {
+            (Takes(reference->kind, nodes_[next].tag) && !add(next, times, below, 1))) {
           return false;
         }
       }
@@ -639,9 +654,11 @@ class Document {
     node.height = height;
     node.count = static_cast<int>(count);
     node.visiting = 0;
+    node.grows = grows;
     // What stopped at an element further out can be more on another way here, without it.
-    node.measured = stopped_at_ >= depth;
-    stopped_at_ = std::min(outer, node.measured ? INT_MAX : stopped_at_);
+    const bool stopped_further_out = stopped_at_ < depth;
+    stopped_at_ = std::min(outer, stopped_further_out ? stopped_at_ : INT_MAX);
+    node.measured = !stopped_further_out && (builds == 1 || !grows);
     return true;
   }
 

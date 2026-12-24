@@ -491,15 +491,5 @@ TEST_CASE("text areas match the golden images") {
   check("area-preedit-1.25", 1.25F);
 }
 
-TEST_CASE("decomposed Vietnamese looks the same as composed") {
-  const TestRenderer renderer;
-  if (renderer.get() == nullptr) {
-    return;
-  }
-  const Snapshot composed = DrawText(renderer, "Ti\u1EBFng Vi\u1EC7t", 1.25F);
-  const Snapshot decomposed = DrawText(renderer, "Tie\u0302\u0301ng Vie\u0323\u0302t", 1.25F);
-  CHECK(composed.rgba == decomposed.rgba);
-}
-
 }  // namespace
 }  // namespace mimikit

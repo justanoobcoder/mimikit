@@ -59,6 +59,9 @@ class Recorder final : public WindowDelegate {
   }
   void OnCloseRequested() override {
     ++close_requests;
+    if (on_close) {
+      on_close();
+    }
     platform_.Quit();
   }
   void OnPointer(const PointerEvent& event) override {
@@ -110,6 +113,7 @@ class Recorder final : public WindowDelegate {
   std::function<void(const TextInputEdit&)> on_edit;
   std::function<void(const KeyEvent&)> on_key;
   std::function<void(const std::string&)> on_paste;
+  std::function<void()> on_close;
   int text_inputs_lost = 0;
   std::vector<std::string> pasted;
 
@@ -1641,6 +1645,32 @@ TEST_CASE("a seat that goes ends the composition, and the next one composes in t
   CHECK(session.Requests() == Requests{"text chao! 5 5", "type 0 0", "rect 10 20 1 16", "commit"});
 }
 
+// Runs the loop with the events that `send` causes already read from the socket, as when the
+// render thread has read them: they are then dispatched before the loop sleeps.
+void RunWithQueued(Session& session, const std::function<void()>& send) {
+  session.platform->Post([&session, &send] {
+    auto* display = static_cast<wl_display*>(session.window->native_surface().display);
+    send();
+    REQUIRE(wl_display_prepare_read(display) == 0);
+    REQUIRE(wl_display_read_events(display) == 0);
+  });
+  CHECK(Run(*session.platform));
+}
+
+TEST_CASE("what a close request changes is told to the input method at once") {
+  FieldSession session;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  session.Requests();
+  session.recorder->on_close = [&session] {
+    session.editor.SetText("đóng");
+    session.window->TextInputChanged(TextChangeCause::kOther);
+  };
+  RunWithQueued(session, [&session] { session.compositor.Close(); });
+  CHECK(session.compositor.WaitFor(
+    [](const FakeState& state) { return state.text_input_commits == 2; }));
+}
+
 TEST_CASE("without text-input-v3 a text field does nothing") {
   FieldSession session(0);
   session.window->SetTextInput(&session);
@@ -2345,6 +2375,30 @@ TEST_CASE("a popup that the compositor closes is reported once") {
   session.Sync();
   CHECK(popup.recorder->close_requests == 1);
   CHECK(session.recorder->close_requests == 0);
+}
+
+TEST_CASE("what closing a popup changes is told to the input method at once") {
+  PopupSession session;
+  struct Field final : TextInputClient {
+    const std::string& text() const override { return value; }
+    TextSelection selection() const override { return {}; }
+    Rect GetCaretRect() const override { return {}; }
+    bool password() const override { return false; }
+    bool multiline() const override { return false; }
+
+    std::string value;
+  } field;
+  session.window->SetTextInput(&field);
+  session.compositor.TextInputEnter();
+  session.Sync();
+  const auto popup = session.Open();
+  popup.recorder->on_close = [&session, &field] {
+    field.value = "đóng";
+    session.window->TextInputChanged(TextChangeCause::kOther);
+  };
+  RunWithQueued(session, [&session] { session.compositor.PopupDone(); });
+  CHECK(session.compositor.WaitFor(
+    [](const FakeState& state) { return state.text_input_commits == 2; }));
 }
 
 TEST_CASE("a detached popup is not told that it was closed") {

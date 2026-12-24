@@ -32,6 +32,7 @@
 - The color scheme and the choice for less motion were not read from a desktop portal that started late or restarted
 - A screen reader did not see the app if the accessibility registry started after the app asked for it
 - An app had no input after the compositor replaced its seat
+- A text field that was changed in response to closing a window or a popup could reach the input method late
 
 ## 0.2.0
 

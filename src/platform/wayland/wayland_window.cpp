@@ -511,6 +511,8 @@ void WaylandWindow::HandleClose(void* data, xdg_toplevel* /*toplevel*/) {
   auto* window = static_cast<WaylandWindow*>(data);
   if (window->delegate_ != nullptr) {
     window->delegate_->OnCloseRequested();
+    // The app may have changed a text field, which the input method is told at once.
+    window->seat_->text_input().Flush();
   }
 }
 
@@ -530,6 +532,7 @@ void WaylandWindow::HandlePopupDone(void* data, xdg_popup* /*popup*/) {
   window->seat_->EndGrab(window);
   if (window->delegate_ != nullptr) {
     window->delegate_->OnCloseRequested();
+    window->seat_->text_input().Flush();
   }
 }
 

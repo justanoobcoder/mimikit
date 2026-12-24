@@ -64,8 +64,6 @@ class TextInputClient {
   // Whether the text may have several lines, so that an on-screen keyboard offers a key for a new
   // one.
   virtual bool multiline() const = 0;
-  // Whether the text only has the digits 0 to 9, so that an on-screen keyboard shows only those.
-  virtual bool digits_only() const = 0;
 };
 
 }  // namespace mimikit

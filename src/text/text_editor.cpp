@@ -252,6 +252,7 @@ void TextEditor::Paste(std::string_view text) {
 void TextEditor::ReplaceRange(TextRange range, std::string_view text) {
   const std::string clean = Clean(text, lines_, digits_only_);
   if (digits_only_ && clean.empty() && !text.empty()) {
+    FinishPreedit();
     return;
   }
   const size_t cursor = selection_.cursor;
@@ -476,10 +477,6 @@ void TextEditor::ApplyEdit(const TextInputEdit& edit) {
   preedit_cursor_.reset();
   const std::string commit = Clean(edit.commit, lines_, digits_only_);
   std::string preedit = Clean(edit.preedit, LineMode::kOne, digits_only_);
-  if (digits_only_ && commit.empty() && preedit.empty() &&
-      !(edit.commit.empty() && edit.preedit.empty())) {
-    return;  // Refused, with its deletions.
-  }
 
   const TextRange selected = selected_range();
   const bool replaces = !commit.empty() || !preedit.empty();

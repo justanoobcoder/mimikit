@@ -37,9 +37,7 @@ enum class LineMode : uint8_t {
 // becomes '\n', or a space in a document of one line. A preedit is always one line.
 //
 // A document of digits only has '0' to '9' and leaves out all else. Text of which nothing is left
-// is refused as a whole: it does not even replace or delete what is selected. That matters for an
-// input method that commits "a" and then changes it into "á" by deleting it: the "a" is not there,
-// so the deletion would take a digit.
+// does not even replace what is selected.
 //
 // Every function but ApplyEdit, SetText and AmendText first ends a composition by making the
 // preedit part of the document, where the user sees it. ReplaceRange and ReplaceAll may drop it
@@ -53,6 +51,7 @@ class TextEditor {
                       bool digits_only = false);
 
   const std::string& text() const { return text_; }
+  bool digits_only() const { return digits_only_; }
   TextSelection selection() const { return selection_; }
   // The selected bytes, with begin <= end.
   TextRange selected_range() const;

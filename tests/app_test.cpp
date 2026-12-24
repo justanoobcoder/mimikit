@@ -358,7 +358,6 @@ class FakeField : public Control, public TextInputClient {
   Rect GetCaretRect() const override { return {}; }
   bool password() const override { return false; }
   bool multiline() const override { return false; }
-  bool digits_only() const override { return false; }
 
  private:
   Log* log_;

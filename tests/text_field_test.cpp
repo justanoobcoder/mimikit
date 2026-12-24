@@ -1177,15 +1177,19 @@ TEST_CASE("two clicks on either half of the last letter of a word select the wor
   CHECK(pick(Width("Hello a") - 1) == "a");
 }
 
-TEST_CASE("a field of digits takes only those, typed or pasted, and tells input methods") {
+TEST_CASE("a field of digits takes only those, and turns no input method on") {
   const Signal<std::string> value("7");
   FieldWindow field({.value = value, .digits_only = true});
   field.Focus();
-  CHECK(field.client().digits_only());
+  // Else one that types "as" as "a", a deletion and an a with an accent would take the 7.
+  CHECK(field.window.host.text_input == nullptr);
   field.Type("a");
   field.Type("5");
-  field.window.root.OnTextInput({.commit = "x"});
   CHECK(value.Peek() == "75");
+  field.window.root.OnPaste("1");  // Not asked for.
+  field.Key(Key::kV, {.control = true});
+  field.window.root.OnPaste("x 6");
+  CHECK(value.Peek() == "756");
 }
 
 TEST_CASE("an invalid field has a frame in the color of errors, with or without the focus") {

@@ -144,10 +144,9 @@ void TextInputState::Flush() {
 
 TextInputState::Report TextInputState::MakeReport() const {
   Report report{.cursor = WholePixels(client_->GetCaretRect()),
-                .type = {.password = client_->password(),
-                         .multiline = client_->multiline(),
-                         .digits_only = client_->digits_only()}};
-  if (!report.type.password) {
+                .password = client_->password(),
+                .multiline = client_->multiline()};
+  if (!report.password) {
     report.surrounding = CutSurroundingText(client_->text(), client_->selection());
   }
   return report;
@@ -156,10 +155,10 @@ TextInputState::Report TextInputState::MakeReport() const {
 // Sends all of it every time: compositors differ in what they keep from one commit to the next.
 void TextInputState::Send(const Report& report) {
   // For an empty field too: without it the field would count as unable to tell its text.
-  if (!report.type.password) {
+  if (!report.password) {
     peer_.SetSurroundingText(report.surrounding);
   }
-  peer_.SetContentType(report.type);
+  peer_.SetContentType(report.password, report.multiline);
   peer_.SetCursorRectangle(report.cursor);
   sent_ = report;
   Commit();

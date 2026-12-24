@@ -28,7 +28,6 @@ class TextFieldWidget : public TextEditBase {
   explicit TextFieldWidget(TextFieldOptions options)
       : TextEditBase(options.value, LineMode::kOne, options.frame, options.digits_only),
         password_(options.password),
-        digits_only_(options.digits_only),
         on_submit_(std::move(options.on_submit)) {
     if (IsGiven(options.icon)) {
       Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
@@ -43,7 +42,6 @@ class TextFieldWidget : public TextEditBase {
 
   bool password() const override { return password_; }
   bool multiline() const override { return false; }
-  bool digits_only() const override { return digits_only_; }
 
   Rect GetCaretRect() const override {
     Rect rect = ContentBox();
@@ -377,7 +375,6 @@ class TextFieldWidget : public TextEditBase {
   }
 
   const bool password_;
-  const bool digits_only_;
   const std::function<void()> on_submit_;
   Note placeholder_{kStyle};
   Note hint_{kHintStyle};

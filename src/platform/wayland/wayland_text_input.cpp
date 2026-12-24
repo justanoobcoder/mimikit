@@ -101,27 +101,22 @@ void WaylandTextInput::SetOtherCause() {
   zwp_text_input_v3_set_text_change_cause(text_input_.get(), ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
 }
 
-void WaylandTextInput::SetContentType(const ContentType& type) {
+void WaylandTextInput::SetContentType(bool password, bool multiline) {
   uint32_t hint = ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE;
-  if (type.password) {
+  if (password) {
     hint |=
       ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT | ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA;
   }
-  if (type.multiline) {
+  if (multiline) {
     hint |= ZWP_TEXT_INPUT_V3_CONTENT_HINT_MULTILINE;
   }
   if (zwp_text_input_v3_get_version(text_input_.get()) >=
       ZWP_TEXT_INPUT_V3_CONTENT_HINT_PREEDIT_SHOWN_SINCE_VERSION) {
     hint |= ZWP_TEXT_INPUT_V3_CONTENT_HINT_PREEDIT_SHOWN;
   }
-  uint32_t purpose = ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL;
-  if (type.password) {
-    purpose = type.digits_only ? ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN
-                               : ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD;
-  } else if (type.digits_only) {
-    purpose = ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_DIGITS;
-  }
-  zwp_text_input_v3_set_content_type(text_input_.get(), hint, purpose);
+  zwp_text_input_v3_set_content_type(text_input_.get(), hint,
+                                     password ? ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD
+                                              : ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL);
 }
 
 void WaylandTextInput::SetCursorRectangle(const Rect& rect) {

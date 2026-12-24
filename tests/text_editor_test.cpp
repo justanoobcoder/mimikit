@@ -744,24 +744,16 @@ TEST_CASE("A document of digits leaves out all else") {
   CHECK(editor.text() == "678");
 }
 
-TEST_CASE("Text without a digit replaces and deletes nothing in a document of digits") {
+TEST_CASE("Text without a digit replaces nothing in a document of digits") {
   TextEditor editor("12", LineMode::kOne, true);
-  // An input method without a preedit types "as" for an a with an accent.
-  editor.ApplyEdit({.commit = "a"});
-  editor.ApplyEdit({.delete_before = 1, .commit = "á"});
-  CHECK(editor.text() == "12");
   editor.SelectAll();
   editor.Insert("a");
   editor.Paste("b c");
-  editor.ApplyEdit({.commit = "d"});
-  editor.ApplyEdit({.preedit = "e"});
   editor.ReplaceRange({.begin = 0, .end = 2}, "f");
   CHECK(editor.text() == "12");
-  CHECK(editor.preedit().empty());
   CHECK(editor.selected_text() == "12");
   CHECK_FALSE(editor.CanUndo());
   // To delete is still possible.
-  editor.ApplyEdit({.delete_before = 1});
   editor.ReplaceRange({.begin = 0, .end = 1}, "");
   CHECK(editor.text() == "2");
 }

@@ -185,7 +185,8 @@ struct TextFieldOptions {
   bool password = false;
   // Takes only the digits 0 to 9, for a whole number: all else that is typed, pasted or composed is
   // left out, and text without any digit does nothing. A `value` with other characters shows only
-  // its digits, and keeps the rest until the user edits. The app still checks the range.
+  // its digits, and keeps the rest until the user edits. The app still checks the range. Input
+  // methods are off in the field, as digits need none.
   bool digits_only = false;
   // Gives the frame the color ThemeColor::kError and tells assistive technology that the text is
   // wrong. Say beside the field what is wrong. A disabled field does not show it.

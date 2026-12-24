@@ -35,7 +35,9 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   TextSelection selection() const override { return editor_.selection(); }
   uint64_t text_revision() const override { return revision_; }
 
-  TextInputClient* text_input() override { return this; }
+  // Digits need no input method. One that corrects what it has committed, by a deletion or by
+  // Backspace, would take digits in place of the letters that were refused.
+  TextInputClient* text_input() override { return editor_.digits_only() ? nullptr : this; }
   bool focusable() const override { return !disabled_; }
   bool drags() const override { return true; }
   // What is in it does not take the pointer.

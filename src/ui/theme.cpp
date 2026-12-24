@@ -50,11 +50,9 @@ Color Covered(Color fill, Color top, float part) {
           .alpha = alpha};
 }
 
-// Returns `base` with `part` of `accent`, or as much less as `text` on it needs to be readable,
-// also with the translucent `cover` between them.
-Color Tinted(Color base, Color accent, float part, Color text, Color cover = {.alpha = 0}) {
-  while (part > 0 &&
-         Contrast(text, Covered(Mix(base, accent, part), cover, cover.alpha)) < kTextContrast) {
+// Returns `base` with `part` of `accent`, or as much less as `text` on it needs to be readable.
+Color Tinted(Color base, Color accent, float part, Color text) {
+  while (part > 0 && Contrast(text, Mix(base, accent, part)) < kTextContrast) {
     part -= 0.01F;
   }
   return Mix(base, accent, std::max(part, 0.0F));
@@ -79,6 +77,21 @@ Color RingFor(const Theme& theme, Color ring) {
   return Shown(ring, theme.text,
                {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
                 theme.selected_row, theme.track});
+}
+
+// Returns what a field with FieldFrame::kOnFocus under the pointer shows on `under`. Without the
+// pointer, its text is easier to read.
+Color UnderBareField(const Theme& theme, Color under) {
+  return Covered(under, theme.bare_field_hovered, theme.bare_field_hovered.alpha);
+}
+
+// Returns the color of the placeholder of such a field, which is readable wherever it may be.
+Color BarePlaceholderFor(const Theme& theme) {
+  return Shown(theme.secondary_text, theme.text,
+               {UnderBareField(theme, theme.background), UnderBareField(theme, theme.sidebar),
+                UnderBareField(theme, theme.card), UnderBareField(theme, theme.surface),
+                UnderBareField(theme, theme.selected_row)},
+               kTextContrast);
 }
 
 }  // namespace
@@ -114,6 +127,7 @@ Theme WithBackground(Theme theme, Color background) {
     Shown(theme.error, theme.text,
           {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
   theme.ring = RingFor(theme, theme.ring);
+  theme.bare_placeholder = BarePlaceholderFor(theme);
   return theme;
 }
 
@@ -133,9 +147,10 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
-  theme.selected_row =
-    Tinted(theme.background, accent, 0.25F, theme.secondary_text, theme.bare_field_hovered);
+  theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
   theme.ring = RingFor(theme, accent);
+  theme.error = Shown(theme.error, theme.text, {UnderBareField(theme, theme.selected_row)});
+  theme.bare_placeholder = BarePlaceholderFor(theme);
   return theme;
 }
 
@@ -145,8 +160,8 @@ Theme OnAccent(const Theme& theme) {
   const auto shade = [&](float part) { return Mix(theme.accent, ColorOn(on), part); };
   Theme result = theme;
   for (Color Theme::* const member :
-       {&Theme::text, &Theme::secondary_text, &Theme::error, &Theme::placeholder, &Theme::ring,
-        &Theme::accent, &Theme::field_border}) {
+       {&Theme::text, &Theme::secondary_text, &Theme::error, &Theme::placeholder,
+        &Theme::bare_placeholder, &Theme::ring, &Theme::accent, &Theme::field_border}) {
     result.*member = on;
   }
   result.accent_hovered = Mix(on, theme.accent, kHoveredPart);

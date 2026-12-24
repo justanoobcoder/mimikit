@@ -46,7 +46,7 @@ void CheckBareField(const Theme& theme, Color under) {
   CHECK(Contrast(hovered, normal) >= 1.05F);
   for (const Color fill : {normal, hovered}) {
     CHECK(Contrast(theme.text, fill) >= 4.5F);
-    CHECK(Contrast(theme.secondary_text, fill) >= 4.5F);
+    CHECK(Contrast(theme.bare_placeholder, fill) >= 4.5F);
     CHECK(Contrast(theme.error, fill) >= 3);
   }
 }
@@ -147,6 +147,30 @@ TEST_CASE("text is readable on what an accent of the app colors") {
   CHECK(WithAccent(kLightTheme, {.red = 1, .alpha = 0.2F}).accent == kRed);
 }
 
+TEST_CASE("a selected row and a field on it show with an accent and a background of the app") {
+  const std::pair<Theme, float> cases[] = {
+    {kLightTheme, 0.96F}, {kLightTheme, 0.9F}, {kLightTheme, 0.85F},
+    {kDarkTheme, 0.12F},  {kDarkTheme, 0.22F}, {kDarkTheme, 0.25F},
+  };
+  for (const auto& [base, grey] : cases) {
+    CAPTURE(grey);
+    const Theme around = WithBackground(base, {.red = grey, .green = grey, .blue = grey});
+    for (const Color accent : {base.accent, kRed}) {
+      CAPTURE(accent.red);
+      const Theme theme = WithAccent(around, accent);
+      // By channel, as a red tint on grey hardly changes the luminance.
+      const Color row = theme.selected_row;
+      const Color back = theme.background;
+      CHECK(std::max({std::abs(row.red - back.red), std::abs(row.green - back.green),
+                      std::abs(row.blue - back.blue)}) >= 0.05F);
+      for (const Color under :
+           {theme.background, theme.sidebar, theme.card, theme.surface, theme.selected_row}) {
+        CheckBareField(theme, under);
+      }
+    }
+  }
+}
+
 TEST_CASE("text and marks show on a selected row, whatever the accent") {
   for (const Theme& base : {kLightTheme, kDarkTheme}) {
     for (const Theme& around :
@@ -163,6 +187,7 @@ TEST_CASE("text and marks show on a selected row, whatever the accent") {
         CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
         CHECK(Contrast(theme.error, under) >= 4.5F);
         CHECK(Contrast(theme.placeholder, under) >= 4.5F);
+        CHECK(Contrast(theme.bare_placeholder, under) >= 4.5F);
         CHECK(Contrast(theme.ring, under) >= 3);
         CHECK(Contrast(theme.field_border, under) >= 3);
       }

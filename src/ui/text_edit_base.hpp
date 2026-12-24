@@ -149,7 +149,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void PaintFrame(Painter& painter);
   // Of the placeholder and what looks like it, on what PaintFrame draws.
   Color PlaceholderColor(const Theme& theme) const {
-    return bare() ? theme.secondary_text : theme.placeholder;
+    return bare() ? theme.bare_placeholder : theme.placeholder;
   }
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 

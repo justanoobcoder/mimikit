@@ -23,9 +23,10 @@ struct Theme {
   Color field{};
   Color field_border{};  // Also of a checkbox and a switch, unless disabled.
   // Behind a field with FieldFrame::kOnFocus that has no focus. Translucent, to show on every
-  // background. The placeholder on it has the color secondary_text, as `placeholder` is too pale.
+  // background, so `placeholder` is too pale on it.
   Color bare_field{};
   Color bare_field_hovered{};
+  Color bare_placeholder{};
   Color track{};  // Of a slider and a progress bar, below the part that is filled.
   Color placeholder{};
   Color selection{};  // Behind selected text.
@@ -71,6 +72,7 @@ inline constexpr Theme kLightTheme{
   .field_border = {.red = 0.51F, .green = 0.51F, .blue = 0.54F},
   .bare_field = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.06F},
   .bare_field_hovered = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.1F},
+  .bare_placeholder = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
   .track = {.red = 0.82F, .green = 0.82F, .blue = 0.85F},
   .placeholder = {.red = 0.4F, .green = 0.4F, .blue = 0.44F},
   .selection = {.red = 0.72F, .green = 0.83F, .blue = 0.98F},
@@ -106,6 +108,7 @@ inline constexpr Theme kDarkTheme{
   .field_border = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
   .bare_field = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.06F},
   .bare_field_hovered = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.1F},
+  .bare_placeholder = {.red = 0.76F, .green = 0.76F, .blue = 0.78F},
   .track = {.red = 0.3F, .green = 0.3F, .blue = 0.33F},
   .placeholder = {.red = 0.65F, .green = 0.65F, .blue = 0.68F},
   .selection = {.red = 0.17F, .green = 0.31F, .blue = 0.53F},

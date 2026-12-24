@@ -827,7 +827,7 @@ TEST_CASE("An area without a frame is its rows of text, with no padding") {
 TEST_CASE("an area with its frame on focus has only a background without it") {
   AreaWindow area({.placeholder = "Notes", .rows = 2, .frame = FieldFrame::kOnFocus});
   CHECK(Filled(area.Paint(), kLightTheme.bare_field).size() == 1);
-  CHECK(Runs(area.Paint()).at(0).color == kLightTheme.secondary_text);
+  CHECK(Runs(area.Paint()).at(0).color == kLightTheme.bare_placeholder);
   Send(area.window, PointerAction::kMove, 50, 20);
   CHECK(Filled(area.Paint(), kLightTheme.bare_field_hovered).size() == 1);
   area.Focus();

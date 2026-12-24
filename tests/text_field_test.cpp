@@ -1242,7 +1242,7 @@ TEST_CASE("a field with its frame on focus has only a background without it") {
   CHECK(back().rect == place);
   CHECK(back().fill == kLightTheme.bare_field);
   CHECK(back().border_width == 0);
-  CHECK(Runs(field.window.Paint()).at(0).color == kLightTheme.secondary_text);
+  CHECK(Runs(field.window.Paint()).at(0).color == kLightTheme.bare_placeholder);
 
   // Also over the icon.
   for (const float x : {100.0F, kLeft + 2}) {

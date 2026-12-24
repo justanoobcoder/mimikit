@@ -82,8 +82,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **The accent of an app is taken as it is**, also if it hardly shows on the background.
 - **A field with `FieldFrame::kOnFocus` hardly stands out without the focus**, as it only has a faint background. In a
   form, use the default.
-- **An `AppOptions::background` far from that of the scheme can make secondary text hard to read**, sooner so in a field
-  with `FieldFrame::kOnFocus`, as the color of the text does not follow.
+- **An `AppOptions::background` far from that of the scheme can make secondary text hard to read**, as its color
+  does not follow.
 - **A `Color` of the app stays the same in a selected row**, while the colors of the theme change to those that show on
   the accent. A text without a color can be hard to read there on a `Box` with a `Color`: give both one.
 - **The focus ring of a `ListView` hardly shows along its selected row**, as both have the accent color.

@@ -25,11 +25,12 @@ inline constexpr int kMaxSvgElements = 250000;
 inline constexpr int kMaxSvgLayers = 8;
 
 // Makes an untrusted SVG safe to give to lunasvg, which loads files that <image> names and the
-// installed fonts for <text>, never stops on an unterminated CSS comment and takes quadratic time
-// for many, can crash on a <pattern>, and limits neither nesting, what <use> and markers expand to,
-// nor the memory of nested layers, nor what a style sheet takes; see ParseSvgStyleSheet. It does
-// not guard against the size of one mask or clip path, which lunasvg does not limit. Returns the
-// document with these three elements renamed, so that they are not drawn, or an Error.
+// installed fonts for <text> and <tspan>, never stops on an unterminated CSS comment and takes
+// quadratic time for many, can crash on a <pattern>, and limits neither nesting, what <use> and
+// markers expand to, nor the memory of nested layers, nor what a style sheet takes; see
+// ParseSvgStyleSheet. It does not guard against the size of one mask or clip path, which lunasvg
+// does not limit. Returns the document with the <image>, <text>, <tspan> and <pattern> elements
+// renamed, so that they are not drawn, or an Error.
 std::expected<std::string, Error> GuardSvg(std::string_view svg);
 
 }  // namespace mimikit

@@ -897,6 +897,14 @@ TEST_CASE("an empty id of what applies to every element is an error") {
   CHECK(Drawn(Svg(R"(<g id=""><rect width="4" height="2"/></g>)")));
 }
 
+TEST_CASE("a <tspan> is not drawn, so it makes no mask of a clip path") {
+  const std::string clip = R"(<clipPath id="c"><tspan><rect width="4" height="2"/></tspan>)"
+                           R"(<rect width="4" height="2"/></clipPath>)";
+  CHECK(Drawn(Svg(clip + Groups(30, R"~(clip-path="url(#c)")~"))));
+  // Hidden, it copies and holds nothing.
+  CHECK_FALSE(Refused(Svg("<tspan>" + Groups(30, R"(opacity=".9")") + "</tspan>")));
+}
+
 TEST_CASE("the style sheet of an SVG is read rule by rule as lunasvg reads it") {
   const std::string groups = Groups(30, R"(class="a")");
   for (const char* css : {".a{fill:red!importantopacity:.9}", ".a{fill:red !important opacity:.9}",

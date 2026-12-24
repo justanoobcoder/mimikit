@@ -193,7 +193,7 @@ bool Takes(SvgReferenceKind kind, SvgTag tag) {
       return tag == SvgTag::kCircle || tag == SvgTag::kEllipse || tag == SvgTag::kG ||
              tag == SvgTag::kLine || tag == SvgTag::kPath || tag == SvgTag::kPolygon ||
              tag == SvgTag::kPolyline || tag == SvgTag::kRect || tag == SvgTag::kSvg ||
-             tag == SvgTag::kSymbol || tag == SvgTag::kTspan || tag == SvgTag::kUse;
+             tag == SvgTag::kSymbol || tag == SvgTag::kUse;
     case SvgReferenceKind::kPaint:
       return tag == SvgTag::kLinearGradient || tag == SvgTag::kRadialGradient;
     case SvgReferenceKind::kClip:
@@ -380,7 +380,7 @@ class Document {
     } else if (node.tag == SvgTag::kUnknown) {
       ignoring_ = 1;
     } else if (node.tag == SvgTag::kImage || node.tag == SvgTag::kText ||
-               node.tag == SvgTag::kPattern) {
+               node.tag == SvgTag::kTspan || node.tag == SvgTag::kPattern) {
       // Renamed, so that lunasvg skips them as unknown.
       ignoring_ = 1;
       hidden_.push_back(open);

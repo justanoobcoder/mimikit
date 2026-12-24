@@ -19,6 +19,8 @@ To build:
 | D-Bus | libsystemd |
 | Tests, which are always built | [doctest](https://github.com/doctest/doctest) |
 
+To run the tests, the `wayland` one also needs `dbus-daemon`, which it starts for itself.
+
 Older versions than these are known to fail, or are not tested: libjpeg-turbo 3, wayland-protocols 1.49, Vulkan headers
 1.4.341, fontconfig 2.17.
 
@@ -28,7 +30,7 @@ On Fedora:
 sudo dnf install gcc-c++ meson pkgconf-pkg-config glslang python3 wayland-devel wayland-protocols-devel \
   libxkbcommon-devel vulkan-headers vulkan-loader-devel VulkanMemoryAllocator-devel libglvnd-devel fontconfig-devel \
   freetype-devel harfbuzz-devel fribidi-devel libunibreak-devel libpng-devel turbojpeg-devel libwebp-devel \
-  lunasvg-devel systemd-devel doctest-devel
+  lunasvg-devel systemd-devel doctest-devel dbus-daemon
 ```
 
 On Arch Linux, `lunasvg`, `plutovg` (which it needs) and `vulkan-memory-allocator` come from the AUR, the rest from the
@@ -37,7 +39,7 @@ repositories:
 ```sh
 sudo pacman -S --needed base-devel meson glslang python wayland wayland-protocols libxkbcommon vulkan-headers \
   vulkan-icd-loader libglvnd fontconfig freetype2 harfbuzz fribidi libunibreak libpng libjpeg-turbo libwebp \
-  systemd-libs doctest
+  systemd-libs doctest dbus
 ```
 
 The AUR's `lunasvg` 3.5.0-2 is a static library that cannot be linked into mimikit. Clone the package, add
@@ -49,7 +51,7 @@ On Debian testing and Ubuntu 26.10:
 sudo apt install g++ cmake curl meson pkg-config glslang-tools python3 libwayland-dev wayland-protocols \
   libxkbcommon-dev libvulkan-dev libvulkan-memory-allocator-dev libegl-dev libgles-dev libfontconfig-dev \
   libfreetype-dev libharfbuzz-dev libfribidi-dev libunibreak-dev libpng-dev libturbojpeg0-dev libwebp-dev \
-  libsystemd-dev doctest-dev
+  libsystemd-dev doctest-dev dbus-daemon
 ```
 
 They have no package of `lunasvg`, so build it from source. This installs it to `/usr/local`:

@@ -1988,6 +1988,20 @@ TEST_CASE("a copy that the compositor refused is not pasted") {
   CHECK(session.pasted() == std::vector<std::string>{"theirs"});
 }
 
+TEST_CASE("a refused copy is not taken for an earlier one that a clipboard manager kept") {
+  ClipboardSession session;
+  session.Copy("first");
+  // The manager takes the selection over, with every type it was offered.
+  const std::vector<std::string> types = session.compositor.state().source_types;
+  session.compositor.CancelSelection();
+  session.Offer(types);
+  session.Copy("refused");
+  // As when the window gets the focus again.
+  session.Offer(types);
+  session.Answer(session.RequestPaste(), "first");
+  CHECK(session.pasted() == std::vector<std::string>{"first"});
+}
+
 TEST_CASE("a paste right after a copy gives the copied text, whatever was offered before") {
   ClipboardSession session;
   session.Offer();

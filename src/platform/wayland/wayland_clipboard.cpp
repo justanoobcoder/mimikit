@@ -40,6 +40,9 @@ constexpr uint32_t kDataDeviceVersion = 3;
 constexpr std::array<const char*, 5> kTextTypes = {"text/plain;charset=utf-8", "UTF8_STRING",
                                                    "text/plain", "STRING", "TEXT"};
 
+// What the type begins with that marks a copy of a mimikit app.
+constexpr std::string_view kMarkPrefix = "application/x-mimikit-";
+
 // How much of a paste is kept.
 constexpr size_t kMaxPasteSize = size_t{1} << 20;
 
@@ -109,8 +112,8 @@ WaylandClipboard::WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks)
     : seat_(seat),
       tasks_(tasks),
       // The time too, as process ids repeat between sandboxes.
-      own_type_("application/x-mimikit-" + std::to_string(getpid()) + "-" +
-                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())) {}
+      own_type_stem_(std::string(kMarkPrefix) + std::to_string(getpid()) + "-" +
+                     std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())) {}
 
 void WaylandClipboard::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
   if (manager_) {
@@ -200,6 +203,7 @@ void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
   for (const char* type : kTextTypes) {
     wl_data_source_offer(source.get(), type);
   }
+  own_type_ = own_type_stem_ + "-" + std::to_string(++copies_);
   wl_data_source_offer(source.get(), own_type_.c_str());
   wl_data_device_set_selection(device_.get(), source.get(), seat_.input_serial());
   // The old source goes after the new one has taken its place.
@@ -348,15 +352,17 @@ void WaylandClipboard::HandleDataOffer(void* data, wl_data_device* /*device*/,
     .action = &HandleOfferAction,
   };
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->incoming_ = std::make_unique<DataOffer>(DataOffer{
-    .proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size(), .own_type = self->own_type_});
+  self->incoming_ = std::make_unique<DataOffer>(
+    DataOffer{.proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size()});
   wl_data_offer_add_listener(offer, &kListener, self->incoming_.get());
 }
 
 void WaylandClipboard::HandleOfferType(void* data, wl_data_offer* /*offer*/, const char* type) {
   auto* offer = static_cast<DataOffer*>(data);
   offer->type = BetterType(offer->type, type);
-  offer->own = offer->own || offer->own_type == type;
+  if (std::string_view(type).starts_with(kMarkPrefix)) {
+    offer->mark = type;
+  }
 }
 
 template <typename T>
@@ -373,7 +379,7 @@ void WaylandClipboard::HandleSelection(void* data, wl_data_device* /*device*/,
   auto* self = static_cast<WaylandClipboard*>(data);
   self->selection_ = TakeIncoming(self->incoming_, offer);
   // An older selection that was still on its way at the copy is followed by the own one.
-  self->not_owner_ = !self->selection_ || !self->selection_->own;
+  self->not_owner_ = !self->selection_ || self->selection_->mark != self->own_type_;
 }
 
 void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t /*serial*/,

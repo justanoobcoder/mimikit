@@ -10,7 +10,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -82,10 +81,8 @@ class WaylandClipboard {
   template <typename T>
   struct Offer {
     Proxy<T> proxy;
-    size_t type = 0;  // Index into the text types; their number while there is none.
-    // For HandleOfferType: the type that marks this client's selection, and whether it was offered.
-    std::string_view own_type{};
-    bool own = false;
+    size_t type = 0;     // Index into the text types; their number while there is none.
+    std::string mark{};  // The type that says whose copy it is, if one of mimikit's was offered.
   };
   using DataOffer = Offer<wl_data_offer>;
   using PrimaryOffer = Offer<zwp_primary_selection_offer_v1>;
@@ -160,8 +157,11 @@ class WaylandClipboard {
   std::unique_ptr<DataOffer> drag_;          // Never accepted; kept until it leaves.
   Proxy<wl_data_source> source_;             // Set while this client owns the selection.
   std::shared_ptr<const std::string> text_;  // What `source_` offers.
-  // A type that `source_` offers besides text, which no other client does.
-  const std::string own_type_;
+  // A type that `source_` offers besides text, which no other client and no earlier copy does: a
+  // clipboard manager offers the types of the copy that it kept.
+  std::string own_type_;
+  const std::string own_type_stem_;  // What the types of all copies of this object begin with.
+  uint64_t copies_ = 0;
   // The compositor has named another selection since the copy, so `source_` does not have it: it
   // drops a request with an old serial without a word.
   bool not_owner_ = false;

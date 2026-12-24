@@ -32,7 +32,8 @@ class SliderWidget final : public Pressable {
         value_(options.value),
         min_(options.min),
         max_(options.max),
-        step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0) {
+        step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0),
+        marks_(options.marks) {
     FollowName(std::move(options.accessible_name));
     Follow(value_effect_, Prop<double>(value_), [this](double value) {
       // Not by the place of the knob, which may be the same for two values.
@@ -128,6 +129,9 @@ class SliderWidget final : public Pressable {
     painter.DrawRect({.rect = track,
                       .radius = track.height / 2,
                       .fill = disabled ? theme.disabled_text : theme.ring});
+    if (marks_) {
+      DrawMarks(painter, track, travel);
+    }
     painter.DrawRect({.rect = knob, .radius = knob.width / 2, .fill = KnobColor(theme)});
     if (look().ring) {
       painter.DrawRingAround(knob, knob.width / 2);
@@ -204,6 +208,35 @@ class SliderWidget final : public Pressable {
     return max_ - value < std::abs(nearest - value) ? max_ : nearest;
   }
 
+  // Draws a dot at each step. `filled` is the filled part of the track, and `travel` how far the
+  // knob can move.
+  void DrawMarks(Painter& painter, const Rect& filled, float travel) const {
+    // Their distance also limits how many there are.
+    if (!usable() || step_ <= 0 || step_ / (max_ - min_) * travel < style::kSliderMarkDistance) {
+      return;
+    }
+    const Theme& theme = painter.theme();
+    const bool disabled = look().state == State::kDisabled;
+    const float inset =
+      painter.Snapped({.height = (style::kTrackHeight - style::kSliderMarkSize) / 2}).height;
+    const float size = filled.height - (2 * inset);
+    double value = min_;
+    for (int i = 1;; ++i) {
+      const float middle = bounds().x + (kSlot / 2) + (WayOf(value) * travel);
+      const bool on_filled = middle < filled.x + filled.width;
+      const Color on_track = disabled ? theme.disabled_text : theme.secondary_text;
+      const Color on_fill = disabled ? theme.button_disabled : theme.on_accent;
+      painter.DrawRect(
+        {.rect = {.x = middle - (size / 2), .y = filled.y + inset, .width = size, .height = size},
+         .radius = size / 2,
+         .fill = on_filled ? on_fill : on_track});
+      if (value >= max_) {
+        return;
+      }
+      value = At(i, step_);
+    }
+  }
+
   // Chooses the value whose place on the track is at `x`.
   void DragTo(float x) {
     const float travel = bounds().width - kSlot;
@@ -229,7 +262,8 @@ class SliderWidget final : public Pressable {
   const double min_;
   const double max_;
   const double step_;  // 0 for none.
-  double shown_ = 0;   // The value within the range; 0 without one.
+  const bool marks_;
+  double shown_ = 0;  // The value within the range; 0 without one.
   bool dragging_ = false;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> value_effect_;

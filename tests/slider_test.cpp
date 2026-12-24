@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -245,6 +246,32 @@ TEST_CASE("the knob of a slider is on whole pixels, with its track in the middle
   CHECK(track.y - knob.y == doctest::Approx(knob.y + knob.height - track.y - track.height));
   CHECK(rects[1].rect.x + rects[1].rect.width ==
         doctest::Approx(knob.x + (knob.width / 2)).epsilon(0.01));
+}
+
+TEST_CASE("the marks of a slider are at its steps and its end, below the knob") {
+  const Signal<double> value(3);
+  SliderWindow slider({.value = value, .max = 7, .step = 3, .marks = true});
+  const std::vector<RoundedRect> rects = Rects(slider.window.Paint());
+  // The track, its filled part, the marks for 0, 3, 6 and 7, and the knob.
+  REQUIRE(rects.size() == 7);
+  const std::vector<double> values = {0, 3, 6, 7};
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    const Rect mark = rects[i + 2].rect;
+    CHECK(std::abs(mark.x + (mark.width / 2) - At(static_cast<float>(values[i] / 7))) <= 0.5F);
+    CHECK(mark.y + (mark.height / 2) == doctest::Approx(kMiddle));
+  }
+  CHECK(rects[2].fill == kLightTheme.on_accent);
+  CHECK(rects[4].fill == kLightTheme.secondary_text);
+  CHECK(rects[6].rect.width == 16);
+}
+
+TEST_CASE("a slider has no marks without steps, with too many or without a range") {
+  for (const SliderOptions& options :
+       {SliderOptions{.marks = true}, SliderOptions{.step = 1e-9, .marks = true},
+        SliderOptions{.min = 1, .step = 1, .marks = true}}) {
+    SliderWindow slider(options);
+    CHECK(Rects(slider.window.Paint()).size() == 3);
+  }
 }
 
 TEST_CASE("a slider and a progress bar shrink in a row that is short of room") {

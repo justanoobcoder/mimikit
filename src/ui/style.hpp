@@ -59,6 +59,8 @@ inline constexpr float kSegmentRadius = 6;
 inline constexpr float kSliderKnobSize = 16;
 inline constexpr float kSliderWidth = 200;       // Unless the layout says otherwise.
 inline constexpr float kProgressBarWidth = 200;  // Unless the layout says otherwise.
+inline constexpr float kSliderMarkSize = 2;      // The dot of a step, on the track.
+inline constexpr float kSliderMarkDistance = 8;  // At least, between the middles of two.
 // Of a Slider and a ProgressBar.
 inline constexpr float kTrackHeight = 4;
 

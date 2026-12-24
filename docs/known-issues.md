@@ -122,6 +122,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   does not open by the keys of a `ListView`; put it around it.
 - **A removed row disappears at once**: the rows below it do not slide up.
 - **A dialog cannot be moved or be larger than its window.**
+- **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.
+- **A pointer that leaves the window fast may not bring out a hidden `SidePanel`**, as the last place that the compositor
+  tells can be further than 10 pixels from the edge.
 - **The shortcuts of a window cannot change while it is open.**
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
 

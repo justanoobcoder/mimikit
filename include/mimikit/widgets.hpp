@@ -930,6 +930,43 @@ struct SwipeOptions {
 //                 MailRow(mail))
 Element Swipeable(SwipeOptions options, Element child);
 
+// Where a SidePanel has its panel.
+enum class PanelSide : uint8_t { kLeft, kRight, kTop, kBottom };
+
+struct SidePanelOptions {
+  // Whether the panel is docked beside the content. The app changes it, such as by a button in the
+  // panel.
+  Signal<bool> pinned;
+  PanelSide side = PanelSide::kLeft;
+  // The color behind the panel, as for a Box. A translucent one lets the content show through.
+  Prop<ThemedColor> fill{ThemeColor::kSidebar};
+};
+
+// Shows `panel` at a side of `content`, such as a sidebar, with a line between them. Without
+// `pinned` the content has all the space, and the panel is hidden. It then slides in over the
+// content while the pointer is at that edge, and floats there until the pointer leaves it. Setting
+// `pinned` docks it again. Nothing in the panel or the content is built anew by any of this.
+//
+// The panel also floats while Tab or a FocusHandle has the focus in it, until the focus leaves or
+// Escape is pressed. It stays while a menu of it is open, and while the user types in it.
+//
+// At the left and the right the panel is as wide as it needs and fills the height, at the top and
+// the bottom the other way around: give it its size with a Box. It has round corners while it
+// floats, at which it is not cut off, so give it some padding and no `fill` of its own.
+//
+// For panels at several sides, make one SidePanel the content of another. In a Column or a Row,
+// wrap it in Grow.
+//
+//   const ui::Signal<bool> pinned{true};
+//   ui::SidePanel({.pinned = pinned},
+//                 ui::Box({.padding = ui::Insets::All(12), .width = 220},
+//                         ui::Column({}, ui::Button({.icon = sidebar, .on_click = [pinned] {
+//                                                      pinned.set(!pinned.Peek());
+//                                                    }}),
+//                                    ui::Grow(std::move(folders)))),
+//                 std::move(messages))
+Element SidePanel(SidePanelOptions options, Element panel, Element content);
+
 struct DialogOptions {
   // Whether the dialog is shown. Escape sets it to false.
   Signal<bool> open;

@@ -854,6 +854,18 @@ void Root::DropInput(const Widget& top) {
   }
 }
 
+bool Root::HoldsOpen(const Widget& top) const {
+  return IsBelow(pressed_, top) || IsBelow(popup_owner_, top) ||
+         (IsBelow(focused_, top) && (ring_ || focused_->text_input() != nullptr));
+}
+
+void Root::ReleaseInput(const Widget& top) {
+  DropInput(top);
+  if (lost_ && IsWithin(Find(lost_->id), top)) {
+    lost_.reset();
+  }
+}
+
 void Root::Detach(const Widget& top) {
   // Before the layers go, which IsWithin follows.
   if (IsWithin(tooltip_.owner, top)) {

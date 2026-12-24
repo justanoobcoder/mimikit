@@ -128,6 +128,13 @@ class Root final : public AccessibleSource {
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
   // the focus if it is there.
   void DropInput(const Widget& top);
+  // For a SidePanel. Whether what the user does keeps `top` in sight: a press on it or below, a
+  // popup of a widget there, or the focus, if that came by the keyboard or takes text.
+  bool HoldsOpen(const Widget& top) const;
+  // As DropInput, but what had the focus does not get it back.
+  void ReleaseInput(const Widget& top);
+  // Whether the primary button is held on a widget.
+  bool pressing() const { return pressed_ != nullptr; }
   // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
   // or belong to a widget in it, are closed.
   void Detach(const Widget& top);

@@ -176,8 +176,8 @@ extends the selection while it is painted, as what is under a resting pointer ch
 
 ### Scrolling and long lists
 
-A `Scroll` lays out its content once and only moves it while painting. So `bounds()` below a `Scroll`, a `ListView` or
-a `Swipeable` are not window coordinates: use `FromWindow` and `ToWindow`.
+A `Scroll` lays out its content once and only moves it while painting. So `bounds()` below a `Scroll`, a `ListView`,
+a `Swipeable` or in the panel of a `SidePanel` are not window coordinates: use `FromWindow` and `ToWindow`.
 
 A `ListView` has only the rows in view, one more on each side, and the focused one. Rows can have any height, so its
 position is not a distance from the top but a row and an offset from it. Scrolling therefore costs the same however long
@@ -202,6 +202,15 @@ A `Swipeable` lays its actions out beside itself, out of its clip, and moves the
 they grow, only what is painted differs from that.
 
 A row that is dragged in a `Reorderable` keeps its place in the layout; only what is painted moves.
+
+### Side panels
+
+A `SidePanel` arranges its panel at its place also while it is hidden, and moves it as a `Scroll` does. So only docking
+and undocking lay something out, and Tab and a `FocusHandle` find what is in a hidden panel, which then slides in.
+
+- What holds a floating panel open: the pointer, a press or a popup of the panel, and the focus if it came by the
+  keyboard or takes text (`Root::HoldsOpen`). It is asked again in each paint, as a popup can end without an event here.
+- Hiding takes the focus out of the panel for good. If it could come back, it would open the panel again.
 
 ### The title bar
 

@@ -41,6 +41,7 @@ constexpr Size kRanges{.width = 200, .height = 136};
 constexpr Size kCard{.width = 260, .height = 120};
 constexpr Size kDrag{.width = 220, .height = 144};
 constexpr Size kSwipe{.width = 320, .height = 64};
+constexpr Size kSidePanel{.width = 260, .height = 120};
 constexpr Size kTips{.width = 336, .height = 104};
 constexpr Size kAreas{.width = 240, .height = 168};
 constexpr Size kTitled{.width = 220, .height = 72};
@@ -400,6 +401,31 @@ TEST_CASE("a swiped row matches the golden images") {
     Frame frame = window.Paint(kSwipe.width, kSwipe.height, scale);
     frame.pixel_size = {static_cast<uint32_t>(std::lround(kSwipe.width * scale)),
                         static_cast<uint32_t>(std::lround(kSwipe.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
+// A panel that is docked, and one that floats with its shadow over the content.
+TEST_CASE("side panels match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  for (const auto& [name, theme, scale, pinned] :
+       {std::tuple{"panel-docked-1.00", &kLightTheme, 1.0F, true},
+        {"panel-docked-dark-1.25", &kDarkTheme, 1.25F, true},
+        {"panel-floating-1.25", &kLightTheme, 1.25F, false},
+        {"panel-floating-dark-1.00", &kDarkTheme, 1.0F, false}}) {
+    TestWindow window(SidePanel({.pinned = Signal<bool>(pinned)},
+                                Box({.padding = Insets::All(12), .width = 100}, Text("Hộp thư")),
+                                Box({.padding = Insets::All(12)}, Text("Lịch leo núi cuối tuần"))));
+    window.root.set_theme(*theme);
+    window.Paint(kSidePanel.width, kSidePanel.height);
+    Send(window, PointerAction::kMove, 2, 60);
+    window.host.now += std::chrono::seconds(1);
+    Frame frame = window.Paint(kSidePanel.width, kSidePanel.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kSidePanel.width * scale)),
+                        static_cast<uint32_t>(std::lround(kSidePanel.height * scale))};
     CheckGolden(renderer.Draw(frame), name);
   }
 }

@@ -115,6 +115,11 @@ inline constexpr float kLiftedRadius = 8;
 inline constexpr float kLiftedShadowBlur = 16;
 inline constexpr float kLiftedShadowDrop = 4;
 
+// Of a SidePanel that floats: the space around it, its corners and its shadow.
+inline constexpr float kFloatingPanelMargin = 6;
+inline constexpr float kFloatingPanelRadius = 10;
+inline constexpr float kFloatingShadowBlur = 16;
+
 // Of the actions beside a Swipeable: each one, the space around its label, between the icon and the
 // label, and before each action.
 inline constexpr float kSwipeActionMinWidth = 72;

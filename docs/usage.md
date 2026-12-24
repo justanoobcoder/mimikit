@@ -339,6 +339,26 @@ ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_
 
 `demo/inbox.cpp` does all of this.
 
+## Side panels
+
+`SidePanel` shows a panel, such as a sidebar, beside the content while a signal is true:
+
+```cpp
+const ui::Signal<bool> pinned{true};
+ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
+              ui::Box({.padding = ui::Insets::All(12), .width = 220}, std::move(sidebar)),
+              std::move(content))
+```
+
+- **While `pinned` is false, the panel is hidden.** It slides in over the content while the pointer is at that edge, or
+  while the keyboard has the focus in it. Escape hides it then.
+- A button in the panel that changes `pinned` hides the panel and, while it floats, docks it again.
+- Give the panel its width with a `Box`, or its height at the top and the bottom. Its color is the `fill` of the
+  `SidePanel`, as its corners are round while it floats.
+- For several sides, make one `SidePanel` the content of another. The outer one gets the corners.
+
+`demo/inbox.cpp` has one.
+
 ## Dialogs, menus and tooltips
 
 A `Dialog` is shown while its signal is true. It takes no room where it stands, so put it beside what opens it:

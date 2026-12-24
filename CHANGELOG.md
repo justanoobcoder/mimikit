@@ -10,6 +10,7 @@
 
 ### Added
 
+- `SidePanel` docks a panel at any side of the content, or slides it in over that while the pointer is at the edge
 - `ShortcutFieldOptions::accept` refuses a shortcut, such as one that is taken
 - `TextFieldOptions::digits_only` takes only the digits 0 to 9
 - `invalid` of a `TextField` and a `TextArea` marks a text that is wrong, and `ThemeColor::kError` is the color for the

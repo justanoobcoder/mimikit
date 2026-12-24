@@ -27,6 +27,7 @@
 #include "core/pixel_size.hpp"
 #include "image/decoder.hpp"
 #include "image/image_state.hpp"
+#include "image/raster.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/signal.hpp"
 #include "scene/bitmap.hpp"
@@ -538,6 +539,12 @@ std::string Svg(std::string_view content, int width = 4, int height = 2) {
 }
 
 constexpr std::string_view kRedHalf = R"(<rect width="2" height="2" fill="#f00"/>)";
+
+TEST_CASE("a premultiplied canvas is not premultiplied again") {
+  const std::array<uint8_t, 4> canvas{100, 50, 0, 128};
+  const auto bitmap = ToReducedBitmap(canvas, {1, 1}, true, {});
+  CHECK(std::ranges::equal(bitmap->pixels(), canvas));
+}
 
 TEST_CASE("an SVG is drawn at the wanted size, keeping its shape") {
   const Bytes svg = Text(Svg(kRedHalf));

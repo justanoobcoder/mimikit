@@ -91,9 +91,11 @@ std::shared_ptr<const Bitmap> ToReducedBitmap(Raster straight, const DecodeReque
 std::shared_ptr<const Bitmap> ToReducedBitmap(std::span<const uint8_t> canvas, PixelSize size,
                                               bool premultiplied, const DecodeRequest& request) {
   const PixelSize target = DecodedSize(size, request, false);
-  // The first halving can read the canvas itself, which saves a copy of all of it.
-  if (premultiplied && !request.mask && target != size) {
-    return ToBitmap(Reduce(Halve(canvas, size, 4), target, false), false);
+  if (premultiplied && !request.mask) {
+    // The first halving can read the canvas itself, which saves a copy of all of it.
+    Raster raster = target != size ? Halve(canvas, size, 4)
+                                   : Raster{.pixels = {canvas.begin(), canvas.end()}, .size = size};
+    return ToBitmap(Reduce(std::move(raster), target, false), false);
   }
   return ToReducedBitmap({.pixels = {canvas.begin(), canvas.end()}, .size = size}, request);
 }

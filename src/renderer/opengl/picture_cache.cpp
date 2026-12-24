@@ -34,7 +34,16 @@ void WriteTexture(const PixelArea& area, bool color, std::span<const std::byte> 
 }
 
 void PictureCache::Collect() {
-  std::erase_if(entries_, [](const auto& item) { return item.second.bitmap.expired(); });
+  if (std::erase_if(entries_, [](const auto& item) { return item.second.bitmap.expired(); }) > 0) {
+    destroyed_ = true;
+  }
+}
+
+void PictureCache::ReleaseUnused() {
+  Collect();
+  if (std::exchange(destroyed_, false)) {
+    glFinish();
+  }
 }
 
 bool PictureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {

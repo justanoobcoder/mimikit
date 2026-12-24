@@ -38,6 +38,10 @@ class PictureCache final : public PictureTextures {
   // found.
   void Collect();
 
+  // Collects, and after textures were destroyed, by this or by a frame, waits for the GPU. Without
+  // that, a driver can keep their memory for as long as nothing else is drawn.
+  void ReleaseUnused();
+
   bool Find(const std::shared_ptr<const Bitmap>& bitmap) override;
 
   // Returns the texture of a bitmap that was found, by its id.
@@ -55,6 +59,7 @@ class PictureCache final : public PictureTextures {
 
   OpenGlContext* context_;
   std::unordered_map<uint64_t, Entry> entries_;  // By the bitmap's id.
+  bool destroyed_ = false;                       // Textures, since the last release.
   TextureStats stats_;
 };
 

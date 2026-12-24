@@ -27,7 +27,7 @@ class FramePainter {
   std::expected<void, Error> Paint(const Frame& frame, bool window);
 
   // Destroys the textures of the bitmaps that are gone.
-  void ReleaseUnused() { pictures_.Collect(); }
+  void ReleaseUnused() { pictures_.ReleaseUnused(); }
 
   const OpenGlAtlas& atlas() const { return atlas_; }
   const PictureCache& pictures() const { return pictures_; }

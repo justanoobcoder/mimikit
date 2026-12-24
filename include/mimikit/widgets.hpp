@@ -508,12 +508,12 @@ struct ScrollOptions {
   bool horizontal = false;
 };
 
-// How a ListView marks the selected row.
+// How a ListView marks the selected row and the one under the pointer.
 enum class RowStyle : uint8_t {
   kPlain,    // Fills it from side to side.
   kRounded,  // Fills it with round corners, a little apart from the rows beside it.
-  kSidebar,  // As kRounded, with a bar in the accent color at its left. Give the rows 16 pixels or
-             // more of padding there.
+  kSidebar,  // As kRounded, with a bar in the accent color at the left of the selected one. Give
+             // the rows 16 pixels or more of padding there.
 };
 
 namespace detail {

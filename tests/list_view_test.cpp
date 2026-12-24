@@ -755,7 +755,7 @@ std::vector<RoundedRect> Hovered(const Frame& frame) {
   std::vector<RoundedRect> found;
   for (const FrameItem& item : frame.items) {
     const auto* rect = std::get_if<RoundedRect>(&item);
-    if (rect != nullptr && rect->fill == Faded(kLightTheme.text, 0.07F)) {
+    if (rect != nullptr && rect->fill == Faded(kLightTheme.text, style::kHoveredRowPart)) {
       found.push_back(*rect);
     }
   }
@@ -813,6 +813,76 @@ TEST_CASE("a row stays highlighted while the pointer is over a button in it") {
   CHECK(Hovered(numbers.Paint()).size() == 1);
   numbers.window->root.OnPointer({.action = PointerAction::kLeave});
   CHECK(Hovered(numbers.Paint()).empty());
+}
+
+TEST_CASE("the highlight goes with the row whose button is under the pointer") {
+  Numbers numbers(Range(100));
+  numbers.content = [](int) { return Button({.label = "Button"}); };
+  numbers.items.set({});
+  numbers.Paint();
+  numbers.items.set(Range(100));
+  numbers.Paint();
+  MoveTo(*numbers.window, 10, 10);
+  const std::vector<RoundedRect> first = Hovered(numbers.Paint());
+  REQUIRE(first.size() == 1);
+  // The row and its button are destroyed, and another one is there.
+  numbers.Scroll(1000);
+  const std::vector<RoundedRect> hovered = Hovered(numbers.Paint());
+  CHECK_FALSE(numbers.rows.contains(0));
+  REQUIRE(hovered.size() == 1);
+  CHECK(hovered[0].rect.y <= 10);
+  CHECK(hovered[0].rect.y + hovered[0].rect.height > 10);
+  numbers.items.set({});
+  CHECK(Hovered(numbers.Paint()).empty());
+}
+
+TEST_CASE("a drag of the scrollbar highlights no row") {
+  Numbers numbers(Range(100));
+  numbers.Paint();
+  Press(*numbers.window, 196, 8);
+  MoveTo(*numbers.window, 10, 50);
+  CHECK(Hovered(numbers.Paint()).empty());
+  Release(*numbers.window, 10, 50);
+  CHECK(Hovered(numbers.Paint()).size() == 1);
+}
+
+TEST_CASE("a dialog over a ListView takes the highlight away until it closes") {
+  const Signal<bool> open{false};
+  TestWindow window(
+    Column({},
+           Grow(ListView(Ints{0, 1}, std::identity(),
+                         [](const Signal<int>&) {
+                           return Element(std::make_unique<Probe>(Size{.width = 10, .height = 30}));
+                         },
+                         {.selected = Selection{std::nullopt}})),
+           Dialog({.open = open}, [] { return Text("message"); })));
+  window.Paint();
+  MoveTo(window, 10, 10);
+  CHECK(Hovered(window.Paint()).size() == 1);
+  open.set(true);
+  CHECK(Hovered(window.Paint()).empty());
+  open.set(false);
+  CHECK(Hovered(window.Paint()).size() == 1);
+}
+
+TEST_CASE("the list of a popup has no highlight beside its selected row") {
+  TestWindow window(
+    Select({.items = std::vector<std::string>{"a", "b", "c"}, .selected = Signal<int>{0}}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  REQUIRE(window.host.popups.size() == 1);
+  TestWindow popup(std::move(window.host.popups.back().content));
+  popup.root.set_popup();
+  popup.root.OnFocusChange(true);
+  popup.Paint();
+  MoveTo(popup, 20, 15);
+  popup.Paint();
+  Down(popup, Key::kDown);
+  const Frame frame = popup.Paint();
+  CHECK(Filled(frame, kLightTheme.selected_row).size() == 1);
+  CHECK(Hovered(frame).empty());
 }
 
 TEST_CASE("rows that cannot be selected are not highlighted") {

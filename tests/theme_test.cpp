@@ -9,6 +9,7 @@
 #include <doctest/doctest.h>
 
 #include "mimikit/widgets.hpp"
+#include "ui/style.hpp"
 #include "ui_test.hpp"
 
 namespace mimikit {
@@ -44,6 +45,10 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CHECK(Contrast(theme.text, under) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
       CHECK(Contrast(theme.accent, under) >= 3);
+      // The row of a list under the pointer.
+      const Color row = Mix(under, theme.text, style::kHoveredRowPart);
+      CHECK(Contrast(theme.text, row) >= 4.5F);
+      CHECK(Contrast(theme.secondary_text, row) >= 4.5F);
     }
     // Marks need less than text.
     for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {

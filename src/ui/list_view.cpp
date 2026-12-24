@@ -36,10 +36,6 @@ namespace {
 constexpr float kRebaseDistance = 20000;
 constexpr float kRebaseStep = 120;
 
-// How much of the text color lies on the row under the pointer. Not Theme::hovered_row, which is
-// opaque and does not show on every background that a list may have, such as that of a sidebar.
-constexpr float kHoveredPart = 0.07F;
-
 // Its children are the rows in view and one more on each side, for Tab to go to, in the order of
 // the items. A row out of view that has the focus stays too, as the first or last child.
 //
@@ -224,7 +220,8 @@ class ListWidget : public Widget {
       if (IsSelected(indices_[child])) {
         PaintSelected(painter, children()[child]->bounds());
       } else if (indices_[child] == hovered_row_) {
-        PaintFill(painter, children()[child]->bounds(), Faded(painter.theme().text, kHoveredPart));
+        PaintFill(painter, children()[child]->bounds(),
+                  Faded(painter.theme().text, style::kHoveredRowPart));
       }
     }
     Widget::Paint(painter);
@@ -881,7 +878,7 @@ class ListWidget : public Widget {
     return row != children().end() ? std::optional<size_t>(row - children().begin()) : std::nullopt;
   }
 
-  // Returns the index of the row at `point` if a click there chooses it.
+  // Returns the index of the row at `point` if the user can choose it.
   std::optional<size_t> RowToChoose(Point point) const {
     if ((!popup_ && !rows_->selectable()) || bar_.held() || bar_.Contains(point) ||
         !Contains(bounds(), point)) {
@@ -1165,7 +1162,7 @@ class ListWidget : public Widget {
   // the selected items that are in the list, ascending.
   std::optional<size_t> range_start_;
   std::vector<size_t> selection_;
-  // Under the pointer, if a click there chooses it. Found again before each Paint, so it need not
+  // Under the pointer, if the user can choose it. Found again before each Paint, so it need not
   // follow the items.
   std::optional<size_t> hovered_row_;
   std::optional<double> jump_;  // The next layout puts this row at the top, see MoveAnchorTo.

@@ -207,7 +207,7 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 - `on_activate` is called for a double click or Enter.
 - With `text`, typing goes to the row that starts with it: "da n" finds "Đà Nẵng".
 - `selectable` leaves out rows such as headings.
-- `row_style` changes how the selected row looks, such as `kSidebar` for a list of pages.
+- `row_style` changes how the selected row and the one under the pointer look, such as `kSidebar` for a list of pages.
 
 ### Selecting several rows
 

@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- A window stayed large after being maximized or fullscreen, if the compositor left the size to it
 - The fill of a selected row showed between the actions of a `Swipeable` in it
 
 ### Improved

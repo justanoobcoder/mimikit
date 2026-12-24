@@ -149,12 +149,16 @@ TEST_CASE("text is readable on what an accent of the app colors") {
 
 TEST_CASE("a selected row and a field on it show with an accent and a background of the app") {
   const std::pair<Theme, float> cases[] = {
-    {kLightTheme, 0.96F}, {kLightTheme, 0.9F}, {kLightTheme, 0.85F},
-    {kDarkTheme, 0.12F},  {kDarkTheme, 0.22F}, {kDarkTheme, 0.25F},
+    {kLightTheme, 0.96F}, {kLightTheme, 0.9F}, {kLightTheme, 0.85F}, {kDarkTheme, 0.12F},
+    {kDarkTheme, 0.19F},  {kDarkTheme, 0.22F}, {kDarkTheme, 0.25F},
   };
   for (const auto& [base, grey] : cases) {
     CAPTURE(grey);
     const Theme around = WithBackground(base, {.red = grey, .green = grey, .blue = grey});
+    // The border of an invalid field under the pointer, on a selected row without an accent.
+    Color hovered = around.bare_field_hovered;
+    const float part = std::exchange(hovered.alpha, 1.0F);
+    CHECK(Contrast(around.error, Mix(around.selected_row, hovered, part)) >= 3);
     for (const Color accent : {base.accent, kRed}) {
       CAPTURE(accent.red);
       const Theme theme = WithAccent(around, accent);

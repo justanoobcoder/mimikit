@@ -85,13 +85,15 @@ Color UnderBareField(const Theme& theme, Color under) {
   return Covered(under, theme.bare_field_hovered, theme.bare_field_hovered.alpha);
 }
 
-// Returns the color of the placeholder of such a field, which is readable wherever it may be.
-Color BarePlaceholderFor(const Theme& theme) {
-  return Shown(theme.secondary_text, theme.text,
-               {UnderBareField(theme, theme.background), UnderBareField(theme, theme.sidebar),
-                UnderBareField(theme, theme.card), UnderBareField(theme, theme.surface),
-                UnderBareField(theme, theme.selected_row)},
-               kTextContrast);
+// Changes the colors on such a field as far as they need it to show wherever the field may be.
+void ShowOnBareField(Theme& theme) {
+  const Color on_row = UnderBareField(theme, theme.selected_row);
+  theme.error = Shown(theme.error, theme.text, {on_row});
+  theme.bare_placeholder =
+    Shown(theme.secondary_text, theme.text,
+          {UnderBareField(theme, theme.background), UnderBareField(theme, theme.sidebar),
+           UnderBareField(theme, theme.card), UnderBareField(theme, theme.surface), on_row},
+          kTextContrast);
 }
 
 }  // namespace
@@ -127,7 +129,7 @@ Theme WithBackground(Theme theme, Color background) {
     Shown(theme.error, theme.text,
           {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
   theme.ring = RingFor(theme, theme.ring);
-  theme.bare_placeholder = BarePlaceholderFor(theme);
+  ShowOnBareField(theme);
   return theme;
 }
 
@@ -149,8 +151,7 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
   theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
   theme.ring = RingFor(theme, accent);
-  theme.error = Shown(theme.error, theme.text, {UnderBareField(theme, theme.selected_row)});
-  theme.bare_placeholder = BarePlaceholderFor(theme);
+  ShowOnBareField(theme);
   return theme;
 }
 

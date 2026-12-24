@@ -43,25 +43,28 @@ std::unique_ptr<PortalSettings> PortalSettings::Open() {
   std::unique_ptr<PortalSettings> portal(new PortalSettings(std::move(bus)));
   // Before the questions, so that the sender of a change is known once one is answered.
   portal->portal_ =
-    portal->bus_->Watch(kPortalName, [settings = portal.get()](bool /*had_owner*/, bool has_owner) {
-      // One that starts late or again has not been asked, or may say something else.
-      if (has_owner) {
-        static_cast<void>(settings->AskAll());
+    portal->bus_->Watch(kPortalName, [settings = portal.get()](bool had_owner, bool has_owner) {
+      // One that starts late or again may say something else. While there was none, a question
+      // that is still open waits for this one.
+      if (has_owner &&
+          (had_owner || (!settings->dark_.asking && !settings->reduced_motion_.asking))) {
+        // It must not start a portal, or one that crashes when asked would be started without end.
+        static_cast<void>(settings->AskAll(false));
       }
     });
   // Subscribed first, so that no change between the answer and the subscription is lost.
   if (!portal->portal_ || !portal->Subscribe(portal->dark_) ||
-      !portal->Subscribe(portal->reduced_motion_) || !portal->AskAll()) {
+      !portal->Subscribe(portal->reduced_motion_) || !portal->AskAll(true)) {
     return nullptr;
   }
   return portal;
 }
 
-bool PortalSettings::AskAll() {
+bool PortalSettings::AskAll(bool may_start) {
   for (Setting* setting : {&dark_, &reduced_motion_}) {
     // So that Read is tried again.
     setting->read.reset();
-    if (!Ask(*setting, "ReadOne", setting->read_one)) {
+    if (!Ask(*setting, "ReadOne", may_start, setting->read_one)) {
       return false;
     }
   }
@@ -79,14 +82,21 @@ bool PortalSettings::Subscribe(Setting& setting) {
   return setting.change != nullptr;
 }
 
-bool PortalSettings::Ask(Setting& setting, const char* method, BusSlot& slot) {
+bool PortalSettings::Ask(Setting& setting, const char* method, bool may_start, BusSlot& slot) {
+  sd_bus_message* made = nullptr;
+  if (sd_bus_message_new_method_call(bus_->get(), &made, kPortalName, kPortalPath, kSettings,
+                                     method) < 0) {
+    return false;
+  }
+  const std::unique_ptr<sd_bus_message, UnrefMessage> call(made);
   sd_bus_slot* asked = nullptr;
-  if (sd_bus_call_method_async(bus_->get(), &asked, kPortalName, kPortalPath, kSettings, method,
-                               &HandleReply, &setting, "ss", "org.freedesktop.appearance",
-                               setting.key) < 0) {
+  if (sd_bus_message_set_auto_start(made, static_cast<int>(may_start)) < 0 ||
+      sd_bus_message_append(made, "ss", "org.freedesktop.appearance", setting.key) < 0 ||
+      sd_bus_call_async(bus_->get(), &asked, made, &HandleReply, &setting, 0) < 0) {
     return false;
   }
   slot.reset(asked);
+  setting.asking = true;
   return true;
 }
 
@@ -105,11 +115,12 @@ int PortalSettings::HandleChange(sd_bus_message* message, void* data, sd_bus_err
 
 int PortalSettings::HandleReply(sd_bus_message* message, void* data, sd_bus_error* /*error*/) {
   auto& setting = *static_cast<Setting*>(data);
+  setting.asking = false;
   if (sd_bus_message_is_method_error(message, nullptr) > 0) {
     // Portals before version 2 of the interface have only Read.
     const bool old =
       sd_bus_message_is_method_error(message, "org.freedesktop.DBus.Error.UnknownMethod") > 0;
-    if (!old || setting.read || !setting.portal->Ask(setting, "Read", setting.read)) {
+    if (!old || setting.read || !setting.portal->Ask(setting, "Read", false, setting.read)) {
       setting.GiveUp();
     }
   } else if (const std::optional<bool> on = ReadOn(message)) {

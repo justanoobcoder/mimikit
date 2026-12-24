@@ -26,14 +26,24 @@ namespace mimikit {
 // kernel kills it if the test dies.
 class PrivateBus {
  public:
-  PrivateBus() {
+  // With a `service`, the daemon starts this program with `arguments` when somebody calls that
+  // name.
+  explicit PrivateBus(const std::string& service = {}, const std::string& arguments = {}) {
     std::string pattern = (std::filesystem::temp_directory_path() / "mimikit-bus-XXXXXX").string();
     REQUIRE(mkdtemp(pattern.data()) != nullptr);
     directory_ = pattern;
     address_ = "unix:path=" + (directory_ / "bus").string();
     const std::string config = "--config-file=" + (directory_ / "bus.conf").string();
+    if (!service.empty()) {
+      const std::string program = std::filesystem::read_symlink("/proc/self/exe").string();
+      std::ofstream(directory_ / (service + ".service"))
+        << "[D-BUS Service]\nName=" << service << "\nExec=/bin/sh -c \"export MIMIKIT_CRASHES='"
+        << (directory_ / "crashes").string() << "'; exec '" << program << "' " << arguments
+        << " >/dev/null 2>&1\"\n";
+    }
     std::ofstream(directory_ / "bus.conf")
       << "<busconfig><type>session</type><listen>" << address_ << "</listen>"
+      << "<servicedir>" << directory_.string() << "</servicedir>"
       << R"(<auth>EXTERNAL</auth><policy context="default"><allow send_destination="*"/>)"
       << R"(<allow eavesdrop="true"/><allow own="*"/></policy></busconfig>)";
 
@@ -69,6 +79,16 @@ class PrivateBus {
   }
 
   const std::string& address() const { return address_; }
+
+  // How often the service has written that it is about to crash.
+  int crashes() const {
+    std::ifstream file(directory_ / "crashes");
+    int lines = 0;
+    for (std::string line; std::getline(file, line);) {
+      ++lines;
+    }
+    return lines;
+  }
 
   void Kill() {
     if (pid_ > 0) {

@@ -1,9 +1,13 @@
 // WatchSettings of the Wayland platform, against a private dbus-daemon and a fake portal.
 
+#include <unistd.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -325,6 +329,41 @@ TEST_CASE("a portal that starts late or again is asked anew") {
   portal.emplace(PortalOptions{.scheme = 1, .read_one = false});
   app.RunUntil([&] { return app.told.size() == 4; });
   CHECK(app.told == std::vector{false, true, false, true});
+}
+
+// Not a test: the portal that the daemon of the next test starts. It exits at the first call.
+TEST_CASE("crashing portal" * doctest::skip()) {
+  sd_bus* bus = nullptr;
+  // The bus that started it, which the daemon names. The tests overwrite $DBUS_SESSION_BUS_ADDRESS.
+  const char* address = std::getenv("DBUS_STARTER_ADDRESS");
+  REQUIRE(address != nullptr);
+  REQUIRE(sd_bus_new(&bus) >= 0);
+  REQUIRE(sd_bus_set_address(bus, address) >= 0);
+  REQUIRE(sd_bus_set_bus_client(bus, 1) >= 0);
+  REQUIRE(sd_bus_start(bus) >= 0);
+  const auto exit = [](sd_bus_message* /*call*/, void* /*data*/, sd_bus_error* /*error*/) -> int {
+    // For PrivateBus::crashes. The file is closed by the semicolon.
+    std::ofstream(std::getenv("MIMIKIT_CRASHES"), std::ios::app) << "crash\n";
+    _exit(1);
+  };
+  REQUIRE(sd_bus_add_object(bus, nullptr, kPath, exit, nullptr) >= 0);
+  REQUIRE(sd_bus_request_name(bus, "org.freedesktop.portal.Desktop", 0) >= 0);
+  // Ends with the bus, should nobody call.
+  for (int processed = 0; processed >= 0; processed = sd_bus_process(bus, nullptr)) {
+    if (processed == 0) {
+      sd_bus_wait(bus, UINT64_MAX);
+    }
+  }
+}
+
+TEST_CASE("a portal that crashes when asked is not started again") {
+  const PrivateBus bus("org.freedesktop.portal.Desktop", "'--test-case=crashing portal' --no-skip");
+  App app;
+  app.Watch();
+  app.RunUntil([&] { return bus.crashes() > 0 && !app.told.empty(); });
+  app.RunFor(milliseconds(300));
+  CHECK(bus.crashes() == 1);
+  CHECK(app.told == std::vector{false});
 }
 
 TEST_CASE("without WatchSettings no configure is held") {

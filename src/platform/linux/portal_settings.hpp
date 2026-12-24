@@ -47,6 +47,7 @@ class PortalSettings {
     PortalSettings* portal = nullptr;
     const char* key = nullptr;
     std::optional<bool> on{};
+    bool asking = false;  // A question has no answer yet.
     BusSlot change{};
     BusSlot read_one{};
     BusSlot read{};
@@ -56,10 +57,11 @@ class PortalSettings {
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
 
   bool Subscribe(Setting& setting);
-  // Asks for the current values, in the place of questions that are still open.
-  bool AskAll();
+  // Asks for the current values, in the place of questions that are still open. `may_start` lets
+  // the bus start a portal for them.
+  bool AskAll(bool may_start);
   // Calls `method` of the portal's settings, which is ReadOne, or Read on old portals.
-  bool Ask(Setting& setting, const char* method, BusSlot& slot);
+  bool Ask(Setting& setting, const char* method, bool may_start, BusSlot& slot);
 
   std::unique_ptr<SessionBus> bus_;  // Never null.
   std::unique_ptr<NameWatch> portal_;

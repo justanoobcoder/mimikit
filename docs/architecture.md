@@ -372,7 +372,8 @@ owner of each service, and a signal is only taken from it.
 - **Light or dark**: the first frame waits at most 100 ms for the answer, so that a window does not start light and then
   turn dark.
 - **Less motion**: the `reduced-motion` setting, from the same connection. Nothing waits for it.
-- Both settings are asked for again when a portal starts late or restarts.
+- Both settings are asked for again when a portal starts late or restarts. Only the first questions may start one: a
+  portal that crashes when asked would else be started without end.
 - **File dialogs and links**: a `PortalRequest`, each with a connection of its own to the bus. Closing that makes the
   portal close the dialog.
   One for a directory first asks for the version of the portal, as an old one would let the user choose a file.

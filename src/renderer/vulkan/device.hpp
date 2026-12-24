@@ -13,7 +13,6 @@
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/instance.hpp"
 #include "renderer/warnings.hpp"
-#include "scene/frame.hpp"
 
 namespace mimikit {
 

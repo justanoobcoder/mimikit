@@ -2,7 +2,6 @@
 
 #include <array>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -147,9 +146,9 @@ std::expected<void, Error> Device::PickPhysicalDevice(const VulkanRendererOption
     }
   }
   if (physical_device_ == VK_NULL_HANDLE) {
-    return std::unexpected(Error{options.allow_software
-                                   ? "no device supports Vulkan 1.3 with graphics and swapchains"
-                                   : "no GPU supports Vulkan 1.3 with graphics and swapchains"});
+    return std::unexpected(Error{
+      options.allow_software ? "no device supports Vulkan 1.3 and can present to the compositor"
+                             : "no GPU supports Vulkan 1.3 and can present to the compositor"});
   }
   return {};
 }

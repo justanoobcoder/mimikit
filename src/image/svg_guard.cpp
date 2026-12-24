@@ -264,6 +264,14 @@ class Document {
     if (!open_.empty() || ignoring_ > 0 || nodes_.empty()) {
       return "SVG is not complete";
     }
+    // lunasvg takes an element with such an id wherever nothing is named, so a mask, clip path,
+    // marker or gradient would apply to every element.
+    const auto [first, last] = ids_.equal_range(std::string());
+    if (std::ranges::any_of(std::ranges::subrange(first, last), [this](const auto& id) {
+          return IsDrawnOnce(nodes_[id.second].tag);
+        })) {
+      return "SVG has a mask, clip path, marker or gradient with an empty id";
+    }
     if (const char* problem = ApplyStyles()) {
       return problem;
     }

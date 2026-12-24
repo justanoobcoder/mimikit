@@ -885,6 +885,18 @@ TEST_CASE("the copies of a <use> within a copy are counted as lunasvg makes them
   CHECK(Refused(Svg(marker + UseChain(9, kLine))));
 }
 
+TEST_CASE("an empty id of what applies to every element is an error") {
+  // lunasvg takes an element with such an id wherever nothing is named.
+  for (const char* tag : {"mask", "clipPath", "marker", "linearGradient", "radialGradient"}) {
+    for (const char* id : {"", "&#0;", "&bad;x"}) {
+      CAPTURE(std::string_view(tag));
+      CAPTURE(std::string_view(id));
+      CHECK(Refused(Svg(std::format(R"(<{0} id="{1}"/><rect width="4" height="2"/>)", tag, id))));
+    }
+  }
+  CHECK(Drawn(Svg(R"(<g id=""><rect width="4" height="2"/></g>)")));
+}
+
 TEST_CASE("the style sheet of an SVG is read rule by rule as lunasvg reads it") {
   const std::string groups = Groups(30, R"(class="a")");
   for (const char* css : {".a{fill:red!importantopacity:.9}", ".a{fill:red !important opacity:.9}",

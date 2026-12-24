@@ -156,7 +156,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **Some valid SVGs may be refused by the safety check.** It takes a style rule for every element that the last part of
   its selector may match, so it can count more layers and references than are drawn. A `*` rule with `clip-path` or
   `mask` makes every element a layer where the clip path or mask needs one, so only a few groups may nest then. A style
-  sheet with `:first-of-type` or `:last-of-type` is refused too, as lunasvg never gets through them.
+  sheet with `:first-of-type` or `:last-of-type` is refused too, as lunasvg never gets through them. So is a mask, clip path,
+  marker or gradient with an empty `id`, which lunasvg would apply to every element.
 - **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
   is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
   does not count.

@@ -196,12 +196,14 @@ std::optional<std::string> ReplaceSvgArcs(std::string_view path, size_t max_byte
   Point start;
   Point current;
   bool after_arc = false;
+  bool after_curve = false;  // After an S that became a C.
   char command = 0;
   SkipSpaces(path);
   while (!path.empty()) {
     const std::string_view rest = path;
     const char first = path.front();
-    if ((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')) {
+    const bool has_letter = (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z');
+    if (has_letter) {
       command = first;
       path.remove_prefix(1);
       SkipSpaces(path);
@@ -239,10 +241,15 @@ std::optional<std::string> ReplaceSvgArcs(std::string_view path, size_t max_byte
     } else if (kind == 'S' && after_arc) {
       // An S reflects the last curve, but not an arc, so it must not follow what replaced one.
       Append(out, 'C', {current, {.x = origin.x + numbers[0], .y = origin.y + numbers[1]}, end});
+      after_curve = true;
     } else {
+      // Without a letter of its own, it would be read as another curve like the one before.
+      if (after_curve && !has_letter) {
+        out += command;
+      }
+      after_curve = false;
       out += rest.substr(0, rest.size() - path.size());
     }
-    // What follows a replaced S reflects that, as it should.
     after_arc = kind == 'A';
     if (out.size() > max_bytes) {
       break;

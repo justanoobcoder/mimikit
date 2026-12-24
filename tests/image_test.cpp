@@ -648,6 +648,8 @@ TEST_CASE("the arcs of an SVG keep their shape") {
     {64, "M32 0A32 16 90 0 1 32 64A32 16 90 0 1 32 0", 39.3},
     // An S after an arc does not reflect it: here it goes straight back.
     {64, "M0 32A32 32 0 0 1 64 32S0 32 0 32", 39.3},
+    // Nor does it change what the numbers after it mean, which are another S.
+    {64, "M0 32A32 32 0 0 1 64 32S64 64 32 64 0 32 0 32", 39.3 + 40},
   };
   for (const auto& [size, d, percent] : cases) {
     CAPTURE(std::string_view(d));

@@ -165,7 +165,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   whole box of the element. The fix belongs in lunasvg and plutovg.
 - **Some ordinary SVGs keep a worker busy for ever**: those with an arc that ends where it starts, such as an icon of
   Breeze. The app then does not end either, as it waits for running jobs. The fault is in lunasvg and plutovg.
-- **A crafted SVG can keep a worker busy** for long, for example with huge dashed strokes.
+- **A crafted SVG with huge dashed strokes can take all memory and crash the app**, or keep a worker busy for long, as
+  lunasvg and plutovg do not limit how many dashes they cut a path into. The fault is in them.
 
 ## Graphics
 

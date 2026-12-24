@@ -4,8 +4,8 @@
 
 # mimikit
 
-A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan on its own thread, and aims for correct
-text input (surrounding text for input methods such as fcitx5) and light builds.
+A C++23 GUI library for native desktop apps, Wayland first. It draws with Vulkan or OpenGL on its own thread, and aims
+for correct text input (surrounding text for input methods such as fcitx5) and light builds.
 
 The basics for utility apps are there: text fields, buttons, lists, images, dialogs, menus, light and dark, and
 background work. See [what is missing](docs/known-issues.md#missing-features). The API is not stable yet.

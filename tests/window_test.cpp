@@ -25,12 +25,13 @@ enum class Failure : std::uint8_t { kNone, kRenderer, kTarget };
 
 struct Fixture {
   explicit Fixture(Failure failure = Failure::kNone)
-      : render_thread([this, failure] -> std::expected<std::unique_ptr<Renderer>, Error> {
-          if (failure == Failure::kRenderer) {
-            return std::unexpected(Error{"no GPU"});
-          }
-          return std::make_unique<FakeRenderer>(&log, failure != Failure::kTarget);
-        }) {
+      : render_thread(
+          [this, failure](std::vector<Error>&) -> std::expected<std::unique_ptr<Renderer>, Error> {
+            if (failure == Failure::kRenderer) {
+              return std::unexpected(Error{"no GPU"});
+            }
+            return std::make_unique<FakeRenderer>(&log, failure != Failure::kTarget);
+          }) {
     auto created = Window::Create(platform, render_thread, {},
                                   {.paint =
                                      [this](Size, Frame&) {

@@ -135,6 +135,7 @@ class FakePlatform final : public Platform {
     }
     return {};
   }
+  void* native_display() const override { return nullptr; }
   void Quit() override {
     quit_ = true;
     ++quits;

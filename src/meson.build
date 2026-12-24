@@ -2,6 +2,7 @@ mimikit_sources = files(
   'app/app.cpp',
   'app/app_core.cpp',
   'app/render_thread.cpp',
+  'app/renderer_choice.cpp',
   'app/window.cpp',
   'app/worker_pool.cpp',
   'core/font_face.cpp',

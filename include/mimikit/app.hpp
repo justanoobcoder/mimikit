@@ -88,6 +88,14 @@ enum class ColorScheme : uint8_t {
   kDark,
 };
 
+// What draws the windows. The user has the last word: the environment variable MIMIKIT_RENDERER,
+// set to "vulkan" or "opengl", overrides the choice of the app.
+enum class RendererKind : uint8_t {
+  kAuto,    // Vulkan, or OpenGL where only that runs on the GPU, as on older machines.
+  kVulkan,  // Vulkan 1.3.
+  kOpenGl,  // OpenGL ES 3.0.
+};
+
 // The labels of the menu of a TextField, for an app in another language.
 struct TextMenuLabels {
   std::string undo{"Undo"};
@@ -124,6 +132,8 @@ struct AppOptions {
   Prop<std::optional<Color>> background{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
+  // One that does not start is replaced by the other one, which on_warning is told.
+  RendererKind renderer{RendererKind::kAuto};
 };
 
 struct WindowOptions {

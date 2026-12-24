@@ -17,8 +17,9 @@ struct Demo {
 };
 
 // Shows a window until it is closed, then prints the number of frames, the peak memory and the CPU
-// time. Returns the exit code. Options: --animate, --validate (Vulkan validation layers, with
-// synchronization checks), --seconds=N.
+// time. Returns the exit code. Options: --animate, --opengl (instead of Vulkan), --validate
+// (Vulkan validation layers, with synchronization checks, or the debug output of OpenGL),
+// --seconds=N.
 int Run(int argc, char** argv, const Demo& demo);
 
 }  // namespace demo

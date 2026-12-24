@@ -20,16 +20,19 @@ After a change to the dependencies in the flake, delete `build` and set it up ag
 |---|---|
 | `unit` | Everything that needs no window system or GPU, on a fake platform and renderer |
 | `wayland` | The Wayland backend against a small server in the test, and the portal and accessibility against fake ones on buses of their own |
-| `vulkan_renderer` | Pixels and golden images, on lavapipe with validation; any validation message fails |
+| `vulkan_renderer`, `opengl_renderer` | The same pixels and golden images on each renderer, on Mesa's CPU drivers with validation; any validation message fails |
+| `renderer_internals` | What only one of the renderers has |
 | `includes` | Which headers each module may include |
 
 The tests never touch the running compositor or the session bus. The dev shell gives them fixed fonts
-(`MIMIKIT_TEST_FONTS`) and lavapipe (`MIMIKIT_TEST_ICD`), so the pixels are the same everywhere.
+(`MIMIKIT_TEST_FONTS`), lavapipe (`MIMIKIT_TEST_ICD`) and llvmpipe (`MIMIKIT_TEST_EGL_VENDOR`), so the pixels are the
+same everywhere.
 
 ### Golden images
 
 `tests/golden_test.cpp` compares pictures with those in `tests/golden`. A failing test writes the picture it got to the
-temporary directory and prints the path. Look at the new pictures, then update them:
+temporary directory and prints the path. Look at the new pictures, then update them with Vulkan. OpenGL must match the
+same ones:
 
 ```sh
 nix develop -c env MIMIKIT_UPDATE_GOLDEN=1 meson test -C build vulkan_renderer
@@ -37,7 +40,7 @@ nix develop -c env MIMIKIT_UPDATE_GOLDEN=1 meson test -C build vulkan_renderer
 
 ### Sanitizers
 
-Run both after a change to threads, lifetimes or the Wayland or Vulkan backend:
+Run both after a change to threads, lifetimes or the Wayland, Vulkan or OpenGL backend:
 
 ```sh
 nix develop -c meson setup build-asan -Dwerror=true -Db_sanitize=address,undefined -Db_lundef=false
@@ -76,10 +79,12 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 `boxes` and `text` print the number of frames, the peak memory and the CPU time when they end. Their options:
 
 - `--animate` draws all the time. Without it, the window must go idle after a few frames.
-- `--validate` turns on the Vulkan validation layer, which must print nothing.
+- `--opengl` draws with OpenGL instead of Vulkan.
+- `--validate` turns on the Vulkan validation layer, or the debug output of OpenGL, which must print nothing.
 - `--seconds=N` quits after N seconds.
 
-The other demos, and any app, can be validated through the Vulkan loader:
+`MIMIKIT_RENDERER=opengl` does the same as `--opengl` for the other demos, and any app. They can be validated through
+the Vulkan loader:
 
 ```sh
 VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
@@ -124,7 +129,7 @@ every request with its time. An idle window must use no CPU.
 
 | Demo | Check |
 |---|---|
-| `boxes --validate` | Resize it, hide it on another workspace, change the scale |
+| `boxes --validate`, also with `--opengl` | Resize it, hide it on another workspace, change the scale |
 | `settings` | Open a `Select` by key and by click, also at the bottom of the window. Close it with Escape, a click beside it and a click into another app. Hold an arrow key in the long list |
 | `preferences` | Table columns line up. A row keeps its text when it is scrolled away while you type in it. Record a shortcut, and give one up with Escape and Tab |
 | `gallery` | Use a directory with large photos, SVGs and a broken file. Scroll fast, resize, open the menu while a tooltip shows |

@@ -23,7 +23,8 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Errors | `std::expected`, no exceptions, no RTTI | The code style asks for it, and failures show in the type |
 | UI style | Declarative, built once, updated by signals | No tree diff, and state and UI cannot drift apart |
 | Layout | Own rows and columns | Only a small subset of flexbox is needed |
-| GPU | Vulkan 1.3; lavapipe without a GPU | Fits a render thread, runs on other platforms, one renderer to maintain |
+| GPU | Vulkan 1.3 | Fits a render thread, runs on other platforms |
+| Without Vulkan | OpenGL ES 3.0 through EGL, chosen when the app starts | Old GPUs have no Vulkan 1.3. ES 3.0 has the instancing the renderer needs, and runs on more devices than desktop OpenGL 3.3 |
 | Text | HarfBuzz, FreeType, FriBidi, libunibreak | Portable, unlike Pango, and nothing heavy to compile |
 | Fonts, keys | fontconfig and libxkbcommon, inside the Linux backends | Each platform has its own |
 | Images | libpng, libturbojpeg, libwebp, lunasvg; own GIF decoder | Small libraries. librsvg would bring GLib, Cairo and Pango |
@@ -45,17 +46,17 @@ text, image   shaping, editing, decoding
 scene         the list of things to draw
    |                         |
 platform (interface)     renderer (interface)
-   wayland, linux            vulkan
+   wayland, linux            vulkan, opengl
 ```
 
 `tests/check_includes.py` checks these rules:
 
 - Public headers include only the standard library and each other.
-- Wayland, Vulkan, fontconfig and sd-bus headers stay in their backend.
+- Wayland, Vulkan, OpenGL, fontconfig and sd-bus headers stay in their backend.
 - The headers of the text libraries stay in `src/text`, those of the image libraries in `src/image`.
 - `core`, `ui`, `text`, `reactive`, `scene` and `image` do not know the platform or the renderer.
 
-The renderer takes a whole list of things to draw, not buffers and pipelines, so a second backend only has to draw a few
+The renderer takes a whole list of things to draw, not buffers and pipelines, so a backend only has to draw a few
 shapes.
 
 ## API choices

@@ -11,6 +11,7 @@
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "mimikit/error.hpp"
 #include "renderer/renderer.hpp"
@@ -23,8 +24,9 @@ namespace mimikit {
 class RenderThread {
  public:
   using TargetId = uint32_t;
-  using RendererFactory =
-    std::move_only_function<std::expected<std::unique_ptr<Renderer>, Error>()>;
+  // Adds to `warnings` what the user should know although there is a renderer.
+  using RendererFactory = std::move_only_function<std::expected<std::unique_ptr<Renderer>, Error>(
+    std::vector<Error>& warnings)>;
   using ErrorCallback = std::move_only_function<void(const Error&)>;
 
   // Starts the thread, which first calls `create_renderer`: connecting to the GPU driver is slow,
@@ -37,8 +39,8 @@ class RenderThread {
   // Finishes the queued work, then destroys the renderer. All targets must have been removed.
   ~RenderThread();
 
-  // Calls `on_warning` on the render thread with each warning of the renderer, after the frame that
-  // caused it.
+  // Calls `on_warning` on the render thread with each warning: first those from creating the
+  // renderer, then those of the renderer, after the frame that caused them.
   void WatchWarnings(ErrorCallback on_warning);
 
   // Creates a drawing surface. `on_error` runs on the render thread, once per failure to create the
@@ -68,7 +70,8 @@ class RenderThread {
   // Used only by the render thread.
   std::expected<std::unique_ptr<Renderer>, Error> renderer_;
   std::unordered_map<TargetId, Target> targets_;
-  ErrorCallback on_warning_;  // Null until `WatchWarnings`.
+  std::vector<Error> creation_warnings_;  // Until `WatchWarnings`.
+  ErrorCallback on_warning_;              // Null until `WatchWarnings`.
 
   std::mutex mutex_;
   std::condition_variable wake_;

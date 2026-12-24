@@ -13,10 +13,12 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "app/render_thread.hpp"
 #include "app/window.hpp"
 #include "platform/wayland/wayland_platform.hpp"
+#include "renderer/opengl/opengl_renderer.hpp"
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 namespace demo {
@@ -27,6 +29,7 @@ using Clock = std::chrono::steady_clock;
 struct Options {
   bool animate = false;
   bool validate = false;
+  bool opengl = false;
   int seconds = 0;  // 0 runs until the window is closed.
 };
 
@@ -39,6 +42,8 @@ Options ParseOptions(int argc, char** argv) {
       options.animate = true;
     } else if (arg == "--validate") {
       options.validate = true;
+    } else if (arg == "--opengl") {
+      options.opengl = true;
     } else if (arg.starts_with(kSeconds)) {
       std::from_chars(arg.data() + kSeconds.size(), arg.data() + arg.size(), options.seconds);
     }
@@ -63,12 +68,17 @@ int Run(int argc, char** argv, const Demo& demo) {
     std::cerr << platform.error().message << '\n';
     return EXIT_FAILURE;
   }
-  mimikit::RenderThread render_thread([validate = options.validate] {
-    return mimikit::CreateVulkanRenderer(
-      {.validation = validate, .on_validation_message = [](std::string_view message) {
-         std::cerr << "validation: " << message << '\n';
-       }});
-  });
+  mimikit::RenderThread render_thread(
+    [&options, display = (*platform)->native_display()](std::vector<mimikit::Error>& /*warnings*/) {
+      const auto print = [](std::string_view message) {
+        std::cerr << "validation: " << message << '\n';
+      };
+      return options.opengl ? mimikit::CreateOpenGlRenderer({.display = display,
+                                                             .validation = options.validate,
+                                                             .on_validation_message = print})
+                            : mimikit::CreateVulkanRenderer(
+                                {.validation = options.validate, .on_validation_message = print});
+    });
 
   int frames = 0;
   int exit_code = EXIT_SUCCESS;

@@ -34,7 +34,7 @@ namespace {
 constexpr WindowMetrics kMetrics = {.size = {.width = 100, .height = 80},
                                     .pixel_size = {.width = 100, .height = 80}};
 
-enum class Broken : uint8_t { kNothing, kRenderer, kFonts };
+enum class Broken : uint8_t { kNothing, kRenderer, kFonts, kPreferredRenderer };
 
 struct Fixture {
   explicit Fixture(Broken broken = Broken::kNothing,
@@ -43,9 +43,12 @@ struct Fixture {
                    Prop<std::optional<Color>> background = {}) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
-      [this, broken] -> std::expected<std::unique_ptr<Renderer>, Error> {
+      [this, broken](std::vector<Error>& late) -> std::expected<std::unique_ptr<Renderer>, Error> {
         if (broken == Broken::kRenderer) {
           return std::unexpected(Error{"no GPU"});
+        }
+        if (broken == Broken::kPreferredRenderer) {
+          late.push_back({"another renderer"});
         }
         return std::make_unique<FakeRenderer>(&log, true);
       });
@@ -169,6 +172,15 @@ TEST_CASE("a warning of the renderer reaches the app on the UI thread, and is no
   CHECK(f.app->Run() == EXIT_SUCCESS);
   CHECK(f.warnings == std::vector<std::string>{"no glyph", "no picture"});
   CHECK(f.warned_on == std::this_thread::get_id());
+  CHECK(f.errors.empty());
+}
+
+TEST_CASE("a warning from creating the renderer reaches the app, and is no failure") {
+  Fixture f(Broken::kPreferredRenderer);
+  f.Open();
+  f.Show(0);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.warnings == std::vector<std::string>{"another renderer"});
   CHECK(f.errors.empty());
 }
 
@@ -1263,12 +1275,12 @@ TEST_CASE("the menu of a text field pastes into its window, with the labels of t
   auto platform = std::make_unique<FakePlatform>(&log.events);
   FakePlatform* const fake = platform.get();
   const Signal<std::string> value{std::string()};
-  AppCore app(
-    std::move(platform),
-    std::make_unique<RenderThread>([&log] -> std::expected<std::unique_ptr<Renderer>, Error> {
-      return std::make_unique<FakeRenderer>(&log, true);
-    }),
-    std::make_unique<CountingProvider>(), {.text_menu = {.paste = std::string(60, 'm')}});
+  AppCore app(std::move(platform),
+              std::make_unique<RenderThread>(
+                [&log](std::vector<Error>&) -> std::expected<std::unique_ptr<Renderer>, Error> {
+                  return std::make_unique<FakeRenderer>(&log, true);
+                }),
+              std::make_unique<CountingProvider>(), {.text_menu = {.paste = std::string(60, 'm')}});
   app.OpenWindow({}, [value] { return TextField({.value = value}); });
   WindowDelegate& window = fake->delegate(0);
   window.OnConfigure(kMetrics);

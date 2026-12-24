@@ -1,6 +1,7 @@
 #include "mimikit/app.hpp"
 
 #include <cstddef>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -8,9 +9,11 @@
 
 #include "app/app_core.hpp"
 #include "app/render_thread.hpp"
+#include "app/renderer_choice.hpp"
 #include "platform/linux/fontconfig_provider.hpp"
 #include "platform/platform.hpp"
 #include "platform/wayland/wayland_platform.hpp"
+#include "renderer/opengl/opengl_renderer.hpp"
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 namespace mimikit {
@@ -55,7 +58,25 @@ std::expected<App, Error> App::Create(AppOptions options) {
     return std::unexpected(std::move(platform).error());
   }
   // Before the fonts, so that the driver loads while they do.
-  auto render_thread = std::make_unique<RenderThread>([] { return CreateVulkanRenderer({}); });
+  std::vector<Error> warnings;
+  const RendererKind kind =
+    ParseRendererKind(std::getenv("MIMIKIT_RENDERER"), options.renderer, warnings);
+  auto render_thread = std::make_unique<RenderThread>(
+    [kind, display = (*platform)->native_display(),
+     earlier = std::move(warnings)](std::vector<Error>& late) mutable {
+      late = std::move(earlier);
+      return ChooseRenderer(
+        kind,
+        {.vulkan =
+           [](bool allow_software) {
+             return CreateVulkanRenderer({.allow_software = allow_software});
+           },
+         .opengl =
+           [display](bool allow_software) {
+             return CreateOpenGlRenderer({.display = display, .allow_software = allow_software});
+           }},
+        late);
+    });
   auto fonts = FontconfigProvider::Create();
   if (!fonts) {
     return std::unexpected(std::move(fonts).error());

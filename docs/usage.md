@@ -496,6 +496,21 @@ mimikit uses no exceptions. `App::Create` returns `std::expected`. Later errors 
 `Run` return `EXIT_FAILURE`. Small ones, such as a glyph that cannot be drawn, go to `on_warning`. Both print to stderr
 by default.
 
+## Renderer
+
+mimikit draws with Vulkan, or with OpenGL where Vulkan does not run on the GPU, as on older machines. The app or its
+user can choose one:
+
+```cpp
+auto app = ui::App::Create({.id = "dev.example.hello", .renderer = ui::RendererKind::kOpenGl});
+```
+
+```sh
+MIMIKIT_RENDERER=vulkan ./app      # or opengl; it overrides the choice of the app
+```
+
+If the chosen one does not start, the other one is used and `on_warning` is told.
+
 ## Faster builds
 
 Precompile a header that includes `<mimikit/mimikit.hpp>`, such as with Meson's `cpp_pch`, and split a large app into

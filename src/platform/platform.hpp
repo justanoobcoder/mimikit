@@ -185,6 +185,10 @@ class Platform {
   virtual void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                               FileDialogDone done) = 0;
 
+  // What `NativeSurface::display` is for the windows. Usable from any thread, as long as the
+  // platform lives.
+  virtual void* native_display() const = 0;
+
   // Handles events until `Quit`. Fails if the connection to the window system is lost.
   virtual std::expected<void, Error> Run() = 0;
 

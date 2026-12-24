@@ -19,8 +19,12 @@ RenderThread::~RenderThread() {
 }
 
 void RenderThread::WatchWarnings(ErrorCallback on_warning) {
-  Enqueue(
-    [this, on_warning = std::move(on_warning)] mutable { on_warning_ = std::move(on_warning); });
+  Enqueue([this, on_warning = std::move(on_warning)] mutable {
+    on_warning_ = std::move(on_warning);
+    for (const Error& warning : std::exchange(creation_warnings_, {})) {
+      on_warning_(warning);
+    }
+  });
 }
 
 RenderThread::TargetId RenderThread::AddTarget(const NativeSurface& surface,
@@ -92,7 +96,7 @@ void RenderThread::Enqueue(Job job) {
 }
 
 void RenderThread::RunJobs(RendererFactory create_renderer) {
-  renderer_ = create_renderer();
+  renderer_ = create_renderer(creation_warnings_);
   std::unique_lock lock(mutex_);
   while (true) {
     wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });

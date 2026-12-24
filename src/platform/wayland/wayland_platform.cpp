@@ -44,7 +44,7 @@
 namespace mimikit {
 namespace {
 
-// The newest wl_compositor whose behaviour mimikit and the Vulkan driver rely on.
+// The newest wl_compositor whose behaviour mimikit and the drivers of the GPU rely on.
 constexpr uint32_t kCompositorVersion = 4;
 // The first that can move a popup.
 constexpr uint32_t kWmBaseVersion = 3;
@@ -99,6 +99,7 @@ class WaylandPlatform final : public Platform {
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                       FileDialogDone done) override;
   std::expected<void, Error> Run() override;
+  void* native_display() const override { return display_.get(); }
   void Quit() override { quit_ = true; }
   void Post(std::move_only_function<void()> task) override { tasks_->Push(std::move(task)); }
   void PostAt(WaylandSeat::Clock::time_point when, std::move_only_function<void()> task) override {
@@ -383,7 +384,7 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
   // Before this thread may read, as the render thread would wait for that.
   accessibility_.Flush();
 
-  // The Vulkan driver reads the same connection on the render thread, so reading takes the
+  // The driver of the GPU reads the same connection on the render thread, so reading takes the
   // prepare/read protocol, which only starts once this thread's queue is empty.
   while (wl_display_prepare_read(display) != 0) {
     if (wl_display_dispatch_pending(display) < 0) {

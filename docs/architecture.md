@@ -8,7 +8,7 @@ to what they describe. Why things are built this way is in [design.md](design.md
 ```
         UI thread (main)                             Render thread
  ┌─────────────────────────────┐              ┌───────────────────────┐
- │ events -> widgets, signals  │    Frame     │ Frame -> Vulkan       │
+ │ events -> widgets, signals  │    Frame     │ Frame -> GPU          │
  │ layout, text shaping        │ ───────────> │ glyph atlas, textures │
  │ paint into a Frame          │ <─────────── │ present               │
  └─────────────────────────────┘ Post: errors └───────────────────────┘
@@ -35,7 +35,7 @@ An event changes signals. The widgets that follow them ask for a layout or a rep
 | `src/image` | Decoding images and animations |
 | `src/ui` | `Widget`, `Root`, layout, painting and all widgets |
 | `src/platform` | The window system as an interface, with the backends `wayland` and `linux` (fonts, desktop portal, accessibility) |
-| `src/renderer` | The graphics API as an interface, with the backend `vulkan` |
+| `src/renderer` | The graphics API as an interface, with the backends `vulkan` and `opengl` |
 | `src/app` | Connects all of it: `App`, `Window`, `RenderThread`, `WorkerPool` |
 
 Which module may include what is in [design.md](design.md#layers), and `tests/check_includes.py` checks it.
@@ -45,7 +45,7 @@ Which module may include what is in [design.md](design.md#layers), and `tests/ch
 | Thread | Owns |
 |---|---|
 | UI, the main thread | The event loop, windows, widgets, signals, the `Shaper` |
-| Render, one per process | The Vulkan device, swapchains, the glyph atlas, textures |
+| Render, one per process | The renderer: the Vulkan device or the OpenGL context, swapchains, the glyph atlas, textures |
 | Workers, started when needed | A job while it runs |
 
 - `Platform::Post` is the only way back to the UI thread, and any thread may call it.
@@ -63,15 +63,15 @@ Which module may include what is in [design.md](design.md#layers), and `tests/ch
 One frame per window is in flight, and any number of changes in between become one frame. Without changes nothing is
 drawn. A frame always redraws the whole window.
 
-**Surface state travels with its frame.** `vkQueuePresentKHR` commits the `wl_surface`, so `ack_configure` and the
-viewport size are captured with the frame and sent right before its present. The UI thread commits a surface only once,
-when it creates the window.
+**Surface state travels with its frame.** `vkQueuePresentKHR` and `eglSwapBuffers` commit the `wl_surface`, so
+`ack_configure` and the viewport size are captured with the frame and sent right before its present. The UI thread
+commits a surface only once, when it creates the window.
 
-**Presenting does not block.** The present mode is `MAILBOX`, or `FIFO` where there is no other. The frame callbacks set
-the pace, so a hidden window draws nothing.
+**Presenting does not block.** The present mode is `MAILBOX`, or `FIFO` where there is no other, and the swap interval
+of OpenGL is 0. The frame callbacks set the pace, so a hidden window draws nothing.
 
-**Destroying GPU objects.** What a frame in flight may still use goes into the deletion queue, which destroys it after
-the last frame that used it.
+**Destroying GPU objects.** OpenGL keeps what a frame in flight still uses. With Vulkan, what a frame in flight may
+still use goes into the deletion queue, which destroys it after the last frame that used it.
 
 ## Windows and the event loop
 
@@ -273,6 +273,23 @@ share one `ImageState`.
 - An animation keeps the frame it shows and the next one, never all of them.
 - **Files are untrusted.** Sizes are checked before memory is allocated. `GuardSvg` checks an SVG before lunasvg sees
   it, as lunasvg opens files that an `<image>` names and can crash or hang on crafted input.
+
+## Renderers
+
+`ChooseRenderer` picks one when the app starts, on the render thread, from `AppOptions::renderer` or the environment
+variable `MIMIKIT_RENDERER`:
+
+- **By itself** it tries Vulkan on a GPU, OpenGL on a GPU, Vulkan on the CPU and OpenGL on the CPU. An old machine often
+  has lavapipe, Vulkan on the CPU, while OpenGL runs on its GPU.
+- **One that was asked for** is used even on the CPU. If it does not start, the other one is, and `on_warning` is told.
+- If none starts, each window reports the reasons of both.
+
+Both draw the same `DrawList` with the same instances, and must give the same pixels. The shaders exist twice, as
+Vulkan's in `src/renderer/vulkan` and OpenGL's in `shaders.hpp`, so change them together.
+
+The OpenGL renderer has one context for all windows. EGL needs the `wl_display` for it before there is a window, so the
+renderer gets that when it is made. In OpenGL the rows of a window go up, so it is drawn upside down, scissors too; an
+image that is read back is not.
 
 ## Drawing
 

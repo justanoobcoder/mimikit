@@ -111,12 +111,16 @@ In no order.
 
 ## Graphics
 
-- **A lost GPU device is not recovered.** The window reports an error and closes.
+- **A lost GPU device is not recovered.** The window reports an error and closes. The renderer is only chosen when the
+  app starts, so it does not change to the other one either.
+- **A GPU without OpenGL ES 3.0 is not used**: the CPU draws, if Mesa's software drivers are installed.
+- **The Vulkan loader must be installed**, also where only OpenGL is used, as the library links to it.
 - **The glyph atlas never shrinks**: up to 16 MiB of video memory for text and 64 MiB for color emoji.
 - **Three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block the render
   thread in fullscreen. This needs a measurement first.
 
 ## Tests
 
-- **Presenting to a real window has no automated test.** Check it with `demo/boxes --validate`.
+- **Presenting to a real window has no automated test.** Check it with `demo/boxes --validate`, with and
+  without `--opengl`.
 - **Out-of-date swapchains and a full Wayland socket are not tested**, as nothing in the tests can cause them.

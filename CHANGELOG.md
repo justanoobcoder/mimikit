@@ -40,7 +40,6 @@
 - An app had no input after the compositor replaced its seat
 - A text field that was changed in response to closing a window or a popup could reach the input method late
 - Scrolling over a window that was closed could be added to the next scroll
-- An input method could carry its composition into the next window after the focused one was closed
 - A paste gave the text of a copy that the compositor had refused, rather than the clipboard
 - The app could crash after a `Dialog` with a swiped `Swipeable` in it went together with the widgets around it
 - The app could crash when rows of a `For` or a `ListView` went together, one with the focus and one with an open

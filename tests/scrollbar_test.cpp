@@ -18,8 +18,8 @@
 namespace mimikit {
 namespace {
 
-// In a window of 200 by 100. Across, the strip starts at 188; the indicator is 4 wide at 194, or 8
-// wide at 190. Down, its track goes from 2 to 98.
+// In a window of 200 by 100. Across, the strip starts at 188, or at 176 beside the indicator; the
+// indicator is 4 wide at 194, or 8 wide at 190. Down, its track goes from 2 to 98.
 constexpr float kBar = 195;
 
 // Returns the indicator, which is the last translucent rectangle.
@@ -65,6 +65,23 @@ TEST_CASE("the indicator is dragged by the point where it was grabbed, also outs
   CHECK(OffsetOf(window, *probe) == 300);
   Move(window, kBar, 10);
   CHECK(OffsetOf(window, *probe) == 300);
+}
+
+TEST_CASE("the indicator can be grabbed from further away than the track") {
+  Probed content(10, 400);
+  Probe* const probe = content.probe;
+  TestWindow window(Scroll(std::move(content.element)));
+  window.Paint();
+  Press(window, 177, 80);
+  Release(window, 177, 80);
+  CHECK(OffsetOf(window, *probe) == 0);
+  Press(window, 175, 10);
+  Move(window, 175, 46);
+  Release(window, 175, 46);
+  CHECK(OffsetOf(window, *probe) == 0);
+  Press(window, 177, 10);
+  Move(window, 177, 46);
+  CHECK(OffsetOf(window, *probe) == doctest::Approx(150));
 }
 
 TEST_CASE("a press on the track scrolls a page towards the pointer") {

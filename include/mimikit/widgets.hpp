@@ -215,8 +215,8 @@ struct TextAreaOptions {
   int rows = 4;
   // When the indicator of the position is shown, while the text does not fit. As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAuto};
-  // As for a TextField. Without a frame the indicator of the position has a narrow strip of its
-  // own at the right, unless `scrollbar` is kHidden.
+  // As for a TextField. With or without a frame, the scrollbar has a strip of its own at the
+  // right, unless `scrollbar` is kHidden.
   bool frame = true;
   // Has Tab indent the text instead of moving the focus, for notes or code: by spaces up to the
   // next multiple of 4 letters, or all lines of a selection of several. Shift+Tab takes that back.

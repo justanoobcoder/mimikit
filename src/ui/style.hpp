@@ -69,7 +69,11 @@ inline constexpr float kScrollbarWidth = 4;
 inline constexpr float kScrollbarMargin = 2;  // Around it.
 inline constexpr float kScrollbarMinLength = 24;
 inline constexpr float kScrollbarActiveWidth = 8;  // While the pointer is on it or drags it.
-inline constexpr float kScrollbarHitWidth = 12;    // Of the strip that takes the pointer.
+// Of the strip that takes the pointer: beside the indicator, and elsewhere. Only the indicator has
+// the size that WCAG asks of a target, as dragging it does all that a press on the rest does, and
+// the strip takes the pointer from the content.
+inline constexpr float kScrollbarGrabWidth = 24;
+inline constexpr float kScrollbarHitWidth = 12;
 
 // Around the text of an item in a popup, and around all of them.
 inline constexpr float kOptionPadding = 6;

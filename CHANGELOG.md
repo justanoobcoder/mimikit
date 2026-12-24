@@ -13,6 +13,7 @@
 
 - Placeholders, labels on the accent color, and secondary text on a selected row are easier to read
 - The frames of fields, checkboxes and switches, and the scrollbars, stand out more
+- The indicator of a scrollbar is easier to grab: 24 pixels wide for the pointer. A `TextArea` keeps its text beside it
 
 ## 0.1.0
 

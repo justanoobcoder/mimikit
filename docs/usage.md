@@ -92,7 +92,7 @@ ui::Column({.gap = 8},
   nothing.
 - `Text` wraps. With `max_lines` it ends with an ellipsis instead.
 - `Scroll` also goes to the side with `.horizontal = true`. `scrollbar` says when its scrollbar is shown. The scrollbar
-  lies over the content, so leave 12 pixels at the right for what is to be clicked.
+  lies over the content, so leave 24 pixels at the right for what is to be clicked.
 - Lengths are logical pixels.
 
 A card with two parts:

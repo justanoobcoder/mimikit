@@ -833,7 +833,7 @@ TEST_CASE("The indicator of an area without a frame has room beside the text") {
   area.Focus();
   area.Ctrl(Key::kHome);
   area.Key(Key::kEnd);
-  constexpr float kStrip = style::kScrollbarWidth + (2 * style::kScrollbarMargin);
+  constexpr float kStrip = style::kScrollbarGrabWidth;
   CHECK(right_of_text(area) < 200 - kStrip);
   const size_t with_bar = area.cursor();
   // Hidden, the text has all of the width, and the caret stays inside of it.

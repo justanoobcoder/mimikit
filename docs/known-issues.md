@@ -75,7 +75,6 @@ Where the built-in themes fall short of [the standard](design.md#look-and-access
 
 - **A selected row of a `ListView` and a selected `Button`** differ from the others by a pale fill, with a contrast of
   1.1 to 1.6 to what is around it. It needs 3. The bar of `RowStyle::kSidebar` has that.
-- **The strip of a scrollbar** is 12 pixels wide, not 24. The wheel, the touchpad and the keys scroll too.
 
 ## Layout and drawing
 
@@ -84,7 +83,7 @@ Where the built-in themes fall short of [the standard](design.md#look-and-access
 - **Rows that shrink inside each other are slow to measure**: each level doubles the work. 2 or 3 levels are fine, 12
   are not.
 - **A `Box` does not cut off its child at round corners.** Give it padding; an `Image` has a `radius` of its own.
-- **The strip of a scrollbar takes the pointer from the content under it**, 12 pixels wide.
+- **A scrollbar takes the pointer from the content under it**, on a strip 12 pixels wide, or 24 beside its indicator.
 
 ## Lists, menus and dialogs
 

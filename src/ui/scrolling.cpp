@@ -114,17 +114,28 @@ void Scrollbar::SetMode(ScrollbarMode mode) {
 
 bool Scrollbar::Contains(Point point) const {
   Rect strip = view_.bounds();
-  const float room = crossed_ ? style::kScrollbarHitWidth : 0;
+  const float room = crossed_ ? style::kScrollbarGrabWidth : 0;
+  const float width =
+    OnIndicator(AlongAxis(point)) ? style::kScrollbarGrabWidth : style::kScrollbarHitWidth;
   if (axis_ == Axis::kVertical) {
-    strip.x += strip.width - style::kScrollbarHitWidth;
-    strip.width = style::kScrollbarHitWidth;
+    strip.x += strip.width - width;
+    strip.width = width;
     strip.height -= room;
   } else {
-    strip.y += strip.height - style::kScrollbarHitWidth;
-    strip.height = style::kScrollbarHitWidth;
+    strip.y += strip.height - width;
+    strip.height = width;
     strip.width -= room;
   }
   return length_ > 0 && mimikit::Contains(strip, point);
+}
+
+float Scrollbar::IndicatorStart() const {
+  return Start() + style::kScrollbarMargin + (Travel() * way_);
+}
+
+bool Scrollbar::OnIndicator(float at) const {
+  const float start = IndicatorStart();
+  return at >= start && at < start + length_;
 }
 
 float Scrollbar::Start() const {
@@ -138,7 +149,7 @@ float Scrollbar::Extent() const {
 }
 
 float Scrollbar::Track() const {
-  const float room = crossed_ ? style::kScrollbarHitWidth : 0;
+  const float room = crossed_ ? style::kScrollbarGrabWidth : 0;
   return std::max(Extent() - room - (2 * style::kScrollbarMargin), 0.0F);
 }
 
@@ -172,12 +183,12 @@ std::optional<Scrollbar::Request> Scrollbar::OnPointer(const PointerEvent& event
   }
   if (event.action == PointerAction::kPress && primary) {
     held_ = true;
-    const float start = Start() + style::kScrollbarMargin + (Travel() * way_);
-    if (at >= start && at < start + length_) {
+    if (OnIndicator(at)) {
       drag_ = Drag{.at = at, .way = way_};
       request.grabbed = way_;
     } else {
-      request.scroll = *KeyDistance(at < start ? Key::kPageUp : Key::kPageDown, Extent());
+      request.scroll =
+        *KeyDistance(at < IndicatorStart() ? Key::kPageUp : Key::kPageDown, Extent());
     }
     view_.RequestPaint();
   }
@@ -223,7 +234,7 @@ void Scrollbar::Paint(Painter& painter, float length, float offset) {
   }
   const float width = over_ || drag_ ? style::kScrollbarActiveWidth : style::kScrollbarWidth;
   const Rect& bounds = view_.bounds();
-  const float start = Start() + style::kScrollbarMargin + (Travel() * way_);
+  const float start = IndicatorStart();
   const bool vertical = axis_ == Axis::kVertical;
   const float beside = style::kScrollbarMargin + width;
   painter.DrawRect({.rect = {.x = vertical ? bounds.x + bounds.width - beside : start,

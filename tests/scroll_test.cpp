@@ -1103,8 +1103,8 @@ TEST_CASE("the two indicators leave the corner to neither") {
   REQUIRE(rects.size() == 3);
   const Rect& bottom = rects[1].rect;
   const Rect& side = rects[2].rect;
-  CHECK(bottom.width == doctest::Approx((200 - 12 - 4) * 0.5F));
-  CHECK(side.height == doctest::Approx((100 - 12 - 4) * 0.5F));
+  CHECK(bottom.width == doctest::Approx((200 - 24 - 4) * 0.5F));
+  CHECK(side.height == doctest::Approx((100 - 24 - 4) * 0.5F));
   // The corner belongs to the content.
   Press(window, 195, 95);
   Send(window, PointerAction::kMove, 100, 50);

@@ -109,6 +109,9 @@ class Scrollbar {
   float Track() const;
   // How far the indicator can move.
   float Travel() const;
+  float IndicatorStart() const;
+  // Whether `at`, along the axis, is beside the indicator.
+  bool OnIndicator(float at) const;
   void SetOver(bool over);
   // Returns how much of it is seen at `now` in the mode kAuto, 0 to 1. `moved` says whether the
   // view has moved since the last Paint. Has the view painted again when what is seen changes.

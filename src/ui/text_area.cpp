@@ -268,12 +268,12 @@ class TextAreaWidget : public TextEditBase {
     rows_height_ = layout->size().height;
   }
 
-  // The room that the indicator of the position takes from the text, where no padding is there
-  // for it.
+  // The room that the scrollbar takes from the text, beside the padding, so that a press on any
+  // letter goes to the text.
   float ScrollbarRoom() const {
-    return framed() || bar_.mode() == ScrollbarMode::kHidden
+    return bar_.mode() == ScrollbarMode::kHidden
              ? 0
-             : style::kScrollbarWidth + (2 * style::kScrollbarMargin);
+             : std::max(style::kScrollbarGrabWidth - PaddingX(), 0.0F);
   }
 
   // Where the text is seen: inside the padding.

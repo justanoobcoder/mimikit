@@ -149,6 +149,9 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
   there, and after the focused widget went away, Tab goes on from its place.
 - **A widget that stops being `focusable()`**, as one that is disabled, loses the focus. It gets it back once it is
   focusable again, unless the user or the app has moved the focus meanwhile. A press beside it counts as that too.
+- **`FocusHandle::Focus`** leaves a request, which the effect of the widget answers. One without a widget yet waits for
+  it until the next press of a key or a button, so that a field that appears much later does not take the focus. A new
+  widget gets it in the next `Paint`, once it is arranged.
 - **Wheel**: goes to the innermost widget that can still scroll that way. A wheel glides, a touchpad scrolls at once and
   the view goes on for a moment when the fingers leave.
 - **Swipe**: once a press has moved to the side, the `Root` looks for the innermost widget that `CanSwipe` that way,

@@ -58,6 +58,8 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   bool OnAction(const AccessibleAction& action) override;
 
  protected:
+  void OnAttach(Root& root) override;
+
   // A text that the app gives, such as a placeholder, shaped when it is painted.
   class Note {
    public:
@@ -173,7 +175,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void Report(TextChangeCause cause, const Snapshot& before);
   void Changed(TextChangeCause cause);
   void FollowValue(const std::string& value);
-  void FollowFocus(int requests);
+  void FollowFocus(const FocusHandle& handle);
   void SetDisabled(bool disabled);
   void SetInvalid(bool invalid);
   // A key with Ctrl. Returns whether it is used.
@@ -189,7 +191,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   const Signal<std::string> value_;
   TextEditor editor_;
   const bool framed_;
-  int focus_requests_ = 0;
+  bool wants_focus_ = false;  // Once a Root shows it.
   bool disabled_ = false;
   bool invalid_ = false;
   bool focused_ = false;

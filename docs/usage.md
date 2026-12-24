@@ -163,6 +163,8 @@ ui::TextField({.value = query, .focus = search});
 ui::Button({.label = "Find", .on_click = [search] { search.Focus(); }});
 ```
 
+It also works for a field that the same handler only makes appear, as in a new row.
+
 ### Images
 
 ```cpp

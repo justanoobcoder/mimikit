@@ -103,6 +103,9 @@ class Root final : public AccessibleSource {
   void TextInputChanged(const Widget& widget, TextChangeCause cause);
   // For the widgets: see Widget::TakeFocus.
   void TakeFocus(Widget& widget);
+  // For a widget that has just come into the tree and is not arranged: the next Paint gives it the
+  // focus as TakeFocus does, unless a layer is above it.
+  void FocusWhenShown(const Widget& widget);
   // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
   void RevealFocus(const Widget& widget);
   // For the widgets: `view` goes somewhere else than the wheel said.
@@ -314,6 +317,7 @@ class Root final : public AccessibleSource {
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.
   CursorShape cursor_ = CursorShape::kDefault;  // What the host was last told.
+  std::optional<uint64_t> new_focus_;           // See FocusWhenShown.
   std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;
   bool shortcut_held_ = false;  // The key pressed last ran a shortcut.

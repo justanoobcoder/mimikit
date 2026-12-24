@@ -10,6 +10,10 @@
   message beside it
 - `ShortcutLabel` gives the text of a `Shortcut`, such as "Ctrl + K"
 
+### Fixed
+
+- `FocusHandle::Focus` did nothing for a field that the same handler made appear
+
 ## 0.2.0
 
 ### Breaking

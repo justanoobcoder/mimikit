@@ -143,14 +143,18 @@ class FocusHandle {
  public:
   // Gives the widget the focus as Tab does: scrolled into view, and in a TextField with its text
   // selected, while a TextArea keeps its caret and selection. Does nothing while the widget is
-  // disabled, not in a window yet, or behind a dialog, unless the same handler closes that.
-  void Focus() const { requests_.set(requests_.Peek() + 1); }
+  // disabled or behind a dialog, unless the same handler closes that.
+  //
+  // A widget that is not there yet, as in a row or a dialog that the same handler adds, gets the
+  // focus once it is shown, unless the user presses a key or a button before it is made.
+  void Focus() const;
 
-  // For the library: changes with each call of Focus.
-  const Signal<int>& requests() const { return requests_; }
+  // For the library: which press of the user the last call of Focus came after, or 0 once a widget
+  // has answered it.
+  const Signal<uint64_t>& request() const { return request_; }
 
  private:
-  Signal<int> requests_{0};
+  Signal<uint64_t> request_{0};
 };
 
 struct TextFieldOptions {

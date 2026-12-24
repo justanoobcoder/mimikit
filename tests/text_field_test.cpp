@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1045,7 +1046,6 @@ TEST_CASE("the app gives a field the focus, with its text selected") {
   const FocusHandle focus;
   const Signal<std::string> value{std::string("old")};
   const Signal<bool> disabled{false};
-  focus.Focus();  // Before there is a field.
   FieldWindow f({.value = value, .disabled = disabled, .focus = focus});
   CHECK(f.window.host.text_input == nullptr);
   focus.Focus();
@@ -1204,6 +1204,62 @@ TEST_CASE("an invalid field has a frame in the color of errors, with or without 
   CHECK(framed());
   invalid.set(false);
   CHECK_FALSE(framed());
+}
+
+TEST_CASE("the handler that makes a field appear can give it the focus") {
+  const FocusHandle focus;
+  const Signal<bool> shown(false);
+  const auto build = [focus] {
+    return Column({}, TextField({.placeholder = "first"}),
+                  TextField({.value = Signal<std::string>("new"), .focus = focus}));
+  };
+  Element content = Text("");
+  SUBCASE("in a part of the window") { content = If(shown, build); }
+  SUBCASE("in a dialog, instead of its first field") { content = Dialog({.open = shown}, build); }
+  SUBCASE("in a list, which only makes it when it is laid out") {
+    content = ListView([shown] { return shown.get() ? std::vector{1} : std::vector<int>{}; },
+                       std::identity(), [build](const Signal<int>& /*item*/) { return build(); });
+  }
+  TestWindow window(std::move(content));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto show = [&] {
+    const Batch batch;
+    focus.Focus();
+    shown.set(true);
+  };
+  show();
+  window.Paint();
+  REQUIRE(window.host.text_input != nullptr);
+  CHECK(window.host.text_input->text() == "new");
+
+  // One that comes back on its own does not take it again.
+  shown.set(false);
+  window.Paint();
+  shown.set(true);
+  window.Paint();
+  CHECK((window.host.text_input == nullptr || window.host.text_input->text() != "new"));
+}
+
+TEST_CASE("a field can have the focus from the start") {
+  const FocusHandle focus;
+  focus.Focus();
+  const FieldWindow f({.value = Signal<std::string>("a"), .focus = focus});
+  CHECK(f.selection() == TextSelection{.cursor = 1, .anchor = 0});
+}
+
+TEST_CASE("a field that appears after the next press does not take the focus") {
+  const FocusHandle focus;
+  const Signal<bool> shown(false);
+  TestWindow window(If(shown, [focus] { return TextField({.focus = focus}); }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  focus.Focus();
+  SUBCASE("of a key") { Down(window, Key::kA, {.control = true}); }
+  SUBCASE("of a button") { Press(window, 5, 5); }
+  shown.set(true);
+  window.Paint();
+  CHECK(window.host.text_input == nullptr);
 }
 
 }  // namespace

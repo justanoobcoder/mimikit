@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "ui/focus_request.hpp"
 #include "ui/follow.hpp"
 #include "ui/root.hpp"
 #include "ui/style.hpp"
@@ -48,8 +49,7 @@ void TextEditBase::Start(Prop<bool> disabled, Prop<bool> invalid,
   Follow(invalid_effect_, std::move(invalid), [this](bool is) { SetInvalid(is); });
   value_effect_.emplace([this] { FollowValue(value_.get()); });
   if (focus) {
-    focus_requests_ = focus->requests().Peek();
-    focus_effect_.emplace([this, requests = focus->requests()] { FollowFocus(requests.get()); });
+    focus_effect_.emplace([this, handle = *focus] { FollowFocus(handle); });
   }
 }
 
@@ -312,11 +312,21 @@ void TextEditBase::FollowValue(const std::string& value) {
   Changed(TextChangeCause::kOther);
 }
 
-// Not for the requests made before the widget was.
-void TextEditBase::FollowFocus(int requests) {
+void TextEditBase::FollowFocus(const FocusHandle& handle) {
+  if (!TakeFocusRequest(handle)) {
+    return;
+  }
   const detail::UntrackedScope untracked;
-  if (std::exchange(focus_requests_, requests) != requests) {
+  if (FindRoot() != nullptr) {
     TakeFocus();
+  } else {
+    wants_focus_ = true;
+  }
+}
+
+void TextEditBase::OnAttach(Root& root) {
+  if (std::exchange(wants_focus_, false)) {
+    root.FocusWhenShown(*this);
   }
 }
 

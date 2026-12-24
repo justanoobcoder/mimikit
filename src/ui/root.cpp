@@ -13,6 +13,7 @@
 #include "mimikit/signal.hpp"
 #include "text/unicode.hpp"
 #include "ui/accessible_tree.hpp"
+#include "ui/focus_request.hpp"
 #include "ui/painter.hpp"
 #include "ui/scrolling.hpp"
 #include "ui/shortcut_label.hpp"
@@ -190,6 +191,7 @@ void Root::OnPointer(const PointerEvent& event) {
   UpdateHover();
   const std::optional<WindowEdge> edge = EdgeUnderPointer();
   if (event.action == PointerAction::kPress) {
+    ExpireFocusRequests();
     StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
     SetTooltip({.owner = TooltipOwner()});
@@ -337,6 +339,7 @@ void Root::OnKey(const KeyEvent& event) {
   }
   // A modifier does not end the repetition of the key held with it.
   if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
+    ExpireFocusRequests();
     shortcut_held_ = false;
     tab_held_ = tab_held_ && event.repeated;
     StopGlides();  // It may scroll too.
@@ -474,6 +477,11 @@ void Root::Paint(Size size, Frame& frame) {
   // Layout may have left the focused widget nothing to do with it, as a Scroll that now fits.
   if (focused_ != nullptr && !focused_->focusable()) {
     LoseFocus();
+  }
+  if (const std::optional<uint64_t> asked = std::exchange(new_focus_, std::nullopt)) {
+    if (Widget* const widget = Find(*asked); widget != nullptr && widget->focusable()) {
+      FocusByTab(*widget, keyboard_);
+    }
   }
   RegainFocus();
   FocusFirst(true);
@@ -745,6 +753,11 @@ void Root::TakeFocus(Widget& widget) {
   }
   // The same handler may have closed the dialog, whose effect then runs after this one.
   focus_request_ = widget.id();
+  Invalidate();
+}
+
+void Root::FocusWhenShown(const Widget& widget) {
+  new_focus_ = widget.id();
   Invalidate();
 }
 
@@ -1379,6 +1392,7 @@ std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId id, Point point) 
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
   using Kind = AccessibleAction::Kind;
   const Batch batch;
+  ExpireFocusRequests();
   // The title bar also works while a layer is open.
   Widget* widget = bar_ ? bar_->FindButton(id.widget) : nullptr;
   if (widget == nullptr) {

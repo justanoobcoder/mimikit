@@ -43,6 +43,7 @@ mimikit_sources = files(
   'ui/display_text.cpp',
   'ui/element.cpp',
   'ui/flex.cpp',
+  'ui/focus_request.cpp',
   'ui/image.cpp',
   'ui/keyed_rows.cpp',
   'ui/list_view.cpp',

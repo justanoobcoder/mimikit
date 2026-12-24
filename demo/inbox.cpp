@@ -330,12 +330,13 @@ ui::Element AccountPicture(std::string_view address, float size) {
 }
 
 // `line` is below the content, and `thickness` its height, of which the lowest pixel is the line.
+// The content is as high up as in a toolbar with a Separator.
 ui::Element Toolbar(ui::Element content, ui::Element line = ui::Separator(), float thickness = 1) {
-  return ui::Column(
-    {},
-    ui::Box({.padding = {.left = 12, .right = 12}, .height = kToolbarHeight + 1 - thickness},
-            std::move(content)),
-    std::move(line));
+  return ui::Column({},
+                    ui::Box({.padding = {.left = 12, .top = thickness - 1, .right = 12},
+                             .height = kToolbarHeight + 1 - thickness},
+                            std::move(content)),
+                    std::move(line));
 }
 
 // A heading that folds what is below it.

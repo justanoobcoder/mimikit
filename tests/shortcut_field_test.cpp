@@ -1,3 +1,5 @@
+#include "mimikit/shortcut.hpp"
+
 #include <optional>
 #include <string>
 #include <utility>
@@ -7,7 +9,6 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "ui/shortcut_label.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui_test.hpp"
@@ -61,6 +62,28 @@ TEST_CASE("a shortcut is recorded after a click, with the modifiers held") {
   CHECK_FALSE(f.Recording());
   f.Type("b", kControl);
   CHECK(f.value.Peek()->key == "=");
+}
+
+TEST_CASE("a shortcut that the app refuses is not taken, and the field waits on") {
+  const Signal<std::optional<Shortcut>> value{std::nullopt};
+  std::vector<Shortcut> asked;
+  TestWindow window(ShortcutField({.value = value, .accept = [&asked](const Shortcut& shortcut) {
+                                     asked.push_back(shortcut);
+                                     return shortcut.key != "a";
+                                   }}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kEnter);
+  const auto type = [&window](const char* symbol) {
+    window.root.OnKey({.modifiers = kControl, .symbol = symbol});
+  };
+  type("a");
+  CHECK_FALSE(value.Peek());
+  type("b");
+  CHECK(value.Peek() == Shortcut{.control = true, .key = "b"});
+  type("c");
+  CHECK(asked.size() == 2);
 }
 
 TEST_CASE("a function key needs no modifier") {

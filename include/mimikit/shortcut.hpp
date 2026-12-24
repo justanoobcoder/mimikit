@@ -22,6 +22,9 @@ struct Shortcut {
   bool operator==(const Shortcut&) const = default;
 };
 
+// Returns what a ShortcutField and a menu show for `shortcut`, such as "Ctrl + Alt + K".
+std::string ShortcutLabel(const Shortcut& shortcut);
+
 // What a key does anywhere in a window or a dialog, see WindowOptions::shortcuts and
 // DialogOptions::shortcuts.
 struct WindowShortcut {

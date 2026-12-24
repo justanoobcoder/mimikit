@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,7 +22,9 @@ constexpr int kTextWeight = 600;
 class ShortcutFieldWidget : public Pressable {
  public:
   explicit ShortcutFieldWidget(ShortcutFieldOptions options)
-      : Pressable(Role::kButton, std::move(options.disabled)), value_(std::move(options.value)) {
+      : Pressable(Role::kButton, std::move(options.disabled)),
+        value_(std::move(options.value)),
+        accept_(std::move(options.accept)) {
     FollowName(std::move(options.accessible_name));
     Append(Text(
              [value = value_, recording = recording_, prompt = std::move(options.prompt),
@@ -51,12 +54,15 @@ class ShortcutFieldWidget : public Pressable {
     const std::string_view key = ShortcutKey(event);
     const bool function_key = event.symbol.size() > 1 && event.symbol[0] == 'F';
     if (!key.empty() && (function_key || HasCommandModifier(event.modifiers))) {
-      value_.set(Shortcut{.control = event.modifiers.control,
-                          .alt = event.modifiers.alt,
-                          .shift = event.modifiers.shift,
-                          .super = event.modifiers.super,
-                          .key = std::string(key)});
-      SetRecording(false);
+      Shortcut shortcut{.control = event.modifiers.control,
+                        .alt = event.modifiers.alt,
+                        .shift = event.modifiers.shift,
+                        .super = event.modifiers.super,
+                        .key = std::string(key)};
+      if (!accept_ || accept_(shortcut)) {
+        value_.set(std::move(shortcut));
+        SetRecording(false);
+      }
     }
     return true;
   }
@@ -164,6 +170,7 @@ class ShortcutFieldWidget : public Pressable {
   }
 
   const Signal<std::optional<Shortcut>> value_;
+  const std::function<bool(const Shortcut&)> accept_;
   // Only set by SetRecording.
   const Signal<bool> recording_{false};
 };

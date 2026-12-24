@@ -10,12 +10,12 @@
 #include <utility>
 #include <vector>
 
+#include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/list_view.hpp"
 #include "ui/one_child.hpp"
 #include "ui/popup_panel.hpp"
-#include "ui/shortcut_label.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 

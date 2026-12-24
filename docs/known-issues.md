@@ -116,9 +116,6 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A dialog cannot be moved or be larger than its window.**
 - **The shortcuts of a window cannot change while it is open.**
 - **An app cannot keep a window open** when the user closes it, such as to ask about unsaved changes.
-- **A `ShortcutField` cannot refuse a shortcut**, such as one that is taken. Give it a signal of its own and an `Effect`
-  that puts the old one back, as in `demo/preferences.cpp`.
-- **An app cannot get the text of a `Shortcut`**, such as "Ctrl + K", to show it elsewhere.
 - **A `TextField` cannot be marked as wrong or limited to digits.** Put it into a `Box` with a red border.
 - **`FocusHandle::Focus` does nothing for a widget that the same handler only makes appear.** Call it through
   `App::Post`.

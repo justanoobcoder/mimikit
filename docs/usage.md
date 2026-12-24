@@ -399,6 +399,16 @@ The key is the character it types, "F1" to "F12", or the name of another one, su
 see `Shortcut`. A `Dialog` has `shortcuts` of its own; those of the window
 rest while it is open.
 
+A `ShortcutField` lets the user choose one. `accept` refuses one that is taken, and `ShortcutLabel` gives its text:
+
+```cpp
+ui::ShortcutField({.value = open, .accept = [close, problem](const ui::Shortcut& keys) {
+                     const bool taken = keys == close.Peek();
+                     problem.set(taken ? ui::ShortcutLabel(keys) + " is taken" : "");
+                     return !taken;
+                   }})
+```
+
 ## Colors and motion
 
 For a user who asked the desktop for less motion, widgets and the wheel jump instead of sliding. The app has nothing to

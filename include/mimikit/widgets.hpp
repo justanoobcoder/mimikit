@@ -293,6 +293,10 @@ Element Switch(SwitchOptions options);
 struct ShortcutFieldOptions {
   // The shortcut, shown and written; std::nullopt for none.
   Signal<std::optional<Shortcut>> value{std::nullopt};
+  // Asked about each shortcut before it is written to `value`, on the UI thread. Returns false to
+  // refuse one, such as one that is taken; the field then waits on for another. Without it, all are
+  // taken.
+  std::function<bool(const Shortcut&)> accept{};
   // Shown while it waits for the keys.
   Prop<std::string> prompt{std::string("Press a shortcut")};
   // Shown while there is no shortcut.
@@ -306,8 +310,8 @@ struct ShortcutFieldOptions {
 // A field that shows a shortcut, such as "Ctrl + Alt + K", and records another one: after a click,
 // Space or Enter, it takes the next key pressed with Ctrl, Alt or Super, or F1 to F12. It waits on
 // after other keys. Escape, Tab, a click that moves the focus or a window that loses it end that
-// and change nothing. It only records: acting on the shortcut is up to the app. Keys that the
-// window system uses itself never arrive.
+// and change nothing. ShortcutLabel gives what it shows. It only records: acting on the shortcut is
+// up to the app. Keys that the window system uses itself never arrive.
 //
 //   const ui::Signal<std::optional<ui::Shortcut>> open{ui::Shortcut{.control = true, .key = "k"}};
 //   ui::ShortcutField({.value = open})

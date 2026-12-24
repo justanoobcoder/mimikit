@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `ShortcutFieldOptions::accept` refuses a shortcut, such as one that is taken
+- `ShortcutLabel` gives the text of a `Shortcut`, such as "Ctrl + K"
+
 ## 0.2.0
 
 ### Breaking

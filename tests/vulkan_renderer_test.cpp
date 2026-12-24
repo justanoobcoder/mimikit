@@ -18,14 +18,14 @@
 
 // Beside the renderer's headers, so that a type name used by both fails to compile.
 #include "mimikit/signal.hpp"
+#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/device.hpp"
-#include "renderer/vulkan/draw_list.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
-#include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/offscreen.hpp"
 #include "renderer/vulkan/pipeline.hpp"
 #include "renderer/vulkan/texture_cache.hpp"
+#include "renderer/vulkan/vulkan_atlas.hpp"
 #include "test_fonts.hpp"
 #include "text/glyph_rasterizer.hpp"
 #include "validated_renderer.hpp"
@@ -441,7 +441,7 @@ TEST_CASE("an emoji keeps its colors and takes the run's alpha") {
     CHECK(std::abs(half.at(channel) - (face.at(channel) / 2)) <= 1);
   }
   // The coverage image is not made for color glyphs.
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 0);
 }
 
 TEST_CASE("glyphs are drawn at the physical size") {
@@ -463,7 +463,7 @@ TEST_CASE("x is placed to a quarter of a pixel and the baseline to a whole one")
   CHECK((draw({10.1F, 40.4F}) == whole));
   CHECK((draw({10.25F, 40}) != whole));
   CHECK((draw({10, 41}) != whole));
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 2);
+  CHECK(renderer.get()->atlas_stats().uploads == 2);
 }
 
 TEST_CASE("only new glyphs are uploaded, and only visible ones are rasterized") {
@@ -471,21 +471,21 @@ TEST_CASE("only new glyphs are uploaded, and only visible ones are rasterized") 
   const auto font = LoadTestFont("DejaVuSans.ttf");
   renderer.Draw(TextFrame({RoundedRect{.rect = {0, 0, 8, 8}, .fill = kRed}}));
   renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, {500, 30}), Run(font, kDejaVuM, 20, {8, -90})}));
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 0);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 0);
+  CHECK(renderer.get()->atlas_stats().uploads == 0);
 
   const Frame frame =
     TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuM, 20, {40, 30})});
   const Snapshot first = renderer.Draw(frame);
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 512);
-  CHECK(GetAtlasStats(*renderer.get()).color_side == 0);
+  CHECK(renderer.get()->atlas_stats().uploads == 1);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 512);
+  CHECK(renderer.get()->atlas_stats().color_side == 0);
   CHECK((renderer.Draw(frame).rgba == first.rgba));
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
+  CHECK(renderer.get()->atlas_stats().uploads == 1);
   // A second glyph goes next to the first, which stays.
   const Snapshot both =
     renderer.Draw(TextFrame({Run(font, kDejaVuM, 20, {8, 30}), Run(font, kDejaVuA, 20, {40, 30})}));
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 2);
+  CHECK(renderer.get()->atlas_stats().uploads == 2);
   CHECK(At(both, 10, 25) == At(first, 10, 25));
 }
 
@@ -505,7 +505,7 @@ TEST_CASE("a full atlas grows, and at its largest is emptied") {
     // Every glyph covers this pixel with its left stem.
     CheckPixel(renderer.Draw(TextFrame(std::move(items), kClear, 128)), 100, 32, kWhitePixel);
   }
-  const AtlasStats stats = GetAtlasStats(*renderer.get());
+  const AtlasStats stats = renderer.get()->atlas_stats();
   CHECK(stats.coverage_side == 4096);
   CHECK(stats.replacements > 3);
   CHECK(stats.dropped == 0);
@@ -522,7 +522,7 @@ TEST_CASE("a frame that needs more than the atlas draws what fits") {
   }
   const Frame frame = TextFrame(std::move(items), kClear, 128);
   CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
-  CHECK(GetAtlasStats(*renderer.get()).dropped > 0);
+  CHECK(renderer.get()->atlas_stats().dropped > 0);
   CheckPixel(renderer.Draw(frame), 100, 32, kWhitePixel);
   // Once, for many glyphs in two frames.
   CHECK(renderer.get()->TakeWarnings().size() == 1);
@@ -538,7 +538,7 @@ TEST_CASE("a font that cannot be drawn leaves out only its glyphs") {
                Run(font, kDejaVuM, 40, {8, 48})});
   for (int i = 0; i < 2; ++i) {
     CHECK(FindInk(renderer.Draw(frame)).count > 250);
-    CHECK(GetAtlasStats(*renderer.get()).failures == 2);
+    CHECK(renderer.get()->atlas_stats().failures == 2);
   }
   const std::vector<Error> warnings = renderer.get()->TakeWarnings();
   REQUIRE(warnings.size() == 2);
@@ -640,7 +640,7 @@ TEST_CASE("the clip starts over with a frame that is built again") {
     renderer.Draw(TextFrame({RoundedRect{.rect = {0, 0, 8, 8}, .fill = kRed},
                              SetClip{Rect{32, 0, 96, 64}}, Run(font, kDejaVuM, 900, {0, 400})},
                             kClear, 128));
-  CHECK(GetAtlasStats(*renderer.get()).replacements > 0);
+  CHECK(renderer.get()->atlas_stats().replacements > 0);
   CheckPixel(image, 4, 4, kRedPixel);
   CheckPixel(image, 100, 32, kWhitePixel);
 }
@@ -649,7 +649,7 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   PrepareEnvironment();
   auto device = Device::Create({});
   REQUIRE(device.has_value());
-  GlyphAtlas atlas(**device);
+  VulkanAtlas atlas(**device);
   TextureCache textures(**device);
   const auto font = LoadTestFont("DejaVuSans.ttf");
   const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
@@ -675,8 +675,8 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   REQUIRE(list.batches.size() == 3);
   CHECK(list.batches[1].first == 1);
   CHECK(list.batches[1].count == 2);
-  CHECK(list.batches[1].scissor.extent.width == 4);
-  CHECK(list.batches[2].scissor.extent.width == 64);
+  CHECK(list.batches[1].scissor.width == 4);
+  CHECK(list.batches[2].scissor.width == 64);
 }
 
 // A white stroke on black, so that a pixel's red is its coverage.
@@ -797,7 +797,7 @@ TEST_CASE("a clip cuts strokes, and what is outside it is not drawn") {
   PrepareEnvironment();
   auto device = Device::Create({});
   REQUIRE(device.has_value());
-  GlyphAtlas atlas(**device);
+  VulkanAtlas atlas(**device);
   TextureCache textures(**device);
   DrawList list;
   // Beyond the frame on each side, then in the frame but outside the clip.
@@ -844,12 +844,12 @@ TEST_CASE("a picture of its own size is drawn pixel for pixel") {
     CHECK(ink.top == 9);
     CHECK(ink.bottom == 13);
   }
-  const TextureStats stats = GetTextureStats(*renderer.get());
+  const TextureStats stats = renderer.get()->texture_stats();
   CHECK(stats.textures == 1);
   CHECK(stats.uploads == 1);
   // Color pictures do not go to the atlas.
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
-  CHECK(GetAtlasStats(*renderer.get()).color_side == 0);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 0);
+  CHECK(renderer.get()->atlas_stats().color_side == 0);
 }
 
 TEST_CASE("a picture is blended as premultiplied, and takes only the color's alpha") {
@@ -886,9 +886,9 @@ TEST_CASE("a mask of its own size is drawn from the atlas, in the color") {
       CheckPixel(image, 12 + (i % 4), 4 + (i / 4), {0, 0, value / 2, value / 2});
     }
   }
-  CHECK(GetAtlasStats(*renderer.get()).uploads == 1);
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 512);
-  CHECK(GetTextureStats(*renderer.get()).textures == 0);
+  CHECK(renderer.get()->atlas_stats().uploads == 1);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 512);
+  CHECK(renderer.get()->texture_stats().textures == 0);
 }
 
 TEST_CASE("a mask of another size, or a large one, has a texture of its own") {
@@ -903,8 +903,8 @@ TEST_CASE("a mask of another size, or a large one, has a texture of its own") {
   CheckPixel(image, 11, 11, {128, 0, 0, 128});
   CheckPixel(image, 12, 11, {0, 0, 0, 0});
   CheckPixel(image, 30, 21, {0, 128, 0, 128});
-  CHECK(GetTextureStats(*renderer.get()).textures == 2);
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+  CHECK(renderer.get()->texture_stats().textures == 2);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 0);
 }
 
 TEST_CASE("a picture is stretched smoothly, without what is past its edges") {
@@ -951,15 +951,15 @@ TEST_CASE("a clip cuts pictures, and those outside it are not uploaded") {
 
   const auto hidden = Solid({4, 4}, kRedPixel);
   const auto hidden_mask = Mask({4, 4}, std::vector<uint8_t>(16, 255));
-  const uint64_t uploads = GetAtlasStats(*renderer.get()).uploads;
+  const uint64_t uploads = renderer.get()->atlas_stats().uploads;
   renderer.Draw(
     TextFrame({Picture{.bitmap = hidden, .rect = {64, 0, 4, 4}},
                Picture{.bitmap = hidden_mask, .rect = {-4, 0, 4, 4}}, SetClip{Rect{8, 8, 8, 8}},
                Picture{.bitmap = hidden, .rect = {20, 20, 4, 4}},
                Picture{.bitmap = hidden_mask, .rect = {20, 20, 4, 4}}, SetClip{Rect{}},
                Picture{.bitmap = hidden, .rect = {0, 0, 4, 4}}}));
-  CHECK(GetTextureStats(*renderer.get()).uploads == 1);
-  CHECK(GetAtlasStats(*renderer.get()).uploads == uploads);
+  CHECK(renderer.get()->texture_stats().uploads == 1);
+  CHECK(renderer.get()->atlas_stats().uploads == uploads);
 }
 
 TEST_CASE("a picture is cut at the round corners of its clip, smoothly") {
@@ -1029,8 +1029,8 @@ TEST_CASE("a mask with round corners has a texture, also at its own size") {
   }}));
   CheckPixel(image, 8, 8, kRedPixel);
   CheckPixel(image, 0, 0, {0, 0, 0, 0});
-  CHECK(GetTextureStats(*renderer.get()).textures == 1);
-  CHECK(GetAtlasStats(*renderer.get()).coverage_side == 0);
+  CHECK(renderer.get()->texture_stats().textures == 1);
+  CHECK(renderer.get()->atlas_stats().coverage_side == 0);
 }
 
 TEST_CASE("pictures keep their order among rectangles and text") {
@@ -1075,11 +1075,11 @@ TEST_CASE("many pictures are drawn, and their textures go with their bitmaps") {
       const auto [x, y] = Cell(i);
       CheckPixel(image, x + 1, y + 1, {static_cast<int>(i % 256), round * 60, 0, 255});
     }
-    CHECK(GetTextureStats(*renderer.get()).textures == 600);
+    CHECK(renderer.get()->texture_stats().textures == 600);
   }
   renderer.Draw(TextFrame({}));
-  CHECK(GetTextureStats(*renderer.get()).textures == 0);
-  CHECK(GetTextureStats(*renderer.get()).uploads == 2400);
+  CHECK(renderer.get()->texture_stats().textures == 0);
+  CHECK(renderer.get()->texture_stats().uploads == 2400);
 }
 
 TEST_CASE("a texture is kept as long as its bitmap, drawn or not") {
@@ -1090,18 +1090,18 @@ TEST_CASE("a texture is kept as long as its bitmap, drawn or not") {
   };
   renderer.Draw(frame());
   renderer.Draw(TextFrame({}));
-  CHECK(GetTextureStats(*renderer.get()).textures == 1);
+  CHECK(renderer.get()->texture_stats().textures == 1);
   CheckPixel(renderer.Draw(frame()), 1, 1, kRedPixel);
-  CHECK(GetTextureStats(*renderer.get()).uploads == 1);
+  CHECK(renderer.get()->texture_stats().uploads == 1);
   {
     // Only a frame holds it now.
     const Frame last = frame();
     bitmap.reset();
     renderer.Draw(last);
-    CHECK(GetTextureStats(*renderer.get()).textures == 1);
+    CHECK(renderer.get()->texture_stats().textures == 1);
   }
   renderer.Draw(TextFrame({}));
-  CHECK(GetTextureStats(*renderer.get()).textures == 0);
+  CHECK(renderer.get()->texture_stats().textures == 0);
 }
 
 TEST_CASE("a picture too large for the device is left out") {
@@ -1114,8 +1114,8 @@ TEST_CASE("a picture too large for the device is left out") {
     const Snapshot image = renderer.Draw(frame);
     CheckPixel(image, 1, 1, {0, 0, 0, 0});
     CheckPixel(image, 1, 9, kGreenPixel);
-    CHECK(GetTextureStats(*renderer.get()).failures == i);
-    CHECK(GetTextureStats(*renderer.get()).textures == 0);
+    CHECK(renderer.get()->texture_stats().failures == i);
+    CHECK(renderer.get()->texture_stats().textures == 0);
     // Only the first time.
     CHECK(renderer.get()->TakeWarnings().size() == (i == 1 ? 1 : 0));
   }
@@ -1134,7 +1134,7 @@ TEST_CASE("the pictures of a frame that is prepared and dropped are uploaded lat
         [&messages](std::string_view message) { messages.emplace_back(message); },
     });
     REQUIRE(device.has_value());
-    GlyphAtlas atlas(**device);
+    VulkanAtlas atlas(**device);
     TextureCache textures(**device);
     Pipelines pipelines((*device)->handle());
     auto dropped = FrameSlot::Create(**device, atlas, textures);
@@ -1178,7 +1178,7 @@ TEST_CASE("glyphs are uploaded and the atlas replaced while frames are in flight
         [&messages](std::string_view message) { messages.emplace_back(message); },
     });
     REQUIRE(device.has_value());
-    GlyphAtlas atlas(**device);
+    VulkanAtlas atlas(**device);
     TextureCache textures(**device);
     Pipelines pipelines((*device)->handle());
 

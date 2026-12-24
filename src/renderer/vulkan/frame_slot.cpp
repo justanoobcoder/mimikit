@@ -32,7 +32,7 @@ void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& be
   vkCmdPipelineBarrier2(commands, &dependency);
 }
 
-std::expected<FrameSlot, Error> FrameSlot::Create(Device& device, GlyphAtlas& atlas,
+std::expected<FrameSlot, Error> FrameSlot::Create(Device& device, VulkanAtlas& atlas,
                                                   TextureCache& textures) {
   FrameSlot slot(device, atlas, textures);
   const VkCommandPoolCreateInfo pool_info{
@@ -162,7 +162,7 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
                    VK_NULL_HANDLE);
     } else if (batch.kind == DrawBatchKind::kPicture) {
       picture->Draw(commands_, pictures_.handle(), batch.first, batch.count, extent, batch.scissor,
-                    batch.set);
+                    textures_->set(batch.picture));
     } else {
       glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.scissor,
                   atlas_->set(batch.kind == DrawBatchKind::kColorGlyph));

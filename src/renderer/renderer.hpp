@@ -24,6 +24,24 @@ struct Snapshot {
   std::vector<uint8_t> rgba{};
 };
 
+// The state of a renderer's glyph atlas, for tests and measurements.
+struct AtlasStats {
+  uint32_t coverage_side = 0;  // Of the square image; 0 while there is none.
+  uint32_t color_side = 0;
+  uint64_t uploads = 0;       // Glyphs and masks copied to the GPU so far.
+  uint64_t replacements = 0;  // Images that were full and replaced.
+  uint64_t failures = 0;      // Glyphs that could not be rasterized.
+  uint64_t dropped = 0;       // Glyphs left out because one frame needs more than the atlas holds.
+};
+
+// The state of a renderer's textures of pictures, for tests and measurements.
+struct TextureStats {
+  uint32_t textures = 0;  // Kept now.
+  uint64_t uploads = 0;   // Textures copied to the GPU so far.
+  // Pictures left out, counted each time: too large for the device, or out of memory.
+  uint64_t failures = 0;
+};
+
 // The drawing surface of one window. Belongs to the render thread, like its renderer.
 class RenderTarget {
  public:
@@ -58,6 +76,9 @@ class Renderer {
   // Returns what was left out of the frames drawn since the last call, such as the glyphs of a
   // broken font. The same message comes only once in the life of the renderer.
   virtual std::vector<Error> TakeWarnings() = 0;
+
+  virtual AtlasStats atlas_stats() const = 0;
+  virtual TextureStats texture_stats() const = 0;
 };
 
 }  // namespace mimikit

@@ -18,7 +18,7 @@ constexpr uint64_t kAcquireTimeoutNs = 1'000'000'000;
 }  // namespace
 
 std::expected<std::unique_ptr<SwapchainTarget>, Error> SwapchainTarget::Create(
-  Device& device, GlyphAtlas& atlas, TextureCache& textures, Pipelines& pipelines,
+  Device& device, VulkanAtlas& atlas, TextureCache& textures, Pipelines& pipelines,
   const NativeSurface& surface) {
   if (surface.display == nullptr || surface.surface == nullptr) {
     return std::unexpected(Error{"the native surface is null"});

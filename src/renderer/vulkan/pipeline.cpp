@@ -4,8 +4,8 @@
 #include <cstddef>
 #include <utility>
 
+#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/check.hpp"
-#include "renderer/vulkan/draw_list.hpp"
 
 namespace mimikit {
 namespace {
@@ -207,15 +207,19 @@ std::expected<std::unique_ptr<QuadPipeline>, Error> QuadPipeline::Create(
 }
 
 void QuadPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first,
-                        uint32_t count, VkExtent2D extent, const VkRect2D& scissor,
+                        uint32_t count, VkExtent2D extent, const PixelArea& scissor,
                         VkDescriptorSet set) const {
   const std::array<float, 2> size = {static_cast<float>(extent.width),
                                      static_cast<float>(extent.height)};
   const VkViewport viewport{.width = size[0], .height = size[1], .maxDepth = 1};
+  const VkRect2D area{
+    .offset = {static_cast<int32_t>(scissor.x), static_cast<int32_t>(scissor.y)},
+    .extent = {scissor.width, scissor.height},
+  };
   const VkDeviceSize offset = 0;
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_.get());
   vkCmdSetViewport(commands, 0, 1, &viewport);
-  vkCmdSetScissor(commands, 0, 1, &scissor);
+  vkCmdSetScissor(commands, 0, 1, &area);
   vkCmdPushConstants(commands, layout_.get(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(size),
                      size.data());
   if (set != VK_NULL_HANDLE) {

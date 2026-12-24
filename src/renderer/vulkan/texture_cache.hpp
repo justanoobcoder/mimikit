@@ -10,6 +10,7 @@
 #include <vulkan/vulkan.h>
 
 #include "mimikit/error.hpp"
+#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
@@ -21,21 +22,21 @@ namespace mimikit {
 // One texture for each bitmap that is drawn on its own, shared by all targets of a renderer and
 // kept while somebody else holds the bitmap. Creating the cache costs nothing: everything is made
 // for the first texture. Belongs to the render thread.
-class TextureCache {
+class TextureCache final : public PictureTextures {
  public:
   // `device` must outlive the cache.
   explicit TextureCache(Device& device) : device_(&device) {}
-  TextureCache(const TextureCache&) = delete;
-  TextureCache& operator=(const TextureCache&) = delete;
 
   // Hands the textures of the bitmaps that are gone to the deletion queue. Not between `Find` and
   // the submission of what was found.
   void Collect();
 
-  // Returns the set that reads the texture of `bitmap`, making it the first time. Null for an empty
-  // bitmap, and for one whose texture cannot be made: too large for the device, or out of memory,
-  // which the next call tries again.
-  VkDescriptorSet Find(const std::shared_ptr<const Bitmap>& bitmap);
+  bool Find(const std::shared_ptr<const Bitmap>& bitmap) override;
+
+  // Returns the set that reads the texture of a bitmap that was found, by its id.
+  VkDescriptorSet set(uint64_t bitmap) const {
+    return entries_.find(bitmap)->second.texture.descriptor.set;
+  }
 
   // Records the copies to the textures that are still empty. Outside of a rendering scope, and
   // before the commands that draw them.
@@ -43,7 +44,7 @@ class TextureCache {
   // Forgets the pending copies, once the commands that hold them were submitted.
   void CommitUploads();
 
-  // Valid once a set was found.
+  // Valid once a bitmap was found.
   VkDescriptorSetLayout set_layout() const { return set_layout_.get(); }
 
   TextureStats stats() const;

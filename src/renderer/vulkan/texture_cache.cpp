@@ -20,24 +20,23 @@ void TextureCache::Collect() {
   });
 }
 
-VkDescriptorSet TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
-  if (const auto it = entries_.find(bitmap->id()); it != entries_.end()) {
-    return it->second.texture.descriptor.set;
+bool TextureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
+  if (entries_.contains(bitmap->id())) {
+    return true;
   }
   const auto [width, height] = bitmap->size();
   if (width == 0 || height == 0) {
-    return VK_NULL_HANDLE;
+    return false;
   }
   auto entry = Create(bitmap);
   if (!entry) {
     ++stats_.failures;
     device_->warnings().Add({"a picture is left out: " + entry.error().message});
-    return VK_NULL_HANDLE;
+    return false;
   }
-  VkDescriptorSet set = entry->texture.descriptor.set;
   entries_.emplace(bitmap->id(), std::move(*entry));
   pending_.push_back(bitmap->id());
-  return set;
+  return true;
 }
 
 std::expected<TextureCache::Entry, Error> TextureCache::Create(

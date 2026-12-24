@@ -1,13 +1,10 @@
-#include "renderer/vulkan/glyph_atlas.hpp"
+#include "renderer/glyph_atlas.hpp"
 
 #include <algorithm>
 #include <functional>
 #include <span>
 #include <string>
 #include <utility>
-
-#include "renderer/vulkan/check.hpp"
-#include "renderer/vulkan/frame_slot.hpp"
 
 namespace mimikit {
 namespace {
@@ -62,7 +59,7 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Find(
   // A broken font can put a glyph too far from its origin for the entry's fields.
   if (!bitmap || !std::in_range<int16_t>(bitmap->left) || !std::in_range<int16_t>(bitmap->top)) {
     ++stats_.failures;
-    device_->warnings().Add(
+    warnings_->Add(
       bitmap ? Error{"font '" + face->options().name + "': a glyph is too far from its origin"}
              : std::move(bitmap).error());
     glyphs_.emplace(key, std::nullopt);
@@ -98,14 +95,14 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::FindMask(const Bitmap& mask)
 std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize size,
                                                           std::span<const uint8_t> pixels) {
   const std::size_t kind = color ? 1 : 0;
-  // The smallest largest image that Vulkan 1.3 allows, 4096, holds any glyph.
-  const uint32_t limit = std::min(kLargestSide, device_->max_image_size());
+  // Any device has images that hold the largest glyph.
+  const uint32_t limit = std::min(kLargestSide, max_image_size_);
   if (!pages_[kind]) {
-    auto page = CreatePage(color, std::min(kInitialSide, limit));
-    if (!page) {
-      return std::unexpected(page.error());
+    const uint32_t side = std::min(kInitialSide, limit);
+    if (auto created = ReplaceImage(color, side); !created) {
+      return std::unexpected(created.error());
     }
-    pages_[kind] = std::move(*page);
+    pages_[kind].emplace(ShelfPacker(side));
   }
   Page& page = *pages_[kind];
   const auto position = page.packer.Add(size.width, size.height);
@@ -115,7 +112,7 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
       if (emptied_[kind]) {
         // This frame alone needs more than the largest image.
         ++stats_.dropped;
-        device_->warnings().Add({"a frame needs more glyphs than the atlas holds"});
+        warnings_->Add({"a frame needs more glyphs than the atlas holds"});
         return Found{};
       }
       emptied_[kind] = true;
@@ -128,12 +125,11 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
 
   // Offsets of copies must be multiples of the texel size, at most 4 here.
   pending_.resize((pending_.size() + 3) / 4 * 4);
-  page.copies.push_back({
-    .bufferOffset = pending_.size(),
-    .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-    .imageOffset = {static_cast<int32_t>(position->x), static_cast<int32_t>(position->y), 0},
-    .imageExtent = {size.width, size.height, 1},
-  });
+  page.copies.push_back({.offset = pending_.size(),
+                         .x = position->x,
+                         .y = position->y,
+                         .width = size.width,
+                         .height = size.height});
   const auto bytes = std::as_bytes(pixels);
   pending_.insert(pending_.end(), bytes.begin(), bytes.end());
   // Sides are at most 4096.
@@ -147,48 +143,11 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
   return Found{State::kDraw, entry};
 }
 
-std::expected<std::unique_ptr<GlyphAtlas::Page>, Error> GlyphAtlas::CreatePage(bool color,
-                                                                               uint32_t side) {
-  VkDevice device = device_->handle();
-  if (set_layout_.get() == VK_NULL_HANDLE) {
-    auto layout = CreateImageSetLayout(device, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
-    if (!layout) {
-      return std::unexpected(layout.error());
-    }
-    set_layout_ = std::move(*layout);
-  }
-
-  auto page = std::make_unique<Page>(Page{.packer = ShelfPacker(side)});
-  const VkFormat format = color ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8_UNORM;
-  auto image = GpuImage::Create(device_->allocator(), format, {side, side},
-                                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-  if (!image) {
-    return std::unexpected(image.error());
-  }
-  page->image = std::move(*image);
-  auto view = CreateColorView(device, page->image.handle(), format,
-                              color ? VkComponentMapping{} : kCoverageComponents);
-  if (!view) {
-    return std::unexpected(view.error());
-  }
-  page->view = std::move(*view);
-  auto descriptor =
-    CreateImageSet(device, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, set_layout_.get(), page->view.get());
-  if (!descriptor) {
-    return std::unexpected(descriptor.error());
-  }
-  page->descriptor = std::move(*descriptor);
-  return page;
-}
-
 std::expected<void, Error> GlyphAtlas::Replace(bool color, uint32_t side) {
-  auto page = CreatePage(color, side);
-  if (!page) {
-    return std::unexpected(page.error());
+  if (auto replaced = ReplaceImage(color, side); !replaced) {
+    return replaced;
   }
-  std::unique_ptr<Page>& current = pages_[color ? 1 : 0];
-  device_->deletion_queue().Push(device_->last_submitted(), std::move(current));
-  current = std::move(*page);
+  pages_[color ? 1 : 0].emplace(ShelfPacker(side));
   ++stats_.replacements;
   std::erase_if(
     glyphs_, [color](const auto& entry) { return !entry.second || entry.second->color == color; });
@@ -198,40 +157,16 @@ std::expected<void, Error> GlyphAtlas::Replace(bool color, uint32_t side) {
   return {};
 }
 
-std::expected<void, Error> GlyphAtlas::RecordUploads(VkCommandBuffer commands, GpuBuffer& staging) {
-  const auto has_copies = [](const std::unique_ptr<Page>& page) {
-    return page && !page->copies.empty();
-  };
-  if (std::ranges::none_of(pages_, has_copies)) {
-    return {};
-  }
-  if (auto written =
-        WriteGrowing(staging, device_->allocator(), pending_, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-      !written) {
-    return written;
-  }
-  // Frames in flight may still sample the image. New glyphs only go to texels that no earlier frame
-  // reads, but the layout changes for the whole image.
-  for (const std::unique_ptr<Page>& page : pages_) {
-    if (!has_copies(page)) {
-      continue;
-    }
-    VkImage image = page->image.handle();
-    TransitionImage(commands, image, page->initialized ? kSampledImage : kUndefinedImage,
-                    kCopiedImage);
-    vkCmdCopyBufferToImage(commands, staging.handle(), image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                           static_cast<uint32_t>(page->copies.size()), page->copies.data());
-    TransitionImage(commands, image, kCopiedImage, kSampledImage);
-  }
-  return {};
+std::span<const GlyphAtlas::Copy> GlyphAtlas::copies(bool color) const {
+  const std::optional<Page>& page = pages_[color ? 1 : 0];
+  return page ? std::span<const Copy>(page->copies) : std::span<const Copy>();
 }
 
-void GlyphAtlas::CommitUploads() {
-  for (const std::unique_ptr<Page>& page : pages_) {
-    if (page && !page->copies.empty()) {
+void GlyphAtlas::ClearCopies() {
+  for (std::optional<Page>& page : pages_) {
+    if (page) {
       stats_.uploads += page->copies.size();
       page->copies.clear();
-      page->initialized = true;
     }
   }
   pending_.clear();

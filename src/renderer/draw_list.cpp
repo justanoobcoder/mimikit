@@ -1,4 +1,4 @@
-#include "renderer/vulkan/draw_list.hpp"
+#include "renderer/draw_list.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,8 +6,7 @@
 #include <optional>
 #include <variant>
 
-#include "renderer/vulkan/glyph_atlas.hpp"
-#include "renderer/vulkan/texture_cache.hpp"
+#include "renderer/glyph_atlas.hpp"
 #include "text/glyph_rasterizer.hpp"
 
 namespace mimikit {
@@ -23,10 +22,10 @@ uint32_t NearestEdge(float edge, uint32_t limit) {
 
 // Returns the pixels of the frame that `clip` lets through. Each edge is rounded on its own, so
 // that clips which share an edge neither overlap nor leave a gap.
-VkRect2D Scissor(const Frame& frame, const SetClip& clip) {
+PixelArea Scissor(const Frame& frame, const SetClip& clip) {
   const auto [width, height] = frame.pixel_size;
   if (!clip.rect) {
-    return {.extent = {width, height}};
+    return {.width = width, .height = height};
   }
   const Rect& rect = *clip.rect;
   const uint32_t left = NearestEdge(rect.x * frame.scale, width);
@@ -34,29 +33,27 @@ VkRect2D Scissor(const Frame& frame, const SetClip& clip) {
   const uint32_t right = NearestEdge((rect.x + rect.width) * frame.scale, width);
   const uint32_t bottom = NearestEdge((rect.y + rect.height) * frame.scale, height);
   return {
-    .offset = {static_cast<int32_t>(left), static_cast<int32_t>(top)},
-    .extent = {std::max(left, right) - left, std::max(top, bottom) - top},
+    .x = left,
+    .y = top,
+    .width = std::max(left, right) - left,
+    .height = std::max(top, bottom) - top,
   };
 }
 
 // Returns whether the area covers some of the scissor. False for NaN.
-bool Overlaps(const VkRect2D& scissor, float x, float y, float width, float height) {
-  const auto left = static_cast<float>(scissor.offset.x);
-  const auto top = static_cast<float>(scissor.offset.y);
-  return x < left + static_cast<float>(scissor.extent.width) &&
-         y < top + static_cast<float>(scissor.extent.height) && x + width > left &&
-         y + height > top;
+bool Overlaps(const PixelArea& scissor, float x, float y, float width, float height) {
+  const auto left = static_cast<float>(scissor.x);
+  const auto top = static_cast<float>(scissor.y);
+  return x < left + static_cast<float>(scissor.width) &&
+         y < top + static_cast<float>(scissor.height) && x + width > left && y + height > top;
 }
 
 // Extends the last batch by the instance that was just added, or starts a new one.
-void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor, std::size_t instances,
-                VkDescriptorSet set = VK_NULL_HANDLE) {
+void AddToBatch(DrawList& list, DrawBatchKind kind, const PixelArea& scissor, std::size_t instances,
+                uint64_t picture = 0) {
   if (!list.batches.empty()) {
     DrawBatch& last = list.batches.back();
-    if (last.kind == kind && last.set == set && last.scissor.offset.x == scissor.offset.x &&
-        last.scissor.offset.y == scissor.offset.y &&
-        last.scissor.extent.width == scissor.extent.width &&
-        last.scissor.extent.height == scissor.extent.height) {
+    if (last.kind == kind && last.picture == picture && last.scissor == scissor) {
       ++last.count;
       return;
     }
@@ -65,10 +62,10 @@ void AddToBatch(DrawList& list, DrawBatchKind kind, const VkRect2D& scissor, std
                           .first = static_cast<uint32_t>(instances - 1),
                           .count = 1,
                           .scissor = scissor,
-                          .set = set});
+                          .picture = picture});
 }
 
-void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scissor,
+void AddRect(const Frame& frame, const RoundedRect& source, const PixelArea& scissor,
              DrawList& list) {
   const float x = source.rect.x * frame.scale;
   const float y = source.rect.y * frame.scale;
@@ -96,7 +93,7 @@ void AddRect(const Frame& frame, const RoundedRect& source, const VkRect2D& scis
   AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
 }
 
-void AddStroke(const Frame& frame, const Stroke& source, const VkRect2D& scissor, DrawList& list) {
+void AddStroke(const Frame& frame, const Stroke& source, const PixelArea& scissor, DrawList& list) {
   const float from_x = source.from.x * frame.scale;
   const float from_y = source.from.y * frame.scale;
   const float to_x = source.to.x * frame.scale;
@@ -138,8 +135,8 @@ PixelRect ToPixels(const Rect& rect, float scale) {
 
 // Returns false if the atlas replaced an image, so that the list must be built again.
 std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture,
-                                      const VkRect2D& scissor, GlyphAtlas& atlas,
-                                      TextureCache& textures, DrawList& list) {
+                                      const PixelArea& scissor, GlyphAtlas& atlas,
+                                      PictureTextures& textures, DrawList& list) {
   if (!picture.bitmap || !(picture.color.alpha > 0)) {
     return true;
   }
@@ -189,19 +186,19 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
     }
     return true;
   }
-  if (VkDescriptorSet set = textures.Find(picture.bitmap); set != VK_NULL_HANDLE) {
+  if (textures.Find(picture.bitmap)) {
     list.pictures.push_back({.position = {x, y},
                              .size = {width, height},
                              .tint = tint,
                              .clip = {clip.x, clip.y, clip.width, clip.height},
                              .radius = radius});
-    AddToBatch(list, DrawBatchKind::kPicture, scissor, list.pictures.size(), set);
+    AddToBatch(list, DrawBatchKind::kPicture, scissor, list.pictures.size(), bitmap.id());
   }
   return true;
 }
 
 // Returns false as `AddPicture` does.
-std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const VkRect2D& scissor,
+std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const PixelArea& scissor,
                                   GlyphAtlas& atlas, DrawList& list) {
   const float size = run.size * frame.scale;
   // Also false for NaN. Larger sizes have no glyph that could be drawn.
@@ -214,15 +211,13 @@ std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const
   const std::array<float, 4> color = Premultiply(run.color);
   // Generous, because the glyph's extent is only known once it is rasterized.
   const float margin = 3 * size;
-  const float left = static_cast<float>(scissor.offset.x) - margin;
-  const float top = static_cast<float>(scissor.offset.y) - margin;
-  const float right =
-    static_cast<float>(scissor.offset.x) + static_cast<float>(scissor.extent.width) + margin;
-  const float bottom =
-    static_cast<float>(scissor.offset.y) + static_cast<float>(scissor.extent.height) + margin;
+  const float left = static_cast<float>(scissor.x) - margin;
+  const float top = static_cast<float>(scissor.y) - margin;
+  const float right = static_cast<float>(scissor.x) + static_cast<float>(scissor.width) + margin;
+  const float bottom = static_cast<float>(scissor.y) + static_cast<float>(scissor.height) + margin;
   // The frame's own edge needs no exact test: what is past it costs next to nothing.
-  const bool clipped = scissor.extent.width < frame.pixel_size.width ||
-                       scissor.extent.height < frame.pixel_size.height;
+  const bool clipped =
+    scissor.width < frame.pixel_size.width || scissor.height < frame.pixel_size.height;
   std::optional<bool> scalable;  // Asked only for a run with a visible glyph.
   for (const Glyph& glyph : run.glyphs) {
     const float x = (run.origin.x + glyph.position.x) * frame.scale;
@@ -279,7 +274,7 @@ std::array<float, 4> Premultiply(const Color& color) {
 }
 
 std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
-                                         TextureCache& textures, DrawList& list) {
+                                         PictureTextures& textures, DrawList& list) {
   atlas.BeginFrame();
   // Ends, because an image can only grow a few times and is emptied once per frame.
   for (bool complete = false; !complete;) {
@@ -289,13 +284,13 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
     list.glyphs.clear();
     list.pictures.clear();
     list.batches.clear();
-    VkRect2D scissor = Scissor(frame, {});
+    PixelArea scissor = Scissor(frame, {});
     for (const FrameItem& item : frame.items) {
       if (const auto* clip = std::get_if<SetClip>(&item)) {
         scissor = Scissor(frame, *clip);
         continue;
       }
-      if (scissor.extent.width == 0 || scissor.extent.height == 0) {
+      if (scissor.width == 0 || scissor.height == 0) {
         continue;
       }
       if (const auto* rect = std::get_if<RoundedRect>(&item)) {

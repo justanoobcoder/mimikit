@@ -1,21 +1,44 @@
-#ifndef MIMIKIT_RENDERER_VULKAN_DRAW_LIST_HPP_
-#define MIMIKIT_RENDERER_VULKAN_DRAW_LIST_HPP_
+#ifndef MIMIKIT_RENDERER_DRAW_LIST_HPP_
+#define MIMIKIT_RENDERER_DRAW_LIST_HPP_
 
 #include <array>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <vector>
-
-#include <vulkan/vulkan.h>
 
 #include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
+#include "scene/bitmap.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
 
 class GlyphAtlas;
-class TextureCache;
+
+// The textures of the pictures that are drawn on their own, one for each bitmap.
+class PictureTextures {
+ public:
+  PictureTextures() = default;
+  PictureTextures(const PictureTextures&) = delete;
+  PictureTextures& operator=(const PictureTextures&) = delete;
+  virtual ~PictureTextures() = default;
+
+  // Returns whether `bitmap` has a texture, making it the first time. False for an empty bitmap,
+  // and for one whose texture cannot be made: too large for the device, or out of memory, which the
+  // next call tries again.
+  virtual bool Find(const std::shared_ptr<const Bitmap>& bitmap) = 0;
+};
+
+// An area of whole physical pixels inside a frame, from its top left corner.
+struct PixelArea {
+  uint32_t x = 0;
+  uint32_t y = 0;
+  uint32_t width = 0;
+  uint32_t height = 0;
+
+  bool operator==(const PixelArea&) const = default;
+};
 
 // One rectangle as the shaders read it: physical pixels, premultiplied colors.
 struct RectInstance {
@@ -61,8 +84,8 @@ struct DrawBatch {
   DrawBatchKind kind = DrawBatchKind::kRect;
   uint32_t first = 0;  // In `rects`, `strokes`, `glyphs` or `pictures`, depending on `kind`.
   uint32_t count = 0;
-  VkRect2D scissor{};                    // Physical pixels inside the frame, never empty.
-  VkDescriptorSet set = VK_NULL_HANDLE;  // The texture, for `kPicture`.
+  PixelArea scissor{};   // Never empty.
+  uint64_t picture = 0;  // The id of the bitmap whose texture is drawn, for `kPicture`.
 };
 
 // A frame as instances, with the batches back to front.
@@ -82,8 +105,8 @@ std::array<float, 4> Premultiply(const Color& color);
 // `textures`. Fails only if the atlas itself does; a glyph or picture that cannot be drawn is left
 // out.
 std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
-                                         TextureCache& textures, DrawList& list);
+                                         PictureTextures& textures, DrawList& list);
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_RENDERER_VULKAN_DRAW_LIST_HPP_
+#endif  // MIMIKIT_RENDERER_DRAW_LIST_HPP_

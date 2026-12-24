@@ -1,5 +1,5 @@
-#ifndef MIMIKIT_RENDERER_VULKAN_WARNINGS_HPP_
-#define MIMIKIT_RENDERER_VULKAN_WARNINGS_HPP_
+#ifndef MIMIKIT_RENDERER_WARNINGS_HPP_
+#define MIMIKIT_RENDERER_WARNINGS_HPP_
 
 #include <string>
 #include <unordered_set>
@@ -30,4 +30,4 @@ class Warnings {
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_RENDERER_VULKAN_WARNINGS_HPP_
+#endif  // MIMIKIT_RENDERER_WARNINGS_HPP_

@@ -259,6 +259,8 @@ class FakeRenderer final : public Renderer {
   }
   std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
   std::vector<Error> TakeWarnings() override { return std::exchange(log_->warnings, {}); }
+  AtlasStats atlas_stats() const override { return {}; }
+  TextureStats texture_stats() const override { return {}; }
 
  private:
   DrawLog* log_;

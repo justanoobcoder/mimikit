@@ -282,6 +282,9 @@ share one `ImageState`.
 - Rounded corners, shadows and strokes are computed in the shader from the distance to the outline.
 - Colors are blended in sRGB space, as browsers do.
 
+`DrawList` turns a frame into instances and draw calls, and `GlyphAtlas` knows where each glyph is. Both know no graphics
+API: the backend owns the images and copies the pixels into them.
+
 **The glyph atlas** is shared by all windows: one image for coverage, which also holds icons, and one for color glyphs.
 An image starts at 512 x 512 and doubles up to 4096 x 4096, and is then emptied. Each time a new image takes its place,
 as frames in flight still read the old one.

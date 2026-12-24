@@ -1,5 +1,5 @@
-#ifndef MIMIKIT_RENDERER_VULKAN_GLYPH_ATLAS_HPP_
-#define MIMIKIT_RENDERER_VULKAN_GLYPH_ATLAS_HPP_
+#ifndef MIMIKIT_RENDERER_GLYPH_ATLAS_HPP_
+#define MIMIKIT_RENDERER_GLYPH_ATLAS_HPP_
 
 #include <array>
 #include <cstddef>
@@ -11,15 +11,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include <vulkan/vulkan.h>
-
 #include "core/font_face.hpp"
 #include "mimikit/error.hpp"
+#include "renderer/renderer.hpp"
 #include "renderer/shelf_packer.hpp"
-#include "renderer/vulkan/device.hpp"
-#include "renderer/vulkan/handle.hpp"
-#include "renderer/vulkan/memory.hpp"
-#include "renderer/vulkan/vulkan_renderer.hpp"
+#include "renderer/warnings.hpp"
 #include "scene/bitmap.hpp"
 #include "text/glyph_rasterizer.hpp"
 
@@ -41,6 +37,9 @@ struct AtlasGlyph {
 // when it is full; at the largest size it is emptied. Either way it is replaced by a new one, so
 // that frames in flight keep the old one. Creating the atlas costs nothing: everything is made for
 // the first glyph. Belongs to the render thread.
+//
+// This knows where everything is; the class of the graphics API that derives from it has the images
+// and copies the pixels into them.
 class GlyphAtlas {
  public:
   enum class State {
@@ -53,10 +52,9 @@ class GlyphAtlas {
     AtlasGlyph glyph{};  // Set for `kDraw`.
   };
 
-  // `device` must outlive the atlas.
-  explicit GlyphAtlas(Device& device) : device_(&device) {}
   GlyphAtlas(const GlyphAtlas&) = delete;
   GlyphAtlas& operator=(const GlyphAtlas&) = delete;
+  virtual ~GlyphAtlas() = default;
 
   // Allows each full image to be emptied once again.
   void BeginFrame() { emptied_ = {}; }
@@ -75,17 +73,29 @@ class GlyphAtlas {
   // itself does.
   std::expected<Found, Error> FindMask(const Bitmap& mask);
 
-  // Records the copies of the glyphs that are not in the images yet, through `staging`, which grows
-  // as needed. Outside of a rendering scope.
-  std::expected<void, Error> RecordUploads(VkCommandBuffer commands, GpuBuffer& staging);
-  // Forgets the pending copies, once the commands that hold them were submitted.
-  void CommitUploads();
-
-  // Valid once a glyph was found; `set` for the kind of image that glyph is in.
-  VkDescriptorSetLayout set_layout() const { return set_layout_.get(); }
-  VkDescriptorSet set(bool color) const { return pages_[color ? 1 : 0]->descriptor.set; }
-
   AtlasStats stats() const;
+
+ protected:
+  // The pixels of one glyph or mask, on their way into an image.
+  struct Copy {
+    std::size_t offset = 0;  // In `pending`, a multiple of 4.
+    uint32_t x = 0;
+    uint32_t y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+  };
+
+  // `max_image_size` is the longest side of an image, at least `kMaxGlyphSide`. `warnings` must
+  // outlive the atlas.
+  GlyphAtlas(uint32_t max_image_size, Warnings& warnings)
+      : max_image_size_(max_image_size), warnings_(&warnings) {}
+
+  // What is not in the current image yet: its pixels are in `pending`, rows without padding, with
+  // one byte a pixel for coverage and four for color.
+  std::span<const Copy> copies(bool color) const;
+  std::span<const std::byte> pending() const { return pending_; }
+  // Forgets the pending copies, once they are certain to happen.
+  void ClearCopies();
 
  private:
   struct Key {
@@ -99,29 +109,28 @@ class GlyphAtlas {
   struct KeyHash {
     std::size_t operator()(const Key& key) const;
   };
-  // One image with its packer. The view goes before its image.
+  // What is in one image.
   struct Page {
     ShelfPacker packer;
-    GpuImage image{};
-    UniqueImageView view{};
-    ImageSet descriptor{};
-    bool initialized = false;                 // Whether the image has left the undefined layout.
-    std::vector<VkBufferImageCopy> copies{};  // Pending, from `pending_`.
+    std::vector<Copy> copies{};
   };
 
-  std::expected<std::unique_ptr<Page>, Error> CreatePage(bool color, uint32_t side);
-  // Puts an empty image of `side` in place of the current one.
+  // Starts over with an empty image of `side`.
   std::expected<void, Error> Replace(bool color, uint32_t side);
+  // Puts an empty image of `side` in place of the current one, if there is one, which frames in
+  // flight may still read. After a failure the current one stays.
+  virtual std::expected<void, Error> ReplaceImage(bool color, uint32_t side) = 0;
+
   // Packs the pixels into the image of their kind, or replaces that image if it is full. For
   // `kDraw`, `left` and `top` of the entry are left to the caller.
   std::expected<Found, Error> Place(bool color, PixelSize size, std::span<const uint8_t> pixels);
   std::expected<void, Error> CreateRasterizer();
 
-  Device* device_;
+  uint32_t max_image_size_;
+  Warnings* warnings_;
   std::unique_ptr<GlyphRasterizer> rasterizer_;
-  UniqueDescriptorSetLayout set_layout_;
-  std::array<std::unique_ptr<Page>, 2> pages_;  // Coverage, color.
-  std::array<bool, 2> emptied_{};               // In this frame.
+  std::array<std::optional<Page>, 2> pages_;  // Coverage, color.
+  std::array<bool, 2> emptied_{};             // In this frame.
   // Nothing for a glyph that cannot be rasterized, so that it is not tried again.
   std::unordered_map<Key, std::optional<AtlasGlyph>, KeyHash> glyphs_;
   std::unordered_map<uint64_t, AtlasGlyph> masks_;  // By the bitmap's id.
@@ -131,4 +140,4 @@ class GlyphAtlas {
 
 }  // namespace mimikit
 
-#endif  // MIMIKIT_RENDERER_VULKAN_GLYPH_ATLAS_HPP_
+#endif  // MIMIKIT_RENDERER_GLYPH_ATLAS_HPP_

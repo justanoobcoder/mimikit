@@ -17,9 +17,7 @@ meson.get_compiler('cpp').has_header('vk_mem_alloc.h', required: true)
 mimikit_sources += files(
   'check.cpp',
   'device.cpp',
-  'draw_list.cpp',
   'frame_slot.cpp',
-  'glyph_atlas.cpp',
   'instance.cpp',
   'memory.cpp',
   'offscreen.cpp',
@@ -28,6 +26,7 @@ mimikit_sources += files(
   'swapchain_target.cpp',
   'texture_cache.cpp',
   'vma.cpp',
+  'vulkan_atlas.cpp',
   'vulkan_renderer.cpp',
 )
 mimikit_deps += dependency('vulkan')

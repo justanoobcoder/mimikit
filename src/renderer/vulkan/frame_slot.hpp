@@ -7,13 +7,13 @@
 #include <vulkan/vulkan.h>
 
 #include "mimikit/error.hpp"
+#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/device.hpp"
-#include "renderer/vulkan/draw_list.hpp"
-#include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/memory.hpp"
 #include "renderer/vulkan/pipeline.hpp"
 #include "renderer/vulkan/texture_cache.hpp"
+#include "renderer/vulkan/vulkan_atlas.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
@@ -45,7 +45,7 @@ void TransitionImage(VkCommandBuffer commands, VkImage image, const ImageUse& be
 class FrameSlot {
  public:
   // `device`, `atlas` and `textures` must outlive the slot.
-  static std::expected<FrameSlot, Error> Create(Device& device, GlyphAtlas& atlas,
+  static std::expected<FrameSlot, Error> Create(Device& device, VulkanAtlas& atlas,
                                                 TextureCache& textures);
 
   // Waits until the GPU finished this slot's previous frame, then uploads the instances.
@@ -63,11 +63,11 @@ class FrameSlot {
   std::expected<uint64_t, Error> Submit(VkSemaphore wait, VkSemaphore signal);
 
  private:
-  FrameSlot(Device& device, GlyphAtlas& atlas, TextureCache& textures)
+  FrameSlot(Device& device, VulkanAtlas& atlas, TextureCache& textures)
       : device_(&device), atlas_(&atlas), textures_(&textures) {}
 
   Device* device_;
-  GlyphAtlas* atlas_;
+  VulkanAtlas* atlas_;
   TextureCache* textures_;
   UniqueCommandPool pool_;
   VkCommandBuffer commands_ = VK_NULL_HANDLE;  // Freed with its pool.

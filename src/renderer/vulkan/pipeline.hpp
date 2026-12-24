@@ -10,6 +10,7 @@
 #include <vulkan/vulkan.h>
 
 #include "mimikit/error.hpp"
+#include "renderer/draw_list.hpp"
 #include "renderer/vulkan/handle.hpp"
 
 namespace mimikit {
@@ -34,7 +35,7 @@ class QuadPipeline {
   // Records one instanced draw inside a rendering scope that covers `extent`, limited to
   // `scissor`. `set` is needed if the pipeline has a set layout.
   void Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first, uint32_t count,
-            VkExtent2D extent, const VkRect2D& scissor, VkDescriptorSet set) const;
+            VkExtent2D extent, const PixelArea& scissor, VkDescriptorSet set) const;
 
  private:
   UniquePipelineLayout layout_;

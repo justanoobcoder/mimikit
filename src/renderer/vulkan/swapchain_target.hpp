@@ -13,11 +13,11 @@
 #include "renderer/renderer.hpp"
 #include "renderer/vulkan/device.hpp"
 #include "renderer/vulkan/frame_slot.hpp"
-#include "renderer/vulkan/glyph_atlas.hpp"
 #include "renderer/vulkan/handle.hpp"
 #include "renderer/vulkan/pipeline.hpp"
 #include "renderer/vulkan/swapchain.hpp"
 #include "renderer/vulkan/texture_cache.hpp"
+#include "renderer/vulkan/vulkan_atlas.hpp"
 #include "scene/frame.hpp"
 
 namespace mimikit {
@@ -27,7 +27,7 @@ class SwapchainTarget final : public RenderTarget {
  public:
   // `device`, `atlas`, `textures` and `pipelines` must outlive the target.
   static std::expected<std::unique_ptr<SwapchainTarget>, Error> Create(
-    Device& device, GlyphAtlas& atlas, TextureCache& textures, Pipelines& pipelines,
+    Device& device, VulkanAtlas& atlas, TextureCache& textures, Pipelines& pipelines,
     const NativeSurface& surface);
   // Waits for the GPU, because the native surface may go away right after.
   ~SwapchainTarget() override;
@@ -47,7 +47,7 @@ class SwapchainTarget final : public RenderTarget {
   };
   enum class Outcome { kPresented, kOutOfDate };
 
-  SwapchainTarget(Device& device, GlyphAtlas& atlas, TextureCache& textures, Pipelines& pipelines)
+  SwapchainTarget(Device& device, VulkanAtlas& atlas, TextureCache& textures, Pipelines& pipelines)
       : device_(device),
         atlas_(atlas),
         textures_(textures),
@@ -66,7 +66,7 @@ class SwapchainTarget final : public RenderTarget {
                                         std::move_only_function<void()>& before_present);
 
   Device& device_;
-  GlyphAtlas& atlas_;
+  VulkanAtlas& atlas_;
   TextureCache& textures_;
   Pipelines& pipelines_;
   // Destroyed after the swapchain and the frames.

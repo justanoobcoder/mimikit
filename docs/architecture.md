@@ -208,8 +208,8 @@ A row that is dragged in a `Reorderable` keeps its place in the layout; only wha
 A `SidePanel` arranges its panel at its place also while it is hidden, and moves it as a `Scroll` does. So only docking
 and undocking lay something out, and Tab and a `FocusHandle` find what is in a hidden panel, which then slides in.
 
-- What holds a floating panel open: the pointer, a press or a popup of the panel, and the focus if it came by the
-  keyboard or takes text (`Root::HoldsOpen`). It is asked again in each paint, as a popup can end without an event here.
+- What holds a floating panel open: the pointer, a press, a popup or a dialog of the panel, and the focus,
+  unless a click gave it to something that takes no text (`Root::HoldsOpen`). It is asked again in each paint, as a popup can end without an event here.
 - Hiding takes the focus out of the panel for good. If it could come back, it would open the panel again.
 
 ### The title bar

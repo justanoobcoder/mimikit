@@ -30,9 +30,8 @@ constexpr Rect kAll{.width = kWidth, .height = kHeight};
 struct PanelWindow {
   PanelWindow(PanelSide side, bool docked, Element panel, Element content)
       : pinned(docked),
-        window(SidePanel(
-          {.pinned = pinned, .side = side, .fill = kFill},
-          std::move(panel), Box({.fill = kGreen}, std::move(content)))) {
+        window(SidePanel({.pinned = pinned, .side = side, .fill = kFill}, std::move(panel),
+                         Box({.fill = kGreen}, std::move(content)))) {
     window.root.OnFocusChange(true);
     Paint();
   }
@@ -287,13 +286,97 @@ TEST_CASE("it stays while a menu of it is open") {
   CHECK_FALSE(panel.Shown());
 }
 
+TEST_CASE("a dialog that belongs to the panel keeps its focus") {
+  const Signal<bool> open{false};
+  const Signal<std::string> text{std::string()};
+  PanelWindow panel(
+    PanelSide::kLeft, false,
+    Box({.width = kSize},
+        Column({}, Button({.label = "a", .on_click = [open] { open.set(true); }}),
+               Dialog({.open = open}, [text] { return TextField({.value = text}); }))),
+    Text(""));
+  panel.Move(2, 150);
+  panel.AtRest();
+  Press(panel.window, 30, 20);
+  Release(panel.window, 30, 20);
+  REQUIRE(open.get());
+  CHECK(panel.Shown());
+  CHECK(panel.window.host.text_input != nullptr);
+  SUBCASE("it closes, and the panel hides") {
+    panel.Move(300, 150);
+    open.set(false);
+    CHECK_FALSE(panel.Shown());
+  }
+  SUBCASE("the panel is docked and hidden meanwhile") {
+    panel.pinned.set(true);
+    panel.pinned.set(false);
+    CHECK_FALSE(panel.Shown());
+    CHECK(panel.window.host.text_input != nullptr);
+    open.set(false);
+    CHECK_FALSE(panel.Shown());
+  }
+}
+
+TEST_CASE("closing a dialog does not bring back a panel that was hidden meanwhile") {
+  const Signal<bool> open{false};
+  const Signal<std::string> text{std::string()};
+  const FocusHandle field;
+  PanelWindow panel(PanelSide::kLeft, true,
+                    Box({.width = kSize}, Column({}, TextField({.value = text, .focus = field}))),
+                    Column({}, Dialog({.open = open}, [] { return Button({.label = "ok"}); })));
+  field.Focus();
+  panel.AtRest();
+  REQUIRE(panel.window.host.text_input != nullptr);
+  open.set(true);
+  panel.AtRest();
+  panel.pinned.set(false);
+  CHECK_FALSE(panel.Shown());
+  open.set(false);
+  CHECK_FALSE(panel.Shown());
+  CHECK(panel.window.host.text_input == nullptr);
+}
+
+TEST_CASE("the focus is never in a panel that is out of sight") {
+  const Signal<bool> open{false};
+  const Signal<bool> pinned{false};
+  TestWindow window(Column(
+    {}, Button({.label = "open", .on_click = [open] { open.set(true); }}),
+    Dialog({.open = open}, [pinned] {
+      return Box({.width = 300, .height = 200},
+                 SidePanel({.pinned = pinned, .fill = kFill},
+                           Box({.width = kSize}, Column({}, Button({.label = "a"}))), Text("")));
+    })));
+  window.root.OnFocusChange(true);
+  window.Paint(kWidth, kHeight);
+  Press(window, 20, 10);
+  Release(window, 20, 10);
+  REQUIRE(open.get());
+  window.Paint(kWidth, kHeight);  // Focuses the first button, though the pointer opened the dialog.
+  window.host.now += kLong;
+  CHECK_FALSE(Filled(window.Paint(kWidth, kHeight), kFill).empty());
+}
+
+TEST_CASE("in a corner of two panels only the outer one comes out") {
+  const Signal<bool> pinned{false};
+  TestWindow window(SidePanel({.pinned = pinned, .fill = kFill}, Box({.width = kSize}, Text("")),
+                              SidePanel({.pinned = pinned, .side = PanelSide::kTop, .fill = kRed},
+                                        Box({.height = kSize}, Text("")), Text(""))));
+  window.Paint(kWidth, kHeight);
+  Send(window, PointerAction::kMove, 2, 2);
+  window.Paint(kWidth, kHeight);
+  window.host.now += std::chrono::milliseconds(100);
+  const Frame frame = window.Paint(kWidth, kHeight);
+  CHECK_FALSE(Filled(frame, kFill).empty());
+  CHECK(Filled(frame, kRed).empty());
+}
+
 TEST_CASE("panels at two sides") {
   const Signal<bool> left{true};
   const Signal<bool> right{false};
-  TestWindow window(SidePanel(
-    {.pinned = left, .fill = kFill}, Box({.width = kSize}, Text("")),
-    SidePanel({.pinned = right, .side = PanelSide::kRight, .fill = kRed},
-              Box({.width = kSize}, Text("")), Box({.fill = kGreen}, Text("")))));
+  TestWindow window(
+    SidePanel({.pinned = left, .fill = kFill}, Box({.width = kSize}, Text("")),
+              SidePanel({.pinned = right, .side = PanelSide::kRight, .fill = kRed},
+                        Box({.width = kSize}, Text("")), Box({.fill = kGreen}, Text("")))));
   window.Paint(kWidth, kHeight);
   Send(window, PointerAction::kMove, kWidth - 2, 150);
   window.Paint(kWidth, kHeight);

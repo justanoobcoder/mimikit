@@ -97,6 +97,13 @@ class SidePanelWidget final : public Widget {
         return this;
       }
     }
+    // Where the panel is about to come out, so that another SidePanel in the content does not open
+    // its own in a corner that both have.
+    if (const Root* const root = FindRoot(); !docked_ && !open_ && !waits_ && root != nullptr &&
+                                             !root->pressing() &&
+                                             Contains(AtSide(kRevealZone), point)) {
+      return this;
+    }
     Widget* const hit = content_->HitTest(point);
     return hit != nullptr ? hit : this;
   }
@@ -120,10 +127,13 @@ class SidePanelWidget final : public Widget {
     // For the end of the delay, and for what holds the panel open and ends without a word here,
     // such as a popup.
     Update();
-    if (way_.IsMoving(painter.now())) {
+    const Point before = panel_->scroll_offset();
+    UpdateOffset(painter.now());
+    // Also after the last step: the Root has placed a popup of the panel before this paint.
+    if (way_.IsMoving(painter.now()) ||
+        (way_.At(painter.now()) > 0 && panel_->scroll_offset() != before)) {
       RequestPaint();
     }
-    UpdateOffset(painter.now());
     painter.PushClip(bounds(), {});
     PaintChild(painter, *content_);
     if (way_.At(painter.now()) > 0) {
@@ -158,9 +168,8 @@ class SidePanelWidget final : public Widget {
       return content;
     }
     // At the left or the right, the panel does not shrink.
-    return horizontal_
-             ? panel_->Measure({}, context).width + style::kSeparatorWidth + content
-             : std::max(panel_->MinWidth(context), content);
+    return horizontal_ ? panel_->Measure({}, context).width + style::kSeparatorWidth + content
+                       : std::max(panel_->MinWidth(context), content);
   }
 
   void OnArrange(LayoutContext& context) override {
@@ -209,7 +218,9 @@ class SidePanelWidget final : public Widget {
     return area;
   }
 
-  float PanelLength() const { return horizontal_ ? panel_->bounds().width : panel_->bounds().height; }
+  float PanelLength() const {
+    return horizontal_ ? panel_->bounds().width : panel_->bounds().height;
+  }
 
   // Returns where the pointer holds the floating panel open: on it and in the gap around it.
   Rect Reach() const { return AtSide(PanelLength() + (2 * style::kFloatingPanelMargin)); }
@@ -255,7 +266,7 @@ class SidePanelWidget final : public Widget {
       const bool at_edge = pointer_ && Contains(AtSide(kRevealZone), *pointer_);
       waits_ = waits_ && at_edge;
       // Something may be dragged to the edge.
-      if (root->HoldsOpen(*panel_) || (at_edge && !waits_ && !root->pressing())) {
+      if (root->NeedsFocusShown(*panel_) || (at_edge && !waits_ && !root->pressing())) {
         Open();
       }
       return;
@@ -275,8 +286,8 @@ class SidePanelWidget final : public Widget {
 
   // Moves the panel to where it is at `now`: from beyond the edge, shadow and all, to its place.
   void UpdateOffset(Transition::TimePoint now) {
-    const float beyond = docked_ ? style::kSeparatorWidth
-                                 : style::kFloatingPanelMargin + style::kFloatingShadowBlur;
+    const float beyond =
+      docked_ ? style::kSeparatorWidth : style::kFloatingPanelMargin + style::kFloatingShadowBlur;
     const float left = (PanelLength() + beyond) * (1 - way_.At(now));
     const float offset = at_end_ ? -left : left;
     panel_->set_offset(horizontal_ ? Point{.x = offset} : Point{.y = offset});
@@ -319,9 +330,9 @@ class SidePanelWidget final : public Widget {
   bool docked_ = false;  // As `pinned_` says.
   bool open_ = false;    // It floats over the content.
   bool waits_ = false;   // It was hidden with the pointer at the edge, which must leave that first.
-  std::optional<Point> pointer_;                    // While it is over this widget.
-  std::optional<Transition::TimePoint> hide_at_;    // While nothing holds the open panel.
-  Transition way_{kSlideTime};                      // From 0, out of sight, to 1.
+  std::optional<Point> pointer_;                  // While it is over this widget.
+  std::optional<Transition::TimePoint> hide_at_;  // While nothing holds the open panel.
+  Transition way_{kSlideTime};                    // From 0, out of sight, to 1.
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> fill_effect_;
   std::optional<Effect> effect_;

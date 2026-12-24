@@ -138,8 +138,8 @@ class Widget {
   void Enclose();
 
   // Scrolling. A widget may show its children moved, without arranging them again; their bounds()
-  // and the points they are given are then not window coordinates. A Scroll, a ListView and a
-  // Swipeable do.
+  // and the points they are given are then not window coordinates. A Scroll, a ListView, a
+  // Swipeable and what holds the panel of a SidePanel do.
 
   // How far above and left of their bounds() the children are shown and hit.
   virtual Point scroll_offset() const { return {}; }

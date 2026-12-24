@@ -128,11 +128,15 @@ class Root final : public AccessibleSource {
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears
   // the focus if it is there.
   void DropInput(const Widget& top);
-  // For a SidePanel. Whether what the user does keeps `top` in sight: a press on it or below, a
-  // popup of a widget there, or the focus, if that came by the keyboard or takes text.
+  // For a SidePanel. Whether the focus is on `top` or below it and needs that in sight: not on what
+  // was only clicked, unless it takes text.
+  bool NeedsFocusShown(const Widget& top) const;
+  // The same, or whether a press on `top` or below, or a popup or a layer of a widget there, keeps
+  // it in sight.
   bool HoldsOpen(const Widget& top) const;
-  // As DropInput, but what had the focus does not get it back.
-  void ReleaseInput(const Widget& top);
+  // As DropInput, but what had the focus does not get it back, also not once a layer above is
+  // closed. The layers of widgets in `top` keep their input.
+  void ReleaseInput(Widget& top);
   // Whether the primary button is held on a widget.
   bool pressing() const { return pressed_ != nullptr; }
   // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
@@ -180,6 +184,7 @@ class Root final : public AccessibleSource {
   struct Below {
     std::optional<Place> place{};  // Of the focused widget, or where the focus was lost.
     bool focused = false;          // `place` is that of the focused widget.
+    bool by_press = false;         // See SetFocus.
   };
   struct Layer {
     Widget* top = nullptr;
@@ -251,7 +256,8 @@ class Root final : public AccessibleSource {
   // Tells `widget`, which may be null, and those above it that the pointer, a press or the
   // focus came or left.
   static void TellUseChange(Widget* widget);
-  void SetFocus(Widget* widget, bool ring);
+  // `by_press` says whether the user only clicked it, see NeedsFocusShown.
+  void SetFocus(Widget* widget, bool ring, bool by_press = false);
   // Tells the host which text field input methods write to: the focused one, but none while there
   // is a popup. The popup gets the keys, but some compositors leave the window its input method,
   // which would then take them for the field.
@@ -350,6 +356,7 @@ class Root final : public AccessibleSource {
   std::optional<Place> lost_;       // Only while there is no focus because it was lost.
   bool focus_pending_ = true;       // As in a Layer, for the content of a popup.
   bool ring_ = false;               // The focus was last moved with the keyboard.
+  bool focus_by_press_ = false;     // See SetFocus. Of the widget that lost it, while there is one.
   bool keyboard_ = false;           // The last key or button that went down was a key.
   bool reveal_focus_ = false;       // The next Paint scrolls to the focused widget.
   std::optional<uint64_t> reveal_;  // The next Paint scrolls to the widget with this id instead.

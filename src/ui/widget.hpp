@@ -338,7 +338,8 @@ class Widget {
   Root* FindRoot() const;
 
   // Ends a press on this widget or one below it, closes its popup and takes the focus from it. For
-  // a widget that stops taking input.
+  // a widget that stops taking input. What had the focus gets it back once it is focusable, also at
+  // once if it still is.
   void DropInput();
 
   // For a widget with a text_input(): its text, selection or cursor may have changed. Every change

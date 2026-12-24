@@ -73,7 +73,8 @@ struct ButtonOptions {
   Prop<ImageSource> icon{};
   // Called for each click, on the UI thread.
   std::function<void()> on_click{};
-  // A disabled button is greyed out, ignores input and cannot have the focus.
+  // A disabled button is greyed out, ignores input and cannot have the focus. As any control that
+  // had it, it gets the focus back when it is enabled, unless that has moved meanwhile.
   Prop<bool> disabled{};
   // Marks the button as the chosen one of several, such as those that switch between views. A
   // primary button and one with a `fill` do not show it. A click does not change it: that is up to

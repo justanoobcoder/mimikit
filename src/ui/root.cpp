@@ -202,10 +202,15 @@ void Root::OnPointer(const PointerEvent& event) {
     const bool moves_focus =
       hovered_ == nullptr || hovered_->PressMovesFocus(hovered_->FromWindow(event.position));
     if (moves_focus) {
-      lost_.reset();
       Widget* target = hovered_;
+      bool on_lost = false;
       while (target != nullptr && !target->focusable()) {
+        on_lost = on_lost || (lost_ && target->id() == lost_->id);
         target = target->parent();
+      }
+      // The second press of a double click may find that the first one has disabled the widget.
+      if (target != nullptr || !on_lost) {
+        lost_.reset();
       }
       SetFocus(target, false);
     }

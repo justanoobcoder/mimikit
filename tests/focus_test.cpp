@@ -728,6 +728,21 @@ TEST_CASE("a button that was clicked with the pointer gets the focus back withou
   CHECK(buttons.clicks == Clicks{0, 2, 0});
 }
 
+TEST_CASE("a double click on a button that the first click disables leaves it the focus to come") {
+  Buttons buttons;
+  TestWindow& window = buttons.window;
+  Press(window, 5, buttons.Middle(1));
+  Release(window, 5, buttons.Middle(1));
+  buttons.disabled[1].set(true);
+  buttons.Paint();
+  Press(window, 5, buttons.Middle(1));
+  Release(window, 5, buttons.Middle(1));
+  buttons.disabled[1].set(false);
+  buttons.Paint();
+  Down(window, Key::kEnter);
+  CHECK(buttons.clicks == Clicks{0, 2, 0});
+}
+
 TEST_CASE("a button that is enabled behind a dialog gets the focus back once that closes") {
   int clicks = 0;
   const Signal<bool> disabled{false};

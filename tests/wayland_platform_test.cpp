@@ -2417,9 +2417,13 @@ TEST_CASE("a window is no smaller than its title bar, also if the app sets no li
   BarSession session;
   Recorder recorder(*session.platform);
   const auto window = session.platform->CreateWindow(
-    {.size = {200, 100}, .title_bar_height = kBarHeight, .title_bar_min_width = 90}, &recorder);
+    {.size = {50, 100}, .title_bar_height = kBarHeight, .title_bar_min_width = 90}, &recorder);
   REQUIRE(window);
   session.Sync();
+  session.compositor.Configure(0, 0);
+  session.Sync();
+  REQUIRE(recorder.configures.size() == 1);
+  CHECK(recorder.configures[0].size == Size{90, 130});
   CHECK(session.compositor.state().min_size == std::pair{90, 30});
 }
 

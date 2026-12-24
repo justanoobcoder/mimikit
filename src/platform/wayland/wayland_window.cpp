@@ -479,7 +479,9 @@ void WaylandWindow::ApplyConfigure() {
     frame_ = ToplevelFrame();
   }
   const int32_t bar = bar_height();
-  size_.width = pending_width_ > 0 ? pending_width_ : floating_size_.width;
+  // The title bar may be wider than the content that the app asked for.
+  size_.width =
+    pending_width_ > 0 ? pending_width_ : std::max(floating_size_.width, MinSize().width);
   size_.height = pending_height_ > 0 ? pending_height_ : floating_size_.height + bar;
   if ((pending_states_ & kFixedStates) == 0) {
     floating_size_ = {.width = size_.width, .height = std::max(size_.height - bar, 1)};

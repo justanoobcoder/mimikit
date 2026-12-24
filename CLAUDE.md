@@ -149,10 +149,3 @@ and `.clang-tidy`. Built with `-fno-exceptions -fno-rtti`; anything that can fai
 - clang-tidy accepts any `snake_case` method, because it cannot recognise accessors. Only accessors and mutators may
   use it; everything else is `PascalCase`.
 - Prefer fixing a clang-tidy finding to silencing it. A `NOLINT` names its check and gives the reason.
-
-## Reference code
-
-Read these for how a problem was solved; mimikit is written from scratch, so do not copy code from them:
-
-- `../noctalia/lib`: a C++ Wayland UI library (GLES, Pango), including a text-input-v3 client.
-- `../umbriel`: the compositor in daily use; `src/input/text_input.cpp` is the other end of the input-method protocol.

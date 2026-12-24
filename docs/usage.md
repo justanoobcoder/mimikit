@@ -540,6 +540,7 @@ app.Spawn([path] { return Read(path); },
 ```
 
 - **`work` must not touch signals or the `App`.** Give it copies of what it needs. `done` may use both.
+- The few workers also decode images, so long jobs can make images show late.
 - A job cannot be cancelled. If only the newest result matters, count the requests and ignore old ones in `done`.
 - Destroying the `App` waits for running jobs, so give a long one a flag that ends it.
 

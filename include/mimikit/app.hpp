@@ -296,7 +296,9 @@ class App {
 
   // Runs `work` on a worker thread, and then `done` on the UI thread with what `work` returned, or
   // without arguments if it returned void. UI thread only, also before Run. There are a few
-  // workers, so jobs start in the order spawned, and wait while all of them are busy.
+  // workers, so jobs start in the order spawned, and wait while all of them are busy. The same
+  // workers decode images, so jobs that keep all of them busy also hold back the images that are
+  // not shown yet.
   //
   // `work` must not use signals or the App, and what it shares with the UI thread needs a lock. It
   // is not run at all if the App is destroyed first. `done` runs while Run runs. Both functions and

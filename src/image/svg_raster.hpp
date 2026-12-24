@@ -33,7 +33,7 @@ enum class SvgFillRule : uint8_t { kNonZero, kEvenOdd };
 
 // Returns the coverage of what the contours enclose, open ones closed by a line. Its area is where
 // their bounds meet `clip`, so no memory is taken for what is outside. The coordinates are pixels.
-// Time is linear in the contours and the area.
+// Time is linear in the area, and in the contours times the width and height of the area.
 SvgCoverage FillSvgContours(std::span<const SvgContour> contours, SvgFillRule rule,
                             const SvgPixelRect& clip);
 

@@ -78,9 +78,12 @@ class SvgPath {
   SvgRect Bounds() const;
 
  private:
-  // The implementation adds what it needs.
+  // Returns whether a segment can be appended, after a Close by starting a new contour.
+  bool Continue();
+
   std::vector<Verb> verbs_;
   std::vector<SvgPoint> points_;
+  size_t start_ = 0;  // The point of the last move.
 };
 
 // A line of points; the last is joined to the first if it is closed.

@@ -171,6 +171,21 @@ TEST_CASE("it stays while the pointer is past its edge, until that comes back el
   }
 }
 
+TEST_CASE("the way of the pointer tells which edge it went past near a corner") {
+  PanelWindow panel(PanelSide::kLeft);
+  panel.Move(2, 150);
+  panel.Move(60, 25);
+  bool stays = false;
+  SUBCASE("to the left") {
+    panel.Move(30, 25);
+    stays = true;
+  }
+  SUBCASE("up") { panel.Move(60, 15); }
+  panel.Paint();
+  Send(panel.window, PointerAction::kLeave, 0, 0);
+  CHECK(panel.Shown() == stays);
+}
+
 TEST_CASE("the pointer that went past its edge may come back where the panel does not see it") {
   const Signal<bool> left{true};
   const Signal<bool> right{false};
@@ -186,6 +201,10 @@ TEST_CASE("the pointer that went past its edge may come back where the panel doe
   };
   window.Paint(kWidth, kHeight);
   Send(window, PointerAction::kMove, kWidth - 2, 150);
+  Send(window, PointerAction::kLeave, 0, 0);
+  CHECK(shown());
+  // Back for less than a frame.
+  Send(window, PointerAction::kMove, 20, 150);
   Send(window, PointerAction::kLeave, 0, 0);
   CHECK(shown());
   const int before = window.host.invalidations;

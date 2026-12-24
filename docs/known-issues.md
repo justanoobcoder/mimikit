@@ -125,6 +125,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.
 - **A pointer that leaves the window fast may not bring out a hidden `SidePanel`**, as the last place that the compositor
   tells can be further than 10 pixels from the edge.
+- **A floating `SidePanel` hides after something in it was dragged out of the window past its edge**, though it stays when
+  the pointer goes there without a press.
 - **In a window with the title bar of mimikit, the last 5 pixels at an edge do not bring out a `SidePanel`**, as they are
   for resizing. The 5 before them do.
 - **The shortcuts of a window cannot change while it is open.**

@@ -121,10 +121,13 @@ class SidePanelWidget final : public Widget {
     Root* const root = FindRoot();
     if (point) {
       past_edge_ = false;
+      // Told again in each paint, also at the same place.
+      if (point != pointer_) {
+        before_ = pointer_.value_or(*point);
+      }
     } else if (open_ && pointer_ && root != nullptr && root->PointerIsAway() &&
-               IsNearestToSide(*pointer_)) {
+               WentPastSide(*pointer_)) {
       past_edge_ = true;
-      root->InvalidateOnReturn();
     }
     pointer_ = point;
     Update();
@@ -230,15 +233,31 @@ class SidePanelWidget final : public Widget {
     return horizontal_ ? panel_->bounds().width : panel_->bounds().height;
   }
 
-  // Whether the edge of the panel is the one that `point` is nearest to, and so the one that the
-  // pointer went past if that was its last place.
-  bool IsNearestToSide(Point point) const {
+  // Whether the pointer, whose last place was `last`, went out past the edge of the panel, as far
+  // as its last movement tells, or without one the nearest edge.
+  bool WentPastSide(Point last) const {
+    if (Contains(AtSide(kRevealZone), last)) {
+      return true;
+    }
     const Rect& all = bounds();
     // From the top left corner, and from the one across.
-    const Point start{.x = point.x - all.x, .y = point.y - all.y};
+    const Point start{.x = last.x - all.x, .y = last.y - all.y};
     const Point end{.x = all.width - start.x, .y = all.height - start.y};
-    const Point& side = at_end_ ? end : start;
-    return (horizontal_ ? side.x : side.y) <= std::min({start.x, start.y, end.x, end.y});
+    const Point way{.x = last.x - before_.x, .y = last.y - before_.y};
+    // How many more such movements it takes to an edge.
+    const auto steps = [&way](float distance, float speed) {
+      if (way == Point{}) {
+        return distance;
+      }
+      return speed > 0 ? distance / speed : kUnbounded;
+    };
+    const float left = steps(start.x, -way.x);
+    const float top = steps(start.y, -way.y);
+    const float right = steps(end.x, way.x);
+    const float bottom = steps(end.y, way.y);
+    const float across = at_end_ ? right : left;
+    const float down = at_end_ ? bottom : top;
+    return (horizontal_ ? across : down) <= std::min({left, top, right, bottom});
   }
 
   // Returns where the pointer holds the floating panel open: on it and in the gap around it.
@@ -278,7 +297,7 @@ class SidePanelWidget final : public Widget {
   // Opens a panel that is not docked, or has it hide after a while, as the pointer and the focus
   // say. Runs in the Paint of the Root too, so it must ask for no layout.
   void Update() {
-    const Root* const root = FindRoot();
+    Root* const root = FindRoot();
     if (docked_ || root == nullptr) {
       return;
     }
@@ -292,6 +311,9 @@ class SidePanelWidget final : public Widget {
       return;
     }
     past_edge_ = past_edge_ && root->PointerIsAway();
+    if (past_edge_) {
+      root->InvalidateOnReturn();  // Again, if it was back for less than a frame.
+    }
     if (past_edge_ || (pointer_ && Contains(Reach(), *pointer_)) || root->HoldsOpen(*panel_)) {
       hide_at_.reset();
       return;
@@ -354,6 +376,7 @@ class SidePanelWidget final : public Widget {
   // The pointer went past the edge of the open panel, out of the window, and has not come back.
   bool past_edge_ = false;
   std::optional<Point> pointer_;                  // While it is over this widget.
+  Point before_{};                                // Its place before that, for the way it goes.
   std::optional<Transition::TimePoint> hide_at_;  // While nothing holds the open panel.
   Transition way_{kSlideTime};                    // From 0, out of sight, to 1.
   // Last, so that they stop before what they use is destroyed.

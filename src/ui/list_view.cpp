@@ -649,6 +649,9 @@ class ListWidget : public Widget {
     LayoutContext context{.shaper = *shaper()};  // There is one, as the key came through a Root.
     Arrange(bounds(), context);
     const auto found = std::ranges::find(indices_, *current_);
+    if (found == indices_.end()) {
+      return false;  // A row without height is not among those in view.
+    }
     Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
     // A row as high as the list may leave no room beside it, so the corner of the list is better.
     if (widget->bounds().height < bounds().height) {

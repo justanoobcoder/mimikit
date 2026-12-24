@@ -54,6 +54,7 @@
 ### Improved
 
 - With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
+- The Menu key crashed the app on a `ListView` whose selected row has no height
 
 ## 0.2.0
 

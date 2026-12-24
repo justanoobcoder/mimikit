@@ -1768,5 +1768,25 @@ TEST_CASE("the Menu key opens the menu of the current row among several") {
   CHECK(selection.Peek() == Ints{0});
 }
 
+TEST_CASE("the Menu key works where the selected row has no height") {
+  const Selection selected(0);
+  TestWindow window(ContextMenu(ListView(
+                                  Range(10), [](int item) { return item; },
+                                  [](const Signal<int>& item) {
+                                    return Element(std::make_unique<Probe>(
+                                      Size{.width = 10, .height = item.Peek() < 3 ? 0.0F : 30}));
+                                  },
+                                  {.selected = selected}),
+                                [] { return std::vector<MenuItem>{{.label = "Copy"}}; }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 10, 40);
+  Release(window, 10, 40);
+  selected.set(0);
+  window.Paint();
+  Down(window, Key::kMenu);
+  CHECK(window.host.popups.size() == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

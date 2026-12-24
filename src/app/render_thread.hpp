@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_APP_RENDER_THREAD_HPP_
 #define MIMIKIT_APP_RENDER_THREAD_HPP_
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -29,9 +30,14 @@ class RenderThread {
     std::vector<Error>& warnings)>;
   using ErrorCallback = std::move_only_function<void(const Error&)>;
 
+  // Longer than the time between the frames of an animation.
+  static constexpr std::chrono::milliseconds kIdleBeforeRelease{100};
+
   // Starts the thread, which first calls `create_renderer`: connecting to the GPU driver is slow,
-  // and the window can be set up meanwhile. If it fails, every target reports the error.
-  explicit RenderThread(RendererFactory create_renderer);
+  // and the window can be set up meanwhile. If it fails, every target reports the error. The
+  // renderer releases what it does not need once there was no work for `idle_before_release`.
+  explicit RenderThread(RendererFactory create_renderer,
+                        std::chrono::milliseconds idle_before_release = kIdleBeforeRelease);
 
   RenderThread(const RenderThread&) = delete;
   RenderThread& operator=(const RenderThread&) = delete;
@@ -51,9 +57,9 @@ class RenderThread {
   // The native surface must live until then.
   void RemoveTarget(TargetId id, std::move_only_function<void()> on_removed);
 
-  // Has the renderer release what nobody uses any more, after the queued work. The thread does that
-  // by itself each time its queue runs empty, so this is only needed after something was let go of
-  // without queueing work, such as the bitmaps of the widgets of a closed window.
+  // Has the renderer release what nobody uses any more, once the thread is idle. It does that after
+  // any work, so this is only needed after something was let go of without queueing work, such as
+  // the bitmaps of the widgets of a closed window: it may have released before they were.
   void ReleaseUnused();
 
   // Draws `frame`. See `RenderTarget::Draw` for `before_present`, which runs on the render thread.
@@ -70,6 +76,7 @@ class RenderThread {
   void Enqueue(Job job);
   void RunJobs(RendererFactory create_renderer);
 
+  const std::chrono::milliseconds idle_before_release_;
   TargetId next_id_ = 0;
 
   // Used only by the render thread.

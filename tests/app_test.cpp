@@ -52,7 +52,9 @@ struct Fixture {
           late.push_back({"another renderer"});
         }
         return std::make_unique<FakeRenderer>(&log, true);
-      });
+      },
+      // Short, so that a test can wait longer than the render thread does before it releases.
+      std::chrono::milliseconds(1));
     platform = fake_platform.get();
     render_thread = thread.get();
     auto fonts = std::make_unique<CountingProvider>();

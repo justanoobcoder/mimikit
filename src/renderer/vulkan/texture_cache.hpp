@@ -32,8 +32,8 @@ class TextureCache final : public PictureTextures {
   void Collect();
 
   // Destroys what the GPU is done with: the copies of the pixels on their way to the textures, and
-  // the textures of the bitmaps that are gone. Waits for the GPU first if that frees much memory.
-  // Like `Collect`, not between `Find` and the submission.
+  // the textures of the bitmaps that are gone. Waits for the last frame first. Like `Collect`, not
+  // between `Find` and the submission.
   void ReleaseUnused();
 
   bool Find(const std::shared_ptr<const Bitmap>& bitmap) override;
@@ -77,7 +77,6 @@ class TextureCache final : public PictureTextures {
   UniqueDescriptorSetLayout set_layout_;
   std::unordered_map<uint64_t, Entry> entries_;  // By the bitmap's id.
   std::vector<uint64_t> pending_;                // The entries whose texture is still empty.
-  VkDeviceSize retired_bytes_ = 0;  // Handed to the deletion queue since the last release.
   TextureStats stats_;
 };
 

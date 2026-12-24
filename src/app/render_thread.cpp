@@ -4,8 +4,10 @@
 
 namespace mimikit {
 
-RenderThread::RenderThread(RendererFactory create_renderer)
-    : thread_([this, create_renderer = std::move(create_renderer)] mutable {
+RenderThread::RenderThread(RendererFactory create_renderer,
+                           std::chrono::milliseconds idle_before_release)
+    : idle_before_release_(idle_before_release),
+      thread_([this, create_renderer = std::move(create_renderer)] mutable {
         RunJobs(std::move(create_renderer));
       }) {}
 
@@ -63,7 +65,7 @@ void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_
 }
 
 void RenderThread::ReleaseUnused() {
-  Enqueue([] {});  // The queue runs empty once more.
+  Enqueue([] {});  // Work, after which the thread releases once it is idle.
 }
 
 void RenderThread::Submit(TargetId id, Frame frame,
@@ -103,16 +105,18 @@ void RenderThread::RunJobs(RendererFactory create_renderer) {
   renderer_ = create_renderer(creation_warnings_);
   std::unique_lock lock(mutex_);
   bool worked = false;  // A job ran since the renderer was last asked to release.
+  const auto woken = [this] { return stopping_ || !jobs_.empty(); };
   while (true) {
-    // Once for each time the queue runs empty, so an idle window wakes nothing.
-    if (worked && jobs_.empty() && !stopping_ && renderer_) {
+    // After work, waits a while for more, which starts the time anew. Then releases, once, and
+    // sleeps without a deadline: an idle window wakes nothing.
+    if (worked && renderer_ && !wake_.wait_for(lock, idle_before_release_, woken)) {
       lock.unlock();
       (*renderer_)->ReleaseUnused();
       worked = false;
       lock.lock();
       continue;  // Jobs may have come meanwhile.
     }
-    wake_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
+    wake_.wait(lock, woken);
     if (jobs_.empty()) {
       break;
     }

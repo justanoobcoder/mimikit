@@ -25,14 +25,16 @@ constexpr WindowMetrics kLarge = {
 enum class Failure : std::uint8_t { kNone, kRenderer, kTarget };
 
 struct Fixture {
-  explicit Fixture(Failure failure = Failure::kNone)
+  explicit Fixture(Failure failure = Failure::kNone,
+                   std::chrono::milliseconds idle = RenderThread::kIdleBeforeRelease)
       : render_thread(
           [this, failure](std::vector<Error>&) -> std::expected<std::unique_ptr<Renderer>, Error> {
             if (failure == Failure::kRenderer) {
               return std::unexpected(Error{"no GPU"});
             }
             return std::make_unique<FakeRenderer>(&log, failure != Failure::kTarget);
-          }) {
+          },
+          idle) {
     auto created = Window::Create(platform, render_thread, {},
                                   {.paint =
                                      [this](const WindowMetrics&, Frame&) {
@@ -167,17 +169,27 @@ TEST_CASE("closing a window detaches the delegate, then destroys the target, the
 }
 
 TEST_CASE("an idle render thread has the renderer release what it does not need, once") {
-  Fixture f;
-  f.platform.delegate().OnConfigure(kSmall);
-  f.Finish();
-  for (int i = 0; i < 500 && f.log.releases == 0; ++i) {
+  Fixture f(Failure::kNone, std::chrono::milliseconds(1));
+  // The last job there is: only a release after it counts, and none can come after that one.
+  f.render_thread.RemoveTarget(f.render_thread.AddTarget({}, [](const Error&) {}),
+                               [&f] { f.log.widgets_gone = true; });
+  for (int i = 0; i < 3000 && !f.log.released_after_widgets; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
-  CHECK(f.log.releases > 0);
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  REQUIRE(f.log.released_after_widgets);
   const int releases = f.log.releases;
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   CHECK(f.log.releases == releases);
+}
+
+// As between the frames of an animation. A time that never passes stands for one that has not yet,
+// and ending the thread must not wait for it.
+TEST_CASE("the renderer is not asked to release as soon as the render thread runs out of work") {
+  Fixture f(Failure::kNone, std::chrono::hours(1));
+  f.platform.delegate().OnConfigure(kSmall);
+  f.Finish();
+  f.Finish();
+  CHECK(f.log.releases == 0);
 }
 
 TEST_CASE("closing a window does not wait for the render thread") {

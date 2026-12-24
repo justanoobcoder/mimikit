@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "app/app_core.hpp"
+#include "app/dialog_adapters.hpp"
 #include "app/render_thread.hpp"
 #include "app/renderer_choice.hpp"
 #include "platform/linux/fontconfig_provider.hpp"
@@ -17,39 +18,6 @@
 #include "renderer/vulkan/vulkan_renderer.hpp"
 
 namespace mimikit {
-namespace {
-
-// Returns the place that `filter` has at the start, if it is one in `filters`.
-std::optional<size_t> PlaceOf(const std::optional<Signal<int>>& filter,
-                              const std::vector<FileFilter>& filters) {
-  const int place = filter ? filter->Peek() : -1;
-  return place >= 0 && std::cmp_less(place, filters.size())
-           ? std::optional(static_cast<size_t>(place))
-           : std::nullopt;
-}
-
-// Has `filter` set to the one the user left the dialog at, and then `done` called.
-FileDialogDone Telling(std::optional<Signal<int>> filter,
-                       std::move_only_function<void(FilesResult)> done) {
-  return [filter = std::move(filter), done = std::move(done)](FilesResult files,
-                                                              std::optional<size_t> place) mutable {
-    if (filter && place) {
-      filter->set(static_cast<int>(*place));
-    }
-    done(std::move(files));
-  };
-}
-
-// Has `done` called with the only file of a result.
-std::move_only_function<void(FilesResult)> ForOne(std::move_only_function<void(FileResult)> done) {
-  return [done = std::move(done)](FilesResult files) mutable {
-    done(std::move(files).transform([](std::vector<std::string> paths) {
-      return paths.empty() ? std::nullopt : std::optional(std::move(paths.front()));
-    }));
-  };
-}
-
-}  // namespace
 
 std::expected<App, Error> App::Create(AppOptions options) {
   // Declared first, so that it also outlives the render thread when the fonts fail.

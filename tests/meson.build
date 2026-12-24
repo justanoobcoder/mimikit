@@ -17,6 +17,7 @@ unit_tests = executable(
   'clickable_test.cpp',
   'context_menu_test.cpp',
   'cursor_test.cpp',
+  'dialog_adapters_test.cpp',
   'dialog_test.cpp',
   'document_layout_test.cpp',
   'draw_list_test.cpp',

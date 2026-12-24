@@ -1,5 +1,6 @@
 // Stack.
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -130,6 +131,33 @@ TEST_CASE("what shows or does something takes the click from what lies below") {
   CHECK(stacked(Column({}, Grow(Box({.fill = kRed}, Column({}))))).empty());
   CHECK(stacked(Scroll(Column({}))).empty());
   CHECK(stacked(Clickable({.disabled = true}, Column({}))).empty());
+}
+
+TEST_CASE("the empty room of what an If shows lets a click through, and an open dialog does not") {
+  Clicks clicks;
+  const Signal<bool> open{false};
+  TestWindow window(
+    Stack({}, clicks.Target("below", 100, 60),
+          If(true, [] { return Column({}, Box({.height = 10}, Column({}))); }),
+          Dialog({.open = open}, [&clicks] { return clicks.Target("in", 50, 50); })));
+  window.Paint(400, 300);
+  CHECK(clicks.At(window, 200, 150) == Log{"below"});
+  open.set(true);
+  window.Paint(400, 300);
+  CHECK(clicks.At(window, 200, 150) == Log{"in"});
+  CHECK(clicks.At(window, 5, 5).empty());
+  open.set(false);
+  window.Paint(400, 300);
+  CHECK(clicks.At(window, 200, 150) == Log{"below"});
+}
+
+TEST_CASE("the wheel gets through the empty room of a child to a scroll below it") {
+  std::unique_ptr<Widget> scroll = Scroll(Column({}, Box({.height = 500}, Column({})))).Take();
+  const Widget* view = scroll.get();
+  TestWindow window(Stack({}, Element(std::move(scroll)), Column({}, Text("above"))));
+  window.Paint();
+  window.root.OnScroll({.position = {.x = 50, .y = 80}, .delta = {.y = 30}});
+  CHECK(view->scroll_offset().y == 30);
 }
 
 TEST_CASE("Tab goes through the children of a stack in their order") {

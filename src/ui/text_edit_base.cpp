@@ -29,17 +29,23 @@ const TextLayout* TextEditBase::Note::Layout(Shaper& shaper, std::optional<float
   return layout_ ? &*layout_ : nullptr;
 }
 
-TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed)
-    : MenuOwner(Role::kTextField), value_(value), editor_(value_.Peek(), lines), framed_(framed) {}
+TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed,
+                           bool digits_only)
+    : MenuOwner(Role::kTextField),
+      value_(value),
+      editor_(value_.Peek(), lines, digits_only),
+      framed_(framed) {}
 
 float TextEditBase::PaddingX() const { return framed_ ? style::kFieldPaddingX : 0; }
 
 float TextEditBase::PaddingY() const { return framed_ ? style::kFieldPaddingY : 0; }
 
-void TextEditBase::Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus,
+void TextEditBase::Start(Prop<bool> disabled, Prop<bool> invalid,
+                         const std::optional<FocusHandle>& focus,
                          Prop<std::string> accessible_name) {
   name_.Start(*this, std::move(accessible_name));
   Follow(disabled_effect_, std::move(disabled), [this](bool is) { SetDisabled(is); });
+  Follow(invalid_effect_, std::move(invalid), [this](bool is) { SetInvalid(is); });
   value_effect_.emplace([this] { FollowValue(value_.get()); });
   if (focus) {
     focus_requests_ = focus->requests().Peek();
@@ -98,6 +104,7 @@ void TextEditBase::Describe(AccessibleNode& node) const {
   node.name = name_.text().empty() ? placeholder() : name_.text();
   node.states.disabled = disabled_;
   node.states.editable = true;
+  node.states.invalid = invalid_;
   node.states.multiline = multiline();
   node.states.password = password();
 }
@@ -251,7 +258,9 @@ void TextEditBase::PaintFrame(Painter& painter) {
                     .radius = style::kFieldRadius,
                     .fill = disabled_ ? theme.button_disabled : theme.field,
                     .border_width = focused_ ? style::kRingWidth : style::kFieldBorderWidth,
-                    .border_color = FrameColor(theme, focused_, disabled_)});
+                    .border_color = invalid_ && !disabled_
+                                      ? theme.error
+                                      : FrameColor(theme, focused_, disabled_)});
 }
 
 TextEditBase::Snapshot TextEditBase::Observe() const {
@@ -321,6 +330,13 @@ void TextEditBase::SetDisabled(bool disabled) {
     DropInput();
   }
   RequestPaint();
+}
+
+void TextEditBase::SetInvalid(bool invalid) {
+  if (invalid != invalid_) {
+    invalid_ = invalid;
+    RequestPaint();
+  }
 }
 
 bool TextEditBase::OnShortcut(const KeyEvent& event) {

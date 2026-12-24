@@ -43,15 +43,16 @@ constexpr State kShowing{25, "showing"};
 constexpr State kSingleLine{26, "single-line"};
 constexpr State kVisible{30, "visible"};
 constexpr State kIndeterminate{32, "indeterminate"};
+constexpr State kInvalidEntry{36, "invalid-entry"};
 constexpr State kCheckable{41, "checkable"};
 constexpr State kHasPopup{42, "has-popup"};
 constexpr State kReadOnly{43, "read-only"};
 
 constexpr std::array kAllStates{
-  kActive,        kChecked,   kCollapsed, kEditable, kEnabled,    kExpandable,
-  kExpanded,      kFocusable, kFocused,   kModal,    kMultiLine,  kMultiSelectable,
-  kSelectable,    kSelected,  kSensitive, kShowing,  kSingleLine, kVisible,
-  kIndeterminate, kCheckable, kHasPopup,  kReadOnly,
+  kActive,        kChecked,   kCollapsed, kEditable, kEnabled,      kExpandable,
+  kExpanded,      kFocusable, kFocused,   kModal,    kMultiLine,    kMultiSelectable,
+  kSelectable,    kSelected,  kSensitive, kShowing,  kSingleLine,   kVisible,
+  kIndeterminate, kCheckable, kHasPopup,  kReadOnly, kInvalidEntry,
 };
 
 constexpr uint64_t Bit(const State& state) { return uint64_t{1} << state.bit; }
@@ -293,6 +294,7 @@ uint64_t AtspiTree::states(size_t node) const {
   set(kHasPopup, has.expandable);
   set(kModal, has.modal);
   set(kEditable, has.editable);
+  set(kInvalidEntry, has.invalid);
   if (what.role == Role::kTextField) {
     set(kMultiLine, has.multiline);
     set(kSingleLine, !has.multiline);

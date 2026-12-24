@@ -254,7 +254,8 @@ text -> paragraphs -> bidi levels, scripts, fonts -> HarfBuzz -> lines -> glyphs
 - **Fonts** are picked per grapheme cluster, with fallbacks for characters that the first font lacks. Shaping works in
   font units without hinting, so layout does not depend on the scale.
 - **`DocumentLayout`** is for a `TextArea`: it keeps the layout of each paragraph and redoes only those that changed.
-- **`TextEditor`** has the document, selection, preedit and undo history, and knows neither fonts nor widgets.
+- **`TextEditor`** has the document, selection, preedit and undo history, and knows neither fonts nor widgets. A document
+  of digits refuses an edit of which no digit is left as a whole, also what it would delete.
 - **`TextEditBase`** is what `TextField` and `TextArea` share: the editor, input methods, clipboard, keys and menu.
 
 Offsets are UTF-8 bytes on code point boundaries. The caret moves and deletes by grapheme clusters.

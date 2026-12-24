@@ -1177,5 +1177,34 @@ TEST_CASE("two clicks on either half of the last letter of a word select the wor
   CHECK(pick(Width("Hello a") - 1) == "a");
 }
 
+TEST_CASE("a field of digits takes only those, typed or pasted, and tells input methods") {
+  const Signal<std::string> value("7");
+  FieldWindow field({.value = value, .digits_only = true});
+  field.Focus();
+  CHECK(field.client().digits_only());
+  field.Type("a");
+  field.Type("5");
+  field.window.root.OnTextInput({.commit = "x"});
+  CHECK(value.Peek() == "75");
+}
+
+TEST_CASE("an invalid field has a frame in the color of errors, with or without the focus") {
+  const Signal<bool> invalid(false);
+  FieldWindow field({.invalid = invalid});
+  const auto framed = [&field] {
+    return std::ranges::any_of(field.window.Paint().items, [](const FrameItem& item) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      return rect != nullptr && rect->border_width > 0 && rect->border_color == kLightTheme.error;
+    });
+  };
+  CHECK_FALSE(framed());
+  invalid.set(true);
+  CHECK(framed());
+  field.Focus();
+  CHECK(framed());
+  invalid.set(false);
+  CHECK_FALSE(framed());
+}
+
 }  // namespace
 }  // namespace mimikit

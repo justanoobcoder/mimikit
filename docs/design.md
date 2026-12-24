@@ -117,7 +117,7 @@ Each rule prevents a bug seen in a real app.
 9. **The preedit** is never part of the surrounding text. A click or a change of focus ends the composition. After an
    `enter`, send `disable` first if the last window was left enabled.
 10. **Passwords** send the purpose `password`, the hints for hidden and sensitive text, and no surrounding text. Fields
-    of several lines send the hint `multiline`.
+    of several lines send the hint `multiline`, and those of digits the purpose `digits`, or `pin` for a password.
 11. **One queue** for keys and text input, in the order they arrive.
 
 ### Bugs behind the rules

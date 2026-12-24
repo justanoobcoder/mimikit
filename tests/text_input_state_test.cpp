@@ -31,6 +31,7 @@ class Field : public TextInputClient {
   Rect GetCaretRect() const override { return caret; }
   bool password() const override { return secret; }
   bool multiline() const override { return tall; }
+  bool digits_only() const override { return false; }
 
   TextEditor editor;
   Rect caret{.x = 1, .y = 2, .width = 1, .height = 16};
@@ -49,11 +50,11 @@ class Session : public TextInputPeer {
                   std::to_string(surrounding.anchor));
   }
   void SetOtherCause() override { log.emplace_back("other"); }
-  void SetContentType(bool password, bool multiline) override {
-    if (password) {
+  void SetContentType(const ContentType& type) override {
+    if (type.password) {
       log.emplace_back("password");
     }
-    if (multiline) {
+    if (type.multiline) {
       log.emplace_back("multiline");
     }
   }

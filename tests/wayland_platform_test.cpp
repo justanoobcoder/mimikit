@@ -1363,6 +1363,7 @@ class FieldSession : public InputSession, public TextInputClient {
   Rect GetCaretRect() const override { return caret; }
   bool password() const override { return secret; }
   bool multiline() const override { return tall; }
+  bool digits_only() const override { return digits; }
 
   // The requests of the text input since the last call.
   std::vector<std::string> Requests() {
@@ -1377,6 +1378,7 @@ class FieldSession : public InputSession, public TextInputClient {
   Rect caret{.x = 10, .y = 20, .width = 1, .height = 16};
   bool secret = false;
   bool tall = false;
+  bool digits = false;
 
  private:
   size_t seen_ = 0;
@@ -1409,6 +1411,20 @@ TEST_CASE("a password field is told as one, and version 2 that the preedit is sh
   session.window->SetTextInput(&session);
   session.compositor.TextInputEnter();
   CHECK(session.Requests() == Requests{"enable", type, "rect 10 20 1 16", "commit"});
+}
+
+TEST_CASE("a field of digits is told as one, and a secret one as a PIN") {
+  std::string type = "type 0 2";
+  FieldSession session;
+  SUBCASE("digits") {}
+  SUBCASE("secret") {
+    session.secret = true;
+    type = "type 192 9";
+  }
+  session.digits = true;
+  session.window->SetTextInput(&session);
+  session.compositor.TextInputEnter();
+  CHECK(std::ranges::contains(session.Requests(), type));
 }
 
 TEST_CASE("a field of several lines is told as one") {

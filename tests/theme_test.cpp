@@ -61,6 +61,7 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
     for (const Color under :
          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}) {
       CAPTURE(under.red);
+      CHECK(Contrast(theme.error, under) >= 4.5F);
       CHECK(Contrast(theme.accent, under) >= 3);
       CHECK(Contrast(theme.ring, under) >= 3);
       CHECK(Contrast(theme.field_border, under) >= 3);
@@ -127,6 +128,7 @@ TEST_CASE("text and marks show on a selected row, whatever the accent") {
             theme.selected_row, theme.selection}) {
         CHECK(Contrast(theme.text, under) >= 4.5F);
         CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+        CHECK(Contrast(theme.error, under) >= 4.5F);
         CHECK(Contrast(theme.placeholder, under) >= 4.5F);
         CHECK(Contrast(theme.ring, under) >= 3);
         CHECK(Contrast(theme.field_border, under) >= 3);
@@ -163,6 +165,7 @@ TEST_CASE("the colors on a background of the app keep their distance to it and a
          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}) {
       CHECK(Contrast(theme.field_border, under) >= 3);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+      CHECK(Contrast(theme.error, under) >= 4.5F);
     }
     CHECK(theme.button != theme.background);
     CHECK(theme.border != theme.background);

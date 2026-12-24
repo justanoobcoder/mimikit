@@ -45,12 +45,14 @@ Color Tinted(Color base, Color accent, float part, Color text) {
   return Mix(base, accent, std::max(part, 0.0F));
 }
 
-// Returns `mark`, or as little closer to `text` as it needs to show on each color of `under`.
-Color Shown(Color mark, Color text, std::initializer_list<Color> under) {
+// Returns `mark`, or as little closer to `text` as it needs for `contrast` to each color of
+// `under`.
+Color Shown(Color mark, Color text, std::initializer_list<Color> under,
+            float contrast = kMarkContrast) {
   for (int percent = 0; percent < 100; ++percent) {
     const Color color = Mix(mark, text, static_cast<float>(percent) / 100);
-    if (std::ranges::all_of(
-          under, [color](Color below) { return Contrast(color, below) >= kMarkContrast; })) {
+    if (std::ranges::all_of(under,
+                            [&](Color below) { return Contrast(color, below) >= contrast; })) {
       return color;
     }
   }
@@ -106,6 +108,9 @@ Theme WithBackground(Theme theme, Color background) {
   theme.field_border =
     Shown(theme.field_border, theme.text,
           {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
+  theme.error =
+    Shown(theme.error, theme.text,
+          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
   theme.ring = RingFor(theme, theme.ring);
   return theme;
 }
@@ -136,8 +141,9 @@ Theme OnAccent(const Theme& theme) {
   // Away from the text, so that it only gets easier to read.
   const auto shade = [&](float part) { return Mix(theme.accent, ColorOn(on), part); };
   Theme result = theme;
-  for (Color Theme::* const member : {&Theme::text, &Theme::secondary_text, &Theme::placeholder,
-                                      &Theme::ring, &Theme::accent, &Theme::field_border}) {
+  for (Color Theme::* const member :
+       {&Theme::text, &Theme::secondary_text, &Theme::error, &Theme::placeholder, &Theme::ring,
+        &Theme::accent, &Theme::field_border}) {
     result.*member = on;
   }
   result.accent_hovered = Mix(on, theme.accent, kHoveredPart);
@@ -202,6 +208,8 @@ Color Resolve(const Theme& theme, const ThemedColor& color) {
       return theme.secondary_text;
     case ThemeColor::kDisabledText:
       return theme.disabled_text;
+    case ThemeColor::kError:
+      return theme.error;
     case ThemeColor::kAccent:
       return theme.accent;
     case ThemeColor::kOnAccent:

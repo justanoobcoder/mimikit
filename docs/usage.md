@@ -144,7 +144,16 @@ ui::Grow(ui::TextArea({.value = notes, .placeholder = "Notes"}));
 - Undo, copy and paste, a context menu and input methods are built in. `AppOptions::text_menu` translates the menu.
 - `.frame = false` removes the background, border and padding, to put a field into a `Box` of your own.
 - Enter calls `on_submit` in a `TextField`, and starts a new line in a `TextArea`.
+- `.digits_only = true` makes a `TextField` take only the digits 0 to 9. The app checks the range.
 - Tab moves the focus. `.tab_indents = true` lets it indent the text of a `TextArea`.
+
+`invalid` gives a field a red frame. Say beside it what is wrong:
+
+```cpp
+ui::TextField({.value = port, .digits_only = true, .invalid = [port] { return !IsPort(port.get()); }});
+ui::If([port] { return !IsPort(port.get()); },
+       [] { return ui::Text("From 1 to 65535", {.color = ui::ThemeColor::kError}); });
+```
 
 A `FocusHandle` gives a field the focus:
 

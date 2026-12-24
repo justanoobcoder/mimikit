@@ -13,6 +13,7 @@ struct Theme {
   Color text{};
   Color secondary_text{};
   Color disabled_text{};
+  Color error{};  // Of text that says what is wrong, and the frame of an invalid field.
 
   Color button{};
   Color button_hovered{};
@@ -57,6 +58,7 @@ inline constexpr Theme kLightTheme{
   .text = {.red = 0.11F, .green = 0.11F, .blue = 0.13F},
   .secondary_text = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
   .disabled_text = {.red = 0.58F, .green = 0.58F, .blue = 0.61F},
+  .error = {.red = 0.73F, .green = 0.11F, .blue = 0.11F},
   .button = {.red = 0.89F, .green = 0.89F, .blue = 0.91F},
   .button_hovered = {.red = 0.85F, .green = 0.85F, .blue = 0.88F},
   .button_pressed = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
@@ -89,6 +91,7 @@ inline constexpr Theme kDarkTheme{
   .text = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
   .secondary_text = {.red = 0.76F, .green = 0.76F, .blue = 0.78F},
   .disabled_text = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
+  .error = {.red = 1, .green = 0.54F, .blue = 0.51F},
   .button = {.red = 0.23F, .green = 0.23F, .blue = 0.25F},
   .button_hovered = {.red = 0.27F, .green = 0.27F, .blue = 0.3F},
   .button_pressed = {.red = 0.31F, .green = 0.31F, .blue = 0.34F},

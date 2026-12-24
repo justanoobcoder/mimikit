@@ -168,6 +168,13 @@ struct TextFieldOptions {
   Prop<std::string> hint{};
   // Shows a dot for each letter. The text cannot be copied, and input methods are not told it.
   bool password = false;
+  // Takes only the digits 0 to 9, for a whole number: all else that is typed, pasted or composed is
+  // left out, and text without any digit does nothing. A `value` with other characters shows only
+  // its digits, and keeps the rest until the user edits. The app still checks the range.
+  bool digits_only = false;
+  // Gives the frame the color ThemeColor::kError and tells assistive technology that the text is
+  // wrong. Say beside the field what is wrong. A disabled field does not show it.
+  Prop<bool> invalid{};
   // A disabled field is greyed out, ignores input and cannot have the focus. It still follows
   // `value`.
   Prop<bool> disabled{};
@@ -205,6 +212,8 @@ struct TextAreaOptions {
   Signal<std::string> value{std::string()};
   // Shown while the area is empty, wrapped like the text.
   Prop<std::string> placeholder{};
+  // As for a TextField.
+  Prop<bool> invalid{};
   // A disabled area is greyed out, takes no input and cannot have the focus. It still follows
   // `value` and can be scrolled.
   Prop<bool> disabled{};

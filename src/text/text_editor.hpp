@@ -36,6 +36,11 @@ enum class LineMode : uint8_t {
 // characters left out, and invalid bytes replaced by U+FFFD. A line break, "\r\n" counting as one,
 // becomes '\n', or a space in a document of one line. A preedit is always one line.
 //
+// A document of digits only has '0' to '9' and leaves out all else. Text of which nothing is left
+// is refused as a whole: it does not even replace or delete what is selected. That matters for an
+// input method that commits "a" and then changes it into "á" by deleting it: the "a" is not there,
+// so the deletion would take a digit.
+//
 // Every function but ApplyEdit, SetText and AmendText first ends a composition by making the
 // preedit part of the document, where the user sees it. ReplaceRange and ReplaceAll may drop it
 // instead.
@@ -44,7 +49,8 @@ class TextEditor {
   TextEditor() = default;
   explicit TextEditor(LineMode lines) : lines_(lines) {}
   // Starts with `text`, cleaned, the caret at its end and nothing to undo.
-  explicit TextEditor(std::string_view text, LineMode lines = LineMode::kOne);
+  explicit TextEditor(std::string_view text, LineMode lines = LineMode::kOne,
+                      bool digits_only = false);
 
   const std::string& text() const { return text_; }
   TextSelection selection() const { return selection_; }
@@ -158,6 +164,7 @@ class TextEditor {
   bool Join(TextRange range, std::string_view inserted, Kind kind);
 
   LineMode lines_ = LineMode::kOne;
+  bool digits_only_ = false;
   std::string text_;
   TextSelection selection_{};
   std::string preedit_;

@@ -730,5 +730,41 @@ TEST_CASE("A selection is set as offsets of the document before the preedit beca
   CHECK(editor.selection() == TextSelection{.cursor = 2, .anchor = 5});
 }
 
+TEST_CASE("A document of digits leaves out all else") {
+  TextEditor editor("a1b2\n", LineMode::kOne, true);
+  CHECK(editor.text() == "12");
+  editor.Insert("3");
+  editor.Paste(" 4,5\u0665");
+  CHECK(editor.text() == "12345");
+  editor.SetText("-67");
+  CHECK(editor.text() == "67");
+  editor.ApplyEdit({.preedit = "x8"});
+  CHECK(editor.preedit() == "8");
+  editor.ApplyEdit({.commit = "8a"});
+  CHECK(editor.text() == "678");
+}
+
+TEST_CASE("Text without a digit replaces and deletes nothing in a document of digits") {
+  TextEditor editor("12", LineMode::kOne, true);
+  // An input method without a preedit types "as" for an a with an accent.
+  editor.ApplyEdit({.commit = "a"});
+  editor.ApplyEdit({.delete_before = 1, .commit = "á"});
+  CHECK(editor.text() == "12");
+  editor.SelectAll();
+  editor.Insert("a");
+  editor.Paste("b c");
+  editor.ApplyEdit({.commit = "d"});
+  editor.ApplyEdit({.preedit = "e"});
+  editor.ReplaceRange({.begin = 0, .end = 2}, "f");
+  CHECK(editor.text() == "12");
+  CHECK(editor.preedit().empty());
+  CHECK(editor.selected_text() == "12");
+  CHECK_FALSE(editor.CanUndo());
+  // To delete is still possible.
+  editor.ApplyEdit({.delete_before = 1});
+  editor.ReplaceRange({.begin = 0, .end = 1}, "");
+  CHECK(editor.text() == "2");
+}
+
 }  // namespace
 }  // namespace mimikit

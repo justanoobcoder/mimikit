@@ -27,6 +27,15 @@ struct SurroundingText {
 // if it fits, cut between grapheme clusters. The anchor of a longer selection is moved to the edge.
 SurroundingText CutSurroundingText(const std::string& text, TextSelection selection);
 
+// What a field is for.
+struct ContentType {
+  bool password = false;
+  bool multiline = false;
+  bool digits_only = false;
+
+  bool operator==(const ContentType&) const = default;
+};
+
 // The two sides that a TextInputState talks to.
 class TextInputPeer {
  public:
@@ -41,7 +50,7 @@ class TextInputPeer {
   virtual void SetSurroundingText(const SurroundingText& surrounding) = 0;
   // Not requested for a change by the input method, which is what a commit means without it.
   virtual void SetOtherCause() = 0;
-  virtual void SetContentType(bool password, bool multiline) = 0;
+  virtual void SetContentType(const ContentType& type) = 0;
   virtual void SetCursorRectangle(const Rect& rect) = 0;
   virtual void Commit() = 0;
 
@@ -89,8 +98,7 @@ class TextInputState {
   struct Report {
     SurroundingText surrounding{};  // Empty for a password.
     Rect cursor{};
-    bool password = false;
-    bool multiline = false;
+    ContentType type{};
 
     bool operator==(const Report&) const = default;
   };

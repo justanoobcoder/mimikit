@@ -300,6 +300,8 @@ TEST_CASE("states and roles follow the node") {
   CHECK(AtspiTree(tree, false).role(2).number == 79);
   tree.active = true;
   CHECK(AtspiTree(tree, false).states(2) == (field | kBit(12)));
+  tree.nodes[2].states.invalid = true;
+  CHECK(AtspiTree(tree, false).states(2) == (field | kBit(12) | kBit(36)));
   tree.nodes[2].states.password = true;
   CHECK(AtspiTree(tree, false).role(2).number == 40);
   // Collapsed, and with a popup.

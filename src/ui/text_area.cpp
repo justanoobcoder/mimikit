@@ -36,11 +36,13 @@ class TextAreaWidget : public TextEditBase {
         bar_(*this, {.scrollbar = std::move(options.scrollbar)}) {
     Follow(placeholder_effect_, std::move(options.placeholder),
            [this](std::string text) { placeholder_.Set(*this, std::move(text)); });
-    Start(std::move(options.disabled), options.focus, std::move(options.accessible_name));
+    Start(std::move(options.disabled), std::move(options.invalid), options.focus,
+          std::move(options.accessible_name));
   }
 
   bool password() const override { return false; }
   bool multiline() const override { return true; }
+  bool digits_only() const override { return false; }
 
   Rect GetCaretRect() const override {
     Rect rect = ContentBox();

@@ -77,6 +77,7 @@ struct AccessibleStates {
   bool expanded = false;
   bool modal = false;
   bool editable = false;
+  bool invalid = false;  // The app says that its text is wrong.
   bool multiline = false;
   bool password = false;  // Its text is secret, and nothing here holds it.
   bool visible = false;   // A part of it is seen in the window.

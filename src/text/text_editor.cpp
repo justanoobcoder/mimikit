@@ -13,13 +13,19 @@ namespace {
 constexpr size_t kMaxSteps = 200;
 
 // Returns `text` as a document with these lines may have it; see the class comment.
-std::string Clean(std::string_view text, LineMode lines) {
+std::string Clean(std::string_view text, LineMode lines, bool digits_only) {
   const DecodedText decoded = DecodeUtf8(text);
   std::string clean;
   clean.reserve(text.size());
   for (size_t i = 0; i < decoded.code_points.size(); ++i) {
     const char32_t c = decoded.code_points[i];
     const size_t begin = decoded.offsets[i];
+    if (digits_only) {
+      if (c >= '0' && c <= '9') {
+        clean += static_cast<char>(c);
+      }
+      continue;
+    }
     if (c == '\n' && i > 0 && decoded.code_points[i - 1] == '\r') {
       continue;  // One line break with the character before it.
     }
@@ -112,9 +118,10 @@ TextRange Between(size_t a, size_t b) { return {.begin = std::min(a, b), .end = 
 
 }  // namespace
 
-TextEditor::TextEditor(std::string_view text, LineMode lines)
+TextEditor::TextEditor(std::string_view text, LineMode lines, bool digits_only)
     : lines_(lines),
-      text_(Clean(text, lines)),
+      digits_only_(digits_only),
+      text_(Clean(text, lines, digits_only)),
       selection_{.cursor = text_.size(), .anchor = text_.size()} {}
 
 TextRange TextEditor::selected_range() const {
@@ -136,7 +143,7 @@ bool TextEditor::SetText(std::string_view text) {
   if (text == text_) {
     return false;
   }
-  const std::string clean = Clean(text, lines_);
+  const std::string clean = Clean(text, lines_, digits_only_);
   if (clean == text_) {
     return false;
   }
@@ -151,7 +158,7 @@ bool TextEditor::AmendText(std::string_view text) {
   if (text == text_) {
     return false;
   }
-  std::string clean = Clean(text, lines_);
+  std::string clean = Clean(text, lines_, digits_only_);
   if (clean == text_) {
     return false;
   }
@@ -220,7 +227,7 @@ TextSelection TextEditor::PrepareSetText(std::string_view text) {
 
 void TextEditor::Insert(std::string_view text) {
   FinishPreedit();
-  const std::string clean = Clean(text, lines_);
+  const std::string clean = Clean(text, lines_, digits_only_);
   const TextRange range = selected_range();
   if (clean.empty()) {
     return;
@@ -233,7 +240,7 @@ void TextEditor::Insert(std::string_view text) {
 
 void TextEditor::Paste(std::string_view text) {
   FinishPreedit();
-  const std::string clean = Clean(text, lines_);
+  const std::string clean = Clean(text, lines_, digits_only_);
   if (clean.empty()) {
     return;
   }
@@ -243,6 +250,10 @@ void TextEditor::Paste(std::string_view text) {
 }
 
 void TextEditor::ReplaceRange(TextRange range, std::string_view text) {
+  const std::string clean = Clean(text, lines_, digits_only_);
+  if (digits_only_ && clean.empty() && !text.empty()) {
+    return;
+  }
   const size_t cursor = selection_.cursor;
   const size_t composed = preedit_.size();
   range = {.begin = FloorCodePoint(text_, std::min(range.begin, range.end)),
@@ -254,7 +265,6 @@ void TextEditor::ReplaceRange(TextRange range, std::string_view text) {
   } else if (FinishPreedit() && range.begin >= cursor) {
     range = {.begin = range.begin + composed, .end = range.end + composed};
   }
-  const std::string clean = Clean(text, lines_);
   if (clean == Part(text_, range)) {
     return;
   }
@@ -464,8 +474,12 @@ bool TextEditor::Redo() {
 void TextEditor::ApplyEdit(const TextInputEdit& edit) {
   preedit_.clear();
   preedit_cursor_.reset();
-  const std::string commit = Clean(edit.commit, lines_);
-  std::string preedit = Clean(edit.preedit, LineMode::kOne);
+  const std::string commit = Clean(edit.commit, lines_, digits_only_);
+  std::string preedit = Clean(edit.preedit, LineMode::kOne, digits_only_);
+  if (digits_only_ && commit.empty() && preedit.empty() &&
+      !(edit.commit.empty() && edit.preedit.empty())) {
+    return;  // Refused, with its deletions.
+  }
 
   const TextRange selected = selected_range();
   const bool replaces = !commit.empty() || !preedit.empty();

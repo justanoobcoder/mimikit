@@ -77,11 +77,12 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   };
 
   // Without `framed`, the widget has no background, border or padding.
-  TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed);
+  TextEditBase(const Signal<std::string>& value, LineMode lines, bool framed,
+               bool digits_only = false);
 
   // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
   // overrides.
-  void Start(Prop<bool> disabled, const std::optional<FocusHandle>& focus,
+  void Start(Prop<bool> disabled, Prop<bool> invalid, const std::optional<FocusHandle>& focus,
              Prop<std::string> accessible_name);
 
   TextEditor& editor() { return editor_; }
@@ -174,6 +175,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void FollowValue(const std::string& value);
   void FollowFocus(int requests);
   void SetDisabled(bool disabled);
+  void SetInvalid(bool invalid);
   // A key with Ctrl. Returns whether it is used.
   bool OnShortcut(const KeyEvent& event);
   // Returns whether there was a selection that may be copied, and is now.
@@ -189,6 +191,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   const bool framed_;
   int focus_requests_ = 0;
   bool disabled_ = false;
+  bool invalid_ = false;
   bool focused_ = false;
   bool dragging_ = false;
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
@@ -199,6 +202,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   AccessibleName name_;
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> disabled_effect_;
+  std::optional<Effect> invalid_effect_;
   std::optional<Effect> value_effect_;
   std::optional<Effect> focus_effect_;
 };

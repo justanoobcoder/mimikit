@@ -21,6 +21,7 @@ enum class ThemeColor : uint8_t {
   kText,
   kSecondaryText,  // For what matters less, such as the description of a setting.
   kDisabledText,   // For the text beside a disabled widget.
+  kError,          // For text that says what is wrong.
   kAccent,         // For marks and large text: small text needs more contrast. As the color of
                    // text, an icon or a scrollbar it is a little lighter in the dark theme.
   kOnAccent,       // For what is drawn on kAccent.

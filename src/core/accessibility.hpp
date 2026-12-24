@@ -70,6 +70,9 @@ struct AccessibleStates {
   bool mixed = false;  // Neither checked nor not, as some of what it stands for is.
   bool selectable = false;
   bool selected = false;
+  bool multiselectable = false;  // Several of its items can be selected.
+  // The item where the keys of such a widget are, selected or not.
+  bool current = false;
   bool expandable = false;  // It opens a popup.
   bool expanded = false;
   bool modal = false;
@@ -123,9 +126,13 @@ struct AccessibleAction {
   enum class Kind : uint8_t {
     kClick,
     kFocus,
-    kScrollTo,      // Shows the node in the views around it.
-    kSetValue,      // To `value`.
-    kSelect,        // Chooses an item of a list or a radio group.
+    kScrollTo,   // Shows the node in the views around it.
+    kSetValue,   // To `value`.
+    kSelect,     // Chooses an item of a list or a radio group. Where several can be selected,
+                 // it is one more.
+    kDeselect,   // Takes an item out of such a selection.
+    kSelectAll,  // Of the items of such a widget.
+    kClearSelection,
     kSetSelection,  // Of the text, to `selection`.
     kReplaceText,   // Puts `text` in the place of `range`, as an edit by the user.
     kSetText,       // Likewise, in the place of the whole text.

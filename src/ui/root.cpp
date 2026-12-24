@@ -1335,8 +1335,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     case Kind::kShowMenu: {
       StopGlides();
       ScrollIntoView(*widget);
-      if (list != nullptr) {
-        // As a press selects the row first.
+      // As a press selects the row first. Only a list that several can be selected in has its own
+      // way for that.
+      if (list != nullptr && !list->OnItemAction(child, action)) {
         list->OnItemAction(child, {.kind = Kind::kSelect});
       }
       Widget* const target = list != nullptr ? Find(Unwrapped(*widget).id()) : widget;
@@ -1351,6 +1352,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
       break;
     case Kind::kSetValue:
     case Kind::kSelect:
+    case Kind::kDeselect:
+    case Kind::kSelectAll:
+    case Kind::kClearSelection:
       break;
     case Kind::kSetSelection:
     case Kind::kReplaceText:

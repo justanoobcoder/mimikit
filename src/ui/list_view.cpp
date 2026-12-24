@@ -231,7 +231,10 @@ class ListWidget : public Widget {
     }
   }
 
-  void Describe(AccessibleNode& node) const override { node.name = name_.text(); }
+  void Describe(AccessibleNode& node) const override {
+    node.name = name_.text();
+    node.states.multiselectable = rows_->multiple();
+  }
 
   bool DescribeItem(size_t child, AccessibleNode& node) const override {
     if (children()[child]->role() == Role::kSeparator) {
@@ -249,24 +252,70 @@ class ListWidget : public Widget {
     }
     node.states.selectable = enabled && rows_->selectable();
     node.states.selected = IsSelected(index);
+    node.states.current = rows_->multiple() && index == current_;
     node.clickable = enabled && rows_->selectable();
     return true;
   }
 
-  // Selects as the keys do. A click then also does what Enter does.
+  // Selects as the keys do. A click then also does what Enter does. Where several rows can be
+  // selected, kSelect and kDeselect add and remove one.
   bool OnItemAction(size_t child, const AccessibleAction& action) override {
+    using Kind = AccessibleAction::Kind;
     const size_t index = indices_[child];
-    const bool click = action.kind == AccessibleAction::Kind::kClick;
-    if ((!click && action.kind != AccessibleAction::Kind::kSelect) || !rows_->selectable() ||
-        !rows_->enabled(index)) {
+    if (action.kind == Kind::kDeselect) {
+      if (!rows_->multiple()) {
+        return false;
+      }
+      if (IsSelected(index)) {
+        std::vector<size_t> places = selection_;
+        std::erase(places, index);
+        Put(std::move(places), true);
+      }
+      return true;
+    }
+    if (!rows_->selectable() || !rows_->enabled(index)) {
       return false;
     }
-    rows_->Select(index);
+    if (action.kind == Kind::kShowMenu) {
+      if (rows_->multiple()) {
+        PressForMenu(index);
+      }
+      return rows_->multiple();
+    }
+    if (action.kind != Kind::kClick && action.kind != Kind::kSelect) {
+      return false;
+    }
+    if (action.kind == Kind::kSelect && rows_->multiple()) {
+      if (!IsSelected(index)) {
+        Toggle(index);
+      } else {
+        current_ = index;
+        range_start_ = index;
+      }
+    } else {
+      Choose(index);
+    }
     GoTo(index);
-    if (click) {
+    if (action.kind == Kind::kClick) {
       rows_->Activate(index);
     }
     return true;
+  }
+
+  // All rows at once, of a list that several can be selected in.
+  bool OnAction(const AccessibleAction& action) override {
+    if (!rows_->multiple()) {
+      return false;
+    }
+    if (action.kind == AccessibleAction::Kind::kSelectAll) {
+      SelectAll();
+      return true;
+    }
+    if (action.kind == AccessibleAction::Kind::kClearSelection) {
+      Put({}, false);
+      return true;
+    }
+    return false;
   }
 
  protected:
@@ -513,6 +562,17 @@ class ListWidget : public Widget {
       range = std::move(both);
     }
     Put(std::move(range), add);
+  }
+
+  // Selects all enabled rows.
+  void SelectAll() {
+    std::vector<size_t> all;
+    for (size_t index = 0; index < rows_->count(); ++index) {
+      if (rows_->enabled(index)) {
+        all.push_back(index);
+      }
+    }
+    Put(std::move(all), true);
   }
 
   // A click on an enabled row of a list that several can be selected in.
@@ -909,13 +969,7 @@ class ListWidget : public Widget {
     if (event.key != Key::kA || event.modifiers.shift) {
       return false;
     }
-    std::vector<size_t> all;
-    for (size_t index = 0; index < rows_->count(); ++index) {
-      if (rows_->enabled(index)) {
-        all.push_back(index);
-      }
-    }
-    Put(std::move(all), true);
+    SelectAll();
     return true;
   }
 

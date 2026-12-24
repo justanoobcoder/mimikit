@@ -511,6 +511,30 @@ TEST_CASE("what assistive technology asks for is performed") {
   CHECK(app.source.performed[4].first == AccessibleId{.widget = 9, .part = 1});
 }
 
+TEST_CASE("assistive technology changes a selection of several") {
+  constexpr const char* kSelection = "org.a11y.atspi.Selection";
+  constexpr const char* kInvalid = "org.freedesktop.DBus.Error.InvalidArgs";
+  App app;
+  app.Show();
+  using Kind = AccessibleAction::Kind;
+  CHECK(ReadBool(app.Call(PathTo("1_9_0"), kSelection, "DeselectSelectedChild", "i", 0)));
+  CHECK(ReadBool(app.Call(PathTo("1_9_0"), kSelection, "DeselectChild", "i", 0)));
+  CHECK(ReadBool(app.Call(PathTo("1_9_0"), kSelection, "SelectAll")));
+  CHECK(ReadBool(app.Call(PathTo("1_9_0"), kSelection, "ClearSelection")));
+  CHECK(app.ErrorOf(PathTo("1_9_0"), kSelection, "DeselectSelectedChild", "i", 1) == kInvalid);
+  CHECK(app.ErrorOf(PathTo("1_9_0"), kSelection, "DeselectChild", "i", -1) == kInvalid);
+
+  REQUIRE(app.source.performed.size() == 4);
+  CHECK(app.source.performed[0].second.kind == Kind::kDeselect);
+  // The first selected child, and then the first child.
+  CHECK(app.source.performed[0].first == AccessibleId{.widget = 9, .part = 2});
+  CHECK(app.source.performed[1].second.kind == Kind::kDeselect);
+  CHECK(app.source.performed[1].first == AccessibleId{.widget = 9, .part = 1});
+  CHECK(app.source.performed[2].second.kind == Kind::kSelectAll);
+  CHECK(app.source.performed[2].first == AccessibleId{.widget = 9});
+  CHECK(app.source.performed[3].second.kind == Kind::kClearSelection);
+}
+
 TEST_CASE("the actions of a node are those it has, a click first") {
   constexpr const char* kAction = "org.a11y.atspi.Action";
   App app;

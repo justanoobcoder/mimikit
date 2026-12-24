@@ -596,6 +596,33 @@ struct AtspiBridge::Handlers {
                  : Fail(error, "there is no such child");
   }
 
+  static int DeselectSelectedChild(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::vector<size_t> selected = target.window->tree->SelectedChildren(target.node);
+    const std::optional<size_t> index = ReadIndex(call, selected.size());
+    return index ? ReplyBool(
+                     call, Bridge(data).Perform({.window = target.window, .node = selected[*index]},
+                                                {.kind = AccessibleAction::Kind::kDeselect}))
+                 : Fail(error, "there is no such child");
+  }
+
+  static int DeselectChild(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const std::optional<Target> child = ReadChild(call, data);
+    return child ? ReplyBool(call, Bridge(data).Perform(
+                                     *child, {.kind = AccessibleAction::Kind::kDeselect}))
+                 : Fail(error, "there is no such child");
+  }
+
+  static int SelectAll(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return ReplyBool(
+      call, Bridge(data).Perform(Of(data, call), {.kind = AccessibleAction::Kind::kSelectAll}));
+  }
+
+  static int ClearSelection(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return ReplyBool(call, Bridge(data).Perform(Of(data, call),
+                                                {.kind = AccessibleAction::Kind::kClearSelection}));
+  }
+
   // org.a11y.atspi.Text and EditableText. All of it is about the text as it is now, which may be
   // newer than the tree, so that no offset is wrong when it comes to the source.
 
@@ -1049,11 +1076,11 @@ const sd_bus_vtable AtspiBridge::Handlers::kSelectionTable[] = {
   SD_BUS_PROPERTY("NSelectedChildren", "i", &CountSelected, 0, 0),
   SD_BUS_METHOD("GetSelectedChild", "i", "(so)", &GetSelectedChild, 0),
   SD_BUS_METHOD("SelectChild", "i", "b", &SelectChild, 0),
-  SD_BUS_METHOD("DeselectSelectedChild", "i", "b", &Refuse, 0),
+  SD_BUS_METHOD("DeselectSelectedChild", "i", "b", &DeselectSelectedChild, 0),
   SD_BUS_METHOD("IsChildSelected", "i", "b", &IsChildSelected, 0),
-  SD_BUS_METHOD("SelectAll", "", "b", &Refuse, 0),
-  SD_BUS_METHOD("ClearSelection", "", "b", &Refuse, 0),
-  SD_BUS_METHOD("DeselectChild", "i", "b", &Refuse, 0),
+  SD_BUS_METHOD("SelectAll", "", "b", &SelectAll, 0),
+  SD_BUS_METHOD("ClearSelection", "", "b", &ClearSelection, 0),
+  SD_BUS_METHOD("DeselectChild", "i", "b", &DeselectChild, 0),
   SD_BUS_VTABLE_END,
 };
 

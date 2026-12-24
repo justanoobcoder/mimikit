@@ -193,6 +193,14 @@ TEST_CASE("the item that the keys are on is told while its list has the focus") 
     CHECK(Compare(before, after) == Events{"5 StateChanged:checked:1", "1 SelectionChanged::0",
                                            "1 ActiveDescendantChanged::0=5"});
   }
+  SUBCASE("the current one, also if another is chosen") {
+    before.nodes[1].states.focused = true;
+    after.nodes[1].states.focused = true;
+    after.nodes[3].states.current = true;
+    CHECK(Compare(before, after) == Events{"1 ActiveDescendantChanged::1=6"});
+    // Without one, the first chosen one again.
+    CHECK(Compare(after, before) == Events{"1 ActiveDescendantChanged::0=5"});
+  }
   SUBCASE("not without the focus") {
     after.nodes[3].states.selected = true;
     after.nodes[2].states.selected = false;
@@ -297,6 +305,10 @@ TEST_CASE("states and roles follow the node") {
   tree.nodes[2].states = {.expandable = true};
   CHECK(AtspiTree(tree, false).states(2) ==
         (kBit(30) | kBit(8) | kBit(24) | kBit(9) | kBit(5) | kBit(42)));
+  // Multiselectable, which has no role in being current.
+  tree.nodes[2] = Node(5, 1, Role::kList);
+  tree.nodes[2].states = {.multiselectable = true, .current = true};
+  CHECK(AtspiTree(tree, false).states(2) == (kBit(30) | kBit(8) | kBit(24) | kBit(18)));
   CHECK(AtspiTree(tree, false).role(0).number == 23);
   CHECK(AtspiTree(tree, true).role(0).number == 69);
 }

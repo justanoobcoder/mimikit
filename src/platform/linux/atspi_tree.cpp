@@ -35,6 +35,7 @@ constexpr State kFocusable{11, "focusable"};
 constexpr State kFocused{12, "focused"};
 constexpr State kModal{16, "modal"};
 constexpr State kMultiLine{17, "multi-line"};
+constexpr State kMultiSelectable{18, "multiselectable"};
 constexpr State kSelectable{22, "selectable"};
 constexpr State kSelected{23, "selected"};
 constexpr State kSensitive{24, "sensitive"};
@@ -47,9 +48,10 @@ constexpr State kHasPopup{42, "has-popup"};
 constexpr State kReadOnly{43, "read-only"};
 
 constexpr std::array kAllStates{
-  kActive,    kChecked,    kCollapsed, kEditable,      kEnabled,    kExpandable, kExpanded,
-  kFocusable, kFocused,    kModal,     kMultiLine,     kSelectable, kSelected,   kSensitive,
-  kShowing,   kSingleLine, kVisible,   kIndeterminate, kCheckable,  kHasPopup,   kReadOnly,
+  kActive,        kChecked,   kCollapsed, kEditable, kEnabled,    kExpandable,
+  kExpanded,      kFocusable, kFocused,   kModal,    kMultiLine,  kMultiSelectable,
+  kSelectable,    kSelected,  kSensitive, kShowing,  kSingleLine, kVisible,
+  kIndeterminate, kCheckable, kHasPopup,  kReadOnly,
 };
 
 constexpr uint64_t Bit(const State& state) { return uint64_t{1} << state.bit; }
@@ -165,11 +167,14 @@ void CompareNodes(const AtspiTree& before, size_t old_place, const AtspiTree& af
   }
 }
 
-// Returns the first chosen child of `node`.
+// Returns the child of `node` that the keys are on: the current one, or else the first chosen one.
 std::optional<size_t> CurrentItem(const AtspiTree& tree, size_t node) {
   const std::span<const size_t> children = tree.children(node);
-  const auto found =
-    std::ranges::find_if(children, [&](size_t child) { return tree.selected(child); });
+  auto found = std::ranges::find_if(
+    children, [&](size_t child) { return tree.nodes()[child].states.current; });
+  if (found == children.end()) {
+    found = std::ranges::find_if(children, [&](size_t child) { return tree.selected(child); });
+  }
   return found != children.end() ? std::optional(*found) : std::nullopt;
 }
 
@@ -280,6 +285,7 @@ uint64_t AtspiTree::states(size_t node) const {
   set(kCheckable, has.checkable);
   set(kChecked, has.checked);
   set(kSelectable, has.selectable);
+  set(kMultiSelectable, has.multiselectable);
   set(kSelected, has.selected);
   set(kExpandable, has.expandable);
   set(kExpanded, has.expanded);

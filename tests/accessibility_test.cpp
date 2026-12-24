@@ -877,6 +877,60 @@ TEST_CASE("assistive technology chooses the items of a Segmented and of a list")
   CHECK(Get(window, Role::kListItem, last.name).states.visible);
 }
 
+TEST_CASE("assistive technology selects several rows of a list") {
+  const Signal<std::vector<int>> selection{std::vector<int>{}};
+  int activated = -1;
+  TestWindow window(ListView(
+    Numbers(10), [](int item) { return item; }, [](const Signal<int>& item) { return Label(item); },
+    {.selection = selection,
+     .on_activate = [&activated](int key) { activated = key; },
+     .selectable = [](int item) { return item != 1; }}));
+  window.Paint();
+  const auto row = [&window](const std::string& name) {
+    return Get(window, Role::kListItem, name);
+  };
+  const auto list = [&window] { return Get(window, Role::kList); };
+  CHECK(list().states.multiselectable);
+  CHECK(Do(window, row("row 0"), Kind::kSelect));
+  CHECK(Do(window, row("row 2"), Kind::kSelect));
+  CHECK(selection.Peek() == std::vector{0, 2});
+  CHECK(!Do(window, row("row 1"), Kind::kSelect));
+  CHECK(row("row 2").states.current);
+  CHECK(!row("row 0").states.current);
+  CHECK(row("row 0").states.selected);
+  CHECK(Do(window, row("row 0"), Kind::kDeselect));
+  CHECK(selection.Peek() == std::vector{2});
+  // The keys stay where they were.
+  CHECK(row("row 2").states.current);
+  CHECK(Do(window, row("row 3"), Kind::kClick));
+  CHECK(selection.Peek() == std::vector{3});
+  CHECK(activated == 3);
+  CHECK(Do(window, list(), Kind::kSelectAll));
+  CHECK(selection.Peek() == std::vector{0, 2, 3, 4, 5, 6, 7, 8, 9});
+  // A menu for a selected row keeps the selection, for another one it selects that one.
+  Do(window, row("row 2"), Kind::kShowMenu);
+  CHECK(selection.Peek().size() == 9);
+  CHECK(row("row 2").states.current);
+  CHECK(Do(window, list(), Kind::kClearSelection));
+  CHECK(selection.Peek().empty());
+  Do(window, row("row 2"), Kind::kShowMenu);
+  CHECK(selection.Peek() == std::vector{2});
+}
+
+TEST_CASE("a list with one selected row takes no action for several") {
+  const Signal<std::optional<int>> selected(0);
+  TestWindow window(ListView(
+    Numbers(3), [](int item) { return item; }, [](const Signal<int>& item) { return Label(item); },
+    {.selected = selected}));
+  window.Paint();
+  CHECK(!Get(window, Role::kList).states.multiselectable);
+  CHECK(!Get(window, Role::kListItem, "row 0").states.current);
+  CHECK(!Do(window, Get(window, Role::kList), Kind::kSelectAll));
+  CHECK(!Do(window, Get(window, Role::kList), Kind::kClearSelection));
+  CHECK(!Do(window, Get(window, Role::kListItem, "row 0"), Kind::kDeselect));
+  CHECK(selected.Peek() == 0);
+}
+
 TEST_CASE("what is behind a dialog takes no action") {
   const Signal<bool> open(true);
   int clicks = 0;

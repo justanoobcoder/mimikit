@@ -90,6 +90,8 @@ In no order.
 - **Swiping a row of a `ListView` with the pointer selects it**, as the press before the drag does, also where several
   rows can be selected: then only that row is. A touchpad does not.
 - **A drag over the rows of a `ListView` does not select them**: there is no rubber band.
+- **Assistive technology sees only the rows of a `ListView` that exist.** It counts and lists the selected ones among
+  those, not all that are selected.
 - **A `Swipeable` that leaves the view of a `ListView` is closed when it comes back.** A `ContextMenu` in a `Swipeable`
   does not open by the keys of a `ListView`; put it around it.
 - **A removed row disappears at once**: the rows below it do not slide up.

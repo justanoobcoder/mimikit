@@ -697,19 +697,22 @@ ui::Element Sender(const Draft& draft) {
 }
 
 // The keys that do the same as the button they are on.
-ui::Element Keys(const std::string& keys, ui::ThemedColor border, ui::ThemedColor fill) {
+ui::Element Keys(const std::string& keys, ui::ThemedColor border, ui::ThemedColor fill,
+                 ui::ThemedColor text) {
   return ui::Box({.fill = fill,
                   .border = border,
                   .radius = 4,
                   .padding = {.left = 5, .top = 1, .right = 5, .bottom = 1}},
-                 ui::Text(keys, {.size = kSmallText, .family = "monospace"}));
+                 ui::Text(keys, {.size = kSmallText, .family = "monospace", .color = text}));
 }
 
-ui::Element SendButton(const std::string& label, ui::Element keys, std::function<void()> on_click) {
-  return ui::Clickable({.on_click = std::move(on_click)},
-                       ui::Box({.padding = {.left = 12, .top = 6, .right = 12, .bottom = 6}},
-                               ui::Row({.gap = 8, .align = ui::Align::kCenter},
-                                       ui::Text(label, {.weight = 700}), std::move(keys))));
+ui::Element SendButton(const std::string& label, ui::Element keys, ui::ThemedColor text,
+                       std::function<void()> on_click) {
+  return ui::Clickable(
+    {.on_click = std::move(on_click)},
+    ui::Box({.padding = {.left = 12, .top = 6, .right = 12, .bottom = 6}},
+            ui::Row({.gap = 8, .align = ui::Align::kCenter},
+                    ui::Text(label, {.weight = 700, .color = text}), std::move(keys))));
 }
 
 ui::Element DraftActions(ui::App& app, const State& state, const std::function<void()>& send) {
@@ -755,15 +758,17 @@ ui::Element DraftActions(ui::App& app, const State& state, const std::function<v
         "Discard"),
       ui::Box(
         {.fill = ui::ThemeColor::kBackground, .border = ui::ThemeColor::kBorder, .radius = 6},
-        SendButton("Send later", Keys("Ctrl+Shift+Enter", ui::ThemeColor::kBorder, kNone), send)),
-      ui::Box({.fill = ui::ThemeColor::kAccent,
-               .fill_end = ui::Color{.red = 1, .green = 0.49F, .blue = 0.71F},
-               .fill_direction = ui::GradientDirection::kRight,
-               .radius = 6},
-              SendButton("Send",
-                         Keys("Ctrl+Enter", kNone,
-                              ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.25F}),
-                         send))));
+        SendButton("Send later",
+                   Keys("Ctrl+Shift+Enter", ui::ThemeColor::kBorder, kNone, ui::ThemeColor::kText),
+                   ui::ThemeColor::kText, send)),
+      ui::Box(
+        {.fill = ui::ThemeColor::kAccent,
+         .fill_end = ui::Color{.red = 0.65F, .green = 0.22F, .blue = 0.5F},
+         .fill_direction = ui::GradientDirection::kRight,
+         .radius = 6},
+        SendButton("Send",
+                   Keys("Ctrl+Enter", kNone, ui::Color{.alpha = 0.25F}, ui::ThemeColor::kOnAccent),
+                   ui::ThemeColor::kOnAccent, send))));
 }
 
 ui::Element DraftPanel(ui::App& app, const State& state, const std::function<void()>& send) {

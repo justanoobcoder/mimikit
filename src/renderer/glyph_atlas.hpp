@@ -57,7 +57,10 @@ class GlyphAtlas {
   virtual ~GlyphAtlas() = default;
 
   // Allows each full image to be emptied once again.
-  void BeginFrame() { emptied_ = {}; }
+  void BeginFrame() {
+    emptied_ = {};
+    stuck_ = {};
+  }
 
   // Returns whether the face has outlines; see `GlyphRasterizer::IsScalable`. True for a face that
   // cannot be read, whose glyphs `Find` then skips. Fails only if FreeType cannot start.
@@ -132,6 +135,7 @@ class GlyphAtlas {
   std::unique_ptr<GlyphRasterizer> rasterizer_;
   std::array<std::optional<Page>, 2> pages_;  // Coverage, color.
   std::array<bool, 2> emptied_{};             // In this frame.
+  std::array<bool, 2> stuck_{};               // Could not be emptied in this frame.
   // Nothing for a glyph that cannot be rasterized, so that it is not tried again.
   std::unordered_map<Key, std::optional<AtlasGlyph>, KeyHash> glyphs_;
   std::unordered_map<uint64_t, AtlasGlyph> masks_;  // By the bitmap's id.

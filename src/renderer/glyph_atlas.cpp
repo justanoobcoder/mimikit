@@ -107,22 +107,25 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
   Page& page = *pages_[kind];
   const auto position = page.packer.Add(size.width, size.height);
   if (!position) {
-    if (!emptied_[kind]) {
+    if (!emptied_[kind] && !stuck_[kind]) {
       const uint32_t side = page.packer.side();
       // A failure is only reported if the image cannot be emptied either.
       if (side < limit && Replace(color, std::min(2 * side, limit))) {
         return Found{.state = State::kReplaced};
       }
-      emptied_[kind] = true;
       const auto emptied = Replace(color, side);
       if (emptied) {
+        emptied_[kind] = true;
         return Found{.state = State::kReplaced};
       }
+      stuck_[kind] = true;
       warnings_->Add({"the glyph atlas cannot get a new image: " + emptied.error().message});
     }
-    // This frame alone needs more than the largest image that there can be.
     ++stats_.dropped;
-    warnings_->Add({"a frame needs more glyphs than the atlas holds"});
+    // Only then does this frame alone need more than the largest image that there can be.
+    if (emptied_[kind]) {
+      warnings_->Add({"a frame needs more glyphs than the atlas holds"});
+    }
     return Found{};
   }
 

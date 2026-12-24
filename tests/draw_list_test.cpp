@@ -76,7 +76,11 @@ TEST_CASE("an atlas that cannot get any new image keeps what it has") {
   const auto found = atlas.FindMask(*first);
   REQUIRE(found.has_value());
   CHECK(found->state == GlyphAtlas::State::kDraw);
-  CHECK_FALSE(warnings.Take().empty());
+  CHECK(FillUp(atlas) == GlyphAtlas::State::kSkip);
+  // One cause, one warning.
+  const std::vector<Error> said = warnings.Take();
+  REQUIRE(said.size() == 1);
+  CHECK(said.front().message == "the glyph atlas cannot get a new image: out of memory");
 }
 
 TEST_CASE("the pixels on their way into a replaced image are not uploaded") {

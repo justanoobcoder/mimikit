@@ -81,6 +81,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                                 .title_bar_min_width = style::kTitleBarMinWidth},
                                CallbacksFor(id));
   if (!window) {
+    options.open.set(false);
     Report(window.error());
     return;
   }
@@ -100,10 +101,19 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
         bar->set_title(now);
       });
   }
-  windows_.emplace(id, AppWindow{.host = std::move(host),
-                                 .root = std::move(root),
-                                 .window = std::move(*window),
-                                 .title_effect = std::move(title_effect)});
+  AppWindow& added = windows_
+                       .emplace(id, AppWindow{.host = std::move(host),
+                                              .root = std::move(root),
+                                              .window = std::move(*window),
+                                              .on_close = std::move(options.on_close),
+                                              .title_effect = std::move(title_effect),
+                                              .open = options.open})
+                       .first->second;
+  added.open_effect.emplace([this, id, open = std::move(options.open)] {
+    if (!open.get()) {
+      CloseSoon(id);
+    }
+  });
 }
 
 void AppCore::WindowHost::Invalidate() {
@@ -274,7 +284,7 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         // tells it by itself.
         window.window->AccessibleChanged();
       },
-    .on_close_requested = [this, id] { CloseSoon(id); },
+    .on_close_requested = [this, id] { AskToClose(id); },
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
       [this, id](const PointerEvent& event) {
@@ -379,6 +389,17 @@ void AppCore::ChangeFocus(uint64_t id, bool focused) {
   window.window->AccessibleChanged();  // Which may need no frame.
 }
 
+void AppCore::AskToClose(uint64_t id) {
+  const AppWindow& window = windows_.find(id)->second;
+  if (window.closing) {
+    return;
+  }
+  const Batch batch;
+  if (!window.on_close || window.on_close()) {
+    CloseSoon(id);
+  }
+}
+
 void AppCore::CloseSoon(uint64_t id) {
   AppWindow& window = windows_.find(id)->second;
   if (!window.closing) {
@@ -392,9 +413,13 @@ void AppCore::Close(uint64_t id) {
     Close(popup_);  // Before its window, as the window system wants it.
   }
   // Taken out of the list first, so that the list is whole while the window is destroyed.
-  const auto closed = windows_.extract(id);
+  auto closed = windows_.extract(id);
   if (closed.empty()) {
     return;  // A popup that went with its window.
+  }
+  closed.mapped().open_effect.reset();  // It looks for the window in the list.
+  if (closed.mapped().open) {
+    closed.mapped().open->set(false);
   }
   if (id == popup_) {
     popup_ = 0;

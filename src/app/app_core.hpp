@@ -74,7 +74,7 @@ class AppCore {
     void MinimizeWindow() override;
     void ToggleMaximized() override;
     void ShowWindowMenu(Point position) override;
-    void CloseWindow() override { app_.CloseSoon(id_); }
+    void CloseWindow() override { app_.AskToClose(id_); }
     void RunJob(std::unique_ptr<detail::Job> job) override { app_.Spawn(std::move(job)); }
     void Post(std::move_only_function<void()> task) override { app_.Post(std::move(task)); }
     void OnError(const Error& error) override;
@@ -89,11 +89,15 @@ class AppCore {
 
   struct AppWindow {
     std::unique_ptr<WindowHost> host;
-    std::unique_ptr<Root> root;      // Destroyed before the host, which it uses.
-    std::unique_ptr<Window> window;  // Destroyed first: its callbacks use the root.
-    bool closing = false;            // A task that closes it is waiting.
+    std::unique_ptr<Root> root;        // Destroyed before the host, which it uses.
+    std::unique_ptr<Window> window;    // Destroyed first: its callbacks use the root.
+    bool closing = false;              // A task that closes it is waiting.
+    std::function<bool()> on_close{};  // See WindowOptions.
     // Gives the window and its Root the title. Empty if that never changes. Destroyed before them.
     std::optional<Effect> title_effect{};
+    // Of WindowOptions, with the effect that follows it. None for a popup.
+    std::optional<Signal<bool>> open{};
+    std::optional<Effect> open_effect{};
   };
 
   // Opens a popup of the window with this id.
@@ -106,6 +110,8 @@ class AppCore {
   WindowCallbacks CallbacksFor(uint64_t id);
   // Tells the Root of the window with this id whether that has the keyboard focus.
   void ChangeFocus(uint64_t id, bool focused);
+  // The user wants the window with this id closed, which the app may refuse.
+  void AskToClose(uint64_t id);
   // Closes the window in a task of its own, because a window must not be destroyed from inside its
   // callbacks.
   void CloseSoon(uint64_t id);

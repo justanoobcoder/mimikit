@@ -248,6 +248,51 @@ TEST_CASE("a file dialog belongs to the window that was used last, and answers i
   CHECK(f.platform->file_dialogs[3].parent == nullptr);
 }
 
+TEST_CASE("an app can keep a window open that the user closes, and close it itself") {
+  const Fixture f;
+  const Signal<bool> open(true);
+  const Signal<bool> dirty(true);
+  int asked = 0;
+  f.app->OpenWindow({.open = open,
+                     .on_close =
+                       [&asked, dirty] {
+                         ++asked;
+                         return !dirty.Peek();
+                       }},
+                    [] { return Text("text"); });
+  f.Show(0);
+  f.platform->delegate(0).OnCloseRequested();
+  f.app->Run();
+  CHECK(asked == 1);
+  CHECK(open.Peek());
+  CHECK(f.platform->quits == 0);
+  SUBCASE("once the user may") {
+    dirty.set(false);
+    f.platform->delegate(0).OnCloseRequested();
+    // It closes already.
+    f.platform->delegate(0).OnCloseRequested();
+    CHECK(asked == 2);
+  }
+  SUBCASE("by its signal, without being asked") {
+    open.set(false);
+    CHECK(asked == 1);
+  }
+  f.app->Run();
+  CHECK_FALSE(open.Peek());
+  CHECK(f.platform->quits == 1);
+  open.set(true);  // Opens nothing, and finds no window.
+  open.set(false);
+}
+
+TEST_CASE("a window that cannot be shown any more, or never could, is not open") {
+  Fixture f;
+  const Signal<bool> open(true);
+  f.platform->fail_create = true;
+  f.app->OpenWindow({.open = open, .on_close = [] { return false; }}, [] { return Text("text"); });
+  CHECK_FALSE(open.Peek());
+  CHECK(f.errors.size() == 1);
+}
+
 TEST_CASE("the shape a widget wants for the pointer reaches its window") {
   Log log;
   const Fixture f;

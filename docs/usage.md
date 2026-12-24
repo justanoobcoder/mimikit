@@ -470,6 +470,23 @@ names of its buttons.
 app->OpenWindow({.title = [name, dirty] { return (dirty.get() ? "*" : "") + name.get(); }}, build);
 ```
 
+`on_close` can keep a window open that the user closes, such as to ask about unsaved changes. Setting `open` to false
+closes it without asking:
+
+```cpp
+app->OpenWindow({.open = open, .on_close = [dirty, asking] {
+                   asking.set(dirty.Peek());
+                   return !dirty.Peek();
+                 }},
+                build);
+// In `build`:
+ui::Dialog({.open = asking, .title = "Discard the changes?"}, [open, asking] {
+  return ui::Row({.gap = 8},
+                 ui::Button({.label = "Keep editing", .on_click = [asking] { asking.set(false); }}),
+                 ui::Button({.label = "Discard", .on_click = [open] { open.set(false); }}));
+});
+```
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

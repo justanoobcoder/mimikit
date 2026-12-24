@@ -148,6 +148,19 @@ struct AppOptions {
 };
 
 struct WindowOptions {
+  // Whether the window is open: false closes it, and closing it in any other way sets false. Give
+  // each window a signal of its own, that is true.
+  Signal<bool> open{true};
+  // Called on the UI thread when the user closes the window, by its title bar or through the
+  // window system. Returns whether it closes, so that the app can ask about unsaved changes first
+  // and then set `open`. Without it, the window closes. Not called for `open`, App::Quit or an
+  // error.
+  //
+  //   {.open = open, .on_close = [dirty, asking] {
+  //      asking.set(dirty.Peek());
+  //      return !dirty.Peek();
+  //    }}
+  std::function<bool()> on_close{};
   // In UTF-8. A signal, a computed or a function changes it while the window is open:
   //
   //   {.title = [name, dirty] { return (dirty.get() ? "*" : "") + name.get(); }}

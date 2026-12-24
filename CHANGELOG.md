@@ -9,6 +9,7 @@
 - `invalid` of a `TextField` and a `TextArea` marks a text that is wrong, and `ThemeColor::kError` is the color for the
   message beside it
 - `TextOptions::align` centers the lines of a `Text` or puts them at the end
+- `WindowOptions::on_close` can keep a window open that the user closes, and `WindowOptions::open` closes it
 - `ShortcutLabel` gives the text of a `Shortcut`, such as "Ctrl + K"
 
 ### Fixed

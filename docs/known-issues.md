@@ -115,7 +115,6 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A removed row disappears at once**: the rows below it do not slide up.
 - **A dialog cannot be moved or be larger than its window.**
 - **The shortcuts of a window cannot change while it is open.**
-- **An app cannot keep a window open** when the user closes it, such as to ask about unsaved changes.
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
 
 ## Images

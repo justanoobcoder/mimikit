@@ -1282,6 +1282,8 @@ struct MenuItem {
 // at the caret of a text field, at the selected row of a ListView, and at the corner of a Scroll or
 // of a ListView without a selected row. In the menu the arrow keys, Home, End, Page Up, Page
 // Down, typing and Enter, or a click, choose, and Escape or a click elsewhere closes it.
+// In a ListView that several rows can be selected in, the keys open it at the current row, selected
+// or not.
 //
 // `items` is called each time the menu is about to open, on the UI thread, and what it reads is not
 // followed. An empty list opens nothing, and then a ContextMenu around this one is asked, as if

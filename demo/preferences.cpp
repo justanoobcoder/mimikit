@@ -482,7 +482,7 @@ ui::Element Replacements(const Preferences& preferences) {
     added.focus.Focus();
   };
   const auto count = Count(found, list);
-  return ui::Column(
+  return ui::Scroll(ui::Column(
     {.gap = 16, .padding = 28},
     PageTitle("Gõ tắt", "Từ gõ tắt được thay khi nhấn Space, Enter hoặc (nếu bật) dấu câu."),
     Card(ui::Column(
@@ -512,7 +512,7 @@ ui::Element Replacements(const Preferences& preferences) {
                                   return ReplacementRow(row.Peek(), list);
                                 },
                                 {.accessible_name = "Các từ gõ tắt"});
-          }));
+          })));
 }
 
 // Returns why `text` cannot be a word of the list, apart from the one with `id`, or nothing.
@@ -598,7 +598,7 @@ ui::Element Words(const Preferences& preferences) {
     });
   };
   const auto count = Count(found, list);
-  return ui::Column(
+  return ui::Scroll(ui::Column(
     {.gap = 16, .padding = 28},
     PageTitle("Từ điển",
               "Từ trong danh sách luôn được coi là tiếng Việt, không bị trả về các phím đã gõ (vd: "
@@ -614,7 +614,7 @@ ui::Element Words(const Preferences& preferences) {
                                   return WordRow(row.Peek(), preferences);
                                 },
                                 {.accessible_name = "Các từ"});
-          }));
+          })));
 }
 
 // The first letter of the program, for one without an icon.
@@ -704,7 +704,7 @@ ui::Element Programs(const Preferences& preferences) {
     }
   };
   const auto count = Count(found, list);
-  return ui::Column(
+  return ui::Scroll(ui::Column(
     {.gap = 16, .padding = 28},
     PageTitle("Ứng dụng",
               "Chế độ và delay riêng cho từng ứng dụng. Để đổi phím tắt, bấm vào ô "
@@ -725,7 +725,7 @@ ui::Element Programs(const Preferences& preferences) {
               found, &Program::id,
               [list](const ui::Signal<Program>& row) { return ProgramRow(row.Peek(), list); },
               {.accessible_name = "Các ứng dụng"});
-          }));
+          })));
 }
 
 ui::Element Advanced(const Preferences& preferences) {
@@ -1026,7 +1026,7 @@ int main() {
                    .on_close = may_close,
                    .title = "Preferences",
                    .size = {1020, 900},
-                   .min_size = {640, 460}},
+                   .min_size = {820, 460}},
                   [&] { return Content(preferences, changes, closing, may_close, *app); });
   return app->Run();
 }

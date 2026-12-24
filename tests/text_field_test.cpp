@@ -304,6 +304,58 @@ TEST_CASE("Undo goes past what an effect makes of a composition that leaving the
   CHECK(value.Peek().empty());
 }
 
+// The effect of what was made earlier runs first, and takes the focus before the field has seen the
+// correction.
+TEST_CASE("Undo goes past a correction by an effect that also focuses an earlier field") {
+  const Signal<std::string> value{std::string()};
+  const FocusHandle focus;
+  const Effect limit([value, focus] {
+    if (value.get().size() > 3) {
+      value.set(value.Peek().substr(0, 3));
+      focus.Focus();
+    }
+  });
+  Element earlier = TextField({.value = Signal<std::string>(""), .focus = focus});
+  Element field = TextField({.value = value});
+  TestWindow window(Column({}, std::move(earlier), std::move(field)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kTab);
+  for (const char* key : {"a", "b", "c", "d"}) {
+    window.root.OnKey({.key = Key::kUnknown, .text = key});
+  }
+  CHECK(value.Peek() == "abc");
+  Down(window, Key::kTab);
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.Peek().empty());
+}
+
+TEST_CASE("Undo goes past a correction by an effect that also opens a dialog") {
+  const Signal<std::string> value{std::string()};
+  const Signal<bool> open{false};
+  const Effect limit([value, open] {
+    if (value.get().size() > 3) {
+      value.set(value.Peek().substr(0, 3));
+      open.set(true);
+    }
+  });
+  Element dialog = Dialog({.open = open}, [] { return Text("too long"); });
+  Element field = TextField({.value = value});
+  TestWindow window(Column({}, std::move(dialog), std::move(field)));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  for (const char* key : {"a", "b", "c", "d"}) {
+    window.root.OnKey({.key = Key::kUnknown, .text = key});
+  }
+  CHECK(value.Peek() == "abc");
+  open.set(false);
+  window.Paint();
+  Down(window, Key::kZ, {.control = true});
+  CHECK(value.Peek().empty());
+}
+
 TEST_CASE("Undo does not bring back a password that the app has cleared") {
   const Signal<std::string> value{std::string()};
   FieldWindow field({.value = value, .password = true, .on_submit = [value] { value.set(""); }});

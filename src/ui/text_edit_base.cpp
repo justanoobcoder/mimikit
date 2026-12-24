@@ -89,7 +89,12 @@ void TextEditBase::OnFocusChange(bool focused, bool /*ring*/) {
     focused_ = focused;
     // What the app sets from now on is no correction of the text. Before FinishPreedit, whose
     // edit the app may still correct.
-    answering_ = false;
+    if (answering_) {
+      // An effect that corrected the last edit may have moved the focus too, before the effect of
+      // this widget has run.
+      FollowValue(value_.Peek());
+      answering_ = false;
+    }
     RequestPaint();
   }
   if (!focused) {

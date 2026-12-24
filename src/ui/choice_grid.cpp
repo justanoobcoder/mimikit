@@ -20,10 +20,6 @@
 namespace mimikit {
 namespace {
 
-// How much wider than the room a row may be before its last item goes to the next one, so that
-// rounding moves nothing that fits.
-constexpr float kTolerance = 1.0F / 64;
-
 // A content with the room for the line around it, and its name below. To assistive technology it
 // is a text, the name, which hides what is in it.
 class ChoiceCell final : public Widget {
@@ -262,7 +258,8 @@ class ChoiceGridWidget final : public Choices {
       if (columns > 0) {
         size.width = item_width;
       }
-      const bool full = columns > 0 ? i % columns == 0 : x + size.width > room + kTolerance;
+      const bool full =
+        columns > 0 ? i % columns == 0 : x + size.width > room + style::kFitTolerance;
       if (full && i > row) {
         end_row();
         x = 0;

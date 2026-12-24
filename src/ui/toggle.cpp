@@ -30,12 +30,7 @@ class ToggleWidget : public Pressable {
       : Pressable(role, std::move(disabled)), indicator_(indicator), value_(value) {
     FollowName(std::move(accessible_name));
     Append(Text(std::move(label)).Take());
-    Follow(value_effect_, Prop<bool>(value_), [this](bool on) {
-      if (on != on_) {
-        on_ = on;
-        RequestPaint();
-      }
-    });
+    FollowShown(*this, value_effect_, Prop<bool>(value_), on_);
   }
 
   void Paint(Painter& painter) override {
@@ -186,12 +181,7 @@ class CheckboxWidget final : public ToggleWidget {
                      {.width = style::kCheckboxSize, .height = style::kCheckboxSize},
                      options.checked, std::move(options.label), std::move(options.disabled),
                      std::move(options.accessible_name)) {
-    Follow(mixed_effect_, std::move(options.mixed), [this](bool mixed) {
-      if (mixed != mixed_) {
-        mixed_ = mixed;
-        RequestPaint();
-      }
-    });
+    FollowShown(*this, mixed_effect_, std::move(options.mixed), mixed_);
   }
 
   void Describe(AccessibleNode& node) const override {

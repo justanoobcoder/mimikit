@@ -11,12 +11,7 @@ Choices::Choices(const Signal<int>& selected, Prop<bool> disabled,
                  Prop<std::string> accessible_name)
     : Pressable(Role::kRadioGroup, std::move(disabled)), selected_(selected) {
   FollowName(std::move(accessible_name));
-  Follow(selected_effect_, Prop<int>(selected_), [this](int place) {
-    if (place != shown_) {
-      shown_ = place;
-      RequestPaint();
-    }
-  });
+  FollowShown(*this, selected_effect_, Prop<int>(selected_), shown_);
 }
 
 void Choices::OnPointer(const PointerEvent& event) {

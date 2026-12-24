@@ -14,14 +14,11 @@
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
 #include "ui/keyed_rows.hpp"
+#include "ui/style.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
 namespace {
-
-// How much longer than the room the children of a Row may be before they shrink, so that rounding
-// shrinks nothing that fits.
-constexpr float kTolerance = 1.0F / 64;
 
 // A Column or a Row. The main axis is the one the children follow each other on.
 class Flex : public Widget {
@@ -214,7 +211,7 @@ class Flex : public Widget {
           held += smallest[i];
         }
       }
-      if (fixed + held > room + kTolerance) {
+      if (fixed + held > room + style::kFitTolerance) {
         fixed = Shrink(list, solution.sizes, room - held, max_cross, context);
       }
     }

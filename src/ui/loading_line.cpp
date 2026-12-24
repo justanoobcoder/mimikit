@@ -29,12 +29,7 @@ class LoadingLineWidget final : public Widget {
         thickness_(std::max(options.thickness, style::kSeparatorWidth)),
         side_(options.side) {
     name_.Start(*this, std::move(options.accessible_name));
-    Follow(color_effect_, std::move(options.color), [this](const ThemedColor& color) {
-      if (color != color_) {
-        color_ = color;
-        RequestPaint();
-      }
-    });
+    FollowShown(*this, color_effect_, std::move(options.color), color_);
     Follow(active_effect_, std::move(options.active), [this](bool active) {
       if (active == active_) {
         return;

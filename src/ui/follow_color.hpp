@@ -12,17 +12,12 @@
 
 namespace mimikit {
 
-// Follows a color that the app may give `widget`, for as long as `effect` lives: writes it to
-// `shown`, which must outlive `effect`, and repaints. Without `color` it does nothing.
+// Follows a color that the app may give `widget`, as FollowShown does. Without `color` it does
+// nothing.
 inline void FollowColor(Widget& widget, std::optional<Effect>& effect,
                         std::optional<Prop<ThemedColor>> color, std::optional<ThemedColor>& shown) {
   if (color) {
-    Follow(effect, *std::move(color), [&widget, &shown](const ThemedColor& value) {
-      if (value != shown) {
-        shown = value;
-        widget.RequestPaint();
-      }
-    });
+    FollowShown(widget, effect, *std::move(color), shown);
   }
 }
 

@@ -169,6 +169,10 @@ inline constexpr float kTitleBarMinWidth =
 inline constexpr float kResizeZone = 5;
 inline constexpr float kResizeCornerZone = 16;
 
+// How much longer than the room what is placed side by side may be before something gives way, such
+// as the children of a Row, which then shrink, so that rounding changes nothing that fits.
+inline constexpr float kFitTolerance = 1.0F / 64;
+
 }  // namespace mimikit::style
 
 #endif  // MIMIKIT_UI_STYLE_HPP_

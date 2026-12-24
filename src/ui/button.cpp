@@ -21,12 +21,7 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
   }
   FollowName(std::move(options.accessible_name));
-  Follow(selected_effect_, std::move(options.selected), [this](bool selected) {
-    if (selected != selected_) {
-      selected_ = selected;
-      RequestPaint();
-    }
-  });
+  FollowShown(*this, selected_effect_, std::move(options.selected), selected_);
   FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
   FollowColor(*this, color_effect_, std::move(options.color), color_);
 }

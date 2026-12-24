@@ -167,14 +167,14 @@ void CompareNodes(const AtspiTree& before, size_t old_place, const AtspiTree& af
   }
 }
 
-// Returns the child of `node` that the keys are on: the current one, or else the first chosen one.
+// Returns the child of `node` that the keys are on: the chosen one, or where several can be chosen,
+// the current one, which may be scrolled away.
 std::optional<size_t> CurrentItem(const AtspiTree& tree, size_t node) {
   const std::span<const size_t> children = tree.children(node);
-  auto found = std::ranges::find_if(
-    children, [&](size_t child) { return tree.nodes()[child].states.current; });
-  if (found == children.end()) {
-    found = std::ranges::find_if(children, [&](size_t child) { return tree.selected(child); });
-  }
+  const bool several = tree.nodes()[node].states.multiselectable;
+  const auto found = std::ranges::find_if(children, [&](size_t child) {
+    return several ? tree.nodes()[child].states.current : tree.selected(child);
+  });
   return found != children.end() ? std::optional(*found) : std::nullopt;
 }
 

@@ -196,10 +196,12 @@ TEST_CASE("the item that the keys are on is told while its list has the focus") 
   SUBCASE("the current one, also if another is chosen") {
     before.nodes[1].states.focused = true;
     after.nodes[1].states.focused = true;
+    before.nodes[1].states.multiselectable = true;
+    after.nodes[1].states.multiselectable = true;
     after.nodes[3].states.current = true;
     CHECK(Compare(before, after) == Events{"1 ActiveDescendantChanged::1=6"});
-    // Without one, the first chosen one again.
-    CHECK(Compare(after, before) == Events{"1 ActiveDescendantChanged::0=5"});
+    // None once it is scrolled away: the keys are not on another that is chosen.
+    CHECK(Compare(after, before).empty());
   }
   SUBCASE("not without the focus") {
     after.nodes[3].states.selected = true;

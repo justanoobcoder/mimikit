@@ -1192,6 +1192,38 @@ TEST_CASE("a range starts from its item wherever that goes") {
   CHECK(many.Selected() == Ints{4, 5});
 }
 
+TEST_CASE("a range starts from its item also when that of the current row goes") {
+  Many many(Range(10));
+  many.Click(2);
+  many.Click(5, kShift);
+  many.Set({0, 1, 2, 3, 4, 6, 7, 8, 9});
+  many.Click(8, kShift);
+  CHECK(many.Selected() == Ints{2, 3, 4, 6, 7, 8});
+}
+
+TEST_CASE("items that come and go leave the current row and the view if others are selected") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  many.Click(1);
+  many.Click(2, kCtrl);
+  Down(*many.window, Key::kDown, kCtrl);
+  SUBCASE("added") { many.Set(Range(50)); }
+  SUBCASE("in another order") { many.Set({9, 8, 7, 6, 5, 4, 2, 1, 0, 3}); }
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{3});
+  CHECK(many.Selected() == Ints{1, 2});
+  CHECK(Filled(many.Paint(), kLightTheme.selected_row).size() == 2);
+}
+
+TEST_CASE("the current row does not go to a heading when its item is gone") {
+  Many many({98, 99, 100, 101});
+  Down(*many.window, Key::kTab);
+  many.Click(99);
+  many.Set({98, 100, 101});
+  Down(*many.window, Key::kEnter);
+  CHECK(many.activated == Ints{101});
+}
+
 TEST_CASE("a selected item that a filter hides stays selected until the user selects anew") {
   Many many(Range(10));
   many.Click(2);
@@ -1349,6 +1381,35 @@ TEST_CASE("keys with Alt or Super, and with Ctrl in a single selection, are left
   }
   CHECK(numbers.selected.Peek() == 2);
   CHECK(numbers.activated.empty());
+}
+
+TEST_CASE("Ctrl+Space needs a row that can be selected, and shows it") {
+  Many many(Range(200));
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown, kCtrl);
+  many.window->root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 900}});
+  many.Paint();
+  Down(*many.window, Key::kSpace, kCtrl);
+  many.Paint();
+  CHECK(many.Selected() == Ints{0});
+  CHECK(many.Y(0) == 0);
+  Down(*many.window, Key::kA, kCtrlShift);
+  CHECK(many.Selected() == Ints{0});
+}
+
+TEST_CASE("a change of the selection or of the current row asks for a frame") {
+  Many many(Range(10));
+  Down(*many.window, Key::kTab);
+  many.Click(2);
+  const auto asks = [&many](Key key) {
+    many.Paint();
+    const int before = many.window->host.invalidations;
+    Down(*many.window, key, kCtrl);
+    return many.window->host.invalidations > before;
+  };
+  CHECK(asks(Key::kDown));
+  CHECK(asks(Key::kSpace));
+  CHECK(asks(Key::kA));
 }
 
 // Where the focus ring is drawn.

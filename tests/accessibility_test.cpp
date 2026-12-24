@@ -898,6 +898,10 @@ TEST_CASE("assistive technology selects several rows of a list") {
   CHECK(row("row 2").states.current);
   CHECK(!row("row 0").states.current);
   CHECK(row("row 0").states.selected);
+  CHECK(Do(window, row("row 0"), Kind::kSelect));
+  CHECK(row("row 0").states.current);
+  CHECK(Do(window, row("row 2"), Kind::kSelect));
+  CHECK(selection.Peek() == std::vector{0, 2});
   CHECK(Do(window, row("row 0"), Kind::kDeselect));
   CHECK(selection.Peek() == std::vector{2});
   // The keys stay where they were.

@@ -814,9 +814,8 @@ class ListWidget : public Widget {
       }
       return Nearest(next < to.size() ? to[next] : rows_->count() - 1, true);
     };
-    const bool current_gone = current_ && to[*current_] == detail::kNewRow;
     current_ = follow(current_);
-    range_start_ = current_gone ? current_ : follow(range_start_);
+    range_start_ = follow(range_start_);
     std::vector<size_t> kept;
     for (const size_t index : selection_) {
       if (to[index] != detail::kNewRow) {

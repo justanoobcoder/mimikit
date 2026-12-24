@@ -290,10 +290,10 @@ class FakeRenderer final : public Renderer {
   std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
   std::vector<Error> TakeWarnings() override { return std::exchange(log_->warnings, {}); }
   void ReleaseUnused() override {
+    ++log_->releases;  // First, as a test reads it once the flag is set.
     if (log_->widgets_gone) {
       log_->released_after_widgets = true;
     }
-    ++log_->releases;
   }
   AtlasStats atlas_stats() const override { return {}; }
   TextureStats texture_stats() const override { return {}; }

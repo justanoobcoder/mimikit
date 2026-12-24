@@ -162,6 +162,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   does not count.
 - **A crafted SVG with a very large mask or clip path can crash the app** or take gigabytes, as lunasvg allocates the
   whole box of the element. The fix belongs in lunasvg and plutovg.
+- **Some ordinary SVGs keep a worker busy for ever**: those with an arc that ends where it starts, such as an icon of
+  Breeze. The app then does not end either, as it waits for running jobs. The fault is in lunasvg and plutovg.
 - **A crafted SVG can keep a worker busy** for long, for example with huge dashed strokes.
 
 ## Graphics

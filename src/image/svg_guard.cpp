@@ -96,7 +96,9 @@ struct Node {
   SvgStyle declared{};  // By its attributes.
   // All that may apply: those it declares, those of style rules and the markers it inherits.
   std::vector<const SvgReference*> references{};
-  bool translucent = false;  // By its attributes or a style rule.
+  bool translucent = false;          // By its attributes or a style rule.
+  bool clips = false;                // Whether one of its references is a clip path.
+  std::optional<bool> needs_mask{};  // Set the first time that it clips something.
   bool visiting = false;
   int height = 0;  // 0 until measured.
   int count = 0;
@@ -115,11 +117,6 @@ int Saturate(int64_t count) {
 
 bool IsMarker(SvgReferenceKind kind) {
   return kind == SvgReferenceKind::kMarker || kind == SvgReferenceKind::kMarkerMid;
-}
-
-bool Clips(const Node& node) {
-  return std::ranges::contains(node.references, SvgReferenceKind::kClip,
-                               [](const SvgReference* to) { return to->kind; });
 }
 
 bool IsShape(std::string_view tag) {
@@ -376,7 +373,7 @@ class Document {
         bool matches = false;
         for (size_t i = 0; !matches && i < rule.selectors.size(); ++i) {
           const SvgSelector& selector = rule.selectors[i];
-          if (!Spend(1 + (selector.classes.size() * node.classes.size()))) {
+          if (!Spend(1 + node.ids.size() + (selector.classes.size() * node.classes.size()))) {
             return false;
           }
           matches = Matches(selector, node);
@@ -388,6 +385,10 @@ class Document {
           }
         }
       }
+      // Once, as an element can have many references.
+      node.clips = std::ranges::any_of(node.references, [](const SvgReference* to) {
+        return to->kind == SvgReferenceKind::kClip;
+      });
     }
     return true;
   }
@@ -408,7 +409,7 @@ class Document {
       Node& node = nodes_[index];
       const Node& parent = nodes_[node.parent];
       for (const SvgReference* reference : parent.references) {
-        if (!Spend(1 + node.references.size())) {
+        if (!Spend(1 + node.references.size() + parent.ids.size())) {
           return false;
         }
         // Within a marker lunasvg does not draw that marker again.
@@ -502,7 +503,7 @@ class Document {
   }
 
   // Whether lunasvg may draw `node` into a surface of its own, to blend that afterwards.
-  bool Composites(const Node& node) const {
+  bool Composites(const Node& node) {
     return node.translucent || std::ranges::any_of(node.references, [this](const SvgReference* to) {
              if (to->kind != SvgReferenceKind::kClip) {
                return to->kind == SvgReferenceKind::kMask;
@@ -516,25 +517,24 @@ class Document {
 
   // Whether `node` may be a clip path that lunasvg draws as a mask: one of more than one shape, or
   // with clip paths on it or in it. A single rectangle, as most are, only limits where it draws.
-  bool NeedsMask(const Node& node) const {
-    if (node.tag != "clipPath") {
-      return false;
+  bool NeedsMask(Node& node) {
+    if (node.needs_mask) {
+      return *node.needs_mask;
     }
-    return node.children.size() > 1 || Clips(node) ||
-           std::ranges::any_of(node.children, [this](size_t child) {
-             const Node& shape = nodes_[child];
-             if (Clips(shape)) {
-               return true;
-             }
-             // What a <use> in it copies.
-             return std::ranges::any_of(shape.references, [this](const SvgReference* to) {
-               const auto [first, last] = ids_.equal_range(to->id);
-               return to->kind == SvgReferenceKind::kOther &&
-                      std::ranges::any_of(
-                        std::ranges::subrange(first, last),
-                        [this](const auto& id) { return Clips(nodes_[id.second]); });
-             });
-           });
+    // What a <use> in it copies counts as part of it.
+    const auto clipped_copy = [this](const SvgReference* to) {
+      const auto [first, last] = ids_.equal_range(to->id);
+      return to->kind == SvgReferenceKind::kOther &&
+             std::ranges::any_of(std::ranges::subrange(first, last),
+                                 [this](const auto& id) { return nodes_[id.second].clips; });
+    };
+    node.needs_mask =
+      node.tag == "clipPath" &&
+      (node.children.size() > 1 || node.clips ||
+       std::ranges::any_of(node.children, [this, &clipped_copy](size_t child) {
+         return nodes_[child].clips || std::ranges::any_of(nodes_[child].references, clipped_copy);
+       }));
+    return *node.needs_mask;
   }
 
   std::vector<Node> nodes_;

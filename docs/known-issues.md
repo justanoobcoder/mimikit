@@ -125,8 +125,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.
 - **A pointer that leaves the window fast may not bring out a hidden `SidePanel`**, as the last place that the compositor
   tells can be further than 10 pixels from the edge.
-- **In a window with the title bar of mimikit, the last 5 pixels at an edge do not hold a `SidePanel` open**, as they are
-  for resizing. The panel comes out just before them, and hides if the pointer stays on them.
+- **In a window with the title bar of mimikit, the last 5 pixels at an edge do not bring out a `SidePanel`**, as they are
+  for resizing. The 5 before them do.
 - **The shortcuts of a window cannot change while it is open.**
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
 

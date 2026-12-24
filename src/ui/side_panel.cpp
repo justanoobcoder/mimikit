@@ -118,6 +118,14 @@ class SidePanelWidget final : public Widget {
   }
 
   void OnPointerWithin(std::optional<Point> point) override {
+    Root* const root = FindRoot();
+    if (point) {
+      past_edge_ = false;
+    } else if (open_ && pointer_ && root != nullptr && root->PointerIsAway() &&
+               IsNearestToSide(*pointer_)) {
+      past_edge_ = true;
+      root->InvalidateOnReturn();
+    }
     pointer_ = point;
     Update();
   }
@@ -222,6 +230,17 @@ class SidePanelWidget final : public Widget {
     return horizontal_ ? panel_->bounds().width : panel_->bounds().height;
   }
 
+  // Whether the edge of the panel is the one that `point` is nearest to, and so the one that the
+  // pointer went past if that was its last place.
+  bool IsNearestToSide(Point point) const {
+    const Rect& all = bounds();
+    // From the top left corner, and from the one across.
+    const Point start{.x = point.x - all.x, .y = point.y - all.y};
+    const Point end{.x = all.width - start.x, .y = all.height - start.y};
+    const Point& side = at_end_ ? end : start;
+    return (horizontal_ ? side.x : side.y) <= std::min({start.x, start.y, end.x, end.y});
+  }
+
   // Returns where the pointer holds the floating panel open: on it and in the gap around it.
   Rect Reach() const { return AtSide(PanelLength() + (2 * style::kFloatingPanelMargin)); }
 
@@ -247,6 +266,7 @@ class SidePanelWidget final : public Widget {
   void Hide() {
     open_ = false;
     waits_ = true;
+    past_edge_ = false;
     hide_at_.reset();
     Slide(way_, 0);
     RequestPaint();
@@ -271,7 +291,8 @@ class SidePanelWidget final : public Widget {
       }
       return;
     }
-    if ((pointer_ && Contains(Reach(), *pointer_)) || root->HoldsOpen(*panel_)) {
+    past_edge_ = past_edge_ && root->PointerIsAway();
+    if (past_edge_ || (pointer_ && Contains(Reach(), *pointer_)) || root->HoldsOpen(*panel_)) {
       hide_at_.reset();
       return;
     }
@@ -330,6 +351,8 @@ class SidePanelWidget final : public Widget {
   bool docked_ = false;  // As `pinned_` says.
   bool open_ = false;    // It floats over the content.
   bool waits_ = false;   // It was hidden with the pointer at the edge, which must leave that first.
+  // The pointer went past the edge of the open panel, out of the window, and has not come back.
+  bool past_edge_ = false;
   std::optional<Point> pointer_;                  // While it is over this widget.
   std::optional<Transition::TimePoint> hide_at_;  // While nothing holds the open panel.
   Transition way_{kSlideTime};                    // From 0, out of sight, to 1.

@@ -141,8 +141,57 @@ TEST_CASE("it stays while the pointer is on it, and when that only strays from i
   panel.Paint();
   panel.Move(50, 150);
   CHECK(panel.Shown());
+  panel.Move(50, 2);  // Out of the window at another side.
   Send(panel.window, PointerAction::kLeave, 0, 0);
   CHECK_FALSE(panel.Shown());
+}
+
+TEST_CASE("it stays while the pointer is past its edge, until that comes back elsewhere") {
+  for (const bool resizable : {false, true}) {
+    CAPTURE(resizable);
+    PanelWindow panel(PanelSide::kLeft);
+    if (resizable) {
+      panel.window.root.set_frame({.title_bar = true, .resizable = {.left = true}});
+      panel.Paint();
+    }
+    panel.Move(8, 150);
+    panel.Move(2, 150);  // With `resizable`, this is where a press resizes the window.
+    CHECK(panel.Shown());
+    Send(panel.window, PointerAction::kLeave, 0, 0);
+    CHECK(panel.Shown());
+    const int before = panel.window.host.invalidations;
+    panel.Paint();
+    CHECK(panel.window.host.invalidations == before);  // It waits without a frame.
+    panel.Move(50, 150);
+    CHECK(panel.Shown());
+    Send(panel.window, PointerAction::kLeave, 0, 0);
+    CHECK(panel.Shown());
+    panel.Move(300, 150);
+    CHECK_FALSE(panel.Shown());
+  }
+}
+
+TEST_CASE("the pointer that went past its edge may come back where the panel does not see it") {
+  const Signal<bool> left{true};
+  const Signal<bool> right{false};
+  TestWindow window(SidePanel({.pinned = left, .fill = kFill}, Box({.width = kSize}, Text("")),
+                              SidePanel({.pinned = right, .side = PanelSide::kRight, .fill = kRed},
+                                        Box({.width = kSize}, Text("")), Text(""))));
+  const auto shown = [&window] {
+    for (int i = 0; i < 2; ++i) {
+      window.Paint(kWidth, kHeight);
+      window.host.now += kLong;
+    }
+    return !Filled(window.Paint(kWidth, kHeight), kRed).empty();
+  };
+  window.Paint(kWidth, kHeight);
+  Send(window, PointerAction::kMove, kWidth - 2, 150);
+  Send(window, PointerAction::kLeave, 0, 0);
+  CHECK(shown());
+  const int before = window.host.invalidations;
+  Send(window, PointerAction::kMove, 20, 150);
+  CHECK(window.host.invalidations == before + 1);
+  CHECK_FALSE(shown());
 }
 
 TEST_CASE("a button in it hides it at once and docks it again") {

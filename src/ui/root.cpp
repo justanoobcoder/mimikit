@@ -1043,6 +1043,10 @@ void Root::UpdateHover() {
     hit = nullptr;
   }
   SetHover(hit);
+  if (awaits_pointer_ && !PointerIsAway()) {
+    awaits_pointer_ = false;
+    Invalidate();
+  }
   for (Widget* widget = hovered_; widget != nullptr; widget = widget->parent()) {
     widget->OnPointerWithin(widget->FromWindow(*pointer_));
   }

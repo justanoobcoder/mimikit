@@ -944,8 +944,10 @@ struct SidePanelOptions {
 
 // Shows `panel` at a side of `content`, such as a sidebar, with a line between them. Without
 // `pinned` the content has all the space, and the panel is hidden. It then slides in over the
-// content while the pointer is at that edge, and floats there until the pointer leaves it. Setting
-// `pinned` docks it again. Nothing in the panel or the content is built anew by any of this.
+// content while the pointer is at that edge, and floats there until the pointer leaves it. If the
+// pointer goes on past the edge, out of the window, the panel stays until that comes back
+// elsewhere. Setting `pinned` docks it again. Nothing in the panel or the content is built anew by
+// any of this.
 //
 // The panel also floats while Tab or a FocusHandle has the focus in it, until the focus leaves or
 // Escape is pressed. It stays while a menu or a dialog of it is open, and while the user types in

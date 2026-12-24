@@ -211,6 +211,8 @@ and undocking lay something out, and Tab and a `FocusHandle` find what is in a h
 - What holds a floating panel open: the pointer, a press, a popup or a dialog of the panel, and the focus, unless a
   click gave it to something that takes no text (`Root::HoldsOpen`). So does a dialog that will give such a focus back.
   It is asked again in each paint, as a popup can end without an event here.
+- A pointer that went past the edge of the panel, out of the window, holds it open too, until it comes back elsewhere.
+  The `Root` then asks for a frame (`Root::InvalidateOnReturn`), as what is hovered may be outside of the `SidePanel`.
 - Hiding takes the focus out of the panel for good. If it could come back, it would open the panel again.
 
 ### The title bar

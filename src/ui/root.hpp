@@ -137,6 +137,10 @@ class Root final : public AccessibleSource {
   // As DropInput, but what had the focus does not get it back, also not once a layer above is
   // closed. The layers of widgets in `top` keep their input.
   void ReleaseInput(const Widget& top);
+  // Whether the pointer is outside of the window, or on an edge that resizes it.
+  bool PointerIsAway() const { return !pointer_ || EdgeUnderPointer().has_value(); }
+  // Asks for a frame once the pointer is no longer away, wherever it then is.
+  void InvalidateOnReturn() { awaits_pointer_ = true; }
   // Whether the primary button is held on a widget.
   bool pressing() const { return pressed_ != nullptr; }
   // For the widgets: `top` and all below it are about to leave the tree. The layers that are in it,
@@ -333,6 +337,7 @@ class Root final : public AccessibleSource {
   bool error_reported_ = false;
   std::optional<Point> pointer_;                // While it is in the window.
   CursorShape cursor_ = CursorShape::kDefault;  // What the host was last told.
+  bool awaits_pointer_ = false;                 // See InvalidateOnReturn.
   std::optional<uint64_t> new_focus_;           // See FocusWhenShown.
   std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;

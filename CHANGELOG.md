@@ -57,6 +57,7 @@
 - The Menu key crashed the app on a `ListView` whose selected row has no height
 - A `ListView` whose rows have no height, such as images without a `size`, made all of them and opened at the end
 - `Segmented` marked the wrong item after a scroll under a resting pointer
+- A `Select` without items opened an empty popup
 
 ## 0.2.0
 

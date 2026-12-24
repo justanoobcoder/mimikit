@@ -119,6 +119,9 @@ class SelectWidget : public Pressable {
 
  protected:
   void OnClick() override {
+    if (count_ == 0) {
+      return;
+    }
     LayoutContext context{.shaper = *shaper()};  // There is one, as the click came through a Root.
     const Size size = PopupSize(context);
     open_.set(true);

@@ -206,6 +206,7 @@ TEST_CASE("Up and Down choose without a popup, and Space and Enter open it") {
   Down(f.window, Key::kDown);
   CHECK(f.selected.Peek() == 0);
   CHECK(f.window.host.popups.empty());
+  f.items.set({"one", "two"});
   Down(f.window, Key::kEnter);
   CHECK(f.window.host.popups.size() == 1);
   f.window.root.OnPopupClosed();
@@ -406,6 +407,16 @@ TEST_CASE("typing marks a row in the popup, and Enter chooses it") {
   Down(popup, Key::kEnter);
   CHECK(f.selected.Peek() == 2);
   CHECK(f.closed() == 1);
+}
+
+TEST_CASE("a Select without items opens nothing") {
+  TestWindow window(Column({}, Select({.placeholder = "none"})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+  Down(window, Key::kEnter);
+  CHECK(window.host.popups.empty());
 }
 
 }  // namespace

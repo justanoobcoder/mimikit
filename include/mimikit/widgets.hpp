@@ -528,7 +528,7 @@ Element ChoiceGrid(ChoiceGridOptions options);
 
 struct SelectOptions {
   // What there is to choose from: a std::vector<std::string>, or what gives one. It can change
-  // while the list is open.
+  // while the list is open. Without items no list opens.
   Prop<std::vector<std::string>> items{};
   // The place of the chosen item in `items`, shown and written; -1, or any place that is not in the
   // list, for none. It stays the same number when the items change.

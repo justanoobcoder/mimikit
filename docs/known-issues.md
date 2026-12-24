@@ -131,6 +131,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   those, not all that are selected.
 - **A `Swipeable` that leaves the view of a `ListView` is closed when it comes back.** A `ContextMenu` in a `Swipeable`
   does not open by the keys of a `ListView`; put it around it.
+- **The open list of a `Select` keeps its height** when items are added to it. Those that do not fit are reached by
+  scrolling.
 - **A removed row disappears at once**: the rows below it do not slide up.
 - **A dialog cannot be moved or be larger than its window.**
 - **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.

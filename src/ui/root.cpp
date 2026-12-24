@@ -863,7 +863,7 @@ void Root::DropInput(const Widget& top) {
 }
 
 bool Root::FocusMustShow() const {
-  return focused_ != nullptr && (!focus_by_press_ || focused_->text_input() != nullptr);
+  return focused_ != nullptr && (!focus_by_press_ || focused_->takes_typing());
 }
 
 bool Root::MustShow(const Widget& top) const {
@@ -879,14 +879,15 @@ bool Root::HoldsOpen(const Widget& top) const {
 }
 
 void Root::ReleaseInput(const Widget& top) {
-  if (IsBelow(pressed_, top) || (swipe_ && IsBelow(swipe_->widget, top))) {
-    CancelPress();
-  }
   if (IsBelow(popup_owner_, top)) {
     DismissPopup();
   }
   if (IsBelow(focused_, top)) {
     SetFocus(nullptr, false);
+  }
+  // After the popup and the focus, which would bring a SidePanel back when it hears of the press.
+  if (IsBelow(pressed_, top) || (swipe_ && IsBelow(swipe_->widget, top))) {
+    CancelPress();
   }
   if (lost_ && HasId(top, lost_->id)) {
     lost_.reset();

@@ -95,6 +95,7 @@ class ShortcutFieldWidget : public Pressable {
 
   // For Shift+F10.
   bool takes_menu_keys() const override { return recording_.Peek(); }
+  bool takes_typing() const override { return recording_.Peek(); }
 
   void Paint(Painter& painter) override {
     const Theme& theme = painter.theme();

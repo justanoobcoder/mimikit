@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -265,8 +266,39 @@ TEST_CASE("it stays while the user types in it, but not for a button that was cl
   }
 }
 
+TEST_CASE("it stays for what takes keys without an input method") {
+  const Signal<std::string> text{std::string()};
+  const Signal<std::optional<Shortcut>> keys{std::nullopt};
+  bool digits = false;
+  SUBCASE("digits") { digits = true; }
+  SUBCASE("a shortcut that is recorded") {}
+  PanelWindow panel(
+    PanelSide::kLeft, false,
+    Box({.width = kSize}, Column({}, digits ? TextField({.value = text, .digits_only = true})
+                                            : ShortcutField({.value = keys}))),
+    Text(""));
+  panel.Move(2, 150);
+  panel.AtRest();
+  Press(panel.window, 50, 20);
+  Release(panel.window, 50, 20);
+  panel.Move(300, 150);
+  CHECK(panel.Shown());
+  panel.window.root.OnKey({.text = "2", .symbol = "2"});
+  if (digits) {
+    CHECK(text.get() == "2");
+  }
+}
+
+TEST_CASE("hiding it during a press in its field does not bring it back") {
+  const Signal<std::string> text{"word"};
+  PanelWindow panel(PanelSide::kLeft, true,
+                    Box({.width = kSize}, Column({}, TextField({.value = text}))), Text(""));
+  Press(panel.window, 50, 20);
+  panel.pinned.set(false);
+  CHECK_FALSE(panel.Shown());
+}
+
 TEST_CASE("it stays while a menu of it is open") {
-  const Signal<int> chosen{0};
   PanelWindow panel(
     PanelSide::kLeft, false,
     Box({.width = kSize},

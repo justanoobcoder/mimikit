@@ -39,6 +39,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   // Backspace, would take digits in place of the letters that were refused.
   TextInputClient* text_input() override { return editor_.digits_only() ? nullptr : this; }
   bool focusable() const override { return !disabled_; }
+  bool takes_typing() const override { return true; }
   bool drags() const override { return true; }
   // What is in it does not take the pointer.
   Widget* HitTest(Point point) override { return Contains(bounds(), point) ? this : nullptr; }

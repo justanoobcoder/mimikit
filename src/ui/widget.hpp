@@ -208,6 +208,9 @@ class Widget {
   // Whether Tab and Shift+Tab go to OnKey, while this has the focus. Ctrl+Tab and Ctrl+Shift+Tab
   // then move the focus instead.
   virtual bool takes_tab() const { return false; }
+  // Whether what the user types goes into this widget now, while it has the focus, so that it
+  // should stay in sight. Also without a text_input(), as for digits.
+  virtual bool takes_typing() const { return false; }
   // Whether the keys that ask for a context menu go to OnKey instead, while this has the focus.
   virtual bool takes_menu_keys() const { return false; }
   // A request for a context menu, from this widget or one below it. Returns whether a menu was

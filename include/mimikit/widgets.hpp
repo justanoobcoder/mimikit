@@ -1061,7 +1061,8 @@ Element LoadingLine(LoadingLineOptions options);
 
 // Shows `child` through a window that scrolls vertically, with the wheel, a touchpad, and while the
 // focus is in it with Up, Down, Page Up, Page Down, Home and End. `child` gets the width of the
-// Scroll, unless that is `horizontal`, and any height. Widgets that get the focus by Tab are
+// Scroll, unless that is `horizontal`, and the height it needs, but at least that of the Scroll:
+// what grows in a Column there fills the rest of the view. Widgets that get the focus by Tab are
 // scrolled into view. A thin indicator at the right shows the position when the child does not fit.
 // It can be dragged, and a press beside it scrolls by a page, neither of which moves the focus; for
 // this it takes the pointer up to 24 pixels from the edge, and the rest of the strip 12. A Scroll

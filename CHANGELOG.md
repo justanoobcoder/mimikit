@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Breaking
+
+- The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a `Box` with a `fill` that is
+  not to fill the view into a `Column`
+
 ### Added
 
 - `ShortcutFieldOptions::accept` refuses a shortcut, such as one that is taken

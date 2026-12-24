@@ -1027,7 +1027,7 @@ TEST_CASE("a Scroll moves to the side only if told to") {
   CHECK(view.widget->scroll_offset() == Point{});
   Swipe(window, {.x = 30});
   CHECK(view.widget->scroll_offset() == Point{.x = 30});
-  CHECK(Rects(window.Paint()).at(0).rect == Rect{.x = -30, .width = 500, .height = 60});
+  CHECK(Rects(window.Paint()).at(0).rect == Rect{.x = -30, .width = 500, .height = 100});
   Swipe(window, {.x = 1000});
   CHECK(view.widget->scroll_offset() == Point{.x = 300});
 
@@ -1177,6 +1177,25 @@ TEST_CASE("the slowest movements of the fingers add up") {
     Wheel(window, 1.0F / 256);
   }
   CHECK(view.offset() == 1);
+}
+
+TEST_CASE("content lower than the view fills it, and higher content keeps its height") {
+  Probed top(10, 30);
+  Probed rest(10, 50);
+  const Widget& grown = *rest.probe;
+  View view(Column({}, std::move(top.element), Grow(std::move(rest.element))));
+  TestWindow window(std::move(view.element));
+  window.Paint(200, 100);
+  CHECK(grown.bounds().height == 70);
+  Wheel(window, 1000);
+  CHECK(view.offset() == 0);
+  window.Paint(200, 60);
+  CHECK(grown.bounds().height == 50);
+  Wheel(window, 1000);
+  CHECK(view.offset() == 20);
+  window.Paint(200, 100);
+  CHECK(grown.bounds().height == 70);
+  CHECK(view.offset() == 0);
 }
 
 }  // namespace

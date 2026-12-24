@@ -160,6 +160,7 @@ class ScrollWidget : public Widget {
     if (content_.width <= bounds().width) {
       content_ = {.width = bounds().width, .height = MeasureChild(bounds().width, context).height};
     }
+    content_.height = std::max(content_.height, bounds().height);
     offset_ = Limit(offset_);
     children()[0]->Arrange(
       {.x = bounds().x, .y = bounds().y, .width = content_.width, .height = content_.height},

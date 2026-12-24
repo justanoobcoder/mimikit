@@ -25,6 +25,9 @@ namespace {
 namespace ui = mimikit;
 
 constexpr float kSidebarWidth = 209;
+// Of the page beside the sidebar. In a wider window it stays in the middle, or the pictures of the
+// themes would be stretched.
+constexpr float kPageWidth = 650;
 constexpr float kPreviewRadius = 8;
 
 // Returns the color 0xRRGGBB.
@@ -582,13 +585,14 @@ ui::Element CustomColors(const Look& look, const Editor& editor) {
 }
 
 ui::Element Appearance(const Look& look, const Editor& editor) {
-  return ui::Column(
+  ui::Element page = ui::Column(
     {.gap = 12, .padding = 32}, ui::Text("Appearance", {.size = 26, .weight = 700}),
     Heading("THEME"), Card(ui::Box({.padding = ui::Insets::All(12)}, SchemeChoice(look))),
     Heading("COLORS"),
     Card(ui::Column({}, ui::Box({.padding = ui::Insets::All(12)}, SetChoice(look)),
                     ui::If([set = look.set] { return set.get() == Look::CustomPlace(); },
                            [look, editor] { return CustomColors(look, editor); }))));
+  return ui::Column({.align = ui::Align::kCenter}, ui::Box({.width = kPageWidth}, std::move(page)));
 }
 
 struct Page {
@@ -680,7 +684,7 @@ int main() {
     [look, palette, dark = app->dark()] { palette.set(look.Of(dark.get())); });
   const Editor editor;
   const std::vector<ui::Effect> effects = Connect(look, editor, app->dark());
-  app->OpenWindow({.title = "Settings", .size = {860, 640}, .min_size = {800, 400}},
+  app->OpenWindow({.title = "Settings", .size = {860, 640}, .min_size = {860, 400}},
                   [&] { return Content(look, [palette] { return palette.get(); }, editor); });
   return app->Run();
 }

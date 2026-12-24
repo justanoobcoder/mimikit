@@ -984,7 +984,6 @@ class ListWidget : public Widget {
       SelectRange(*range_start_, next, held.control);
     } else if (held.control) {
       current_ = next;
-      RequestPaint();
     } else {
       Choose(next);
     }

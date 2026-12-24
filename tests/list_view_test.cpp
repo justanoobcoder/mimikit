@@ -1387,6 +1387,7 @@ TEST_CASE("Ctrl+Space needs a row that can be selected, and shows it") {
   Many many(Range(200));
   Down(*many.window, Key::kTab);
   Down(*many.window, Key::kDown, kCtrl);
+  many.Paint();
   many.window->root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 900}});
   many.Paint();
   Down(*many.window, Key::kSpace, kCtrl);
@@ -1395,6 +1396,10 @@ TEST_CASE("Ctrl+Space needs a row that can be selected, and shows it") {
   CHECK(many.Y(0) == 0);
   Down(*many.window, Key::kA, kCtrlShift);
   CHECK(many.Selected() == Ints{0});
+  // Only the app can select a heading.
+  many.selection.set({100});
+  Down(*many.window, Key::kSpace, kCtrl);
+  CHECK(many.Selected() == Ints{100});
 }
 
 TEST_CASE("a change of the selection or of the current row asks for a frame") {

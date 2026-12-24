@@ -458,6 +458,8 @@ Widgets follow the light or dark scheme of the desktop. `AppOptions` can change 
 | `color_scheme` | Forces light or dark; a signal makes it a setting |
 | `accent` | The color of what is on, selected or focused, instead of blue |
 | `background` | The color of the windows. Fields, buttons and cards follow it, the text does not |
+| `sidebar` | The color of `ThemeColor::kSidebar`, instead of one that follows `background` |
+| `text` | The color of the text. Secondary, disabled and placeholder text follow it |
 
 Take colors from the theme where you can, as they follow the scheme. For your own, ask `App::dark`:
 

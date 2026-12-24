@@ -40,7 +40,8 @@ struct Fixture {
   explicit Fixture(Broken broken = Broken::kNothing,
                    Prop<ColorScheme> scheme = ColorScheme::kSystem,
                    Prop<std::optional<Color>> accent = {},
-                   Prop<std::optional<Color>> background = {}, TitleBarLabels title_bar = {}) {
+                   Prop<std::optional<Color>> background = {}, TitleBarLabels title_bar = {},
+                   Prop<std::optional<Color>> sidebar = {}, Prop<std::optional<Color>> text = {}) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken](std::vector<Error>& late) -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -68,6 +69,8 @@ struct Fixture {
                  .color_scheme = std::move(scheme),
                  .accent = std::move(accent),
                  .background = std::move(background),
+                 .sidebar = std::move(sidebar),
+                 .text = std::move(text),
                  .title_bar = std::move(title_bar)});
   }
 
@@ -755,6 +758,28 @@ TEST_CASE("a background of the app is followed, in place of that of the scheme")
   CHECK(f.Background(0) == black);
   background.set(std::nullopt);
   CHECK(f.Background(0) == kDarkTheme.background);
+}
+
+TEST_CASE("a sidebar and a text of the app are followed, in place of those of the scheme") {
+  const Color green{.green = 1};
+  const Color blue{.blue = 1};
+  const Signal<std::optional<Color>> sidebar(green);
+  const Signal<std::optional<Color>> text(blue);
+  const Fixture f(Broken::kNothing, ColorScheme::kDark, {}, {}, {}, sidebar, text);
+  const Signal<ThemeColor> shown(ThemeColor::kSidebar);
+  f.Open([shown] { return Box({.fill = shown}, Text("")); });
+  f.Show(0);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == green);
+  sidebar.set(std::nullopt);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == kDarkTheme.sidebar);
+  shown.set(ThemeColor::kText);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == blue);
+  text.set(std::nullopt);
+  CHECK(f.Background(0) == kDarkTheme.background);
+  CHECK(f.log.fills.back() == kDarkTheme.text);
 }
 
 TEST_CASE("a window runs its shortcuts") {

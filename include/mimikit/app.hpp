@@ -139,6 +139,13 @@ struct AppOptions {
   // for the light one, by a signal as for `accent`, or force the scheme. Its alpha is ignored.
   // Without it, the background is that of the scheme.
   Prop<std::optional<Color>> background{};
+  // The background of a list of pages beside the content, ThemeColor::kSidebar, as for
+  // `background`. Without it, it keeps its distance to that.
+  Prop<std::optional<Color>> sidebar{};
+  // The color of the text, ThemeColor::kText, as for `background`. Text that matters less, that of
+  // disabled widgets and placeholders lie between it and the background. All of them are only as
+  // easy to read as this one, which is taken as it is. Without it, the text is that of the scheme.
+  Prop<std::optional<Color>> text{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
   // Of the title bars that mimikit draws. It only draws one where the window system leaves that to

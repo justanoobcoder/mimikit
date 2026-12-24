@@ -151,6 +151,14 @@ inline Color FrameColor(const Theme& theme, bool ring, bool disabled) {
 // The frames of fields still stand out.
 Theme WithBackground(Theme theme, Color background);
 
+// Returns `theme` with `sidebar` in place of its own. What is drawn on it still stands out.
+Theme WithSidebar(Theme theme, Color sidebar);
+
+// Returns `theme` with `text` in place of its own, and the paler kinds of text between it and the
+// background. All but that of disabled widgets are as easy to read as `text` allows, which is not
+// changed. Needs the final backgrounds.
+Theme WithText(Theme theme, Color text);
+
 // Returns `theme` with `accent` in place of its own, and the colors that go with it, which are
 // changed as far as text and marks need it. The accent itself is not.
 Theme WithAccent(Theme theme, Color accent);

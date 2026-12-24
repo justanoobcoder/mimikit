@@ -96,6 +96,19 @@ void ShowOnBareField(Theme& theme) {
           kTextContrast);
 }
 
+// Changes the frames and marks of `theme` as far as they need it to show on all that they are drawn
+// on, after one of these or the text has changed.
+void ShowMarks(Theme& theme) {
+  theme.field_border =
+    Shown(theme.field_border, theme.text,
+          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
+  theme.error =
+    Shown(theme.error, theme.text,
+          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
+  theme.ring = RingFor(theme, theme.ring);
+  ShowOnBareField(theme);
+}
+
 }  // namespace
 
 Color Mix(Color from, Color to, float part) {
@@ -122,14 +135,34 @@ Theme WithBackground(Theme theme, Color background) {
     color.green = moved(color.green, old.green, background.green);
     color.blue = moved(color.blue, old.blue, background.blue);
   }
-  theme.field_border =
-    Shown(theme.field_border, theme.text,
-          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
-  theme.error =
-    Shown(theme.error, theme.text,
-          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
-  theme.ring = RingFor(theme, theme.ring);
-  ShowOnBareField(theme);
+  ShowMarks(theme);
+  return theme;
+}
+
+Theme WithSidebar(Theme theme, Color sidebar) {
+  sidebar.alpha = 1;
+  theme.sidebar = sidebar;
+  ShowMarks(theme);
+  return theme;
+}
+
+Theme WithText(Theme theme, Color text) {
+  // How far they are on the way to the background, about as in the themes of the library.
+  constexpr float kSecondaryPart = 0.22F;
+  constexpr float kPlaceholderPart = 0.34F;
+  constexpr float kDisabledPart = 0.55F;
+
+  text.alpha = 1;
+  theme.text = text;
+  theme.secondary_text = Shown(
+    Mix(text, theme.background, kSecondaryPart), text,
+    {theme.background, theme.sidebar, theme.card, theme.surface, theme.field, theme.hovered_row,
+     theme.selected_row, theme.selection, theme.button_hovered, theme.button_pressed},
+    kTextContrast);
+  theme.placeholder = Shown(Mix(text, theme.background, kPlaceholderPart), text,
+                            {theme.field, theme.hovered_row}, kTextContrast);
+  theme.disabled_text = Mix(text, theme.background, kDisabledPart);
+  ShowMarks(theme);
   return theme;
 }
 

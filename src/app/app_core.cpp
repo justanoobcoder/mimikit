@@ -19,11 +19,19 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
         const ColorScheme chosen = scheme.get();
         return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
       }),
-      theme_([dark = dark_, accent = options_.accent, background = options_.background] {
+      theme_([dark = dark_, accent = options_.accent, background = options_.background,
+              sidebar = options_.sidebar, text = options_.text] {
         Theme theme = dark.get() ? kDarkTheme : kLightTheme;
-        // First, as the colors of an accent are mixed with it.
+        // Each needs the ones before: the background moves the sidebar along, and the paler kinds
+        // of text and the colors of an accent are mixed with what is behind them.
         if (const std::optional<Color> own = background.get()) {
           theme = WithBackground(theme, *own);
+        }
+        if (const std::optional<Color> own = sidebar.get()) {
+          theme = WithSidebar(theme, *own);
+        }
+        if (const std::optional<Color> own = text.get()) {
+          theme = WithText(theme, *own);
         }
         const std::optional<Color> own = accent.get();
         return own ? WithAccent(theme, *own) : theme;

@@ -239,6 +239,57 @@ TEST_CASE("the colors on a background of the app keep their distance to it and a
         doctest::Approx(0.13F));
 }
 
+TEST_CASE("a sidebar and a text of the app are taken as they are, and what goes with them shows") {
+  struct Case {
+    Theme base{};
+    Color background{};
+    Color sidebar{};
+    Color text{};
+  };
+  const Case cases[] = {
+    {kDarkTheme, {0.18F, 0.2F, 0.25F}, {0.14F, 0.16F, 0.2F}, {0.93F, 0.94F, 0.96F}},
+    {kDarkTheme, {}, {0.03F, 0.03F, 0.03F}, {1, 1, 1}},
+    {kLightTheme, {0.98F, 0.98F, 0.98F}, {0.9F, 0.9F, 0.9F}, {0.1F, 0.12F, 0.18F}},
+    {kLightTheme, {1, 1, 1}, {0.95F, 0.94F, 0.92F}, {}},
+  };
+  for (const auto& [base, background, sidebar, text] : cases) {
+    CAPTURE(text.red);
+    const Theme theme = WithText(WithSidebar(WithBackground(base, background), sidebar), text);
+    CHECK(theme.background == background);
+    CHECK(theme.sidebar == sidebar);
+    CHECK(theme.text == text);
+    CHECK(theme.secondary_text != text);
+    CHECK(theme.placeholder != text);
+    for (const Theme& shown : {theme, WithAccent(theme, kRed)}) {
+      for (const Color under : {shown.background, shown.sidebar, shown.card, shown.surface,
+                                shown.field, shown.hovered_row, shown.selected_row}) {
+        CAPTURE(under.red);
+        CHECK(Contrast(shown.text, under) >= 4.5F);
+        CHECK(Contrast(shown.secondary_text, under) >= 4.5F);
+      }
+      for (const Color under :
+           {shown.background, shown.sidebar, shown.card, shown.surface, shown.field}) {
+        CHECK(Contrast(shown.error, under) >= 4.5F);
+        CHECK(Contrast(shown.field_border, under) >= 3);
+        CHECK(Contrast(shown.ring, under) >= 3);
+      }
+      CHECK(Contrast(shown.placeholder, shown.field) >= 4.5F);
+      for (const Color under : {shown.background, shown.sidebar, shown.card, shown.surface}) {
+        CheckBareField(shown, under);
+      }
+    }
+  }
+}
+
+TEST_CASE("a text of the app that is hard to read does so alone, and its alpha is ignored") {
+  const Color grey{.red = 0.5F, .green = 0.5F, .blue = 0.5F, .alpha = 0.1F};
+  const Theme theme = WithText(kDarkTheme, grey);
+  CHECK(theme.text == Color{.red = 0.5F, .green = 0.5F, .blue = 0.5F});
+  CHECK(theme.secondary_text == theme.text);
+  CHECK(theme.background == kDarkTheme.background);
+  CHECK(WithSidebar(kDarkTheme, grey).sidebar == theme.text);
+}
+
 std::vector<Color> Fills(const Frame& frame) {
   std::vector<Color> fills;
   for (const FrameItem& item : frame.items) {

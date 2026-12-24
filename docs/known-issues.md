@@ -113,9 +113,10 @@ In no order.
 
 - **A lost GPU device is not recovered.** The window reports an error and closes. The renderer is only chosen when the
   app starts, so it does not change to the other one either.
-- **A GPU without OpenGL ES 3.0 is not used**: the CPU draws, if Mesa's software drivers are installed.
-- **With OpenGL, a compositor that hangs also holds up the end of the app**: the driver waits for it without a time
-  limit when it presents. Vulkan gives up after a second.
+- **A GPU with neither OpenGL ES 3.0 nor Vulkan 1.3 is not used**: the CPU draws, if Mesa's software drivers are
+  installed.
+- **With OpenGL, the default, a compositor that hangs also holds up the end of the app**: the driver waits for it
+  without a time limit when it presents. Vulkan gives up after a second.
 - **Without a GPU, starting takes a little longer**, about 16 ms for OpenGL, as each renderer is tried again on the CPU.
   Keeping the first try is not worth the extra code.
 - **The Vulkan loader must be installed**, also where only OpenGL is used, as the library links to it.

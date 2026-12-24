@@ -83,11 +83,11 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 - `--validate` turns on the Vulkan validation layer, or the debug output of OpenGL, which must print nothing.
 - `--seconds=N` quits after N seconds.
 
-`MIMIKIT_RENDERER=opengl` does the same as `--opengl` for the other demos, and any app. They can be validated through
-the Vulkan loader:
+`boxes` and `text` use Vulkan without `--opengl`. The other demos, like any app, use OpenGL, or Vulkan with
+`MIMIKIT_RENDERER=vulkan`, which can be validated through the Vulkan loader:
 
 ```sh
-VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
+MIMIKIT_RENDERER=vulkan VK_LOADER_LAYERS_ENABLE=VK_LAYER_KHRONOS_validation VK_LAYER_VALIDATE_SYNC=1 \
   VK_LAYER_SYNCVAL_SHADER_ACCESSES_HEURISTIC=1 ./app
 ```
 

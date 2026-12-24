@@ -27,14 +27,14 @@ std::expected<std::unique_ptr<Renderer>, Error> ChooseRenderer(RendererKind kind
                                                                const RendererFactories& factories,
                                                                std::vector<Error>& warnings) {
   if (kind == RendererKind::kAuto) {
-    // An old machine may well have Vulkan on the CPU but OpenGL on its GPU.
-    for (const RendererFactories::Create* create : {&factories.vulkan, &factories.opengl}) {
+    // Either may run on the CPU although the other one has a GPU.
+    for (const RendererFactories::Create* create : {&factories.opengl, &factories.vulkan}) {
       if (auto renderer = (*create)(false); renderer) {
         return renderer;
       }
     }
   }
-  const bool opengl_first = kind == RendererKind::kOpenGl;
+  const bool opengl_first = kind != RendererKind::kVulkan;
   auto first = (opengl_first ? factories.opengl : factories.vulkan)(true);
   if (first) {
     return first;

@@ -23,8 +23,8 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Errors | `std::expected`, no exceptions, no RTTI | The code style asks for it, and failures show in the type |
 | UI style | Declarative, built once, updated by signals | No tree diff, and state and UI cannot drift apart |
 | Layout | Own rows and columns | Only a small subset of flexbox is needed |
-| GPU | Vulkan 1.3 | Fits a render thread, runs on other platforms |
-| Without Vulkan | OpenGL ES 3.0 through EGL, chosen when the app starts | Old GPUs have no Vulkan 1.3. ES 3.0 has the instancing the renderer needs, and runs on more devices than desktop OpenGL 3.3 |
+| GPU | OpenGL ES 3.0 through EGL | Starts faster and takes less memory than Vulkan, see [Budgets](#budgets), and runs on old GPUs. ES 3.0 has the instancing the renderer needs, and runs on more devices than desktop OpenGL 3.3 |
+| Second renderer | Vulkan 1.3, where OpenGL does not run on the GPU, or on request | Fits a render thread, runs on other platforms |
 | Text | HarfBuzz, FreeType, FriBidi, libunibreak | Portable, unlike Pango, and nothing heavy to compile |
 | Fonts, keys | fontconfig and libxkbcommon, inside the Linux backends | Each platform has its own |
 | Images | libpng, libturbojpeg, libwebp, lunasvg; own GIF decoder | Small libraries. librsvg would bring GLib, Cairo and Pango |
@@ -134,10 +134,11 @@ Without a limit:
 | What | Measured |
 |---|---|
 | Rebuild of the larger demos | 2.5 to 3.5 s, mostly their own code. Splitting an app into files helps |
-| Start to the first frame | 130 to 160 ms, 240 to 580 ms with cold caches |
-| Peak memory | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
-| The renderers compared, with `demo/text` in a headless compositor | first frame after 220 ms with Vulkan and 85 ms with OpenGL; peak memory 93 and 77 MiB |
-| Video memory of a window without images | 11 MiB |
+| Start to the first frame, with Vulkan | 130 to 160 ms, 240 to 580 ms with cold caches |
+| Peak memory, with Vulkan | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
+| The renderers compared (release), with `demo/text` in a headless compositor | first frame after 66 ms with OpenGL and 111 ms with Vulkan; peak memory 73 and 88 MiB |
+| CPU time of an animation (release), with `demo/boxes --animate` | about 4% of a core with either renderer |
+| Video memory of a window without images, with Vulkan | 11 MiB |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
 | Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |
 | A letter typed into a `TextArea` (release) | under 0.1 ms with 10 KB of text, up to 0.45 ms with 1 MiB |
@@ -150,5 +151,5 @@ Without a limit:
 
 ## Risks
 
-- **Vulkan may be too heavy** for a small utility, in start-up time and memory. OpenGL is lighter in both, see above, so
-  it could become the default.
+- **OpenGL as the default was only measured on NVIDIA.** On Intel and AMD it may not be the lighter one. If so, change
+  the order in `ChooseRenderer`.

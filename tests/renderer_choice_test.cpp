@@ -42,17 +42,17 @@ Choice Choose(RendererKind kind, Runs vulkan, Runs opengl) {
 
 using Tried = std::vector<std::string>;
 
-TEST_CASE("by itself the app takes Vulkan, but rather OpenGL than the CPU") {
+TEST_CASE("by itself the app takes OpenGL, but rather Vulkan than the CPU") {
   Choice choice = Choose(RendererKind::kAuto, Runs::kOnGpu, Runs::kOnGpu);
-  CHECK(choice.tried == Tried{"vulkan"});
-  choice = Choose(RendererKind::kAuto, Runs::kOnCpu, Runs::kOnGpu);
-  CHECK(choice.tried == Tried{"vulkan", "opengl"});
-  choice = Choose(RendererKind::kAuto, Runs::kNot, Runs::kOnGpu);
-  CHECK(choice.tried == Tried{"vulkan", "opengl"});
+  CHECK(choice.tried == Tried{"opengl"});
+  choice = Choose(RendererKind::kAuto, Runs::kOnGpu, Runs::kOnCpu);
+  CHECK(choice.tried == Tried{"opengl", "vulkan"});
+  choice = Choose(RendererKind::kAuto, Runs::kOnGpu, Runs::kNot);
+  CHECK(choice.tried == Tried{"opengl", "vulkan"});
   choice = Choose(RendererKind::kAuto, Runs::kOnCpu, Runs::kOnCpu);
-  CHECK(choice.tried == Tried{"vulkan", "opengl", "vulkan+"});
-  choice = Choose(RendererKind::kAuto, Runs::kNot, Runs::kOnCpu);
-  CHECK(choice.tried == Tried{"vulkan", "opengl", "vulkan+", "opengl+"});
+  CHECK(choice.tried == Tried{"opengl", "vulkan", "opengl+"});
+  choice = Choose(RendererKind::kAuto, Runs::kOnCpu, Runs::kNot);
+  CHECK(choice.tried == Tried{"opengl", "vulkan", "opengl+", "vulkan+"});
   // Nobody asked for the one that is missing.
   CHECK(choice.warnings.empty());
   CHECK(choice.error.empty());
@@ -80,13 +80,13 @@ TEST_CASE("the other renderer replaces one that does not start, with a warning")
 }
 
 TEST_CASE("without any renderer the error has both reasons") {
-  for (const RendererKind kind : {RendererKind::kAuto, RendererKind::kVulkan}) {
+  for (const RendererKind kind : {RendererKind::kAuto, RendererKind::kOpenGl}) {
     const Choice choice = Choose(kind, Runs::kNot, Runs::kNot);
-    CHECK(choice.error == "no renderer starts: Vulkan: no vulkan; OpenGL: no opengl");
+    CHECK(choice.error == "no renderer starts: OpenGL: no opengl; Vulkan: no vulkan");
     CHECK(choice.warnings.empty());
   }
-  CHECK(Choose(RendererKind::kOpenGl, Runs::kNot, Runs::kNot).error ==
-        "no renderer starts: OpenGL: no opengl; Vulkan: no vulkan");
+  CHECK(Choose(RendererKind::kVulkan, Runs::kNot, Runs::kNot).error ==
+        "no renderer starts: Vulkan: no vulkan; OpenGL: no opengl");
 }
 
 TEST_CASE("the environment names a renderer") {

@@ -91,7 +91,7 @@ enum class ColorScheme : uint8_t {
 // What draws the windows. The user has the last word: the environment variable MIMIKIT_RENDERER,
 // set to "vulkan" or "opengl", overrides the choice of the app.
 enum class RendererKind : uint8_t {
-  kAuto,    // Vulkan, or OpenGL where only that runs on the GPU, as on older machines.
+  kAuto,    // OpenGL, or Vulkan where only that runs on the GPU.
   kVulkan,  // Vulkan 1.3.
   kOpenGl,  // OpenGL ES 3.0.
 };

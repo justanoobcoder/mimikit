@@ -279,8 +279,8 @@ share one `ImageState`.
 `ChooseRenderer` picks one when the app starts, on the render thread, from `AppOptions::renderer` or the environment
 variable `MIMIKIT_RENDERER`:
 
-- **By itself** it tries Vulkan on a GPU, OpenGL on a GPU, Vulkan on the CPU and OpenGL on the CPU. An old machine often
-  has lavapipe, Vulkan on the CPU, while OpenGL runs on its GPU.
+- **By itself** it tries OpenGL on a GPU, Vulkan on a GPU, OpenGL on the CPU and Vulkan on the CPU, as either may run on
+  the CPU although the other one has a GPU.
 - **One that was asked for** is used even on the CPU. If it does not start, the other one is, and `on_warning` is told.
 - If none starts, each window reports the reasons of both.
 

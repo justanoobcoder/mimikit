@@ -27,7 +27,7 @@ RendererKind ParseRendererKind(const char* name, RendererKind otherwise,
                                std::vector<Error>& warnings);
 
 // Creates the renderer of this kind, or the other one, with a warning, if it does not start.
-// `RendererKind::kAuto` prefers a GPU to the CPU, and then Vulkan to OpenGL. Fails with the reasons
+// `RendererKind::kAuto` prefers a GPU to the CPU, and then OpenGL to Vulkan. Fails with the reasons
 // of both if there is none.
 std::expected<std::unique_ptr<Renderer>, Error> ChooseRenderer(RendererKind kind,
                                                                const RendererFactories& factories,

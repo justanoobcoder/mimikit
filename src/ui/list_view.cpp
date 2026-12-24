@@ -35,6 +35,9 @@ namespace {
 // multiples of 1/120), so that nothing is rounded differently.
 constexpr float kRebaseDistance = 20000;
 constexpr float kRebaseStep = 120;
+// A row takes at least this much. Rows without height, such as images that are not read yet, would
+// else all be made to fill the view, and it would end up past the last of them.
+constexpr float kLeastRowHeight = 1;
 
 // Its children are the rows in view and one more on each side, for Tab to go to, in the order of
 // the items. A row out of view that has the focus stays too, as the first or last child.
@@ -405,7 +408,7 @@ class ListWidget : public Widget {
       }
     }
 
-    // Returns the height of the row at `index`.
+    // Returns the height of the row at `index`, at least kLeastRowHeight.
     float Height(size_t index) {
       const auto [row, added] = rows_.try_emplace(index);
       if (added) {
@@ -413,10 +416,9 @@ class ListWidget : public Widget {
         row->second.widget = row->second.made.get();
       }
       const float width = list_.bounds().width;
-      return row->second.widget
-        ->Measure({.min = {.width = width}, .max = {.width = width, .height = kUnbounded}},
-                  context_)
-        .height;
+      const Size size = row->second.widget->Measure(
+        {.min = {.width = width}, .max = {.width = width, .height = kUnbounded}}, context_);
+      return std::max(size.height, kLeastRowHeight);
     }
 
     // Makes the rows from `first` to `last` the children of the list, and those with the focus.

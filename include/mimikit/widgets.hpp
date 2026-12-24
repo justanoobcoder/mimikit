@@ -1374,9 +1374,10 @@ class LazyRows final : public ListRows {
 }  // namespace detail
 
 // Shows a list that scrolls and may be very long: only the rows in view exist. Rows may have
-// different heights; each gets the width of the list. `items`, `key` and `builder` are as for For,
-// but `builder` is called when a row comes into view, and the row is destroyed when it leaves it,
-// with its state, unless it has the focus. So keep in signals of the app what must last.
+// different heights, of at least 1 pixel; each gets the width of the list. `items`, `key` and
+// `builder` are as for For, but `builder` is called when a row comes into view, and the row is
+// destroyed when it leaves it, with its state, unless it has the focus. So keep in signals of the
+// app what must last.
 //
 // When the items change, the first row in view stays where it is. A click on something in a row
 // that takes the focus, such as a Button, goes there and does not select the row. The row under the

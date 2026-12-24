@@ -1788,5 +1788,22 @@ TEST_CASE("the Menu key works where the selected row has no height") {
   CHECK(window.host.popups.size() == 1);
 }
 
+TEST_CASE("a ListView with rows without height makes only a few and opens at the top") {
+  int built = 0;
+  TestWindow window(ListView(
+    Range(20000), [](int item) { return item; },
+    [&built](const Signal<int>& /*item*/) {
+      ++built;
+      return Element(std::make_unique<Probe>(Size{.width = 10}));
+    }));
+  window.Paint();
+  CHECK(built < 200);
+  CHECK(window.root.GetAccessibleTree().nodes.size() < 200);
+  const AccessibleTree tree = window.root.GetAccessibleTree();
+  const auto first = std::ranges::find(tree.nodes, Role::kListItem, &AccessibleNode::role);
+  REQUIRE(first != tree.nodes.end());
+  CHECK(first->index == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

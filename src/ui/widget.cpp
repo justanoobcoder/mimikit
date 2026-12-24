@@ -271,8 +271,11 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
         leaving.push_back(children_[i].get());
       }
     }
-    // Together, or a layer of one could give the focus back to another.
-    root->Detach(leaving);
+    // Together, or a layer of one could give the focus back to another. Not with none, as when a
+    // list only scrolls.
+    if (!leaving.empty()) {
+      root->Detach(leaving);
+    }
   }
   std::vector<Widget*> attached;
   for (std::unique_ptr<Widget>& child : added) {

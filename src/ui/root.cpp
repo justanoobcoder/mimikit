@@ -192,6 +192,7 @@ void Root::OnPointer(const PointerEvent& event) {
   const std::optional<WindowEdge> edge = EdgeUnderPointer();
   if (event.action == PointerAction::kPress) {
     ExpireFocusRequests();
+    new_focus_.reset();
     StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
     SetTooltip({.owner = TooltipOwner()});
@@ -430,6 +431,9 @@ void Root::OnFocusChange(bool focused) {
 
 void Root::OnTextInput(const TextInputEdit& edit) {
   const Batch batch;
+  if (!edit.commit.empty() || !edit.preedit.empty()) {
+    ExpireFocusRequests();  // The input method took the keys.
+  }
   if (focused_ != nullptr) {
     focused_->OnTextInput(edit);
   }
@@ -1211,6 +1215,7 @@ void Root::MoveFocus(bool backwards) {
 
 void Root::FocusByTab(Widget& widget, bool ring) {
   lost_.reset();
+  new_focus_.reset();
   SetFocus(&widget, ring);
   widget.OnTabFocus();
   reveal_focus_ = true;

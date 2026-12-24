@@ -1260,10 +1260,33 @@ TEST_CASE("a field that appears after the next press does not take the focus") {
   window.Paint();
   focus.Focus();
   SUBCASE("of a key") { Down(window, Key::kA, {.control = true}); }
+  SUBCASE("of keys that an input method took") { window.root.OnTextInput({.preedit = "a"}); }
   SUBCASE("of a button") { Press(window, 5, 5); }
   shown.set(true);
   window.Paint();
   CHECK(window.host.text_input == nullptr);
+}
+
+TEST_CASE("a new field does not take the focus from what got it before it was shown") {
+  const FocusHandle old;
+  const FocusHandle added;
+  const Signal<bool> shown(false);
+  TestWindow window(
+    Column({}, TextField({.value = Signal<std::string>("old"), .focus = old}), If(shown, [added] {
+             return TextField({.value = Signal<std::string>("new"), .focus = added});
+           })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  {
+    const Batch batch;
+    added.Focus();
+    shown.set(true);
+  }
+  SUBCASE("by the app") { old.Focus(); }
+  SUBCASE("by a press") { Press(window, 20, 5); }
+  window.Paint();
+  REQUIRE(window.host.text_input != nullptr);
+  CHECK(window.host.text_input->text() == "old");
 }
 
 }  // namespace

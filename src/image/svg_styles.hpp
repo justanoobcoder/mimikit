@@ -1,18 +1,52 @@
 #ifndef MIMIKIT_IMAGE_SVG_STYLES_HPP_
 #define MIMIKIT_IMAGE_SVG_STYLES_HPP_
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace mimikit {
 
-// The parts of CSS that GuardSvg needs, read the way lunasvg reads them. All errs towards more:
-// what lunasvg takes is taken here too, but not the other way around.
+// What GuardSvg needs of styles, read the way lunasvg 3.5.0 reads them. The parsers here follow
+// those of its svgparser.cpp branch by branch; keep them that way. What they cannot be sure to read
+// the same is refused.
+
+// The elements that lunasvg knows. It skips all others, with what is in them.
+enum class SvgTag {
+  kUnknown,
+  kCircle,
+  kClipPath,
+  kDefs,
+  kEllipse,
+  kG,
+  kImage,
+  kLine,
+  kLinearGradient,
+  kMarker,
+  kMask,
+  kPath,
+  kPattern,
+  kPolygon,
+  kPolyline,
+  kRadialGradient,
+  kRect,
+  kStop,
+  kStyle,
+  kSvg,
+  kSymbol,
+  kText,
+  kTspan,
+  kUse,
+};
+
+// Returns the element that lunasvg takes `name` for.
+SvgTag SvgTagOf(std::string_view name);
 
 // What an element points to, by how lunasvg draws it.
 enum class SvgReferenceKind {
-  kOther,  // Such as a <use>: once.
+  kUse,    // The `href` of a <use>: a copy.
+  kPaint,  // A `fill` or `stroke`: a gradient.
   kClip,   // A clip path: once.
   kMask,   // A mask: once.
   // The markers, which lunasvg inherits.
@@ -22,7 +56,7 @@ enum class SvgReferenceKind {
 
 struct SvgReference {
   std::string id{};
-  SvgReferenceKind kind = SvgReferenceKind::kOther;
+  SvgReferenceKind kind = SvgReferenceKind::kUse;
 };
 
 // Adds what the url() functions in `value` point to.
@@ -38,14 +72,13 @@ struct SvgStyle {
 // Whether lunasvg may take the value of an `opacity` for one below 1.
 bool IsSvgTranslucent(std::string_view value);
 
-// Adds what matters of the declarations in `css`: a `style` attribute, or the block of a style
-// rule. `value_ends` are the characters that end the value of a declaration there.
-void AddSvgDeclarations(std::string_view css, std::string_view value_ends, SvgStyle& style);
+// Adds what matters of a `style` attribute, which has no comments.
+void AddSvgStyleAttribute(std::string_view css, SvgStyle& style);
 
 // The last compound of a selector, such as `rect.a` of `g > rect.a:first-child`. An empty part
 // matches every element. The views point into the style sheet.
 struct SvgSelector {
-  std::string_view tag{};
+  std::optional<SvgTag> tag{};  // kUnknown matches none.
   std::string_view id{};
   std::vector<std::string_view> classes{};
 };
@@ -57,8 +90,11 @@ struct SvgStyleRule {
   SvgStyle style{};
 };
 
-// Returns the rules of `css`, which has no comments, that matter.
-std::vector<SvgStyleRule> ParseSvgStyleSheet(std::string_view css);
+// Returns the rules of `css`, which has no comments, that matter: those up to the first that
+// lunasvg cannot read. Returns nothing for a style sheet that it cannot be given: with a pseudo
+// class that it never gets through, selectors too deep in one another, or too much to copy for each
+// selector.
+std::optional<std::vector<SvgStyleRule>> ParseSvgStyleSheet(std::string_view css);
 
 }  // namespace mimikit
 

@@ -11,13 +11,62 @@ namespace {
 
 constexpr std::string_view kSpace = " \t\r\n";
 
+// How deep lunasvg may be made to go from one selector into another, as in :not(:not(a)).
+constexpr int kMaxSelectorNesting = 16;
+
+// How many bytes of declarations lunasvg may be made to copy, once for each selector of their rule.
+constexpr size_t kMaxStyleCopies = size_t{1} << 22;
+
 bool IsNameStart(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-';
 }
 
-bool IsName(char c) { return IsNameStart(c) || (c >= '0' && c <= '9'); }
+bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
-// Takes an identifier, as lunasvg reads one, from the start of `text`. Empty if there is none.
+bool IsName(char c) { return IsNameStart(c) || IsDigit(c); }
+
+// The next five take from the start of `text` as the functions of lunasvg's svgparserutils.h do.
+
+// Returns whether something is left.
+bool SkipSpaces(std::string_view& text) {
+  text.remove_prefix(std::min(text.find_first_not_of(kSpace), text.size()));
+  return !text.empty();
+}
+
+bool Skip(std::string_view& text, char wanted) {
+  if (!text.starts_with(wanted)) {
+    return false;
+  }
+  text.remove_prefix(1);
+  return true;
+}
+
+bool Skip(std::string_view& text, std::string_view wanted) {
+  if (!text.starts_with(wanted)) {
+    return false;
+  }
+  text.remove_prefix(wanted.size());
+  return true;
+}
+
+bool SkipAndSpaces(std::string_view& text, char wanted) {
+  if (!Skip(text, wanted)) {
+    return false;
+  }
+  SkipSpaces(text);
+  return true;
+}
+
+void SkipSpacesOrDelimiter(std::string_view& text, char delimiter) {
+  if (!text.empty() && !kSpace.contains(text.front()) && text.front() != delimiter) {
+    return;
+  }
+  if (SkipSpaces(text) && Skip(text, delimiter)) {
+    SkipSpaces(text);
+  }
+}
+
+// Takes an identifier of CSS. Empty if there is none.
 std::string_view TakeName(std::string_view& text) {
   size_t length = 0;
   if (!text.empty() && IsNameStart(text.front())) {
@@ -30,96 +79,219 @@ std::string_view TakeName(std::string_view& text) {
   return name;
 }
 
-// Returns the position of the first of `wanted` at or after `at` that is not within quotes,
-// brackets or parentheses, or npos.
-size_t FindOutside(std::string_view text, std::string_view wanted, size_t at) {
-  int depth = 0;
-  for (; at < text.size(); ++at) {
-    const char c = text[at];
-    if (c == '"' || c == '\'') {
-      at = text.find(c, at + 1);
-      if (at == std::string_view::npos) {
+// Adds what matters of one declaration.
+void AddProperty(std::string_view name, std::string_view value, SvgStyle& style) {
+  // `fill` and `stroke` are left out, as a gradient draws nothing that counts.
+  if (name == "clip-path") {
+    AddSvgUrls(value, SvgReferenceKind::kClip, style.references);
+  } else if (name == "mask") {
+    AddSvgUrls(value, SvgReferenceKind::kMask, style.references);
+  } else if (name == "marker-start" || name == "marker-end") {
+    AddSvgUrls(value, SvgReferenceKind::kMarker, style.references);
+  } else if (name == "marker-mid") {
+    AddSvgUrls(value, SvgReferenceKind::kMarkerMid, style.references);
+  } else if (name == "opacity") {
+    style.translucent = style.translucent || IsSvgTranslucent(value);
+  }
+}
+
+// lunasvg's parseDeclarations: takes a block from the '{'. False where it gives up.
+bool ParseDeclarations(std::string_view& text, SvgStyle& style) {
+  if (!Skip(text, '{')) {
+    return false;
+  }
+  SkipSpaces(text);
+  do {
+    const std::string_view name = TakeName(text);
+    SkipSpaces(text);
+    if (name.empty() || !Skip(text, ':')) {
+      return false;
+    }
+    SkipSpaces(text);
+    // Neither quotes nor parentheses keep these from ending a value.
+    const size_t end = std::min(text.find_first_of("!;}"), text.size());
+    const std::string_view value = text.substr(0, end);
+    text.remove_prefix(end);
+    if (Skip(text, '!')) {
+      SkipSpaces(text);
+      if (!Skip(text, "important")) {
+        return false;
+      }
+    }
+    AddProperty(name, value, style);
+    // Nothing has to stand between two declarations.
+    SkipSpacesOrDelimiter(text, ';');
+  } while (!text.empty() && text.front() != '}');
+  return Skip(text, '}');
+}
+
+// lunasvg's parseSelector and what it calls. The functions take a part of a selector from the start
+// of `text`, and return false where lunasvg gives up.
+class SelectorParser {
+ public:
+  // Takes selectors with commas between them, and appends their last compounds to `selectors`.
+  bool ParseList(std::string_view& text, std::vector<SvgSelector>& selectors, int depth) {
+    do {
+      if (!ParseSelector(text, selectors.emplace_back(), depth)) {
+        return false;
+      }
+    } while (SkipAndSpaces(text, ','));
+    return true;
+  }
+
+  // Whether one of them cannot be given to lunasvg.
+  bool unsafe() const { return unsafe_; }
+
+ private:
+  bool ParseSelector(std::string_view& text, SvgSelector& last, int depth) {
+    bool descendant = false;  // Whether only spaces led here.
+    do {
+      SvgSelector compound;
+      bool failed = false;
+      if (!ParseCompound(text, compound, failed, depth)) {
+        return !failed && descendant;
+      }
+      last = std::move(compound);
+    } while (ParseCombinator(text, descendant));
+    return true;
+  }
+
+  static bool ParseCombinator(std::string_view& text, bool& descendant) {
+    const bool spaces = !text.empty() && kSpace.contains(text.front());
+    SkipSpaces(text);
+    const bool other =
+      SkipAndSpaces(text, '>') || SkipAndSpaces(text, '+') || SkipAndSpaces(text, '~');
+    descendant = spaces && !other;
+    return spaces || other;
+  }
+
+  // lunasvg's parseSimpleSelector.
+  bool ParseCompound(std::string_view& text, SvgSelector& compound, bool& failed, int depth) {
+    bool consumed = Skip(text, '*');
+    if (!consumed) {
+      if (const std::string_view name = TakeName(text); !name.empty()) {
+        compound.tag = SvgTagOf(name);
+        consumed = true;
+      }
+    }
+    do {
+      if (Skip(text, '#')) {
+        compound.id = TakeName(text);
+        failed = compound.id.empty();
+      } else if (Skip(text, '.')) {
+        compound.classes.push_back(TakeName(text));
+        failed = compound.classes.back().empty();
+      } else if (Skip(text, '[')) {
+        failed = !ParseAttribute(text);
+      } else if (Skip(text, ':')) {
+        failed = !ParsePseudoClass(text, depth);
+      } else {
         break;
       }
-    } else if (depth <= 0 && wanted.contains(c)) {
-      return at;
-    } else {
-      depth += c == '[' || c == '(' ? 1 : 0;
-      depth -= c == ']' || c == ')' ? 1 : 0;
+      consumed = true;
+    } while (!failed);
+    return consumed && !failed;
+  }
+
+  static bool ParseAttribute(std::string_view& text) {
+    SkipSpaces(text);
+    if (TakeName(text).empty()) {
+      return false;
     }
-  }
-  return std::string_view::npos;
-}
-
-// Returns what the last compound of `selector` asks for, or one that matches everything if it
-// cannot be read.
-SvgSelector ParseSelector(std::string_view selector) {
-  const size_t last = selector.find_last_not_of(kSpace);
-  selector = selector.substr(0, last == std::string_view::npos ? 0 : last + 1);
-  constexpr std::string_view kCombinators = " \t\r\n>+~";
-  for (size_t at = FindOutside(selector, kCombinators, 0); at != std::string_view::npos;
-       at = FindOutside(selector, kCombinators, 0)) {
-    selector.remove_prefix(at + 1);
-  }
-
-  SvgSelector compound;
-  if (selector.starts_with('*')) {
-    selector.remove_prefix(1);
-  } else {
-    compound.tag = TakeName(selector);
-  }
-  while (!selector.empty()) {
-    const char sigil = selector.front();
-    selector.remove_prefix(1);
-    if (sigil == '#' || sigil == '.') {
-      const std::string_view name = TakeName(selector);
-      if (name.empty()) {
-        return {};
-      }
-      if (sigil == '#') {
-        compound.id = name;
-      } else {
-        compound.classes.push_back(name);
-      }
-    } else if (sigil == '[') {
-      // Attributes and pseudo classes only narrow down what matches, so they are left out.
-      const size_t end = FindOutside(selector, "]", 0);
-      if (end == std::string_view::npos) {
-        return {};
-      }
-      selector.remove_prefix(end + 1);
-    } else if (sigil == ':' && !TakeName(selector).empty()) {
-      if (selector.starts_with('(')) {
-        const size_t end = FindOutside(selector, ")", 1);
-        if (end == std::string_view::npos) {
-          return {};
+    if (Skip(text, '=') || Skip(text, "*=") || Skip(text, "~=") || Skip(text, "^=") ||
+        Skip(text, "$=") || Skip(text, "|=")) {
+      SkipSpaces(text);
+      if (TakeName(text).empty()) {
+        if (!text.starts_with('"') && !text.starts_with('\'')) {
+          return false;
         }
-        selector.remove_prefix(end + 1);
+        const size_t end = text.find(text.front(), 1);
+        if (end == std::string_view::npos) {
+          return false;
+        }
+        text.remove_prefix(end + 1);
       }
-    } else {
-      return {};
     }
+    SkipSpaces(text);
+    return Skip(text, ']');
   }
-  return compound;
-}
 
-// Returns where the at-rule that starts at `at` ends, as lunasvg skips it.
-size_t SkipAtRule(std::string_view css, size_t at) {
-  int depth = 0;
-  for (++at; at < css.size(); ++at) {
-    if (css[at] == ';' && depth == 0) {
-      return at + 1;
+  bool ParsePseudoClass(std::string_view& text, int depth) {
+    const std::string_view name = TakeName(text);
+    // lunasvg looks for the sibling before in a loop that does not move.
+    unsafe_ = unsafe_ || name == "first-of-type" || name == "last-of-type";
+    if (name != "not") {
+      return !name.empty();
     }
-    if (css[at] == '{') {
+    SkipSpaces(text);
+    if (!Skip(text, '(')) {
+      return false;
+    }
+    SkipSpaces(text);
+    if (depth >= kMaxSelectorNesting) {
+      unsafe_ = true;
+      return false;
+    }
+    std::vector<SvgSelector> inner;
+    if (!ParseList(text, inner, depth + 1)) {
+      return false;
+    }
+    SkipSpaces(text);
+    return Skip(text, ')');
+  }
+
+  bool unsafe_ = false;
+};
+
+// Takes an at-rule after its '@', as lunasvg skips it.
+void SkipAtRule(std::string_view& text) {
+  int depth = 0;
+  while (!text.empty()) {
+    const char c = text.front();
+    text.remove_prefix(1);
+    if (c == ';' && depth == 0) {
+      break;
+    }
+    if (c == '{') {
       ++depth;
-    } else if (css[at] == '}' && depth > 0 && --depth == 0) {
-      return at + 1;
+    } else if (c == '}' && depth > 0 && --depth == 0) {
+      break;
     }
   }
-  return at;
 }
 
 }  // namespace
+
+SvgTag SvgTagOf(std::string_view name) {
+  // The table of lunasvg's elementid.
+  constexpr std::pair<std::string_view, SvgTag> kTags[] = {
+    {"a", SvgTag::kG},
+    {"circle", SvgTag::kCircle},
+    {"clipPath", SvgTag::kClipPath},
+    {"defs", SvgTag::kDefs},
+    {"ellipse", SvgTag::kEllipse},
+    {"g", SvgTag::kG},
+    {"image", SvgTag::kImage},
+    {"line", SvgTag::kLine},
+    {"linearGradient", SvgTag::kLinearGradient},
+    {"marker", SvgTag::kMarker},
+    {"mask", SvgTag::kMask},
+    {"path", SvgTag::kPath},
+    {"pattern", SvgTag::kPattern},
+    {"polygon", SvgTag::kPolygon},
+    {"polyline", SvgTag::kPolyline},
+    {"radialGradient", SvgTag::kRadialGradient},
+    {"rect", SvgTag::kRect},
+    {"stop", SvgTag::kStop},
+    {"style", SvgTag::kStyle},
+    {"svg", SvgTag::kSvg},
+    {"symbol", SvgTag::kSymbol},
+    {"text", SvgTag::kText},
+    {"tspan", SvgTag::kTspan},
+    {"use", SvgTag::kUse}};
+  const auto* found = std::ranges::find(kTags, name, &std::pair<std::string_view, SvgTag>::first);
+  return found == std::end(kTags) ? SvgTag::kUnknown : found->second;
+}
 
 void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
                 std::vector<SvgReference>& references) {
@@ -155,8 +327,7 @@ void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
 }
 
 bool IsSvgTranslucent(std::string_view value) {
-  const size_t start = std::min(value.find_first_not_of(kSpace), value.size());
-  value.remove_prefix(start);
+  SkipSpaces(value);
   value.remove_prefix(value.starts_with('+') ? 1 : 0);
   float opacity = 0;
   const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), opacity);
@@ -168,62 +339,48 @@ bool IsSvgTranslucent(std::string_view value) {
   return opacity < (percent ? 100.0F : 1.0F);
 }
 
-void AddSvgDeclarations(std::string_view css, std::string_view value_ends, SvgStyle& style) {
-  // The properties that make lunasvg draw what they point to, or draw into a surface of their own.
-  // `fill` and `stroke` only take gradients and patterns, and patterns are not drawn.
-  constexpr std::pair<std::string_view, std::optional<SvgReferenceKind>> kProperties[] = {
-    {"clip-path", SvgReferenceKind::kClip},      {"mask", SvgReferenceKind::kMask},
-    {"marker-start", SvgReferenceKind::kMarker}, {"marker-mid", SvgReferenceKind::kMarkerMid},
-    {"marker-end", SvgReferenceKind::kMarker},   {"opacity", std::nullopt}};
-  for (const auto& [name, kind] : kProperties) {
-    for (size_t at = css.find(name); at != std::string_view::npos; at = css.find(name, at)) {
-      const bool part = at > 0 && IsName(css[at - 1]);
-      at += name.size();
-      const size_t colon = css.find_first_not_of(kSpace, at);
-      if (part || colon == std::string_view::npos || css[colon] != ':') {
-        continue;
-      }
-      const size_t end = std::min(css.find_first_of(value_ends, colon), css.size());
-      const std::string_view value = css.substr(colon + 1, end - colon - 1);
-      if (kind) {
-        AddSvgUrls(value, *kind, style.references);
-      } else {
-        style.translucent = style.translucent || IsSvgTranslucent(value);
-      }
-      at = end;  // What is in a value declares nothing.
+void AddSvgStyleAttribute(std::string_view css, SvgStyle& style) {
+  // lunasvg's parseInlineStyle.
+  SkipSpaces(css);
+  for (std::string_view name = TakeName(css); !name.empty(); name = TakeName(css)) {
+    SkipSpaces(css);
+    if (!Skip(css, ':')) {
+      return;
     }
+    const size_t end = std::min(css.find(';'), css.size());
+    AddProperty(name, css.substr(0, end), style);
+    css.remove_prefix(end);
+    SkipSpacesOrDelimiter(css, ';');
   }
 }
 
-std::vector<SvgStyleRule> ParseSvgStyleSheet(std::string_view css) {
+std::optional<std::vector<SvgStyleRule>> ParseSvgStyleSheet(std::string_view css) {
   std::vector<SvgStyleRule> rules;
-  for (size_t at = css.find_first_not_of(kSpace); at != std::string_view::npos;
-       at = css.find_first_not_of(kSpace, at)) {
-    if (css[at] == '@') {
-      at = SkipAtRule(css, at);
+  size_t copies = 0;
+  while (!css.empty()) {
+    SkipSpaces(css);
+    if (Skip(css, '@')) {
+      SkipAtRule(css);
       continue;
     }
-    const size_t open = FindOutside(css, "{", at);
-    if (open == std::string_view::npos) {
-      break;
-    }
-    // Quotes do not keep a brace from ending the block.
-    const size_t close = css.find('}', open);
-    if (close == std::string_view::npos) {
-      break;
-    }
     SvgStyleRule rule;
-    AddSvgDeclarations(css.substr(open + 1, close - open - 1), ";!", rule.style);
+    SelectorParser selectors;
+    const bool read = selectors.ParseList(css, rule.selectors, 0);
+    const size_t before = css.size();
+    const bool block = read && ParseDeclarations(css, rule.style);
+    if (selectors.unsafe()) {
+      return std::nullopt;
+    }
+    if (!block) {
+      break;  // As lunasvg does, so that none of what follows is there.
+    }
+    copies += rule.selectors.size() * (before - css.size());
+    if (copies > kMaxStyleCopies) {
+      return std::nullopt;
+    }
     if (!rule.style.references.empty() || rule.style.translucent) {
-      const std::string_view selectors = css.substr(at, open - at);
-      for (size_t start = 0; start <= selectors.size();) {
-        const size_t comma = std::min(FindOutside(selectors, ",", start), selectors.size());
-        rule.selectors.push_back(ParseSelector(selectors.substr(start, comma - start)));
-        start = comma + 1;
-      }
       rules.push_back(std::move(rule));
     }
-    at = close + 1;
   }
   return rules;
 }

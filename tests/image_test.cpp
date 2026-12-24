@@ -812,6 +812,97 @@ TEST_CASE("masks that all use one another are too large once drawn") {
   CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
 }
 
+// `count` groups with `attributes`, one inside the other.
+std::string Groups(int count, std::string_view attributes) {
+  std::string content;
+  for (int i = 0; i < count; ++i) {
+    content += std::format("<g {}>", attributes);
+  }
+  content += R"(<rect width="4" height="2"/>)";
+  for (int i = 0; i < count; ++i) {
+    content += "</g>";
+  }
+  return content;
+}
+
+bool Refused(const std::string& svg) { return !DecodeImage(Text(svg), {}).has_value(); }
+
+TEST_CASE("what comes before the root of an SVG does not hide it from the limits") {
+  const std::string layers = Svg(Groups(30, R"(opacity=".9")"));
+  CHECK(Refused(layers));
+  CHECK(Refused("<x/>" + layers));
+  CHECK(Refused("<g/>" + layers));
+  CHECK(Refused(Svg("") + layers));
+  CHECK(Refused(Svg("") + "<x/>"));
+  // A ']' outside brackets is nothing to lunasvg, so the DOCTYPE ends at the first '>'.
+  CHECK(Refused("<!DOCTYPE svg ][ > <!-- ]>" + layers));
+  CHECK(Refused("<!DOCTYPE svg ][ > <!-- ]>" + Svg(R"(<style>a/*</style><desc a="--> <svg>"/>)")));
+  CHECK(Refused("<!ELEMENT svg>" + Svg("")));
+  CHECK_FALSE(Refused(R"(<!DOCTYPE svg [<!ENTITY a ">">]>)" + Svg("")));
+}
+
+TEST_CASE("a style that lunasvg skips does not change the rules after it") {
+  const std::string rule = "<style>.a{opacity:.9}</style>" + Groups(30, R"(class="a")");
+  for (const char* skipped :
+       {"<x><style>'</style></x>", "<x><style>x{</style></x>", "<text><style>'</style></text>",
+        "<image><style>x{</style></image>", "<pattern><style>x{</style></pattern>"}) {
+    CAPTURE(std::string_view(skipped));
+    CHECK(Refused(Svg(skipped + rule)));
+  }
+  // Nor is anything else in it there: here an id that would refer to itself, and a layer.
+  CHECK(Drawn(Svg(R"(<x><g id="a"/></x><g id="a"><rect width="4" height="2"/></g>)")));
+  CHECK_FALSE(Refused(Svg("<text>" + Groups(30, R"(opacity=".9")") + "</text>")));
+}
+
+TEST_CASE("only tags are renamed, not what looks like one") {
+  // Renamed, the value would name the mask, which hides all.
+  CHECK(Drawn(Svg(R"~(<mask id="&lt;_ext"/><rect width="4" height="2" mask="url(#<text)"/>)~")));
+}
+
+TEST_CASE("the style sheet of an SVG is read rule by rule as lunasvg reads it") {
+  const std::string groups = Groups(30, R"(class="a")");
+  for (const char* css : {".a{fill:red!importantopacity:.9}", ".a{fill:red !important opacity:.9}",
+                          "@media x{.b{}} .a{opacity:.9}", "g.a:not(.b) , rect{opacity : .9 ;}",
+                          // lunasvg takes "a" for "g".
+                          "a{opacity:.9}"}) {
+    CAPTURE(std::string_view(css));
+    CHECK(Refused(Svg(std::format("<style>{}</style>{}", css, groups))));
+  }
+  // lunasvg stops at what it cannot read, so no rule after that is there.
+  for (const char* css : {".b{} .a{opacity:.9}", ".1{x:y} .a{opacity:.9}",
+                          ".b{x:'}'} .a{opacity:.9}", "g::x{x:y} .a{opacity:.9}"}) {
+    CAPTURE(std::string_view(css));
+    CHECK(Drawn(Svg(std::format("<style>{}</style>{}", css, groups))));
+  }
+}
+
+TEST_CASE("style sheets that lunasvg cannot take are an error") {
+  // It never gets through these two pseudo classes.
+  CHECK(Refused(Svg("<style>rect:first-of-type{fill:red}</style><g/><rect/>")));
+  CHECK(Refused(Svg("<style>g:not(:last-of-type){fill:red}</style><g/><rect/>")));
+  // It reads one selector inside another, as deep as they go.
+  std::string nested = "<style>";
+  for (int i = 0; i < 100'000; ++i) {
+    nested += ":not(";
+  }
+  CHECK(Refused(Svg(nested + "</style>")));
+  // It copies the declarations of a rule for each of its selectors.
+  std::string copies = "<style>a";
+  for (int i = 0; i < 2000; ++i) {
+    copies += ",a";
+  }
+  copies += '{';
+  for (int i = 0; i < 2000; ++i) {
+    copies += "fill:red;";
+  }
+  CHECK(Refused(Svg(copies + "}</style>")));
+}
+
+TEST_CASE("fill and stroke only take what paints") {
+  CHECK(Drawn(Svg(R"~(<g id="a"><rect width="4" height="2" fill="url(#a) red"/></g>)~")));
+  CHECK(Drawn(Svg(R"~(<a id="a" href="#a"><rect width="4" height="2" stroke="url(#a)"/></a>)~")));
+}
+
 TEST_CASE("style rules that take too long to apply are an error") {
   // Each of 20 elements with 1000 classes is compared with 1000 classes, more than 16 million in
   // all.

@@ -30,6 +30,8 @@
 ### Fixed
 
 - A crafted SVG could take all memory while its references were read
+- A crafted SVG could get past all limits on its size and crash or hang the app
+- Some valid SVGs were refused, such as ones whose `fill` names a group around it
 - A crafted SVG could crash the app or take all memory through style rules or markers
 - An SVG with a marker, mask or clip path that refers back to itself was not shown
 - Vietnamese letters typed with their marks apart could come from another font than the rest of the word

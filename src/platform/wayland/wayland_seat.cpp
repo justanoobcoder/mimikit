@@ -70,6 +70,14 @@ uint32_t ToShape(CursorShape shape) {
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB;
     case CursorShape::kGrabbing:
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING;
+    case CursorShape::kResizeHorizontal:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE;
+    case CursorShape::kResizeVertical:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE;
+    case CursorShape::kResizeDiagonalDown:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE;
+    case CursorShape::kResizeDiagonalUp:
+      return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE;
   }
   return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
 }
@@ -377,6 +385,7 @@ void WaylandSeat::HandleButton(void* data, wl_pointer* /*pointer*/, uint32_t ser
   if (pressed) {
     self->input_serial_ = serial;
     self->press_serial_ = serial;
+    self->button_serial_ = serial;
   }
   self->Queue({.action = pressed ? PointerAction::kPress : PointerAction::kRelease,
                .button = ToButton(button),

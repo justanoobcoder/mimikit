@@ -52,6 +52,11 @@ class WaylandSeat {
   // response to input carry. 0 before the first.
   uint32_t input_serial() const { return input_serial_; }
 
+  // The serial of the latest button press, which a move, a resize or a window menu carries. Not
+  // that of a key: compositors start a drag only from a press that holds the pointer. 0 before the
+  // first.
+  uint32_t button_serial() const { return button_serial_; }
+
   // Gives `popup`, the window `window` of `parent`, the keyboard until the compositor closes it,
   // if that may be asked for: after a press of a key or a button, and only for a popup of a
   // toplevel, or of the popup that got it last. The compositor ends the app otherwise. Before the
@@ -171,6 +176,7 @@ class WaylandSeat {
   Proxy<wl_seat> seat_;
   uint32_t input_serial_ = 0;
   uint32_t press_serial_ = 0;  // Of the latest key or button press; 0 before the first.
+  uint32_t button_serial_ = 0;
   std::vector<const WaylandWindow*> grabs_;  // The popups that grabbed, the latest last.
   wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
   zwp_text_input_manager_v3* text_input_manager_ = nullptr;

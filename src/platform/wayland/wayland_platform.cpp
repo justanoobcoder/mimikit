@@ -46,8 +46,8 @@ namespace {
 
 // The newest wl_compositor whose behaviour mimikit and the drivers of the GPU rely on.
 constexpr uint32_t kCompositorVersion = 4;
-// The first that can move a popup.
-constexpr uint32_t kWmBaseVersion = 3;
+// The first that says what the window manager can do. Version 3 can move a popup.
+constexpr uint32_t kWmBaseVersion = 5;
 
 // The timeout for poll that reaches `deadline`, or forever without one. Rounded up, or the last
 // fraction of a millisecond would be spent spinning.

@@ -57,6 +57,8 @@ struct FakeState {
   std::pair<int32_t, int32_t> min_size;  // Of the newest xdg_toplevel that asked.
   std::string title;
   uint32_t decoration_mode = 0;  // 0 if none was requested.
+  // The requests of xdg_toplevel that a title bar makes, in order, such as "resize 7 1".
+  std::vector<std::string> window_requests;
   std::pair<int32_t, int32_t> viewport_destination = {0, 0};
   std::vector<uint32_t> acked_serials;
   int frame_requests = 0;
@@ -101,8 +103,11 @@ class FakeCompositor {
   void Target(int index);
 
   // Each sends events to that window, which the server must have seen already.
-  // Returns the serial of the xdg_surface.configure.
-  uint32_t Configure(int32_t width, int32_t height);
+  // Returns the serial of the xdg_surface.configure. `states` are of a toplevel.
+  uint32_t Configure(int32_t width, int32_t height, const std::vector<uint32_t>& states = {});
+  // Each takes effect with the next Configure. The second needs version 5 of the xdg_wm_base.
+  void DecorationMode(uint32_t mode);
+  void Capabilities(const std::vector<uint32_t>& capabilities);
   void PreferredScale(uint32_t scale);
   void Close();
   // Says that the popup was moved as last asked; a Configure completes it.
@@ -199,6 +204,7 @@ class FakeCompositor {
     wl_resource* toplevel = nullptr;
     wl_resource* popup = nullptr;
     wl_resource* fractional_scale = nullptr;
+    wl_resource* decoration = nullptr;
     int parent = -1;  // Of a popup.
     bool committed = false;
   };

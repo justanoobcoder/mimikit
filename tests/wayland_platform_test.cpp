@@ -220,7 +220,8 @@ constexpr uint32_t kAltGr = 128;  // Mod5.
 
 // A compositor, a platform connected to it and one window the compositor has seen.
 struct Session {
-  explicit Session(const testing::FakeOptions& options = {}) : compositor(options) {
+  explicit Session(const testing::FakeOptions& options = {}, float title_bar_height = 0)
+      : compositor(options) {
     auto created = CreateWaylandPlatform();
     REQUIRE(created);
     platform = std::move(*created);
@@ -228,7 +229,8 @@ struct Session {
     auto made = platform->CreateWindow({.app_id = "dev.example.test",
                                         .title = "Tiếng Việt",
                                         .size = {101, 51},
-                                        .min_size = {80, 40}},
+                                        .min_size = {80, 40},
+                                        .title_bar_height = title_bar_height},
                                        recorder.get());
     REQUIRE(made);
     window = std::move(*made);
@@ -460,8 +462,8 @@ TEST_CASE("the optional globals may be missing") {
   Session session({.viewporter = false, .fractional_scale = false, .decoration = false});
   const uint32_t serial = session.Configure(200, 100);
   REQUIRE(session.recorder->configures.size() == 1);
-  CHECK(session.recorder->configures[0] ==
-        WindowMetrics{.size = {200, 100}, .pixel_size = {200, 100}, .scale = 1});
+  CHECK(session.recorder->configures[0].size == Size{200, 100});
+  CHECK(session.recorder->configures[0].pixel_size == PixelSize{200, 100});
   session.Present(session.window->PrepareCommit());
   REQUIRE(session.compositor.WaitFor([](const FakeState& state) { return state.commits == 2; }));
   CHECK(session.compositor.state().acked_serials == std::vector{serial});
@@ -2337,6 +2339,173 @@ TEST_CASE("a popup starts with its parent's scale, until it has its own") {
   REQUIRE(popup.recorder->configures.size() == 2);
   CHECK(popup.recorder->configures[1].pixel_size == PixelSize{120, 60});
   CHECK(session.recorder->configures.back().scale == 1.25F);
+}
+
+constexpr float kBarHeight = 30;
+constexpr uint32_t kClientSide = 1;  // Of zxdg_toplevel_decoration_v1.
+constexpr uint32_t kServerSide = 2;
+constexpr EdgeSet kAllEdges = {.top = true, .bottom = true, .left = true, .right = true};
+
+// A window with a title bar height, whose compositor has no xdg-decoration unless said.
+struct BarSession : Session {
+  explicit BarSession(const testing::FakeOptions& options = {.decoration = false})
+      : Session(options, kBarHeight) {}
+
+  // Configures, handles it and returns the metrics that it brought.
+  WindowMetrics Next(int32_t width = 0, int32_t height = 0,
+                     const std::vector<uint32_t>& states = {}) {
+    const size_t seen = recorder->configures.size();
+    compositor.Configure(width, height, states);
+    Sync();
+    REQUIRE(recorder->configures.size() == seen + 1);
+    return recorder->configures.back();
+  }
+};
+
+TEST_CASE("without xdg-decoration the app draws the title bar, which adds to its sizes") {
+  BarSession session;
+  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+  const WindowMetrics metrics = session.Next();
+  CHECK(metrics.size == Size{101, 81});
+  CHECK(metrics.pixel_size == PixelSize{101, 81});
+  CHECK(metrics.frame == WindowFrameState{.title_bar = true, .resizable = kAllEdges});
+}
+
+TEST_CASE("a compositor that draws the title bar leaves the sizes as they are") {
+  BarSession session({});
+  SUBCASE("saying so") { session.compositor.DecorationMode(kServerSide); }
+  SUBCASE("saying nothing") {}
+  const WindowMetrics metrics = session.Next();
+  CHECK(metrics.size == Size{101, 51});
+  CHECK(metrics.frame == WindowFrameState{});
+  CHECK(session.compositor.state().min_size == std::pair{80, 40});
+}
+
+TEST_CASE("the decoration mode applies with the next configure, and keeps the content's height") {
+  BarSession session({});
+  session.compositor.DecorationMode(kClientSide);
+  CHECK(session.Next().size == Size{101, 81});
+  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+
+  session.compositor.DecorationMode(kServerSide);
+  session.Sync();
+  CHECK(session.recorder->configures.size() == 1);
+  CHECK(session.compositor.state().min_size == std::pair{80, 70});
+  const WindowMetrics metrics = session.Next();
+  CHECK(metrics.size == Size{101, 51});
+  CHECK_FALSE(metrics.frame.title_bar);
+  CHECK(session.compositor.state().min_size == std::pair{80, 40});
+}
+
+TEST_CASE("the states of the window reach the app, and a maximized one cannot be resized") {
+  BarSession session;
+  CHECK(session.Next(0, 0, {XDG_TOPLEVEL_STATE_ACTIVATED}).frame ==
+        WindowFrameState{.title_bar = true, .active = true, .resizable = kAllEdges});
+  CHECK(session.Next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED}).frame ==
+        WindowFrameState{.title_bar = true, .maximized = true});
+  const WindowMetrics fullscreen = session.Next(1000, 700, {XDG_TOPLEVEL_STATE_FULLSCREEN});
+  CHECK(fullscreen.frame == WindowFrameState{.fullscreen = true});
+  CHECK(fullscreen.size == Size{1000, 700});
+  CHECK(session.compositor.state().min_size == std::pair{80, 40});
+}
+
+TEST_CASE("a tiled edge cannot be resized") {
+  BarSession session;
+  const WindowMetrics metrics =
+    session.Next(0, 0, {XDG_TOPLEVEL_STATE_TILED_LEFT, XDG_TOPLEVEL_STATE_TILED_TOP});
+  CHECK(metrics.frame.resizable == EdgeSet{.bottom = true, .right = true});
+}
+
+TEST_CASE("a size left open is the one the window had while floating") {
+  BarSession session;
+  CHECK(session.Next(300, 200).size == Size{300, 200});
+  CHECK(session.Next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED}).size == Size{800, 600});
+  CHECK(session.Next().size == Size{300, 200});
+  CHECK(session.Next(1000, 700, {XDG_TOPLEVEL_STATE_FULLSCREEN}).size == Size{1000, 700});
+  CHECK(session.Next().size == Size{300, 200});
+  CHECK(session.Next(400, 600, {XDG_TOPLEVEL_STATE_TILED_LEFT}).size == Size{400, 600});
+  CHECK(session.Next().size == Size{300, 200});
+}
+
+TEST_CASE("the window manager can do everything until it says what it can") {
+  BarSession session({.wm_base_version = 5, .decoration = false});
+  WindowFrameState frame = session.Next().frame;
+  CHECK(frame.can_minimize);
+  CHECK(frame.can_maximize);
+  CHECK(frame.has_menu);
+
+  session.compositor.Capabilities({XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE});
+  frame = session.Next().frame;
+  CHECK_FALSE(frame.can_minimize);
+  CHECK(frame.can_maximize);
+  CHECK_FALSE(frame.has_menu);
+}
+
+TEST_CASE("the requests of a title bar carry the latest button press") {
+  InputSession session;
+  using Requests = std::vector<std::string>;
+  session.compositor.PointerEnter(1, 1);
+  session.compositor.KeyboardEnter();
+  session.Press(KEY_A);
+  session.Frame();
+  // A key is no press of a button.
+  session.window->StartMove();
+  session.window->StartResize(WindowEdge::kTopLeft);
+  session.window->ShowMenu({1, 1});
+  session.Sync();
+  CHECK(session.compositor.state().window_requests.empty());
+
+  const uint32_t serial = session.compositor.PointerButton(BTN_LEFT, true);
+  session.Press(KEY_A);
+  session.Frame();
+  session.window->StartMove();
+  session.window->StartResize(WindowEdge::kTopLeft);
+  session.window->ShowMenu({2.6F, 3});
+  session.window->Minimize();
+  session.window->ToggleMaximized();
+  session.Sync();
+  const std::string sent = std::to_string(serial);
+  CHECK(session.compositor.state().window_requests ==
+        Requests{"move " + sent, "resize " + sent + " 5", "menu " + sent + " 3 3", "minimize",
+                 "maximize"});
+
+  session.compositor.Configure(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED});
+  session.Sync();
+  session.window->ToggleMaximized();
+  session.Sync();
+  CHECK(session.compositor.state().window_requests.back() == "unmaximize");
+}
+
+TEST_CASE("a popup has no title bar and its requests do nothing") {
+  PopupSession session({.decoration = false, .keymap = kKeymap});
+  session.Click();
+  const auto popup = session.Open();
+  session.Shown();
+  REQUIRE(popup.recorder->configures.size() == 1);
+  CHECK(popup.recorder->configures[0].frame == WindowFrameState{});
+  popup.window->StartMove();
+  popup.window->StartResize(WindowEdge::kRight);
+  popup.window->Minimize();
+  popup.window->ToggleMaximized();
+  popup.window->ShowMenu({1, 1});
+  session.Sync();
+  CHECK(session.compositor.state().window_requests.empty());
+}
+
+TEST_CASE("each shape for resizing has its cursor") {
+  InputSession session;
+  const uint32_t serial = session.compositor.PointerEnter(1, 1);
+  session.Frame();
+  for (const CursorShape shape :
+       {CursorShape::kResizeHorizontal, CursorShape::kResizeVertical,
+        CursorShape::kResizeDiagonalDown, CursorShape::kResizeDiagonalUp}) {
+    session.window->SetCursor(shape);
+  }
+  session.Sync();
+  // 1 is the default arrow; 26 to 29 are ew, ns, nesw and nwse.
+  CHECK(session.compositor.state().cursor_shapes ==
+        std::vector<std::pair<uint32_t, uint32_t>>{
+          {serial, 1}, {serial, 26}, {serial, 27}, {serial, 29}, {serial, 28}});
 }
 
 }  // namespace

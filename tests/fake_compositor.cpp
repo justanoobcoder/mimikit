@@ -52,7 +52,7 @@ struct FakeCompositor::Handlers {
     }
     for (Window& window : self->windows_) {
       for (wl_resource** held : {&window.surface, &window.xdg_surface, &window.toplevel,
-                                 &window.popup, &window.fractional_scale}) {
+                                 &window.popup, &window.fractional_scale, &window.decoration}) {
         if (*held == resource) {
           *held = nullptr;
         }
@@ -141,10 +141,42 @@ struct FakeCompositor::Handlers {
     wl_resource_destroy(resource);
   }
 
+  static void Request(wl_resource* resource, const std::string& request) {
+    Self(resource)->Update([&](FakeState& state) { state.window_requests.push_back(request); });
+  }
+  static void ShowMenu(wl_client* /*client*/, wl_resource* resource, wl_resource* /*seat*/,
+                       uint32_t serial, int32_t x, int32_t y) {
+    Request(resource,
+            "menu " + std::to_string(serial) + " " + std::to_string(x) + " " + std::to_string(y));
+  }
+  static void Move(wl_client* /*client*/, wl_resource* resource, wl_resource* /*seat*/,
+                   uint32_t serial) {
+    Request(resource, "move " + std::to_string(serial));
+  }
+  static void Resize(wl_client* /*client*/, wl_resource* resource, wl_resource* /*seat*/,
+                     uint32_t serial, uint32_t edges) {
+    Request(resource, "resize " + std::to_string(serial) + " " + std::to_string(edges));
+  }
+  static void SetMaximized(wl_client* /*client*/, wl_resource* resource) {
+    Request(resource, "maximize");
+  }
+  static void UnsetMaximized(wl_client* /*client*/, wl_resource* resource) {
+    Request(resource, "unmaximize");
+  }
+  static void SetMinimized(wl_client* /*client*/, wl_resource* resource) {
+    Request(resource, "minimize");
+  }
+
   static constexpr struct xdg_toplevel_interface kToplevel = {.destroy = &DestroyToplevel,
                                                               .set_title = &SetTitle,
                                                               .set_app_id = &SetAppId,
-                                                              .set_min_size = &SetMinSize};
+                                                              .show_window_menu = &ShowMenu,
+                                                              .move = &Move,
+                                                              .resize = &Resize,
+                                                              .set_min_size = &SetMinSize,
+                                                              .set_maximized = &SetMaximized,
+                                                              .unset_maximized = &UnsetMaximized,
+                                                              .set_minimized = &SetMinimized};
 
   static void GetToplevel(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
@@ -326,8 +358,10 @@ struct FakeCompositor::Handlers {
     .destroy = &Destroy, .set_mode = &SetMode};
 
   static void GetDecoration(wl_client* client, wl_resource* resource, uint32_t id,
-                            wl_resource* /*toplevel*/) {
-    Make(client, &zxdg_toplevel_decoration_v1_interface, 1, id, &kDecoration, Self(resource));
+                            wl_resource* toplevel) {
+    FakeCompositor* self = Self(resource);
+    self->windows_[self->Find(&Window::toplevel, toplevel)].decoration =
+      Make(client, &zxdg_toplevel_decoration_v1_interface, 1, id, &kDecoration, self);
   }
 
   static constexpr struct zxdg_decoration_manager_v1_interface kDecorationManager = {
@@ -784,7 +818,27 @@ void FakeCompositor::Target(int index) {
   Invoke([&] { target_ = index; });
 }
 
-uint32_t FakeCompositor::Configure(int32_t width, int32_t height) {
+namespace {
+
+// Calls `send` with `values` as an array of the protocol.
+void WithArray(const std::vector<uint32_t>& values, const std::function<void(wl_array*)>& send) {
+  wl_array array;
+  wl_array_init(&array);
+  for (const uint32_t value : values) {
+    auto* added = static_cast<uint32_t*>(wl_array_add(&array, sizeof(value)));
+    if (added == nullptr) {
+      std::abort();
+    }
+    *added = value;
+  }
+  send(&array);
+  wl_array_release(&array);
+}
+
+}  // namespace
+
+uint32_t FakeCompositor::Configure(int32_t width, int32_t height,
+                                   const std::vector<uint32_t>& states) {
   uint32_t serial = 0;
   Invoke([&] {
     serial = wl_display_next_serial(display_);
@@ -792,14 +846,28 @@ uint32_t FakeCompositor::Configure(int32_t width, int32_t height) {
     if (window.popup != nullptr) {
       xdg_popup_send_configure(window.popup, 0, 0, width, height);
     } else {
-      wl_array states;
-      wl_array_init(&states);
-      xdg_toplevel_send_configure(window.toplevel, width, height, &states);
-      wl_array_release(&states);
+      if (wl_resource_get_version(window.toplevel) >= XDG_TOPLEVEL_CONFIGURE_BOUNDS_SINCE_VERSION) {
+        xdg_toplevel_send_configure_bounds(window.toplevel, 1920, 1080);
+      }
+      WithArray(states, [&](wl_array* array) {
+        xdg_toplevel_send_configure(window.toplevel, width, height, array);
+      });
     }
     xdg_surface_send_configure(window.xdg_surface, serial);
   });
   return serial;
+}
+
+void FakeCompositor::DecorationMode(uint32_t mode) {
+  Invoke([&] { zxdg_toplevel_decoration_v1_send_configure(windows_[target_].decoration, mode); });
+}
+
+void FakeCompositor::Capabilities(const std::vector<uint32_t>& capabilities) {
+  Invoke([&] {
+    WithArray(capabilities, [&](wl_array* array) {
+      xdg_toplevel_send_wm_capabilities(windows_[target_].toplevel, array);
+    });
+  });
 }
 
 void FakeCompositor::PreferredScale(uint32_t scale) {
@@ -922,18 +990,10 @@ void FakeCompositor::PointerFrame() {
 uint32_t FakeCompositor::KeyboardEnter(const std::vector<uint32_t>& held) {
   uint32_t serial = 0;
   Send(keyboard_, [&] {
-    wl_array keys;
-    wl_array_init(&keys);
-    for (const uint32_t key : held) {
-      auto* added = static_cast<uint32_t*>(wl_array_add(&keys, sizeof(key)));
-      if (added == nullptr) {
-        std::abort();
-      }
-      *added = key;
-    }
     serial = wl_display_next_serial(display_);
-    wl_keyboard_send_enter(keyboard_, serial, TargetSurface(), &keys);
-    wl_array_release(&keys);
+    WithArray(held, [&](wl_array* keys) {
+      wl_keyboard_send_enter(keyboard_, serial, TargetSurface(), keys);
+    });
   });
   return serial;
 }

@@ -77,6 +77,23 @@ enum class CursorShape : uint8_t {
   kPointer,  // The hand, over what a click acts on.
   kGrab,     // The open hand, over what can be dragged.
   kGrabbing,
+  // Over an edge or a corner that resizes a window when dragged.
+  kResizeHorizontal,    // The left and right edges.
+  kResizeVertical,      // The top and bottom edges.
+  kResizeDiagonalDown,  // The top left and bottom right corners.
+  kResizeDiagonalUp,    // The top right and bottom left corners.
+};
+
+// The edge or corner of a window that a resize drags.
+enum class WindowEdge : uint8_t {
+  kTop,
+  kBottom,
+  kLeft,
+  kRight,
+  kTopLeft,
+  kTopRight,
+  kBottomLeft,
+  kBottomRight,
 };
 
 // The keys that widgets act on, after the keyboard layout was applied.

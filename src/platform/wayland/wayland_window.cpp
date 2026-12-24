@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -57,6 +59,48 @@ Span AnchorSpan(float start, float length, int32_t limit) {
   const auto end =
     static_cast<int32_t>(std::clamp(std::ceil(start + length), static_cast<float>(first) + 1, max));
   return {.start = first, .length = end - first};
+}
+
+// The bit of an enum value of the protocol in a set of them. Values too new to have one are left
+// out.
+constexpr uint32_t Bit(uint32_t value) { return value < 32 ? uint32_t{1} << value : 0; }
+
+uint32_t ToBits(const wl_array& values) {
+  uint32_t bits = 0;
+  for (const uint32_t value :
+       std::span(static_cast<const uint32_t*>(values.data), values.size / sizeof(uint32_t))) {
+    bits |= Bit(value);
+  }
+  return bits;
+}
+
+constexpr uint32_t kTiledStates =
+  Bit(XDG_TOPLEVEL_STATE_TILED_LEFT) | Bit(XDG_TOPLEVEL_STATE_TILED_RIGHT) |
+  Bit(XDG_TOPLEVEL_STATE_TILED_TOP) | Bit(XDG_TOPLEVEL_STATE_TILED_BOTTOM);
+// The states in which the compositor says how large the window is.
+constexpr uint32_t kFixedStates =
+  kTiledStates | Bit(XDG_TOPLEVEL_STATE_MAXIMIZED) | Bit(XDG_TOPLEVEL_STATE_FULLSCREEN);
+
+uint32_t ToResizeEdge(WindowEdge edge) {
+  switch (edge) {
+    case WindowEdge::kTop:
+      return XDG_TOPLEVEL_RESIZE_EDGE_TOP;
+    case WindowEdge::kBottom:
+      return XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
+    case WindowEdge::kLeft:
+      return XDG_TOPLEVEL_RESIZE_EDGE_LEFT;
+    case WindowEdge::kRight:
+      return XDG_TOPLEVEL_RESIZE_EDGE_RIGHT;
+    case WindowEdge::kTopLeft:
+      return XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT;
+    case WindowEdge::kTopRight:
+      return XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT;
+    case WindowEdge::kBottomLeft:
+      return XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT;
+    case WindowEdge::kBottomRight:
+      return XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT;
+  }
+  return XDG_TOPLEVEL_RESIZE_EDGE_NONE;
 }
 
 }  // namespace
@@ -149,13 +193,14 @@ bool WaylandWindow::InitSurface(const WindowGlobals& globals) {
 
 bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
                                  const PlatformWindowOptions& options) {
-  // Only the events up to the version that the platform binds.
   static constexpr xdg_toplevel_listener kToplevelListener = {
     .configure = &HandleToplevelConfigure,
     .close = &HandleClose,
-    .configure_bounds = nullptr,
-    .wm_capabilities = nullptr,
+    .configure_bounds = &HandleConfigureBounds,
+    .wm_capabilities = &HandleCapabilities,
   };
+  static constexpr zxdg_toplevel_decoration_v1_listener kDecorationListener = {
+    .configure = &HandleDecorationMode};
   toplevel_.reset(xdg_surface_get_toplevel(xdg_surface_.get()));
   if (!toplevel_) {
     return false;
@@ -164,21 +209,24 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   xdg_toplevel_set_app_id(toplevel_.get(), options.app_id.c_str());
   title_ = CutTitle(options.title);
   xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
-  if (options.min_size != Size{}) {
-    const LogicalSize least = ToLogicalSize(options.min_size);
-    xdg_toplevel_set_min_size(toplevel_.get(), least.width, least.height);
-  }
-
-  // The compositor's answer needs no listener: mimikit draws no decorations of its own yet.
   if (globals.decoration_manager != nullptr) {
     decoration_.reset(zxdg_decoration_manager_v1_get_toplevel_decoration(globals.decoration_manager,
                                                                          toplevel_.get()));
     if (!decoration_) {
       return false;
     }
+    zxdg_toplevel_decoration_v1_add_listener(decoration_.get(), &kDecorationListener, this);
     zxdg_toplevel_decoration_v1_set_mode(decoration_.get(),
                                          ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
   }
+
+  // Without the protocol the app draws the title bar; with it, the compositor is taken to until it
+  // says otherwise.
+  pending_server_side_ = decoration_ != nullptr;
+  frame_.title_bar = !pending_server_side_;
+  title_bar_height_ = std::max(static_cast<int32_t>(std::lround(options.title_bar_height)), 0);
+  min_size_ = options.min_size;
+  SendMinSize();
   return true;
 }
 
@@ -268,6 +316,58 @@ void WaylandWindow::SetCursor(CursorShape shape) {
   seat_->UpdateCursor(this);
 }
 
+void WaylandWindow::StartMove() {
+  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+    xdg_toplevel_move(toplevel_.get(), seat_->proxy(), serial);
+  }
+}
+
+void WaylandWindow::StartResize(WindowEdge edge) {
+  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+    xdg_toplevel_resize(toplevel_.get(), seat_->proxy(), serial, ToResizeEdge(edge));
+  }
+}
+
+void WaylandWindow::Minimize() {
+  if (toplevel_) {
+    xdg_toplevel_set_minimized(toplevel_.get());
+  }
+}
+
+void WaylandWindow::ToggleMaximized() {
+  if (!toplevel_) {
+    return;
+  }
+  if (frame_.maximized) {
+    xdg_toplevel_unset_maximized(toplevel_.get());
+  } else {
+    xdg_toplevel_set_maximized(toplevel_.get());
+  }
+}
+
+void WaylandWindow::ShowMenu(Point position) {
+  if (const uint32_t serial = ButtonSerial(); serial != 0) {
+    xdg_toplevel_show_window_menu(toplevel_.get(), seat_->proxy(), serial,
+                                  static_cast<int32_t>(std::lround(position.x)),
+                                  static_cast<int32_t>(std::lround(position.y)));
+  }
+}
+
+uint32_t WaylandWindow::ButtonSerial() const {
+  return toplevel_ && seat_->proxy() != nullptr ? seat_->button_serial() : 0;
+}
+
+void WaylandWindow::SendMinSize() {
+  if (min_size_ == Size{}) {
+    return;
+  }
+  LogicalSize least = ToLogicalSize(min_size_);
+  if (min_size_.height > 0) {
+    least.height += bar_height();
+  }
+  xdg_toplevel_set_min_size(toplevel_.get(), least.width, least.height);
+}
+
 void WaylandWindow::SetTextInput(TextInputClient* client) {
   text_input_ = client;
   seat_->text_input().UpdateClient(this);
@@ -329,26 +429,72 @@ WindowMetrics WaylandWindow::metrics() const {
     .size = {static_cast<float>(size_.width), static_cast<float>(size_.height)},
     .pixel_size = ToPixelSize(size_, scale_),
     .scale = static_cast<float>(scale_) / static_cast<float>(kScaleDenominator),
+    .frame = frame_,
   };
 }
 
 void WaylandWindow::HandleSurfaceConfigure(void* data, xdg_surface* /*surface*/, uint32_t serial) {
   auto* window = static_cast<WaylandWindow*>(data);
-  if (window->pending_width_ > 0) {
-    window->size_.width = window->pending_width_;
-  }
-  if (window->pending_height_ > 0) {
-    window->size_.height = window->pending_height_;
-  }
+  window->ApplyConfigure();
   window->serial_ = serial;
   window->Configure();
 }
 
+WindowFrameState WaylandWindow::ToplevelFrame() const {
+  const auto in = [](uint32_t set, uint32_t value) { return (set & Bit(value)) != 0; };
+  const uint32_t states = pending_states_;
+  const uint32_t capabilities = pending_capabilities_;
+  WindowFrameState frame = {
+    .active = in(states, XDG_TOPLEVEL_STATE_ACTIVATED),
+    .maximized = in(states, XDG_TOPLEVEL_STATE_MAXIMIZED),
+    .fullscreen = in(states, XDG_TOPLEVEL_STATE_FULLSCREEN),
+    .can_minimize = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE),
+    .can_maximize = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE),
+    .has_menu = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU),
+  };
+  frame.title_bar = !pending_server_side_ && !frame.fullscreen;
+  if (frame.title_bar && !frame.maximized) {
+    frame.resizable = {.top = !in(states, XDG_TOPLEVEL_STATE_TILED_TOP),
+                       .bottom = !in(states, XDG_TOPLEVEL_STATE_TILED_BOTTOM),
+                       .left = !in(states, XDG_TOPLEVEL_STATE_TILED_LEFT),
+                       .right = !in(states, XDG_TOPLEVEL_STATE_TILED_RIGHT)};
+  }
+  return frame;
+}
+
+void WaylandWindow::ApplyConfigure() {
+  if (toplevel_) {
+    const bool had_bar = frame_.title_bar;
+    frame_ = ToplevelFrame();
+    if (frame_.title_bar != had_bar) {
+      SendMinSize();
+    }
+  }
+  const int32_t bar = bar_height();
+  size_.width = pending_width_ > 0 ? pending_width_ : floating_size_.width;
+  size_.height = pending_height_ > 0 ? pending_height_ : floating_size_.height + bar;
+  if ((pending_states_ & kFixedStates) == 0) {
+    floating_size_ = {.width = size_.width, .height = std::max(size_.height - bar, 1)};
+  }
+}
+
 void WaylandWindow::HandleToplevelConfigure(void* data, xdg_toplevel* /*toplevel*/, int32_t width,
-                                            int32_t height, wl_array* /*states*/) {
+                                            int32_t height, wl_array* states) {
   auto* window = static_cast<WaylandWindow*>(data);
   window->pending_width_ = width;
   window->pending_height_ = height;
+  window->pending_states_ = ToBits(*states);
+}
+
+void WaylandWindow::HandleCapabilities(void* data, xdg_toplevel* /*toplevel*/,
+                                       wl_array* capabilities) {
+  static_cast<WaylandWindow*>(data)->pending_capabilities_ = ToBits(*capabilities);
+}
+
+void WaylandWindow::HandleDecorationMode(void* data, zxdg_toplevel_decoration_v1* /*decoration*/,
+                                         uint32_t mode) {
+  static_cast<WaylandWindow*>(data)->pending_server_side_ =
+    mode == ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
 }
 
 void WaylandWindow::HandleClose(void* data, xdg_toplevel* /*toplevel*/) {

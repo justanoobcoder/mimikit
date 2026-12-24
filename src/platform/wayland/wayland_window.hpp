@@ -86,6 +86,11 @@ class WaylandWindow final : public PlatformWindow {
   NativeSurface native_surface() const override;
   void SetTitle(std::string title) override;
   void SetCursor(CursorShape shape) override;
+  void StartMove() override;
+  void StartResize(WindowEdge edge) override;
+  void Minimize() override;
+  void ToggleMaximized() override;
+  void ShowMenu(Point position) override;
   bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
   void TextInputChanged(TextChangeCause cause) override;
@@ -104,11 +109,17 @@ class WaylandWindow final : public PlatformWindow {
         accessibility_(globals.accessibility),
         gate_(globals.gate),
         delegate_(delegate),
-        size_(size) {}
+        size_(size),
+        floating_size_(size) {}
 
   static void HandleSurfaceConfigure(void* data, xdg_surface* surface, uint32_t serial);
   static void HandleToplevelConfigure(void* data, xdg_toplevel* toplevel, int32_t width,
                                       int32_t height, wl_array* states);
+  static void HandleConfigureBounds(void* /*data*/, xdg_toplevel* /*toplevel*/, int32_t /*width*/,
+                                    int32_t /*height*/) {}
+  static void HandleCapabilities(void* data, xdg_toplevel* toplevel, wl_array* capabilities);
+  static void HandleDecorationMode(void* data, zxdg_toplevel_decoration_v1* decoration,
+                                   uint32_t mode);
   static void HandleClose(void* data, xdg_toplevel* toplevel);
   static void HandlePopupConfigure(void* data, xdg_popup* popup, int32_t x, int32_t y,
                                    int32_t width, int32_t height);
@@ -125,6 +136,15 @@ class WaylandWindow final : public PlatformWindow {
   Proxy<xdg_positioner> MakePositioner(const Rect& anchor) const;
   void Commit();
   WindowMetrics metrics() const;
+  // Takes over what the events before an xdg_surface.configure said.
+  void ApplyConfigure();
+  // What `pending_states_` and the other pending values make of a toplevel.
+  WindowFrameState ToplevelFrame() const;
+  // How much of the height is the title bar that the app draws.
+  int32_t bar_height() const { return frame_.title_bar ? title_bar_height_ : 0; }
+  void SendMinSize();
+  // For a request that answers a button press. 0 if none can be made.
+  uint32_t ButtonSerial() const;
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size);
 
@@ -150,7 +170,17 @@ class WaylandWindow final : public PlatformWindow {
 
   // UI thread only.
   WindowDelegate* delegate_;  // Null once detached.
-  LogicalSize size_;
+  LogicalSize size_;          // Of the surface.
+  // Of the content, as it was last while neither maximized, fullscreen nor tiled.
+  LogicalSize floating_size_;
+  Size min_size_{};  // Of the content, as `PlatformWindowOptions` says it.
+  int32_t title_bar_height_ = 0;
+  WindowFrameState frame_{};  // As of the latest configure.
+  // What waits for the next xdg_surface.configure. The sets have the bit of each value of
+  // xdg_toplevel.state and of xdg_toplevel.wm_capabilities; all are capable until told.
+  uint32_t pending_states_ = 0;
+  uint32_t pending_capabilities_ = ~uint32_t{0};
+  bool pending_server_side_ = false;  // The compositor draws the title bar.
   CursorShape cursor_ = CursorShape::kDefault;
   TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;

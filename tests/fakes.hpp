@@ -59,6 +59,11 @@ class FakePlatformWindow final : public PlatformWindow {
   void DetachDelegate() override { events_->Add("delegate"); }
   void SetTitle(std::string title) override { events_->Add("title " + title); }
   void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
+  void StartMove() override { events_->Add("move"); }
+  void StartResize(WindowEdge /*edge*/) override { events_->Add("resize"); }
+  void Minimize() override { events_->Add("minimize"); }
+  void ToggleMaximized() override { events_->Add("toggle maximized"); }
+  void ShowMenu(Point /*position*/) override { events_->Add("menu"); }
   bool Reposition(const Rect& anchor) override {
     events_->Add("reposition " + std::to_string(static_cast<int>(anchor.y)));
     return true;

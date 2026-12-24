@@ -85,6 +85,13 @@ a clipboard transfer or a message on the session bus or the accessibility bus. A
 **Code of the app** runs on the UI thread inside a `Batch`, so effects run before the next event. The exception is the
 `work` of `Spawn`.
 
+**The frame of a window** (`WindowMetrics::frame`) says whether the app has to draw the title bar, and in which state
+the window is. The Wayland backend takes it from xdg-decoration and from the states and capabilities of xdg_toplevel.
+All of them wait for the next `xdg_surface.configure`, like the size, and reach the app through `OnConfigure`. Without
+xdg-decoration the app draws the bar; with it the compositor does until it says otherwise. Sizes that the app gives are
+of the content: the platform adds the bar's height, and remembers the content's size while the window floats, to go
+back to it when the compositor leaves the size open.
+
 **Closing a window** does not wait for the GPU. The render thread destroys its target first, then the UI thread destroys
 the platform window. So the platform must outlive the render thread, which must outlive every `Window`.
 

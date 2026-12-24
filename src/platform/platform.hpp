@@ -22,8 +22,11 @@ namespace mimikit {
 struct PlatformWindowOptions {
   std::string app_id{};
   std::string title{};
-  Size size{};      // Used when the platform lets the window choose.
-  Size min_size{};  // Asked of the platform, which need not keep to it. 0 for no limit.
+  Size size{};      // Of the content. Used when the platform lets the window choose.
+  Size min_size{};  // Of the content. Asked of the platform, which need not keep to it. 0 for none.
+  // Of the title bar that the app draws where `WindowFrameState::title_bar` says so. The platform
+  // adds it to the two sizes above there.
+  float title_bar_height = 0;
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise
@@ -48,10 +51,40 @@ struct FileDialogOptions {
 // system said.
 using FileDialogDone = std::move_only_function<void(FilesResult, std::optional<size_t> filter)>;
 
+// Some of the four edges of a window.
+struct EdgeSet {
+  bool top = false;
+  bool bottom = false;
+  bool left = false;
+  bool right = false;
+
+  bool operator==(const EdgeSet&) const = default;
+};
+
+// What the window system says about a window's frame and state.
+struct WindowFrameState {
+  // The app has to draw a title bar: the window system does not, and the window is not fullscreen.
+  // Never for a popup.
+  bool title_bar = false;
+  bool active = false;  // The window is drawn as the one in use.
+  bool maximized = false;
+  bool fullscreen = false;
+  // The edges that may be dragged to resize the window. None without `title_bar`, as the window
+  // system then looks after that.
+  EdgeSet resizable{};
+  // Whether `Minimize`, `ToggleMaximized` and `ShowMenu` of the window can do anything.
+  bool can_minimize = true;
+  bool can_maximize = true;
+  bool has_menu = true;
+
+  bool operator==(const WindowFrameState&) const = default;
+};
+
 struct WindowMetrics {
-  Size size{};
+  Size size{};  // Of the whole window, with the title bar that the app draws.
   PixelSize pixel_size{};
   float scale = 1;
+  WindowFrameState frame{};
 
   bool operator==(const WindowMetrics&) const = default;
 };
@@ -112,6 +145,19 @@ class PlatformWindow {
   // The shape of the pointer over this window, now if it is there and every time it comes back.
   // kDefault until told.
   virtual void SetCursor(CursorShape shape) = 0;
+
+  // What the parts of a title bar that the app draws do. All do nothing for a popup.
+
+  // Let the user move or resize the window with the pointer. Only in response to a press of a
+  // button, whose release may then never come.
+  virtual void StartMove() = 0;
+  virtual void StartResize(WindowEdge edge) = 0;
+  virtual void Minimize() = 0;
+  // Maximizes the window, or restores it if it is maximized.
+  virtual void ToggleMaximized() = 0;
+  // Shows the window menu of the window system at `position`, in window coordinates. Only in
+  // response to a press of a button.
+  virtual void ShowMenu(Point position) = 0;
 
   // For a popup: moves it next to `anchor`, in the parent's window coordinates, as if it had been
   // opened there, with the size asked for then. `OnConfigure` follows, also if no metrics change.

@@ -4,14 +4,10 @@
 
 #include <charconv>
 #include <chrono>
-#include <condition_variable>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
-#include <mutex>
-#include <stop_token>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -116,15 +112,9 @@ int Run(int argc, char** argv, const Demo& demo) {
   }
   window = std::move(*created);
 
-  std::jthread timer;  // The platform has no timers yet.
   if (options.seconds > 0) {
-    timer = std::jthread([&platform, seconds = options.seconds](const std::stop_token& stop) {
-      std::mutex mutex;
-      std::condition_variable_any stopped;
-      std::unique_lock lock(mutex);
-      stopped.wait_for(lock, stop, std::chrono::seconds(seconds), [] { return false; });
-      (*platform)->Post([&platform] { (*platform)->Quit(); });
-    });
+    (*platform)->PostAt(Clock::now() + std::chrono::seconds(options.seconds),
+                        [&platform] { (*platform)->Quit(); });
   }
 
   if (const auto run = (*platform)->Run(); !run) {

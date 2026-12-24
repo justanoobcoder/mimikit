@@ -1301,5 +1301,23 @@ TEST_CASE("a new field does not take the focus from what got it before it was sh
   CHECK(window.host.text_input->text() == "old");
 }
 
+TEST_CASE("a view narrower than the field in it follows the caret") {
+  TestWindow window(
+    Scroll(Column({}, Box({.width = 600}, TextField({.value = Signal<std::string>("")}))),
+           {.horizontal = true}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.Paint();
+  REQUIRE(window.host.text_input != nullptr);
+  for (int i = 0; i < 40; ++i) {
+    window.root.OnKey({.key = Key::kUnknown, .text = "m"});
+    window.Paint();
+    const Rect caret = window.host.text_input->GetCaretRect();
+    CHECK(caret.x >= 0);
+    CHECK(caret.x + caret.width <= 200);
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

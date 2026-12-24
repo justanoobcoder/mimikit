@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1196,6 +1197,44 @@ TEST_CASE("content lower than the view fills it, and higher content keeps its he
   window.Paint(200, 100);
   CHECK(grown.bounds().height == 70);
   CHECK(view.offset() == 0);
+}
+
+TEST_CASE(
+  "a page that ends in a list scrolls after the list, and brings a row with the focus into view") {
+  Log log;
+  std::vector<int> items(20);
+  std::iota(items.begin(), items.end(), 0);
+  std::unique_ptr<Widget> made =
+    ListView(
+      items, [](int item) { return item; },
+      [&log](const Signal<int>& item) {
+        return Element(std::make_unique<Control>(&log, std::to_string(item.Peek())));
+      })
+      .Take();
+  const Widget& list = *made;
+  View page(Column({}, Probed(10, 60).element, Grow(Element(std::move(made)))));
+  TestWindow window(std::move(page.element));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 500);
+  CHECK(list.bounds().height == 440);
+  window.Paint(200, 100);
+  REQUIRE(list.bounds().height == style::kListHeight);
+  SUBCASE("the wheel") {
+    Wheel(window, 1000, 80);
+    CHECK(list.scroll_offset().y > 0);
+    CHECK(page.offset() == 0);
+    window.host.now += std::chrono::seconds(2);
+    window.Paint(200, 100);
+    Wheel(window, 1000, 80);
+    CHECK(page.offset() == 60 + style::kListHeight - 100);
+  }
+  SUBCASE("Tab") {
+    for (int i = 0; i < 9; ++i) {
+      Down(window, Key::kTab);
+      window.Paint(200, 100);
+    }
+    CHECK(page.offset() > 0);
+  }
 }
 
 }  // namespace

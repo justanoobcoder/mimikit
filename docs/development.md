@@ -73,6 +73,7 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 | `hello`, `form` | A small app, a form |
 | `settings`, `preferences` | Most widgets, a whole settings app with tables that checks, saves and reverts |
 | `inbox`, `mail_settings` | A mail window, its settings dialog with sorting by dragging and file dialogs |
+| `themes` | A page to choose the colors of the app, as a template |
 | `files DIR`, `gallery DIR` | A file browser with background jobs, an image browser |
 | `boxes`, `text` | The internals, without widgets |
 

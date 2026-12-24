@@ -33,7 +33,8 @@ int main() {
 The idea: **state lives in signals, and widgets follow them.** The tree is built once. A handler changes a signal, and
 what shows that signal updates by itself.
 
-The directory `demo` has whole apps to copy from: `form.cpp` is a good start, `settings.cpp` uses most widgets.
+The directory `demo` has whole apps to copy from: `form.cpp` is a good start, `settings.cpp` uses most widgets,
+`themes.cpp` lets the user choose the colors.
 
 ## Signals
 
@@ -470,6 +471,17 @@ ui::Text("Saved a minute ago", {.color = ui::ThemeColor::kSecondaryText});
 ui::Text("warning", {.color = [dark = app->dark()] {
   return dark.get() ? ui::Color{.red = 1, .green = 0.6F, .blue = 0.6F} : ui::Color{.red = 0.7F};
 }});
+```
+
+To let the user choose between sets of colors, give each of the four a function that reads the chosen set. mimikit has no
+sets of its own. `demo/themes.cpp` is a page for this to copy, with pictures of the sets: put your colors in it.
+
+```cpp
+const ui::Signal<Palette> palette{kPaper};
+auto app = ui::App::Create({.accent = [palette] { return palette.get().accent; },
+                            .background = [palette] { return palette.get().background; },
+                            .sidebar = [palette] { return palette.get().sidebar; },
+                            .text = [palette] { return palette.get().text; }});
 ```
 
 In a selected row of a `ListView`, which has the accent color, each `ThemeColor` becomes one that is readable there. A

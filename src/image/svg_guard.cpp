@@ -214,6 +214,12 @@ bool IsShape(SvgTag tag) {
          tag == SvgTag::kEllipse;
 }
 
+// What is to stand in a document instead of `old`, a view into it.
+struct NewPath {
+  std::string_view old{};
+  std::string path{};
+};
+
 // The elements of a document, read the way lunasvg's Document::parse reads them, branch by branch.
 class Document {
  public:
@@ -272,13 +278,12 @@ class Document {
   // Where the '<' of each element is that lunasvg is not to draw.
   const std::vector<size_t>& hidden() const { return hidden_; }
 
-  // The radii that are to be 0, as FindClosedSvgArcs returns them: views into the document.
-  const std::vector<std::string_view>& flat_radii() const { return flat_radii_; }
+  // The paths that plutovg is to get instead of those in the document, in its order.
+  const std::vector<NewPath>& new_paths() const { return new_paths_; }
 
  private:
   static constexpr const char* kFormProblem = "SVG is not well formed";
   static constexpr const char* kCommentProblem = "SVG has an unterminated CSS comment, or too many";
-  static constexpr const char* kArcProblem = "SVG has an arc without length in an escaped path";
   static constexpr const char* kStyleWorkProblem =
     "SVG has style rules or inherited markers that take too long to apply";
 
@@ -394,8 +399,8 @@ class Document {
       if (!value) {
         return kFormProblem;
       }
-      if (!skipped && attribute == "d" && !FlattenArcs(*value)) {
-        return kArcProblem;
+      if (!skipped && attribute == "d" && !ReplaceArcs(*value)) {
+        return "SVG has too many arcs";
       }
       if (!skipped && !ReadAttribute(attribute, *value, node)) {
         return kCommentProblem;
@@ -421,14 +426,13 @@ class Document {
     return nullptr;
   }
 
-  // Notes the arcs of a path that plutovg must not see. Returns false if they cannot be changed in
-  // place, as the path has entities.
-  bool FlattenArcs(std::string_view raw) {
-    if (raw.contains('&')) {
-      return FindClosedSvgArcs(Decode(raw)).empty();
+  // Returns false if the paths without arcs take too much memory.
+  bool ReplaceArcs(std::string_view raw) {
+    if (std::optional<std::string> path = ReplaceSvgArcs(raw.contains('&') ? Decode(raw) : raw)) {
+      new_path_bytes_ += path->size();
+      new_paths_.push_back({.old = raw, .path = *std::move(path)});
     }
-    flat_radii_.append_range(FindClosedSvgArcs(raw));
-    return true;
+    return new_path_bytes_ <= kMaxSvgBytes;
   }
 
   // Takes what matters of an attribute of the element that is being read; lunasvg has no use for
@@ -762,7 +766,8 @@ class Document {
   std::vector<size_t> open_;    // The elements around what is read, outermost first.
   size_t ignoring_ = 0;         // How deep in an element that lunasvg skips.
   std::vector<size_t> hidden_;  // As hidden() returns it.
-  std::vector<std::string_view> flat_radii_;
+  std::vector<NewPath> new_paths_;
+  size_t new_path_bytes_ = 0;
   std::unordered_map<std::string, size_t> ids_;  // The first element of each.
   std::string css_;                              // The style sheet, without its comments.
   std::vector<SvgStyleRule> rules_;
@@ -794,13 +799,18 @@ std::expected<std::string, Error> GuardSvg(std::string_view svg) {
   for (const size_t open : document.hidden()) {
     safe[open + 1] = '_';
   }
-  for (const std::string_view radius : document.flat_radii()) {
-    const auto start = safe.begin() + (radius.data() - svg.data());
-    // Without its sign, point or exponent, it could run into the next number.
-    std::replace_if(
-      start, start + std::ssize(radius), [](char c) { return c >= '0' && c <= '9'; }, '0');
+  if (document.new_paths().empty()) {
+    return safe;
   }
-  return safe;
+  std::string result;
+  size_t done = 0;
+  for (const auto& [old, path] : document.new_paths()) {
+    const auto start = static_cast<size_t>(old.data() - svg.data());
+    result.append(safe, done, start - done);
+    result += path;
+    done = start + old.size();
+  }
+  return result.append(safe, done);
 }
 
 }  // namespace mimikit

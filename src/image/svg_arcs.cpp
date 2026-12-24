@@ -4,8 +4,11 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
-#include <optional>
-#include <utility>
+#include <cstddef>
+#include <format>
+#include <initializer_list>
+#include <iterator>
+#include <numbers>
 
 #include "image/svg_styles.hpp"
 
@@ -102,30 +105,96 @@ int NumbersOf(char command) {
 }
 
 struct Point {
-  float x = 0;
-  float y = 0;
+  double x = 0;
+  double y = 0;
 };
 
-// Whether an arc between these points may have no length once plutovg has rounded them. It draws
-// from where it calculated the end of the arc before, which is a few roundings away from `from`: of
-// numbers as large as `before`, the size of that arc.
-bool IsClosed(Point from, Point to, float radius, float before) {
-  const float size = std::max({std::abs(from.x), std::abs(from.y), radius, FLT_MIN});
-  const float near = 4 * FLT_EPSILON * (size + before);
-  return std::abs(to.x - from.x) <= near && std::abs(to.y - from.y) <= near;
+void Append(std::string& out, char command, std::initializer_list<Point> points) {
+  out += command;
+  for (const Point& point : points) {
+    // As floats, which is what plutovg reads, and shorter.
+    std::format_to(std::back_inserter(out), "{} {} ", static_cast<float>(point.x),
+                   static_cast<float>(point.y));
+  }
+}
+
+// Appends the arc from `from` to `to`, whose other `numbers` are those of the path, as at most four
+// curves. Follows "Conversion from endpoint to center parameterization" of the SVG specification.
+void AppendArc(std::string& out, Point from, Point to, const std::array<float, 7>& numbers) {
+  double rx = std::abs(double{numbers[0]});
+  double ry = std::abs(double{numbers[1]});
+  const double angle = std::fmod(double{numbers[2]}, 360.0) * std::numbers::pi / 180;
+  const double cosine = std::cos(angle);
+  const double sine = std::sin(angle);
+  const bool sweep = numbers[4] != 0;
+  // Half of the way back, in the axes of the ellipse, then in units of its radii.
+  const double dx = (from.x - to.x) / 2;
+  const double dy = (from.y - to.y) / 2;
+  double x = ((cosine * dx) + (sine * dy)) / rx;
+  double y = ((cosine * dy) - (sine * dx)) / ry;
+  const double length = std::hypot(x, y);
+  // Not for a radius of 0, ends that are the same, or what gets too large or small to calculate.
+  if (!std::isfinite(length) || length < 1e-12 || length > 1e12) {
+    Append(out, 'L', {to});
+    return;
+  }
+  if (length > 1) {
+    rx *= length;
+    ry *= length;
+    x /= length;
+    y /= length;
+  }
+  double height = std::sqrt(std::max(1 - (x * x) - (y * y), 0.0)) / std::min(length, 1.0);
+  if ((numbers[3] != 0) == sweep) {
+    height = -height;
+  }
+  const Point center{.x = height * y, .y = -height * x};
+  const double start = std::atan2(y - center.y, x - center.x);
+  double turn = std::atan2(-y - center.y, -x - center.x) - start;
+  if (sweep && turn < 0) {
+    turn += 2 * std::numbers::pi;
+  } else if (!sweep && turn > 0) {
+    turn -= 2 * std::numbers::pi;
+  }
+  const Point middle{.x = (from.x + to.x) / 2, .y = (from.y + to.y) / 2};
+  const auto map = [&](double unit_x, double unit_y) {
+    const double u = (center.x + unit_x) * rx;
+    const double v = (center.y + unit_y) * ry;
+    return Point{.x = middle.x + (cosine * u) - (sine * v),
+                 .y = middle.y + (sine * u) + (cosine * v)};
+  };
+  // Slightly more than a quarter, so that rounding does not add a curve to a half circle.
+  const int curves =
+    std::max(static_cast<int>(std::ceil(std::abs(turn) / ((std::numbers::pi / 2) + 1e-6))), 1);
+  const double step = turn / curves;
+  const double handle = 4.0 / 3 * std::tan(step / 4);
+  for (int i = 0; i < curves; ++i) {
+    const double first = start + (i * step);
+    const double last = first + step;
+    Append(
+      out, 'C',
+      {map(std::cos(first) - (handle * std::sin(first)),
+           std::sin(first) + (handle * std::cos(first))),
+       map(std::cos(last) + (handle * std::sin(last)), std::sin(last) - (handle * std::cos(last))),
+       i == curves - 1 ? to : map(std::cos(last), std::sin(last))});
+  }
 }
 
 }  // namespace
 
-// Follows plutovg_path_parse, which draws what it read before the first mistake.
-std::vector<std::string_view> FindClosedSvgArcs(std::string_view path) {
-  std::vector<std::string_view> found;
+// Follows plutovg_path_parse.
+std::optional<std::string> ReplaceSvgArcs(std::string_view path) {
+  if (!path.contains('A') && !path.contains('a')) {
+    return std::nullopt;
+  }
+  std::string out;
   Point start;
   Point current;
-  float arc_before = 0;  // The size of the arc that ends at `current`, or 0.
+  bool after_arc = false;
   char command = 0;
   SkipSpaces(path);
   while (!path.empty()) {
+    const std::string_view rest = path;
     const char first = path.front();
     if ((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z')) {
       command = first;
@@ -141,44 +210,35 @@ std::vector<std::string_view> FindClosedSvgArcs(std::string_view path) {
       break;
     }
     std::array<float, 7> numbers{};
-    std::string_view radius;
     for (int i = 0; i < count; ++i) {
-      const std::string_view before = path;
       const bool flag = kind == 'A' && (i == 3 || i == 4);
       const std::optional<float> number = flag ? TakeFlag(path) : TakeNumber(path);
       if (!number) {
-        return found;
+        return out;
       }
       numbers[static_cast<size_t>(i)] = *number;
-      if (i == 0) {
-        radius = before.substr(0, before.size() - path.size());
-      }
       SkipSeparator(path);
     }
-    const float before = std::exchange(arc_before, 0.0F);
-    if (kind == 'Z') {
-      current = start;
-      continue;
-    }
+    Point end = kind == 'Z' ? start : current;
     const Point origin = relative ? current : Point{};
-    Point end = current;
     if (kind == 'V') {
       end.y = origin.y + numbers[0];
-    } else {
-      end.x = origin.x + numbers[kind == 'H' ? 0 : static_cast<size_t>(count) - 2];
-      end.y = kind == 'H' ? end.y : origin.y + numbers[static_cast<size_t>(count) - 1];
+    } else if (kind == 'H') {
+      end.x = origin.x + numbers[0];
+    } else if (kind != 'Z') {
+      end.x = origin.x + numbers[static_cast<size_t>(count) - 2];
+      end.y = origin.y + numbers[static_cast<size_t>(count) - 1];
     }
     if (kind == 'A') {
-      const float rx = std::abs(numbers[0]);
-      const float ry = std::abs(numbers[1]);
-      const float size = std::max(rx, ry);
-      if (IsClosed(current, end, size, before)) {
-        found.push_back(radius);
-      } else if (rx > 0 && ry > 0) {
-        // Radii that are too small to reach the end grow, both by as much.
-        const float distance = std::max(std::abs(end.x - current.x), std::abs(end.y - current.y));
-        arc_before = std::max(size, distance * (size / std::min(rx, ry)));
+      AppendArc(out, current, end, numbers);
+      after_arc = true;
+    } else {
+      // An S reflects the last curve, but not an arc, so it must not follow what replaced one.
+      if (after_arc && kind == 'S') {
+        Append(out, 'L', {current});
       }
+      after_arc = false;
+      out += rest.substr(0, rest.size() - path.size());
     }
     current = end;
     if (kind == 'M') {
@@ -186,7 +246,7 @@ std::vector<std::string_view> FindClosedSvgArcs(std::string_view path) {
       command = relative ? 'l' : 'L';
     }
   }
-  return found;
+  return out;
 }
 
 }  // namespace mimikit

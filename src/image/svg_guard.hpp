@@ -37,10 +37,10 @@ inline constexpr int kMaxSvgLayers = 8;
 // installed fonts for <text> and <tspan>, never stops on an unterminated CSS comment and takes
 // quadratic time for many, can crash on a <pattern>, and limits neither nesting, what <use> and
 // markers expand to, nor the memory of nested layers, nor what a style sheet takes; see
-// ParseSvgStyleSheet. It does not guard against the size of one mask or clip path, which lunasvg
-// does not limit, nor against dashes or numbers of a path that are too many or too large. Returns
-// the document with the <image>, <text>, <tspan> and <pattern> elements renamed, so that they are
-// not drawn, and with arcs without length as lines, see FindClosedSvgArcs, or an Error.
+// ParseSvgStyleSheet. It does not guard against the size of one mask or clip path, nor against
+// dashes that are too many or numbers of a path that are extremely large. Returns the document with
+// the <image>, <text>, <tspan> and <pattern> elements renamed, so that they are not drawn, and
+// without arcs, see ReplaceSvgArcs, or an Error.
 std::expected<std::string, Error> GuardSvg(std::string_view svg);
 
 }  // namespace mimikit

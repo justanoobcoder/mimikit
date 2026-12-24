@@ -71,11 +71,13 @@ std::expected<void, Error> EglTarget::Draw(const Frame& frame,
   if (auto prepared = Prepare(frame.pixel_size); !prepared) {
     return prepared;
   }
-  if (auto painted = painter_.Paint(frame, true); !painted) {
-    return painted;
-  }
+  const auto painted = painter_.Paint(frame, true);
+  // First, as a reset can be why painting failed.
   if (auto running = context_.CheckReset(); !running) {
     return running;
+  }
+  if (!painted) {
+    return painted;
   }
   before_present();
   if (eglSwapBuffers(context_.display(), surface_) != EGL_TRUE) {

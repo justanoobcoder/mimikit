@@ -11,41 +11,12 @@
 namespace mimikit {
 namespace {
 
-constexpr std::array<QuadAttribute, 8> kRectAttributes = {{
-  {4, offsetof(RectInstance, rect)},
-  {4, offsetof(RectInstance, fill)},
-  {4, offsetof(RectInstance, border_color)},
-  {4, offsetof(RectInstance, radii)},
-  {4, offsetof(RectInstance, fill_end)},
-  {1, offsetof(RectInstance, border_width)},
-  {1, offsetof(RectInstance, fill_across)},
-  {1, offsetof(RectInstance, blur)},
-}};
-constexpr std::array<QuadAttribute, 3> kStrokeAttributes = {{
-  {4, offsetof(StrokeInstance, ends)},
-  {4, offsetof(StrokeInstance, color)},
-  {1, offsetof(StrokeInstance, radius)},
-}};
-constexpr std::array<QuadAttribute, 4> kGlyphAttributes = {{
-  {2, offsetof(GlyphInstance, position)},
-  {2, offsetof(GlyphInstance, size)},
-  {2, offsetof(GlyphInstance, texel)},
-  {4, offsetof(GlyphInstance, tint)},
-}};
-constexpr std::array<QuadAttribute, 5> kPictureAttributes = {{
-  {2, offsetof(PictureInstance, position)},
-  {2, offsetof(PictureInstance, size)},
-  {4, offsetof(PictureInstance, tint)},
-  {4, offsetof(PictureInstance, clip)},
-  {1, offsetof(PictureInstance, radius)},
-}};
-
 // In the order of `ProgramIndex`.
 constexpr std::array<QuadSource, 4> kShaders = {{
-  {kRectVertex, kRectFragment, sizeof(RectInstance), kRectAttributes},
-  {kStrokeVertex, kStrokeFragment, sizeof(StrokeInstance), kStrokeAttributes},
-  {kGlyphVertex, kGlyphFragment, sizeof(GlyphInstance), kGlyphAttributes},
-  {kPictureVertex, kPictureFragment, sizeof(PictureInstance), kPictureAttributes},
+  {kRectVertex, kRectFragment, sizeof(RectInstance), kRectFields},
+  {kStrokeVertex, kStrokeFragment, sizeof(StrokeInstance), kStrokeFields},
+  {kGlyphVertex, kGlyphFragment, sizeof(GlyphInstance), kGlyphFields},
+  {kPictureVertex, kPictureFragment, sizeof(PictureInstance), kPictureFields},
 }};
 
 std::size_t ProgramIndex(DrawBatchKind kind) {

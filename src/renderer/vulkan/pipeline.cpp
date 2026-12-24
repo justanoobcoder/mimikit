@@ -36,34 +36,33 @@ constexpr uint32_t kPictureFragmentShader[] = {
 #include "renderer/vulkan/picture.frag.inc"
 };
 
-constexpr std::array<VkVertexInputAttributeDescription, 8> kRectAttributes = {{
-  {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, rect)},
-  {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill)},
-  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, border_color)},
-  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, radii)},
-  {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RectInstance, fill_end)},
-  {5, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, border_width)},
-  {6, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, fill_across)},
-  {7, 0, VK_FORMAT_R32_SFLOAT, offsetof(RectInstance, blur)},
-}};
-constexpr std::array<VkVertexInputAttributeDescription, 3> kStrokeAttributes = {{
-  {0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(StrokeInstance, ends)},
-  {1, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(StrokeInstance, color)},
-  {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(StrokeInstance, radius)},
-}};
-constexpr std::array<VkVertexInputAttributeDescription, 4> kGlyphAttributes = {{
-  {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, position)},
-  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, size)},
-  {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(GlyphInstance, texel)},
-  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(GlyphInstance, tint)},
-}};
-constexpr std::array<VkVertexInputAttributeDescription, 5> kPictureAttributes = {{
-  {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, position)},
-  {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(PictureInstance, size)},
-  {2, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PictureInstance, tint)},
-  {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(PictureInstance, clip)},
-  {4, 0, VK_FORMAT_R32_SFLOAT, offsetof(PictureInstance, radius)},
-}};
+constexpr VkFormat FormatOf(uint32_t floats) {
+  switch (floats) {
+    case 1:
+      return VK_FORMAT_R32_SFLOAT;
+    case 2:
+      return VK_FORMAT_R32G32_SFLOAT;
+    case 4:
+      return VK_FORMAT_R32G32B32A32_SFLOAT;
+    default:
+      std::unreachable();
+  }
+}
+
+template <std::size_t Count>
+constexpr std::array<VkVertexInputAttributeDescription, Count> Attributes(
+  const std::array<InstanceField, Count>& fields) {
+  std::array<VkVertexInputAttributeDescription, Count> attributes{};
+  for (uint32_t i = 0; i < Count; ++i) {
+    attributes[i] = {i, 0, FormatOf(fields[i].floats), static_cast<uint32_t>(fields[i].offset)};
+  }
+  return attributes;
+}
+
+constexpr auto kRectAttributes = Attributes(kRectFields);
+constexpr auto kStrokeAttributes = Attributes(kStrokeFields);
+constexpr auto kGlyphAttributes = Attributes(kGlyphFields);
+constexpr auto kPictureAttributes = Attributes(kPictureFields);
 
 std::expected<UniqueShaderModule, Error> CreateShader(VkDevice device,
                                                       std::span<const uint32_t> code) {

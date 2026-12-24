@@ -2,6 +2,7 @@
 #define MIMIKIT_RENDERER_DRAW_LIST_HPP_
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -75,6 +76,41 @@ struct PictureInstance {
   std::array<float, 4> clip;  // x, y, width, height of the rounded rectangle that cuts it.
   float radius;               // Of its corners; 0 to cut nothing.
 };
+
+// One input of a vertex shader, a number of floats. Its location is its place in the list.
+struct InstanceField {
+  uint32_t floats = 0;     // 1, 2 or 4.
+  std::size_t offset = 0;  // Bytes, in the instance.
+};
+
+inline constexpr std::array<InstanceField, 8> kRectFields = {{
+  {4, offsetof(RectInstance, rect)},
+  {4, offsetof(RectInstance, fill)},
+  {4, offsetof(RectInstance, border_color)},
+  {4, offsetof(RectInstance, radii)},
+  {4, offsetof(RectInstance, fill_end)},
+  {1, offsetof(RectInstance, border_width)},
+  {1, offsetof(RectInstance, fill_across)},
+  {1, offsetof(RectInstance, blur)},
+}};
+inline constexpr std::array<InstanceField, 3> kStrokeFields = {{
+  {4, offsetof(StrokeInstance, ends)},
+  {4, offsetof(StrokeInstance, color)},
+  {1, offsetof(StrokeInstance, radius)},
+}};
+inline constexpr std::array<InstanceField, 4> kGlyphFields = {{
+  {2, offsetof(GlyphInstance, position)},
+  {2, offsetof(GlyphInstance, size)},
+  {2, offsetof(GlyphInstance, texel)},
+  {4, offsetof(GlyphInstance, tint)},
+}};
+inline constexpr std::array<InstanceField, 5> kPictureFields = {{
+  {2, offsetof(PictureInstance, position)},
+  {2, offsetof(PictureInstance, size)},
+  {4, offsetof(PictureInstance, tint)},
+  {4, offsetof(PictureInstance, clip)},
+  {1, offsetof(PictureInstance, radius)},
+}};
 
 // A mask that is in the glyph atlas is a coverage glyph.
 enum class DrawBatchKind { kRect, kStroke, kCoverageGlyph, kColorGlyph, kPicture };

@@ -52,11 +52,11 @@ std::expected<QuadProgram, Error> QuadProgram::Create(const QuadSource& shaders)
   self.viewport_ = glGetUniformLocation(program, "viewport");
   self.flip_ = glGetUniformLocation(program, "flip");
   self.stride_ = shaders.stride;
-  self.attributes_ = shaders.attributes;
+  self.fields_ = shaders.fields;
   self.instances_ = MakeGl<UniqueBuffer>(glGenBuffers);
   self.vertex_array_ = MakeGl<UniqueVertexArray>(glGenVertexArrays);
   glBindVertexArray(self.vertex_array_.get());
-  for (GLuint location = 0; location < self.attributes_.size(); ++location) {
+  for (GLuint location = 0; location < self.fields_.size(); ++location) {
     glEnableVertexAttribArray(location);
     glVertexAttribDivisor(location, 1);
   }
@@ -83,12 +83,12 @@ void QuadProgram::Bind(PixelSize viewport, bool window) const {
 void QuadProgram::Draw(uint32_t first, uint32_t count, GLuint texture) const {
   // OpenGL ES cannot start at an instance, so the inputs do.
   const std::size_t start = first * stride_;
-  for (GLuint location = 0; location < attributes_.size(); ++location) {
-    const QuadAttribute& attribute = attributes_[location];
+  for (GLuint location = 0; location < fields_.size(); ++location) {
+    const InstanceField& field = fields_[location];
     glVertexAttribPointer(
-      location, attribute.floats, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(stride_),
+      location, static_cast<GLint>(field.floats), GL_FLOAT, GL_FALSE, static_cast<GLsizei>(stride_),
       // NOLINTNEXTLINE(performance-no-int-to-ptr): OpenGL takes an offset as a pointer.
-      reinterpret_cast<const void*>(start + attribute.offset));
+      reinterpret_cast<const void*>(start + field.offset));
   }
   if (texture != 0) {
     glBindTexture(GL_TEXTURE_2D, texture);

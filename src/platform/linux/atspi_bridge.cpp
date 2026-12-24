@@ -1226,8 +1226,10 @@ int AtspiBridge::HandleEmbedded(sd_bus_message* message, void* data, sd_bus_erro
   auto* bridge = static_cast<AtspiBridge*>(data);
   const char* name = nullptr;
   const char* path = nullptr;
-  if (sd_bus_message_is_method_error(message, nullptr) <= 0 &&
-      sd_bus_message_read(message, "(so)", &name, &path) > 0) {
+  if (sd_bus_message_is_method_error(message, nullptr) > 0) {
+    // As if it had been lost: the next one is asked.
+    bridge->registry_lost_ = true;
+  } else if (sd_bus_message_read(message, "(so)", &name, &path) > 0) {
     bridge->desktop_name_ = name;
     bridge->desktop_path_ = path;
   }

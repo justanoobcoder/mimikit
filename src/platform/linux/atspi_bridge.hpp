@@ -114,7 +114,7 @@ class AtspiBridge {
   bool embedded_ = false;  // The bus is ready, and the registry was asked to take the application.
   BusSlot asked_embed_;
   std::unique_ptr<NameWatch> registry_;
-  bool registry_lost_ = false;  // The one that was asked is gone.
+  bool registry_lost_ = false;  // The one that was asked is gone, or there was none.
   // The parent of the application, once the registry has told.
   std::string desktop_name_;
   std::string desktop_path_;

@@ -243,7 +243,9 @@ struct App {
     if (service) {
       service->Process();
     }
-    registry->Process();
+    if (registry) {
+      registry->Process();
+    }
   }
   void Until(const std::function<bool()>& done) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -422,6 +424,19 @@ TEST_CASE("another process cannot have the application told again") {
   intruder.Send(app.registry->app, "/org/freedesktop/DBus", "org.freedesktop.DBus",
                 "NameOwnerChanged", "sss", "org.a11y.atspi.Registry", ":1.0", ":1.99");
   app.Settle();
+  CHECK(app.registry->embedded == 1);
+}
+
+TEST_CASE("a registry that starts after the app asked for it gets the application") {
+  App app;
+  app.registry.reset();
+  app.Start(true);
+  app.window->SetAccessibleSource(&app.source);
+  app.Until([&] { return app.source.reads > 0; });
+  // For the answer that there is no registry.
+  app.Settle();
+  app.registry.emplace(app.accessibility);
+  app.Until([&] { return !app.registry->app.empty(); });
   CHECK(app.registry->embedded == 1);
 }
 

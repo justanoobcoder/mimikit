@@ -32,6 +32,7 @@
   references
 - A crafted SVG with many nested transparent or masked groups could take gigabytes. More than 8 inside one
   another are now refused
+- Vietnamese letters typed with their marks apart could come from another font than the rest of the word
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
 - Another process on the session bus could answer a file dialog or change the color scheme
 - The color scheme and the choice for less motion were not read from a desktop portal that started late or restarted

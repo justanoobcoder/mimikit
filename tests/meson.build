@@ -73,6 +73,8 @@ unit_tests = executable(
     mimikit_dep,
     doctest_dep,
     dependency('fontconfig'),
+    # To make a font that lacks some characters.
+    dependency('harfbuzz-subset'),
     # The tests encode the images that they decode.
     dependency('libpng'),
     dependency('libturbojpeg'),

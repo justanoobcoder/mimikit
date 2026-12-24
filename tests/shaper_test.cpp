@@ -1,10 +1,15 @@
 #include "text/shaper.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <memory>
+#include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
+#include <hb-subset.h>
 
 #include "test_fonts.hpp"
 
@@ -226,6 +231,102 @@ TEST_CASE("a format character that shows is looked for in other fonts") {
   provider.asked.clear();
   Shape(shaper, "a\u200D\u00AD\uFE00");
   CHECK(provider.asked.empty());
+}
+
+// DejaVu Sans with Latin and the precomposed letters of Vietnamese, but no combining marks.
+std::shared_ptr<const FontFace> FaceWithoutMarks() {
+  const std::shared_ptr<const FontFace> whole = LoadTestFont("DejaVuSans.ttf");
+  const std::span<const std::byte> data = whole->data();
+  hb_blob_t* blob =
+    hb_blob_create(reinterpret_cast<const char*>(data.data()), static_cast<unsigned>(data.size()),
+                   HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+  hb_face_t* face = hb_face_create(blob, 0);
+  hb_subset_input_t* input = hb_subset_input_create_or_fail();
+  hb_set_t* kept = hb_subset_input_unicode_set(input);
+  hb_set_add_range(kept, 0x20, 0x7E);
+  hb_set_add_range(kept, 0xC0, 0x1B0);
+  hb_set_add_range(kept, 0x1EA0, 0x1EF9);
+  hb_face_t* subset = hb_subset_or_fail(face, input);
+  REQUIRE(subset != nullptr);
+  hb_blob_t* made = hb_face_reference_blob(subset);
+  unsigned length = 0;
+  const char* bytes = hb_blob_get_data(made, &length);
+  auto copy = std::make_unique<std::vector<char>>(bytes, bytes + length);
+  hb_blob_destroy(made);
+  hb_face_destroy(subset);
+  hb_subset_input_destroy(input);
+  hb_face_destroy(face);
+  hb_blob_destroy(blob);
+  const auto view = std::as_bytes(std::span(*copy));
+  return FontFace::Create(view, [copy = std::move(copy)] {}, {.name = "without marks"});
+}
+
+// Matches the font without marks, and falls back to the test fonts, which have them.
+class NoMarksProvider : public FontProvider {
+ public:
+  std::expected<std::shared_ptr<const FontFace>, Error> Match(const FontQuery& /*query*/) override {
+    return face;
+  }
+  std::shared_ptr<const FontFace> Fallback(const FontQuery& query, std::u32string_view code_points,
+                                           bool emoji) override {
+    return TestFonts().Fallback(query, code_points, emoji);
+  }
+
+  std::shared_ptr<const FontFace> face = FaceWithoutMarks();
+};
+
+TEST_CASE("marks in any order stay in the font that has the composed letter") {
+  NoMarksProvider provider;
+  Shaper shaper(provider);
+  struct Spelling {
+    const char* marked;
+    const char* composed;
+  };
+  const Spelling spellings[] = {
+    // A mark below after the one above, which is not the canonical order.
+    {"\u00EA\u0323", "\u1EC7"},
+    {"e\u0302\u0323", "\u1EC7"},
+    {"e\u0323\u0302", "\u1EC7"},
+    {"\u0103\u0323", "\u1EB7"},
+    {"a\u0306\u0323", "\u1EB7"},
+    {"\u00CA\u0323", "\u1EC6"},
+    {"E\u0302\u0323", "\u1EC6"},
+    // The horn and each tone, the horn also after the tone.
+    {"o\u031B\u0300", "\u1EDD"},
+    {"o\u0300\u031B", "\u1EDD"},
+    {"\u00F3\u031B", "\u1EDB"},
+    {"\u01A1\u0309", "\u1EDF"},
+    {"\u01A1\u0303", "\u1EE1"},
+    {"\u1ECD\u031B", "\u1EE3"},
+    {"u\u031B\u0300", "\u1EEB"},
+    {"\u00FA\u031B", "\u1EE9"},
+    {"\u01B0\u0309", "\u1EED"},
+    {"\u01B0\u0303", "\u1EEF"},
+    {"\u01B0\u0323", "\u1EF1"},
+    {"O\u031B\u0301", "\u1EDA"},
+    {"U\u0323\u031B", "\u1EF0"},
+  };
+  for (const auto& [marked, composed] : spellings) {
+    CAPTURE(std::string(marked));
+    // Between other letters, so that the clusters show the offsets.
+    const std::string text = std::string("ti") + marked + "n";
+    const auto runs = Shape(shaper, text);
+    const auto expected = Shape(shaper, std::string("ti") + composed + "n");
+    REQUIRE(runs.size() == 1);
+    REQUIRE(expected.size() == 1);
+    CHECK(runs[0].font == provider.face);
+    CHECK(Ids(runs[0]) == Ids(expected[0]));
+    CHECK(Clusters(runs[0]) == std::vector<size_t>{0, 1, 2, text.size() - 1});
+  }
+}
+
+TEST_CASE("marks that no letter takes come from a font that has them") {
+  NoMarksProvider provider;
+  Shaper shaper(provider);
+  const auto runs = Shape(shaper, "q\u0323");
+  REQUIRE(runs.size() == 1);
+  CHECK(runs[0].font != provider.face);
+  CHECK(std::ranges::count(runs[0].glyphs, 0U, &ShapedGlyph::id) == 0);
 }
 
 }  // namespace

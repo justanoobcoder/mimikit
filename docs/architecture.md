@@ -273,6 +273,8 @@ text -> paragraphs -> bidi levels, scripts, fonts -> HarfBuzz -> lines -> glyphs
 - **`PreparedText`** depends on the text and its style. **`TextLayout`** wraps it to a width, so a new width is cheap.
 - **Fonts** are picked per grapheme cluster, with fallbacks for characters that the first font lacks. Shaping works in
   font units without hinting, so layout does not depend on the scale.
+- **Marks may come in any order.** Where a font has a composed letter but not the marks as they were typed, such as ệ
+  for ê and a dot below, the shaper hands HarfBuzz the composed one (NFC). Byte offsets stay those of the text.
 - **`DocumentLayout`** is for a `TextArea`: it keeps the layout of each paragraph and redoes only those that changed.
 - **`TextEditor`** has the document, selection, preedit and undo history, and knows neither fonts nor widgets.
 - **`TextEditBase`** is what `TextField` and `TextArea` share: the editor, input methods, clipboard, keys and menu.

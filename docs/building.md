@@ -17,7 +17,7 @@ To build:
 | Text | fontconfig, freetype, harfbuzz, fribidi, libunibreak |
 | Images | libpng, libjpeg-turbo (`libturbojpeg`), libwebp, [lunasvg](https://github.com/sammycage/lunasvg) |
 | D-Bus | libsystemd |
-| Tests, which are always built | [doctest](https://github.com/doctest/doctest) |
+| Tests, which are always built | [doctest](https://github.com/doctest/doctest), `harfbuzz-subset`, which comes with harfbuzz |
 
 To run the tests, the `wayland` one also needs `dbus-daemon`, which it starts for itself.
 

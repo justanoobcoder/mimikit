@@ -12,19 +12,66 @@
 namespace mimikit {
 namespace {
 
-// Applies canonical composition, as HarfBuzz does for a font that only has the composed letter.
+// Appends the canonical decomposition of `c`.
+void Decompose(char32_t c, std::u32string& out) {
+  hb_codepoint_t first = 0;
+  hb_codepoint_t second = 0;
+  if (!hb_unicode_decompose(hb_unicode_funcs_get_default(), c, &first, &second)) {
+    out.push_back(c);
+    return;
+  }
+  Decompose(first, out);
+  if (second != 0) {
+    Decompose(second, out);
+  }
+}
+
+int CombiningClass(char32_t c) {
+  return hb_unicode_combining_class(hb_unicode_funcs_get_default(), c);
+}
+
+// Returns the canonically composed form (NFC): the same text with as few marks apart as there can
+// be, whatever their order. HarfBuzz only gets there if the font has a glyph for each mark that it
+// would take a letter apart by.
 std::u32string Compose(std::u32string_view code_points) {
-  std::u32string composed;
+  std::u32string apart;
   for (const char32_t c : code_points) {
+    Decompose(c, apart);
+  }
+  // Marks of different classes may come in any order; this is the canonical one.
+  const auto is_base = [](char32_t c) { return CombiningClass(c) == 0; };
+  for (auto marks = apart.begin(); marks != apart.end();) {
+    const auto next = std::find_if(marks, apart.end(), is_base);
+    std::ranges::stable_sort(marks, next, {}, CombiningClass);
+    marks = next == apart.end() ? next : std::next(next);
+  }
+
+  std::u32string composed;
+  size_t starter = std::u32string::npos;
+  for (const char32_t c : apart) {
+    const int combining_class = CombiningClass(c);
     hb_codepoint_t both = 0;
-    if (!composed.empty() &&
-        hb_unicode_compose(hb_unicode_funcs_get_default(), composed.back(), c, &both)) {
-      composed.back() = both;
-    } else {
-      composed.push_back(c);
+    // A mark between the two keeps them apart unless it is of a lower class.
+    if (starter != std::u32string::npos &&
+        (starter + 1 == composed.size() || CombiningClass(composed.back()) < combining_class) &&
+        hb_unicode_compose(hb_unicode_funcs_get_default(), composed[starter], c, &both)) {
+      composed[starter] = both;
+      continue;
     }
+    if (combining_class == 0) {
+      starter = composed.size();
+    }
+    composed.push_back(c);
   }
   return composed;
+}
+
+// Whether the font has a glyph for each of `code_points` that needs one.
+bool HasGlyphs(hb_font_t* font, std::u32string_view code_points) {
+  return std::ranges::all_of(code_points, [font](char32_t c) {
+    hb_codepoint_t glyph = 0;
+    return IsControl(c) || IsDefaultIgnorable(c) || hb_font_get_nominal_glyph(font, c, &glyph);
+  });
 }
 
 // How many brackets the bidi algorithm keeps open (BD16); deeper ones are not paired here either,
@@ -248,13 +295,7 @@ std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const
 
 bool Shaper::Covers(const std::shared_ptr<const FontFace>& face, std::u32string_view code_points) {
   hb_font_t* font = GetFont(face).font.get();
-  const auto has_all = [font](std::u32string_view text) {
-    return std::ranges::all_of(text, [font](char32_t c) {
-      hb_codepoint_t glyph = 0;
-      return hb_font_get_nominal_glyph(font, c, &glyph);
-    });
-  };
-  return has_all(code_points) || has_all(Compose(code_points));
+  return HasGlyphs(font, code_points) || HasGlyphs(font, Compose(code_points));
 }
 
 const Shaper::Font& Shaper::GetFont(const std::shared_ptr<const FontFace>& face) {
@@ -336,16 +377,36 @@ std::vector<ShapedGlyph> Shaper::ShapePart(const ItemizedText& text, const TextI
                                            float size) {
   const Font& font = GetFont(item.font);
   hb_buffer_t* buffer = hb_buffer_create();
-  for (size_t i = begin; i < end; ++i) {
-    // Fonts have no glyphs for controls. A tab takes the room of a space, and the others, as a
-    // zero width space, none.
-    char32_t c = text.text.code_points[i];
-    if (c == '\t') {
-      c = ' ';
-    } else if (IsControl(c)) {
-      c = 0x200B;
+  const std::u32string_view code_points = text.text.code_points;
+  for (size_t first = begin; first < end;) {
+    size_t next = first + 1;
+    while (next < end && !text.grapheme_end[next - 1]) {
+      ++next;
     }
-    hb_buffer_add(buffer, c, static_cast<unsigned>(i - begin));
+    // A font may have a letter but not the marks that it is typed with, in this order. It then
+    // gets the composed letter, which stands where the whole grapheme cluster does.
+    const std::u32string_view cluster = code_points.substr(first, next - first);
+    if (cluster.size() > 1 && !HasGlyphs(font.font.get(), cluster)) {
+      const std::u32string composed = Compose(cluster);
+      if (HasGlyphs(font.font.get(), composed)) {
+        for (const char32_t c : composed) {
+          hb_buffer_add(buffer, c, static_cast<unsigned>(first - begin));
+        }
+        first = next;
+        continue;
+      }
+    }
+    for (; first < next; ++first) {
+      // Fonts have no glyphs for controls. A tab takes the room of a space, and the others, as a
+      // zero width space, none.
+      char32_t c = code_points[first];
+      if (c == '\t') {
+        c = ' ';
+      } else if (IsControl(c)) {
+        c = 0x200B;
+      }
+      hb_buffer_add(buffer, c, static_cast<unsigned>(first - begin));
+    }
   }
   hb_buffer_set_content_type(buffer, HB_BUFFER_CONTENT_TYPE_UNICODE);
   hb_buffer_set_direction(buffer, right_to_left ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);

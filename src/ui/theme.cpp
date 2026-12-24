@@ -125,6 +125,38 @@ Theme WithAccent(Theme theme, Color accent) {
   return theme;
 }
 
+Theme OnAccent(const Theme& theme) {
+  const Color on = theme.on_accent;
+  // Away from the text, so that it only gets easier to read.
+  const auto shade = [&](float part) { return Mix(theme.accent, ColorOn(on), part); };
+  Theme result = theme;
+  for (Color Theme::* const member : {&Theme::text, &Theme::secondary_text, &Theme::placeholder,
+                                      &Theme::ring, &Theme::accent, &Theme::field_border}) {
+    result.*member = on;
+  }
+  result.accent_hovered = Mix(on, theme.accent, kHoveredPart);
+  result.accent_pressed = Mix(on, theme.accent, kPressedPart);
+  result.on_accent = shade(0.6F);
+  result.knob = result.on_accent;
+  result.disabled_text = Mix(theme.accent, on, 0.6F);
+  result.border = Mix(theme.accent, on, 0.3F);
+  result.surface_border = result.border;
+  result.scrollbar = Faded(on, 0.8F);
+  for (Color Theme::* const member : {&Theme::background, &Theme::sidebar, &Theme::card,
+                                      &Theme::surface, &Theme::button_disabled}) {
+    result.*member = shade(0.1F);
+  }
+  result.button = shade(0.2F);
+  result.hovered_row = shade(0.2F);
+  result.track = shade(0.3F);
+  result.button_hovered = shade(0.3F);
+  result.field = shade(0.3F);
+  result.button_pressed = shade(0.45F);
+  result.selected_row = shade(0.45F);
+  result.selection = shade(0.6F);
+  return result;
+}
+
 Color ColorOn(Color fill) { return Luminance(fill) > kMiddle ? kBlack : kWhite; }
 
 FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text) {

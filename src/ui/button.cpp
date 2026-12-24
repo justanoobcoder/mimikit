@@ -37,7 +37,7 @@ void ButtonWidget::Paint(Painter& painter) {
   const State state = look().state;
   // A flat button at rest shows no fill, so what is on it lies on what is behind the button.
   const bool shows_fill =
-    filled && (kind_ != ButtonKind::kFlat || held() || state != State::kNormal);
+    filled && (kind_ != ButtonKind::kFlat || held() || marked() || state != State::kNormal);
   painter.DrawRect({.rect = bounds(),
                     .radius = style::kButtonRadius,
                     .fill = Fill(theme, filled),
@@ -48,7 +48,7 @@ void ButtonWidget::Paint(Painter& painter) {
   const Color outer = painter.text_color();
   if (state == State::kDisabled) {
     painter.set_text_color(theme.disabled_text);
-  } else if (color_) {
+  } else if (color_ && !marked()) {
     painter.set_text_color(ResolveMark(theme, *color_));
   } else if (shows_fill) {
     painter.set_text_color(filled->on);
@@ -110,7 +110,8 @@ ButtonWidget::Parts ButtonWidget::MeasureParts(Size max, LayoutContext& context)
 }
 
 std::optional<FillColors> ButtonWidget::Filled(const Theme& theme) const {
-  if (fill_ ? *fill_ == ThemedColor(ThemeColor::kAccent) : kind_ == ButtonKind::kPrimary) {
+  if (fill_ ? *fill_ == ThemedColor(ThemeColor::kAccent)
+            : kind_ == ButtonKind::kPrimary || marked()) {
     return FillColors{.normal = theme.accent,
                       .hovered = theme.accent_hovered,
                       .pressed = theme.accent_pressed,
@@ -132,13 +133,10 @@ Color ButtonWidget::Fill(const Theme& theme, const std::optional<FillColors>& fi
   if (held() || look().state == State::kPressed) {
     return filled ? filled->pressed : theme.button_pressed;
   }
-  if (selected_ && !filled) {
-    return theme.selected_row;
-  }
   if (look().state == State::kHovered) {
     return filled ? filled->hovered : theme.button_hovered;
   }
-  if (flat) {
+  if (flat && !marked()) {
     return {.alpha = 0};
   }
   return filled ? filled->normal : theme.button;

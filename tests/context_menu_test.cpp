@@ -89,7 +89,7 @@ void Click(TestWindow& window, float y) {
 Rect Marked(const Frame& frame) {
   for (const FrameItem& item : frame.items) {
     const auto* rect = std::get_if<RoundedRect>(&item);
-    if (rect != nullptr && rect->fill == kLightTheme.selected_row) {
+    if (rect != nullptr && rect->fill == kLightTheme.accent) {
       return rect->rect;
     }
   }

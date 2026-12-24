@@ -5,6 +5,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "mimikit/color.hpp"
@@ -24,12 +25,18 @@ class Painter {
   // window, and `now` the time that animations go by.
   Painter(Frame& frame, Size size, const Theme& theme, std::chrono::steady_clock::time_point now)
       : frame_(frame),
-        theme_(theme),
+        base_(theme),
+        theme_(&theme),
         now_(now),
         text_color_(theme.text),
         states_{{.clip = {.width = size.width, .height = size.height}}} {}
 
-  const Theme& theme() const { return theme_; }
+  // The theme, or its colors on the accent, see set_on_accent. Stays valid when that changes.
+  const Theme& theme() const { return *theme_; }
+  // Whether what is drawn lies on a fill in the accent color: theme() and text_color() are then
+  // those of OnAccent. A widget that sets it for its children sets it back, before the text color.
+  bool on_accent() const { return theme_ != &base_; }
+  void set_on_accent(bool on);
   // The same for the whole frame. A widget that is not finished moving calls Widget::RequestPaint
   // while it paints, and gets the next frame once this one was shown.
   std::chrono::steady_clock::time_point now() const { return now_; }
@@ -106,7 +113,9 @@ class Painter {
   float Pixel(float length) const;
 
   Frame& frame_;
-  const Theme& theme_;
+  const Theme& base_;
+  std::optional<Theme> on_accent_;  // Made when it is first needed.
+  const Theme* theme_;              // One of the two.
   std::chrono::steady_clock::time_point now_;
   Color text_color_;
   std::vector<State> states_;  // The window, then one for each clip or offset.

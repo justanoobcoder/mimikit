@@ -79,9 +79,9 @@ struct ButtonOptions {
   // A disabled button is greyed out, ignores input and cannot have the focus. As any control that
   // had it, it gets the focus back when it is enabled, unless that has moved meanwhile.
   Prop<bool> disabled{};
-  // Marks the button as the chosen one of several, such as those that switch between views. A
-  // primary button and one with a `fill` do not show it. A click does not change it: that is up to
-  // `on_click`.
+  // Marks the button as the chosen one of several, such as those that switch between views: it
+  // then looks like a primary button, whatever its `color`. A primary button and one with a `fill`
+  // do not show it. A click does not change it: that is up to `on_click`.
   Prop<bool> selected{};
   ButtonKind kind = ButtonKind::kNormal;
   // The background, in place of that of `kind`: a Color or a ThemeColor, or what gives one, as for
@@ -510,10 +510,11 @@ struct ScrollOptions {
 
 // How a ListView marks the selected row and the one under the pointer.
 enum class RowStyle : uint8_t {
-  kPlain,    // Fills it from side to side.
+  kPlain,    // Fills it from side to side. As for kRounded, the selected one gets the accent color,
+             // and what is in it the colors that are readable there, unless the app gave a Color.
   kRounded,  // Fills it with round corners, a little apart from the rows beside it.
-  kSidebar,  // As kRounded, with a bar in the accent color at the left of the selected one. Give
-             // the rows 16 pixels or more of padding there.
+  kSidebar,  // As kRounded, but the selected one is pale, with a bar in the accent color at its
+             // left. Give the rows 16 pixels or more of padding there.
 };
 
 namespace detail {

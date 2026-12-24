@@ -224,11 +224,11 @@ class ListWidget : public Widget {
                   Faded(painter.theme().text, style::kHoveredRowPart));
       }
     }
-    Widget::Paint(painter);
+    PaintRows(painter);
     // With several rows selected, only the ring tells where the keys are.
     const std::optional<size_t> ringed = ring_ ? RingedChild() : std::nullopt;
     if (ringed) {
-      PaintFocusRing(painter, children()[*ringed]->bounds());
+      PaintRowRing(painter, *ringed);
     }
     painter.PopClip();
     PaintIndicator(painter);
@@ -1072,29 +1072,73 @@ class ListWidget : public Widget {
     return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
   }
 
-  // Paints what lies below a row in the shape of the row style.
-  void PaintFill(Painter& painter, Rect row, Color fill) const {
+  // Whether a selected row is filled with the accent color. That of a sidebar has a bar instead.
+  bool fills_with_accent() const { return style_ != RowStyle::kSidebar; }
+
+  // Returns what is filled below `row` in the row style.
+  RoundedRect RowShape(Rect row) const {
     if (style_ == RowStyle::kPlain) {
-      painter.DrawRect({.rect = row, .fill = fill});
-      return;
+      return {.rect = row};
     }
     row.y += style::kRoundedRowGap / 2;
     row.height -= style::kRoundedRowGap;
-    painter.DrawRect({.rect = row, .radius = style::kRoundedRowRadius, .fill = fill});
+    return {.rect = row, .radius = style::kRoundedRowRadius};
+  }
+
+  void PaintFill(Painter& painter, const Rect& row, Color fill) const {
+    RoundedRect shape = RowShape(row);
+    shape.fill = fill;
+    painter.DrawRect(shape);
   }
 
   void PaintSelected(Painter& painter, const Rect& row) const {
     const Theme& theme = painter.theme();
-    PaintFill(painter, row, theme.selected_row);
-    if (style_ != RowStyle::kSidebar) {
+    if (fills_with_accent()) {
+      PaintFill(painter, row, theme.accent);
       return;
     }
+    PaintFill(painter, row, theme.selected_row);
     painter.DrawRect({.rect = {.x = row.x + style::kSidebarBarInset,
                                .y = row.y + ((row.height - style::kSidebarBarHeight) / 2),
                                .width = style::kSidebarBarWidth,
                                .height = style::kSidebarBarHeight},
                       .radius = style::kSidebarBarWidth / 2,
                       .fill = theme.ring});
+  }
+
+  void PaintRows(Painter& painter) const {
+    const bool outer = painter.on_accent();
+    const Color outer_text = painter.text_color();
+    for (size_t child = 0; child < children().size(); ++child) {
+      const bool on_accent = fills_with_accent() && IsSelected(indices_[child]);
+      if (on_accent) {
+        painter.set_on_accent(true);
+      }
+      PaintChild(painter, *children()[child]);
+      if (on_accent) {
+        painter.set_on_accent(outer);
+        painter.set_text_color(outer_text);
+      }
+    }
+  }
+
+  // The usual ring would not show on a fill in the accent color, so there it lies inside of it, in
+  // the color of the text.
+  void PaintRowRing(Painter& painter, size_t child) const {
+    const Rect& row = children()[child]->bounds();
+    if (!fills_with_accent() || !IsSelected(indices_[child])) {
+      PaintFocusRing(painter, row);
+      return;
+    }
+    RoundedRect ring = RowShape(row);
+    ring.rect = {.x = ring.rect.x + style::kRingWidth,
+                 .y = ring.rect.y + style::kRingWidth,
+                 .width = ring.rect.width - (2 * style::kRingWidth),
+                 .height = ring.rect.height - (2 * style::kRingWidth)};
+    ring.radius = std::max(ring.radius - style::kRingWidth, 0.0F);
+    ring.border_width = style::kRingWidth;
+    ring.border_color = painter.theme().on_accent;
+    painter.DrawRect(ring);
   }
 
   // The rows that do not exist count as average ones. Exact at both ends.

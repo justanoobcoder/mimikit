@@ -707,7 +707,7 @@ TEST_CASE("typing selects a row of a ListView and scrolls to it") {
   const Frame frame = window.Paint();
   const auto marked = std::ranges::find_if(frame.items, [](const FrameItem& item) {
     const auto* rect = std::get_if<RoundedRect>(&item);
-    return rect != nullptr && rect->fill == kLightTheme.selected_row;
+    return rect != nullptr && rect->fill == kLightTheme.accent;
   });
   REQUIRE(marked != frame.items.end());
   const Rect& row = std::get<RoundedRect>(*marked).rect;
@@ -748,6 +748,31 @@ TEST_CASE("a sidebar marks its selected row with a round fill and a bar") {
   REQUIRE(without_bar.size() == 1);
   CHECK(without_bar[0].rect == marks[0].rect);
   CHECK(without_bar[0].radius == marks[0].radius);
+  CHECK(without_bar[0].fill == kLightTheme.accent);
+}
+
+TEST_CASE("what is in a selected row gets the colors that show on the accent, but for a sidebar") {
+  const auto colors_in = [](RowStyle style) {
+    TestWindow window(ListView(Ints{0, 1, 2}, std::identity(),
+                               [](const Signal<int>&) {
+                                 return Row({}, Text("a"),
+                                            Text("b", {.color = ThemeColor::kSecondaryText}),
+                                            Text("c", {.color = kRed}));
+                               },
+                               {.selected = Selection{1}, .row_style = style}));
+    std::vector<Color> colors;
+    for (const GlyphRun& run : Runs(window.Paint(200, 200))) {
+      colors.push_back(run.color);
+    }
+    return colors;
+  };
+  const Color text = kLightTheme.text;
+  const Color secondary = kLightTheme.secondary_text;
+  const Color on = kLightTheme.on_accent;
+  CHECK(colors_in(RowStyle::kPlain) ==
+        std::vector{text, secondary, kRed, on, on, kRed, text, secondary, kRed});
+  CHECK(colors_in(RowStyle::kSidebar) ==
+        std::vector{text, secondary, kRed, text, secondary, kRed, text, secondary, kRed});
 }
 
 // The rows that are highlighted under the pointer.
@@ -881,7 +906,7 @@ TEST_CASE("the list of a popup has no highlight beside its selected row") {
   popup.Paint();
   Down(popup, Key::kDown);
   const Frame frame = popup.Paint();
-  CHECK(Filled(frame, kLightTheme.selected_row).size() == 1);
+  CHECK(Filled(frame, kLightTheme.accent).size() == 1);
   CHECK(Hovered(frame).empty());
 }
 
@@ -1285,7 +1310,7 @@ TEST_CASE("a ListView paints every selected row") {
   Many many(Range(100));
   many.selection.set({1, 3, 50});
   const Frame frame = many.Paint();
-  const std::vector<Rect> filled = Filled(frame, kLightTheme.selected_row);
+  const std::vector<Rect> filled = Filled(frame, kLightTheme.accent);
   REQUIRE(filled.size() == 2);
   CHECK(filled[0].y == 30);
   CHECK(filled[1].y == 90);
@@ -1370,7 +1395,7 @@ TEST_CASE("items that come and go leave the current row and the view if others a
   Down(*many.window, Key::kEnter);
   CHECK(many.activated == Ints{3});
   CHECK(many.Selected() == Ints{1, 2});
-  CHECK(Filled(many.Paint(), kLightTheme.selected_row).size() == 2);
+  CHECK(Filled(many.Paint(), kLightTheme.accent).size() == 2);
 }
 
 TEST_CASE("the current row does not go to a heading when its item is gone") {
@@ -1390,7 +1415,7 @@ TEST_CASE("a selected item that a filter hides stays selected until the user sel
   many.Set(filtered);
   CHECK(many.Selected() == Ints{2, 3});
   many.Set(Range(10));
-  CHECK(Filled(many.Paint(), kLightTheme.selected_row).size() == 2);
+  CHECK(Filled(many.Paint(), kLightTheme.accent).size() == 2);
   // Ctrl keeps what is hidden, after the others.
   many.Set(filtered);
   many.Click(5, kCtrl);

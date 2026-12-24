@@ -11,6 +11,8 @@
 
 ### Improved
 
+- A selected `Button` and the selected rows of a `ListView`, a `Select` and a menu have the accent color, with readable
+  text and icons on it. `RowStyle::kSidebar` stays pale
 - Placeholders, labels on the accent color, and secondary text on a selected row are easier to read
 - The frames of fields, checkboxes and switches, and the scrollbars, stand out more
 - The indicator of a scrollbar is easier to grab: 24 pixels wide for the pointer. A `TextArea` keeps its text beside it

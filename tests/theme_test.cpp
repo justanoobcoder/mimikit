@@ -113,6 +113,32 @@ TEST_CASE("text is readable on what an accent of the app colors") {
   CHECK(WithAccent(kLightTheme, {.red = 1, .alpha = 0.2F}).accent == kRed);
 }
 
+TEST_CASE("text and marks show on a selected row, whatever the accent") {
+  for (const Theme& base : {kLightTheme, kDarkTheme}) {
+    for (const Theme& around :
+         {base, WithAccent(base, {.red = 0.38F, .green = 0.8F, .blue = 1}), WithAccent(base, kRed),
+          WithAccent(base, Color{}), WithAccent(base, {1, 1, 1}), WithAccent(base, {1, 1, 0})}) {
+      CAPTURE(around.accent.red);
+      CAPTURE(around.accent.blue);
+      const Theme theme = OnAccent(around);
+      for (const Color under :
+           {around.accent, theme.background, theme.card, theme.sidebar, theme.button,
+            theme.button_hovered, theme.button_pressed, theme.field, theme.hovered_row,
+            theme.selected_row, theme.selection}) {
+        CHECK(Contrast(theme.text, under) >= 4.5F);
+        CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+        CHECK(Contrast(theme.placeholder, under) >= 4.5F);
+        CHECK(Contrast(theme.ring, under) >= 3);
+        CHECK(Contrast(theme.field_border, under) >= 3);
+      }
+      for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
+        CHECK(Contrast(theme.on_accent, fill) >= 4.5F);
+        CHECK(Contrast(fill, around.accent) >= 1.5F);
+      }
+    }
+  }
+}
+
 TEST_CASE("the colors on a background of the app keep their distance to it and are readable") {
   const std::pair<Theme, Color> cases[] = {
     {kDarkTheme, {.red = 0.05F, .green = 0.05F, .blue = 0.07F}},
@@ -234,21 +260,24 @@ TEST_CASE("a flat button has a background only for the pointer, a press or being
   Release(window, 5, 5);
   CHECK_FALSE(selected.Peek());
   selected.set(true);
-  CHECK(fill() == theme.selected_row);
+  CHECK(fill() == theme.accent_hovered);  // The pointer is still there.
   Press(window, 5, 5);
-  CHECK(fill() == theme.button_pressed);
+  CHECK(fill() == theme.accent_pressed);
   Release(window, 5, 5);
+  window.root.OnPointer({.action = PointerAction::kLeave});
+  CHECK(fill() == theme.accent);
+  CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.on_accent});
   disabled.set(true);
   CHECK(fill().alpha == 0);
   CHECK(TextColors(window.Paint(100, 40)) == std::vector{theme.disabled_text});
 }
 
-TEST_CASE("a normal button shows that it is selected, a primary one does not") {
+TEST_CASE("a normal button that is selected looks like a primary one") {
   const auto fill = [](ButtonKind kind) {
     TestWindow window(Button({.label = "all", .selected = true, .kind = kind}));
     return std::get<RoundedRect>(window.Paint(100, 40).items.at(0)).fill;
   };
-  CHECK(fill(ButtonKind::kNormal) == kLightTheme.selected_row);
+  CHECK(fill(ButtonKind::kNormal) == kLightTheme.accent);
   CHECK(fill(ButtonKind::kPrimary) == kLightTheme.accent);
 }
 

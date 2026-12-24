@@ -36,6 +36,14 @@ void Painter::PushOffset(Point offset) {
      .offset = {.x = outer.offset.x - Pixel(offset.x), .y = outer.offset.y - Pixel(offset.y)}});
 }
 
+void Painter::set_on_accent(bool on) {
+  if (on && !on_accent_) {
+    on_accent_ = OnAccent(base_);
+  }
+  theme_ = on ? &*on_accent_ : &base_;
+  text_color_ = theme_->text;
+}
+
 void Painter::AddOnTop(std::function<void(Painter&)> paint) {
   on_top_.push_back({.offset = states_.back().offset, .paint = std::move(paint)});
 }

@@ -139,6 +139,11 @@ Theme WithBackground(Theme theme, Color background);
 // changed as far as text and marks need it. The accent itself is not.
 Theme WithAccent(Theme theme, Color accent);
 
+// Returns the colors for what lies on a fill in the accent color of `theme`, such as a selected
+// row: all that is not text or a mark is a shade of the accent, and marks have the color of the
+// text.
+Theme OnAccent(const Theme& theme);
+
 // Returns black or white, whichever is easier to read on `fill`.
 Color ColorOn(Color fill);
 

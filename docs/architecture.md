@@ -131,8 +131,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 
 - `Painter` puts edges on whole physical pixels, so they stay sharp at a scale such as 1.25.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
-- `AppCore` makes the `Theme` from that of the scheme and the colors in `AppOptions`: the background first, then the
-  sidebar, the text and the accent, as each is fitted to what is behind it.
+- `AppCore` makes the `Theme` from that of the scheme and the colors in `AppOptions`: the background, the sidebar and the
+  text first, and then the marks and the accent, which are fitted to them.
 - In a selected row, which has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So what has
   colors of the theme stays readable there, and no widget needs to know where it is.
 - What lies outside of the clip is not painted.
@@ -238,8 +238,9 @@ made anew each time somebody asks and never otherwise, so widgets keep nothing f
 window and popup to the platform, and says after each paint and each change of the window's focus that it may differ.
 
 - `Widget::Describe` fills in what a widget knows of itself; the `Root` adds the place, the focus and whether it is seen.
-  `Widget::DescribeItem` is for the items of a list, a menu, a `Segmented` or a `ChoiceGrid`, which have a node of their own around that
-  of the widget they hold. Their id is that of this widget with a `part` of 1, so it stays when items come and go.
+  `Widget::DescribeItem` is for the items of a list, a menu, a `Segmented` or a `ChoiceGrid`, which have a node of their
+  own around that of the widget they hold. Their id is that of this widget with a `part` of 1, so it stays when items
+  come and go.
 - A group without a name is left out, and so are an empty text and a picture without a name. What is in them goes to the
   next node above. What can have the focus is always there.
 - A name comes from the app (`AccessibleName`) or the widget, then from the texts and pictures in a control or an item,
@@ -376,9 +377,9 @@ Linux:
 
 `AccessibleChanged` only marks the window. Before the event loop sleeps, and before a request is answered, `Flush` reads
 each marked window once, compares it with the tree before by `AccessibleId`, and sends the events. The focus is told
-last, and only of the active window. While a list, a menu or a `Segmented` has the focus, its chosen item is told as its
-active descendant, which Orca follows; where several can be selected, the current one, selected or not. The windows are
-read at most every 50 ms, as an animation changes one in every frame.
+last, and only of the active window. While a list, a menu, a `Segmented` or a `ChoiceGrid` has the focus, its chosen item
+is told as its active descendant, which Orca follows; where several can be selected, the current one, selected or not.
+The windows are read at most every 50 ms, as an animation changes one in every frame.
 
 Requests about a text do not use the last tree: they ask the source for the text as it is now, so that no offset is
 wrong. AT-SPI counts characters (code points), and the source bytes, so each request converts. A password field does not

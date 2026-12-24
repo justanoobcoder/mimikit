@@ -86,6 +86,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   form, use the default.
 - **An `AppOptions::background` far from that of the scheme can make text hard to read**, as its color does not follow.
   Give `AppOptions::text` with it.
+- **The text of the theme does not follow `AppOptions::sidebar`.** On one far from the background, such as a dark one
+  beside light content, give each text and icon a `Color`. The focus ring, errors and frames may not show there either.
 - **The text of an app is taken as it is**, also if it hardly shows on the background, and all other text is then no
   easier to read.
 - **A `Color` of the app stays the same in a selected row**, while the colors of the theme change to those that show on

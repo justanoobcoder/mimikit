@@ -58,25 +58,34 @@ Color Tinted(Color base, Color accent, float part, Color text) {
   return Mix(base, accent, std::max(part, 0.0F));
 }
 
-// Returns `mark`, or as little closer to `text` as it needs for `contrast` to each color of
-// `under`.
+// Returns `mark`, or as little closer to `text` as it needs for `contrast` to each color of `under`
+// and to `sidebar`. Without such a color `sidebar` does not count, as one that is far from the
+// others must not cost the mark its color everywhere; and at last it is `text`.
 Color Shown(Color mark, Color text, std::initializer_list<Color> under,
-            float contrast = kMarkContrast) {
+            float contrast = kMarkContrast, std::optional<Color> sidebar = std::nullopt) {
+  std::optional<Color> beside;  // Shows on all but the sidebar.
   for (int percent = 0; percent < 100; ++percent) {
     const Color color = Mix(mark, text, static_cast<float>(percent) / 100);
-    if (std::ranges::all_of(under,
-                            [&](Color below) { return Contrast(color, below) >= contrast; })) {
+    const auto shows = [&](Color below) { return Contrast(color, below) >= contrast; };
+    if (!std::ranges::all_of(under, shows)) {
+      continue;
+    }
+    if (!sidebar || shows(*sidebar)) {
       return color;
     }
+    if (!beside) {
+      beside = color;
+    }
   }
-  return text;
+  return beside.value_or(text);
 }
 
 // Returns `ring` as it shows on all that `theme` draws it on.
 Color RingFor(const Theme& theme, Color ring) {
-  return Shown(ring, theme.text,
-               {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
-                theme.selected_row, theme.track});
+  return Shown(
+    ring, theme.text,
+    {theme.background, theme.card, theme.surface, theme.field, theme.selected_row, theme.track},
+    kMarkContrast, theme.sidebar);
 }
 
 // Returns what a field with FieldFrame::kOnFocus under the pointer shows on `under`. Without the
@@ -91,34 +100,13 @@ void ShowOnBareField(Theme& theme) {
   theme.error = Shown(theme.error, theme.text, {on_row});
   theme.bare_placeholder =
     Shown(theme.secondary_text, theme.text,
-          {UnderBareField(theme, theme.background), UnderBareField(theme, theme.sidebar),
-           UnderBareField(theme, theme.card), UnderBareField(theme, theme.surface), on_row},
-          kTextContrast);
+          {UnderBareField(theme, theme.background), UnderBareField(theme, theme.card),
+           UnderBareField(theme, theme.surface), on_row},
+          kTextContrast, UnderBareField(theme, theme.sidebar));
 }
 
-// Changes the frames and marks of `theme` as far as they need it to show on all that they are drawn
-// on, after one of these or the text has changed.
-void ShowMarks(Theme& theme) {
-  theme.field_border =
-    Shown(theme.field_border, theme.text,
-          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
-  theme.error =
-    Shown(theme.error, theme.text,
-          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}, kTextContrast);
-  theme.ring = RingFor(theme, theme.ring);
-  ShowOnBareField(theme);
-}
-
-}  // namespace
-
-Color Mix(Color from, Color to, float part) {
-  return {.red = std::lerp(from.red, to.red, part),
-          .green = std::lerp(from.green, to.green, part),
-          .blue = std::lerp(from.blue, to.blue, part),
-          .alpha = std::lerp(from.alpha, to.alpha, part)};
-}
-
-Theme WithBackground(Theme theme, Color background) {
+// Gives `theme` this background, and moves along the colors that lie on it.
+void MoveTo(Theme& theme, Color background) {
   background.alpha = 1;
   const Color old = theme.background;
   theme.background = background;
@@ -135,18 +123,10 @@ Theme WithBackground(Theme theme, Color background) {
     color.green = moved(color.green, old.green, background.green);
     color.blue = moved(color.blue, old.blue, background.blue);
   }
-  ShowMarks(theme);
-  return theme;
 }
 
-Theme WithSidebar(Theme theme, Color sidebar) {
-  sidebar.alpha = 1;
-  theme.sidebar = sidebar;
-  ShowMarks(theme);
-  return theme;
-}
-
-Theme WithText(Theme theme, Color text) {
+// Gives `theme` this text, and the paler kinds of it between it and the background.
+void SetText(Theme& theme, Color text) {
   // How far they are on the way to the background, about as in the themes of the library.
   constexpr float kSecondaryPart = 0.22F;
   constexpr float kPlaceholderPart = 0.34F;
@@ -154,15 +134,48 @@ Theme WithText(Theme theme, Color text) {
 
   text.alpha = 1;
   theme.text = text;
-  theme.secondary_text = Shown(
-    Mix(text, theme.background, kSecondaryPart), text,
-    {theme.background, theme.sidebar, theme.card, theme.surface, theme.field, theme.hovered_row,
-     theme.selected_row, theme.selection, theme.button_hovered, theme.button_pressed},
-    kTextContrast);
+  theme.secondary_text =
+    Shown(Mix(text, theme.background, kSecondaryPart), text,
+          {theme.background, theme.card, theme.surface, theme.field, theme.hovered_row,
+           theme.selected_row, theme.selection, theme.button_hovered, theme.button_pressed},
+          kTextContrast, theme.sidebar);
   theme.placeholder = Shown(Mix(text, theme.background, kPlaceholderPart), text,
                             {theme.field, theme.hovered_row}, kTextContrast);
   theme.disabled_text = Mix(text, theme.background, kDisabledPart);
-  ShowMarks(theme);
+}
+
+}  // namespace
+
+Color Mix(Color from, Color to, float part) {
+  return {.red = std::lerp(from.red, to.red, part),
+          .green = std::lerp(from.green, to.green, part),
+          .blue = std::lerp(from.blue, to.blue, part),
+          .alpha = std::lerp(from.alpha, to.alpha, part)};
+}
+
+Theme WithBase(Theme theme, const BaseColors& colors) {
+  if (colors.background) {
+    MoveTo(theme, *colors.background);
+  }
+  if (colors.sidebar) {
+    theme.sidebar = *colors.sidebar;
+    theme.sidebar.alpha = 1;
+  }
+  if (colors.text) {
+    SetText(theme, *colors.text);
+  }
+  if (colors == BaseColors{}) {
+    return theme;
+  }
+  // Only now, as marks that were fitted to a text which is then replaced could lose their color.
+  theme.field_border =
+    Shown(theme.field_border, theme.text,
+          {theme.background, theme.card, theme.surface, theme.field}, kMarkContrast, theme.sidebar);
+  theme.error =
+    Shown(theme.error, theme.text, {theme.background, theme.card, theme.surface, theme.field},
+          kTextContrast, theme.sidebar);
+  theme.ring = RingFor(theme, theme.ring);
+  ShowOnBareField(theme);
   return theme;
 }
 

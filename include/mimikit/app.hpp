@@ -140,7 +140,8 @@ struct AppOptions {
   // Without it, the background is that of the scheme.
   Prop<std::optional<Color>> background{};
   // The background of a list of pages beside the content, ThemeColor::kSidebar, as for
-  // `background`. Without it, it keeps its distance to that.
+  // `background`. Without it, it keeps its distance to that. The text of the theme does not follow
+  // it: what lies on a sidebar far from the background needs colors of the app.
   Prop<std::optional<Color>> sidebar{};
   // The color of the text, ThemeColor::kText, as for `background`. Text that matters less, that of
   // disabled widgets and placeholders lie between it and the background. All of them are only as

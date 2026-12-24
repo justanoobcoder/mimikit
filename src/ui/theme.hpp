@@ -147,17 +147,20 @@ inline Color FrameColor(const Theme& theme, bool ring, bool disabled) {
   return disabled ? theme.border : theme.field_border;
 }
 
-// Returns `theme` with `background` in place of its own, and the colors that lie on it moved along.
-// The frames of fields still stand out.
-Theme WithBackground(Theme theme, Color background);
+// What an app may choose in place of the colors of a theme. Their alpha is ignored.
+struct BaseColors {
+  std::optional<Color> background{};
+  std::optional<Color> sidebar{};
+  std::optional<Color> text{};
 
-// Returns `theme` with `sidebar` in place of its own. What is drawn on it still stands out.
-Theme WithSidebar(Theme theme, Color sidebar);
+  bool operator==(const BaseColors&) const = default;
+};
 
-// Returns `theme` with `text` in place of its own, and the paler kinds of text between it and the
-// background. All but that of disabled widgets are as easy to read as `text` allows, which is not
-// changed. Needs the final backgrounds.
-Theme WithText(Theme theme, Color text);
+// Returns `theme` with `colors` in place of its own, which are not changed. The colors that lie on
+// a new background are moved along, and the paler kinds of text follow a new text, as easy to read
+// as that allows. Frames and marks still stand out, but on a sidebar only if one color can do so
+// there and on the others. The text is not fitted to the sidebar.
+Theme WithBase(Theme theme, const BaseColors& colors);
 
 // Returns `theme` with `accent` in place of its own, and the colors that go with it, which are
 // changed as far as text and marks need it. The accent itself is not.

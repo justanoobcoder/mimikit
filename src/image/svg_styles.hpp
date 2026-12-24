@@ -44,6 +44,15 @@ enum class SvgTag {
 // Returns the element that lunasvg takes `name` for.
 SvgTag SvgTagOf(std::string_view name);
 
+// What lunasvg takes for space.
+inline constexpr std::string_view kSpace = " \t\r\n";
+
+// The next two take from the start of `text` as the functions of lunasvg's svgparserutils.h do.
+
+// Returns whether something is left.
+bool SkipSpaces(std::string_view& text);
+bool Skip(std::string_view& text, std::string_view wanted);
+
 // What an element points to, by how lunasvg draws it.
 enum class SvgReferenceKind {
   kUse,       // The `href` of a <use>: a copy.

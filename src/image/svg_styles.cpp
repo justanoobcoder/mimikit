@@ -9,8 +9,6 @@
 namespace mimikit {
 namespace {
 
-constexpr std::string_view kSpace = " \t\r\n";
-
 // How deep lunasvg may be made to go from one selector into another, as in :not(:not(a)).
 constexpr int kMaxSelectorNesting = 16;
 
@@ -25,31 +23,9 @@ bool IsDigit(char c) { return c >= '0' && c <= '9'; }
 
 bool IsName(char c) { return IsNameStart(c) || IsDigit(c); }
 
-// The next five take from the start of `text` as the functions of lunasvg's svgparserutils.h do.
+// The next two take as the functions of svgparserutils.h do too.
 
-// Returns whether something is left.
-bool SkipSpaces(std::string_view& text) {
-  text.remove_prefix(std::min(text.find_first_not_of(kSpace), text.size()));
-  return !text.empty();
-}
-
-bool Skip(std::string_view& text, char wanted) {
-  if (!text.starts_with(wanted)) {
-    return false;
-  }
-  text.remove_prefix(1);
-  return true;
-}
-
-bool Skip(std::string_view& text, std::string_view wanted) {
-  if (!text.starts_with(wanted)) {
-    return false;
-  }
-  text.remove_prefix(wanted.size());
-  return true;
-}
-
-bool SkipAndSpaces(std::string_view& text, char wanted) {
+bool SkipAndSpaces(std::string_view& text, std::string_view wanted) {
   if (!Skip(text, wanted)) {
     return false;
   }
@@ -57,8 +33,8 @@ bool SkipAndSpaces(std::string_view& text, char wanted) {
   return true;
 }
 
-void SkipSpacesOrDelimiter(std::string_view& text, char delimiter) {
-  if (!text.empty() && !kSpace.contains(text.front()) && text.front() != delimiter) {
+void SkipSpacesOrDelimiter(std::string_view& text, std::string_view delimiter) {
+  if (!text.empty() && !kSpace.contains(text.front()) && !delimiter.contains(text.front())) {
     return;
   }
   if (SkipSpaces(text) && Skip(text, delimiter)) {
@@ -99,14 +75,14 @@ void AddProperty(std::string_view name, std::string_view value, SvgStyle& style)
 
 // lunasvg's parseDeclarations: takes a block from the '{'. False where it gives up.
 bool ParseDeclarations(std::string_view& text, SvgStyle& style) {
-  if (!Skip(text, '{')) {
+  if (!Skip(text, "{")) {
     return false;
   }
   SkipSpaces(text);
   do {
     const std::string_view name = TakeName(text);
     SkipSpaces(text);
-    if (name.empty() || !Skip(text, ':')) {
+    if (name.empty() || !Skip(text, ":")) {
       return false;
     }
     SkipSpaces(text);
@@ -114,7 +90,7 @@ bool ParseDeclarations(std::string_view& text, SvgStyle& style) {
     const size_t end = std::min(text.find_first_of("!;}"), text.size());
     const std::string_view value = text.substr(0, end);
     text.remove_prefix(end);
-    if (Skip(text, '!')) {
+    if (Skip(text, "!")) {
       SkipSpaces(text);
       if (!Skip(text, "important")) {
         return false;
@@ -122,9 +98,9 @@ bool ParseDeclarations(std::string_view& text, SvgStyle& style) {
     }
     AddProperty(name, value, style);
     // Nothing has to stand between two declarations.
-    SkipSpacesOrDelimiter(text, ';');
+    SkipSpacesOrDelimiter(text, ";");
   } while (!text.empty() && text.front() != '}');
-  return Skip(text, '}');
+  return Skip(text, "}");
 }
 
 // lunasvg's parseSelector and what it calls. The functions take a part of a selector from the start
@@ -137,7 +113,7 @@ class SelectorParser {
       if (!ParseSelector(text, selectors.emplace_back(), depth)) {
         return false;
       }
-    } while (SkipAndSpaces(text, ','));
+    } while (SkipAndSpaces(text, ","));
     return true;
   }
 
@@ -162,14 +138,14 @@ class SelectorParser {
     const bool spaces = !text.empty() && kSpace.contains(text.front());
     SkipSpaces(text);
     const bool other =
-      SkipAndSpaces(text, '>') || SkipAndSpaces(text, '+') || SkipAndSpaces(text, '~');
+      SkipAndSpaces(text, ">") || SkipAndSpaces(text, "+") || SkipAndSpaces(text, "~");
     descendant = spaces && !other;
     return spaces || other;
   }
 
   // lunasvg's parseSimpleSelector.
   bool ParseCompound(std::string_view& text, SvgSelector& compound, bool& failed, int depth) {
-    bool consumed = Skip(text, '*');
+    bool consumed = Skip(text, "*");
     if (!consumed) {
       if (const std::string_view name = TakeName(text); !name.empty()) {
         compound.tag = SvgTagOf(name);
@@ -177,15 +153,15 @@ class SelectorParser {
       }
     }
     do {
-      if (Skip(text, '#')) {
+      if (Skip(text, "#")) {
         compound.id = TakeName(text);
         failed = compound.id.empty();
-      } else if (Skip(text, '.')) {
+      } else if (Skip(text, ".")) {
         compound.classes.push_back(TakeName(text));
         failed = compound.classes.back().empty();
-      } else if (Skip(text, '[')) {
+      } else if (Skip(text, "[")) {
         failed = !ParseAttribute(text);
-      } else if (Skip(text, ':')) {
+      } else if (Skip(text, ":")) {
         failed = !ParsePseudoClass(text, depth);
       } else {
         break;
@@ -200,7 +176,7 @@ class SelectorParser {
     if (TakeName(text).empty()) {
       return false;
     }
-    if (Skip(text, '=') || Skip(text, "*=") || Skip(text, "~=") || Skip(text, "^=") ||
+    if (Skip(text, "=") || Skip(text, "*=") || Skip(text, "~=") || Skip(text, "^=") ||
         Skip(text, "$=") || Skip(text, "|=")) {
       SkipSpaces(text);
       if (TakeName(text).empty()) {
@@ -215,7 +191,7 @@ class SelectorParser {
       }
     }
     SkipSpaces(text);
-    return Skip(text, ']');
+    return Skip(text, "]");
   }
 
   bool ParsePseudoClass(std::string_view& text, int depth) {
@@ -226,7 +202,7 @@ class SelectorParser {
       return !name.empty();
     }
     SkipSpaces(text);
-    if (!Skip(text, '(')) {
+    if (!Skip(text, "(")) {
       return false;
     }
     SkipSpaces(text);
@@ -239,7 +215,7 @@ class SelectorParser {
       return false;
     }
     SkipSpaces(text);
-    return Skip(text, ')');
+    return Skip(text, ")");
   }
 
   bool unsafe_ = false;
@@ -263,6 +239,19 @@ void SkipAtRule(std::string_view& text) {
 }
 
 }  // namespace
+
+bool SkipSpaces(std::string_view& text) {
+  text.remove_prefix(std::min(text.find_first_not_of(kSpace), text.size()));
+  return !text.empty();
+}
+
+bool Skip(std::string_view& text, std::string_view wanted) {
+  if (!text.starts_with(wanted)) {
+    return false;
+  }
+  text.remove_prefix(wanted.size());
+  return true;
+}
 
 SvgTag SvgTagOf(std::string_view name) {
   // The table of lunasvg's elementid.
@@ -337,14 +326,14 @@ bool IsSvgTranslucent(std::string_view value) {
   }
   // Only a number that surely is 1 or more, or 100%, counts as opaque. lunasvg computes others in
   // ways of its own: with an exponent, it can get less than 1 where the number is 1.
-  Skip(value, '+');
+  Skip(value, "+");
   int whole = 0;
   size_t digits = 0;
   for (; digits < value.size() && IsDigit(value[digits]); ++digits) {
     whole = std::min((whole * 10) + (value[digits] - '0'), 1000);
   }
   value.remove_prefix(digits);
-  if (Skip(value, '.')) {
+  if (Skip(value, ".")) {
     value.remove_prefix(std::min(value.find_first_not_of("0123456789"), value.size()));
   }
   if (digits == 0 || value.starts_with('e') || value.starts_with('E')) {
@@ -367,13 +356,13 @@ void AddSvgStyleAttribute(std::string_view css, SvgStyle& style) {
   SkipSpaces(css);
   for (std::string_view name = TakeName(css); !name.empty(); name = TakeName(css)) {
     SkipSpaces(css);
-    if (!Skip(css, ':')) {
+    if (!Skip(css, ":")) {
       return;
     }
     const size_t end = std::min(css.find(';'), css.size());
     AddProperty(name, css.substr(0, end), style);
     css.remove_prefix(end);
-    SkipSpacesOrDelimiter(css, ';');
+    SkipSpacesOrDelimiter(css, ";");
   }
 }
 
@@ -382,7 +371,7 @@ std::optional<std::vector<SvgStyleRule>> ParseSvgStyleSheet(std::string_view css
   size_t copies = 0;
   while (!css.empty()) {
     SkipSpaces(css);
-    if (Skip(css, '@')) {
+    if (Skip(css, "@")) {
       SkipAtRule(css);
       continue;
     }

@@ -5,34 +5,16 @@
 #include <climits>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "image/decoder.hpp"
 #include "image/fail.hpp"
 #include "image/svg_styles.hpp"
 
 namespace mimikit {
 namespace {
-
-constexpr std::string_view kSpace = " \t\r\n";
-
-// What lunasvg takes for space.
-bool SkipSpaces(std::string_view& text) {
-  text.remove_prefix(std::min(text.find_first_not_of(kSpace), text.size()));
-  return !text.empty();
-}
-
-bool Skip(std::string_view& text, std::string_view wanted) {
-  if (!text.starts_with(wanted)) {
-    return false;
-  }
-  text.remove_prefix(wanted.size());
-  return true;
-}
 
 // Takes the name of an element or attribute, as lunasvg's readIdentifier. Empty if there is none.
 std::string_view TakeXmlName(std::string_view& text) {
@@ -90,14 +72,6 @@ constexpr size_t kMaxStyleReferences = size_t{1} << 20;
 // How much may be looked at to measure the expansion, as an element within a cycle of markers,
 // masks or clip paths is measured once on each way to it.
 constexpr size_t kMaxExpansionWork = size_t{1} << 24;
-
-// No more of what the attributes of a document take can come on top of kMaxSvgBytes: a file has no
-// more than this. Measure adds up to kMaxSvgElements times as much as both, and what is inherited
-// as often, which must fit.
-constexpr int64_t kMaxDocumentBytes =
-  int64_t{kMaxImageBytes} * (kSvgBytesPerValue + kSvgBytesPerPathChar);
-static_assert(kMaxDocumentBytes + (2 * int64_t{kMaxSvgBytes}) <
-              std::numeric_limits<int64_t>::max() / 2 / (kMaxSvgElements + 1));
 
 void AppendUtf8(std::string& out, uint32_t code) {
   if (code < 0x80) {
@@ -454,10 +428,6 @@ class Document {
   // most. Returns false for a style that cannot be given to it.
   bool ReadAttribute(std::string_view name, std::string_view raw, Node& node) {
     std::vector<SvgReference>& references = node.declared.references;
-    if (name != "style") {
-      // As it stands, which is no shorter than what lunasvg makes of it.
-      AddSvgValueBytes(name, raw, node.declared);
-    }
     if (name == "style") {
       const std::optional<std::string> css = RemoveComments(Decode(raw));
       if (css) {
@@ -465,6 +435,8 @@ class Document {
       }
       return css.has_value();
     }
+    // As it stands, which is no shorter than what lunasvg makes of it.
+    AddSvgValueBytes(name, raw, node.declared);
     if (name == "id") {
       std::string id = Decode(raw);
       ids_.emplace(id, nodes_.size());
@@ -558,7 +530,7 @@ class Document {
       node.own_bytes =
         declared + static_cast<int64_t>(std::min(bytes + inherited, kMaxSvgBytes + 1));
       node.inherited_bytes = static_cast<int64_t>(std::min(inherited, kMaxSvgBytes + 1));
-      max_bytes_ = std::min(max_bytes_ + declared, int64_t{kMaxSvgBytes} + kMaxDocumentBytes);
+      max_bytes_ += declared;
       // Once, as an element can have many references.
       node.clips = std::ranges::any_of(node.references, [](const SvgReference* to) {
         return to->kind == SvgReferenceKind::kClip;
@@ -778,8 +750,11 @@ class Document {
   size_t style_work_ = kMaxStyleWork;          // What is left of it.
   size_t style_references_ = 0;                // How many were added to elements.
   size_t expansion_work_ = kMaxExpansionWork;  // What is left of it.
-  int64_t max_bytes_ = kMaxSvgBytes;           // With what the attributes of the document take.
-  int stopped_at_ = INT_MAX;                   // As Measure keeps it.
+  // With what the attributes of the document take. A file has at most kMaxImageBytes, and each of
+  // them counts for less than 100, so this stays below 2^33. Measure multiplies it, or less, by at
+  // most kMaxSvgElements, which is below 2^18, so no product comes near the end of int64_t.
+  int64_t max_bytes_ = kMaxSvgBytes;
+  int stopped_at_ = INT_MAX;  // As Measure keeps it.
 };
 
 }  // namespace

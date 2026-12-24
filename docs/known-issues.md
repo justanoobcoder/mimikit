@@ -139,8 +139,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   Keeping the first try is not worth the extra code.
 - **The Vulkan loader must be installed**, also where only OpenGL is used, as the library links to it.
 - **The glyph atlas never shrinks**: up to 16 MiB of video memory for text and 64 MiB for color emoji.
-- **Three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block the render
-  thread in fullscreen. This needs a measurement first.
+- **With Vulkan, three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block
+  the render thread in fullscreen. This needs a measurement first. With OpenGL the driver chooses the number.
 
 ## Tests
 

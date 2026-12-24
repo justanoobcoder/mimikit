@@ -162,7 +162,7 @@ Without a limit:
 | Peak memory, with Vulkan | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
 | The renderers compared (release), with `demo/text` in a headless compositor | first frame after 66 ms with OpenGL and 111 ms with Vulkan; peak memory 73 and 88 MiB |
 | CPU time of an animation (release), with `demo/boxes --animate` | about 4% of a core with either renderer |
-| Video memory of a window without images, with Vulkan | 11 MiB |
+| Video memory of a window without images, with Vulkan | 11 MiB; not measured with OpenGL |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
 | Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |
 | A letter typed into a `TextArea` (release) | under 0.1 ms with 10 KB of text, up to 0.45 ms with 1 MiB |

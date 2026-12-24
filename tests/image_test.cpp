@@ -655,6 +655,14 @@ TEST_CASE("references are followed up to a limit") {
   CHECK_FALSE(DecodeImage(Text(Svg(deep)), {}).has_value());
 }
 
+TEST_CASE("an SVG with many references that do not end is read in little memory") {
+  std::string paint;
+  while (paint.size() < 1'000'000) {
+    paint += "url(#";
+  }
+  CHECK(DecodeImage(Text(Svg(std::format(R"(<rect fill="{}"/>)", paint))), {}).has_value());
+}
+
 TEST_CASE("an unterminated CSS comment is an error, not a loop") {
   for (const char* content :
        {"<style>a/*</style>", "<style><![CDATA[a/*]]></style>", "<style><!--a/*--></style>",

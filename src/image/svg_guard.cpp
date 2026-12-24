@@ -100,9 +100,13 @@ void AddReferences(std::string_view name, std::string_view value,
     }
     return;
   }
-  for (size_t at = value.find("url"); at != std::string_view::npos;
-       at = value.find("url", at + 3)) {
-    size_t start = value.find_first_not_of(kSpace, at + 3);
+  for (size_t from = 0;;) {
+    const size_t at = value.find("url", from);
+    if (at == std::string_view::npos) {
+      return;
+    }
+    from = at + 3;
+    size_t start = value.find_first_not_of(kSpace, from);
     if (start == std::string_view::npos || value[start] != '(') {
       continue;
     }
@@ -110,7 +114,12 @@ void AddReferences(std::string_view name, std::string_view value,
     if (start == std::string_view::npos || value[start] != '#') {
       continue;
     }
-    const size_t end = std::min(value.find_first_of("'\")", start), value.size());
+    const size_t end = value.find_first_of("'\")", start);
+    // lunasvg takes none without an end. Going on after it keeps the ids no longer than the value.
+    if (end == std::string_view::npos) {
+      return;
+    }
+    from = end;
     const std::string_view id = value.substr(start + 1, end - start - 1);
     references.emplace_back(id.substr(0, id.find_last_not_of(kSpace) + 1));
   }

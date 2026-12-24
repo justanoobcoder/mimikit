@@ -24,6 +24,8 @@ In no order.
 - **A window with that title bar takes 5 pixels at its edges for resizing**, also from a scrollbar.
 - **The buttons of that title bar cannot be reached with Tab**, as the shortcuts of the desktop do the same.
 - **Blurry on compositors without fractional-scale-v1 and viewporter**: the scale is then 1.
+- **No cursor is set on compositors without cursor-shape-v1.** Over a window the pointer keeps whatever image it had,
+  also over a text field or an edge that resizes.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it. A paste is cut at 1 MiB.
 - **A copy that the compositor refuses may still be what the app itself pastes.** It refuses one that the app makes
   on its own, without new input, after another program has copied. The app notices once the clipboard changes or

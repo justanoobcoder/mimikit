@@ -258,6 +258,8 @@ class SwipeableWidget final : public OneChild<Widget> {
     if (open_ && !held_ && open != before) {
       shown_ = way > 0 ? open : -open;
       way_.Jump(shown_);
+      // Without room there is no side left that it would rest open to.
+      open_ = open != 0;
     }
   }
 

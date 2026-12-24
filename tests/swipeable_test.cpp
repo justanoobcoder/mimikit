@@ -603,5 +603,19 @@ TEST_CASE("assistive technology finds the actions of a closed row, which take no
   CHECK(ran == "T");
 }
 
+TEST_CASE("a row that was open while it had no width comes back closed") {
+  std::string ran;
+  SwipeWindow row(Single(ran));
+  row.Drag(100, 100 + kSlot);
+  Release(row.window, 100 + kSlot, 30);
+  REQUIRE(row.AtRest() == kSlot);
+  row.window.Paint(0, 200);
+  row.window.host.now += kLong;
+  row.window.Paint(0, 200);
+  CHECK(row.AtRest() == 0);
+  CHECK(Filled(row.Paint(), kOrange).empty());
+  CHECK(Filled(row.Paint(), kRed).empty());
+}
+
 }  // namespace
 }  // namespace mimikit

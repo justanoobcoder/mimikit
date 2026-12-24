@@ -58,6 +58,7 @@
 - A `ListView` whose rows have no height, such as images without a `size`, made all of them and opened at the end
 - `Segmented` marked the wrong item after a scroll under a resting pointer
 - A `Select` without items opened an empty popup
+- A `Swipeable` that was open while it had no width came back open to the other side
 
 ## 0.2.0
 

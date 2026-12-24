@@ -51,6 +51,9 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
     }
     CHECK(Contrast(theme.secondary_text, theme.selected_row) >= 4.5F);
     CHECK(Contrast(theme.secondary_text, theme.hovered_row) >= 4.5F);
+    for (const Color under : {theme.selection, theme.button_hovered, theme.button_pressed}) {
+      CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+    }
     for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
       CHECK(Contrast(theme.on_accent, fill) >= 4.5F);
     }
@@ -98,6 +101,12 @@ TEST_CASE("text is readable on what an accent of the app colors") {
       CHECK(Contrast(theme.knob, theme.accent) >= 3);
       CHECK(Contrast(theme.text, theme.selection) >= 4.5F);
       CHECK(Contrast(theme.text, theme.selected_row) >= 4.5F);
+      CHECK(Contrast(theme.secondary_text, theme.selection) >= 4.5F);
+      CHECK(Contrast(theme.secondary_text, theme.selected_row) >= 4.5F);
+      for (const Color under : {theme.background, theme.sidebar, theme.card, theme.surface,
+                                theme.selected_row, theme.track}) {
+        CHECK(Contrast(theme.ring, under) >= 3);
+      }
       CHECK(theme.background == base.background);
     }
   }
@@ -123,6 +132,11 @@ TEST_CASE("the colors on a background of the app keep their distance to it and a
           theme.card}) {
       CAPTURE(under.red);
       CHECK(Contrast(theme.text, under) >= 4.5F);
+    }
+    for (const Color under :
+         {theme.background, theme.sidebar, theme.card, theme.surface, theme.field}) {
+      CHECK(Contrast(theme.field_border, under) >= 3);
+      CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
     }
     CHECK(theme.button != theme.background);
     CHECK(theme.border != theme.background);

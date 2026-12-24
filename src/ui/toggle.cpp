@@ -86,6 +86,17 @@ class ToggleWidget : public Pressable {
     return theme.accent;
   }
 
+  // The box or pill while the value is true, `part` as strong. Its fill gets darker under the
+  // pointer, and with a dark theme it needs a frame then to show on what is behind it.
+  RoundedRect OnRect(const Theme& theme, const Rect& rect, float part) const {
+    const bool framed = look().state == State::kHovered || look().state == State::kPressed;
+    return {.rect = rect,
+            .radius = Radius(),
+            .fill = Faded(OnFill(theme), part),
+            .border_width = framed ? style::kFieldBorderWidth : 0,
+            .border_color = Faded(theme.ring, part)};
+  }
+
   // The box or pill while the value is false.
   RoundedRect OffRect(const Theme& theme, const Rect& rect) const {
     Color fill = theme.field;
@@ -198,7 +209,7 @@ class CheckboxWidget final : public ToggleWidget {
       painter.DrawRect(OffRect(theme, rect));
       return;
     }
-    painter.DrawRect({.rect = rect, .radius = Radius(), .fill = OnFill(theme)});
+    painter.DrawRect(OnRect(theme, rect, 1));
     const Color mark = look().state == State::kDisabled ? theme.button_disabled : theme.on_accent;
     // The tick or the dash, in parts of the box.
     const auto at = [&rect](float x, float y) {
@@ -253,9 +264,7 @@ class SwitchWidget final : public ToggleWidget {
       painter.DrawRect(OffRect(theme, rect));
     }
     if (way > 0) {
-      Color fill = OnFill(theme);
-      fill.alpha *= way;
-      painter.DrawRect({.rect = rect, .radius = Radius(), .fill = fill});
+      painter.DrawRect(OnRect(theme, rect, way));
     }
     const Color off_knob = disabled ? theme.disabled_text : theme.placeholder;
     const Color on_knob = disabled ? theme.button_disabled : theme.knob;

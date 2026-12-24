@@ -71,10 +71,13 @@ In no order.
 
 ## Contrast and size
 
-Where the built-in themes fall short of [the standard](design.md#look-and-accessibility):
+Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 - **A selected row of a `ListView` and a selected `Button`** differ from the others by a pale fill, with a contrast of
   1.1 to 1.6 to what is around it. It needs 3. The bar of `RowStyle::kSidebar` has that.
+- **The accent of an app is taken as it is**, also if it hardly shows on the background.
+- **A `Reorderable` needs a drag or the keys.** Give each row a menu to move it with single clicks.
+- **A `Tooltip` goes away when the pointer moves onto it.**
 
 ## Layout and drawing
 

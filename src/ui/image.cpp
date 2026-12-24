@@ -344,7 +344,7 @@ class IconWidget final : public SourceWidget {
                          .y = square.y + middle(box.height, shown.height),
                          .width = static_cast<float>(shown.width) / painter.scale(),
                          .height = static_cast<float>(shown.height) / painter.scale()},
-                        color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
+                        color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color());
   }
 
   void Describe(AccessibleNode& node) const override { node.name = name_.text(); }

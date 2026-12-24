@@ -115,8 +115,12 @@ void Scrollbar::SetMode(ScrollbarMode mode) {
 bool Scrollbar::Contains(Point point) const {
   Rect strip = view_.bounds();
   const float room = crossed_ ? style::kScrollbarGrabWidth : 0;
+  // At most half of a low view, so that what is in it can still be clicked.
+  const float across = axis_ == Axis::kVertical ? strip.width : strip.height;
   const float width =
-    OnIndicator(AlongAxis(point)) ? style::kScrollbarGrabWidth : style::kScrollbarHitWidth;
+    OnIndicator(AlongAxis(point))
+      ? std::clamp(across / 2, style::kScrollbarHitWidth, style::kScrollbarGrabWidth)
+      : style::kScrollbarHitWidth;
   if (axis_ == Axis::kVertical) {
     strip.x += strip.width - width;
     strip.width = width;
@@ -223,7 +227,7 @@ void Scrollbar::Paint(Painter& painter, float length, float offset) {
     }
     return;
   }
-  Color fill = color_ ? Resolve(painter.theme(), *color_) : painter.theme().scrollbar;
+  Color fill = color_ ? ResolveMark(painter.theme(), *color_) : painter.theme().scrollbar;
   if (mode_ == ScrollbarMode::kAuto) {
     const float seen = Fade(painter.now(), moved);
     if (seen == 0) {

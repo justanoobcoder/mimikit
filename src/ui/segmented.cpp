@@ -96,7 +96,7 @@ class SegmentedWidget final : public Pressable {
                           .radius = style::kSegmentRadius,
                           .fill = disabled ? theme.button_disabled : theme.button,
                           .border_width = style::kBoxBorderWidth,
-                          .border_color = disabled ? theme.border : theme.field_border});
+                          .border_color = FrameColor(theme, false, disabled)});
       } else if (place == under_ &&
                  (look().state == State::kHovered || look().state == State::kPressed)) {
         painter.DrawRect({.rect = segments_[i],

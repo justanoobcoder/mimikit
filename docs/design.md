@@ -78,6 +78,8 @@ a widget:
 - What is clicked is at least 24 by 24 pixels.
 - Everything works with the keyboard, and the focus can be seen.
 - Color is never the only thing that tells something.
+- What is dragged can also be moved with single clicks.
+- What appears under the pointer, such as a tooltip, stays while the pointer moves onto it.
 
 `tests/theme_test.cpp` checks the contrast of the themes: a new color, or an old one in a new place, gets a check there.
 What falls short is in [known-issues.md](known-issues.md#contrast-and-size).

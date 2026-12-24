@@ -101,7 +101,7 @@ class ShortcutFieldWidget : public Pressable {
     const Color outer = painter.text_color();
     if (look().state == State::kDisabled) {
       painter.set_text_color(theme.disabled_text);
-    } else if (recording_.Peek() || !value_.Peek()) {
+    } else if (look().state != State::kPressed && (recording_.Peek() || !value_.Peek())) {
       painter.set_text_color(theme.placeholder);
     }
     Widget::Paint(painter);
@@ -154,7 +154,7 @@ class ShortcutFieldWidget : public Pressable {
       case State::kNormal:
         break;
       case State::kHovered:
-        return theme.button_hovered;
+        return theme.hovered_row;
       case State::kPressed:
         return theme.button_pressed;
       case State::kDisabled:

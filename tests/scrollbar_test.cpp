@@ -84,6 +84,24 @@ TEST_CASE("the indicator can be grabbed from further away than the track") {
   CHECK(OffsetOf(window, *probe) == doctest::Approx(150));
 }
 
+TEST_CASE("an indicator at the bottom of a low view leaves half of it to the content") {
+  Probed content(400, 30);
+  Probe* const probe = content.probe;
+  TestWindow window(Scroll(std::move(content.element), {.horizontal = true}));
+  const auto offset = [&] {
+    window.Paint(200, 30);
+    return probe->bounds().x - probe->PlaceInWindow(probe->bounds()).x;
+  };
+  CHECK(offset() == 0);
+  Press(window, 10, 14);
+  Move(window, 40, 14);
+  Release(window, 40, 14);
+  CHECK(offset() == 0);
+  Press(window, 10, 16);
+  Move(window, 40, 16);
+  CHECK(offset() > 0);
+}
+
 TEST_CASE("a press on the track scrolls a page towards the pointer") {
   Probed content(10, 400);
   Probe* const probe = content.probe;

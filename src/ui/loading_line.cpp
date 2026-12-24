@@ -108,7 +108,7 @@ class LoadingLineWidget final : public Widget {
     if (side_ == StreakSide::kAbove) {
       top += painter.Thickness(style::kSeparatorWidth) - height;
     }
-    const Color color = Resolve(painter.theme(), color_);
+    const Color color = ResolveMark(painter.theme(), color_);
     painter.DrawRect(
       {.rect = {.x = bounds().x + left, .y = top, .width = right - left, .height = height},
        .fill = Faded(color, (left - tail) / length),

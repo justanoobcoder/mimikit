@@ -53,11 +53,11 @@ struct Theme {
 inline constexpr Theme kLightTheme{
   .background = {.red = 0.96F, .green = 0.96F, .blue = 0.97F},
   .text = {.red = 0.11F, .green = 0.11F, .blue = 0.13F},
-  .secondary_text = {.red = 0.38F, .green = 0.38F, .blue = 0.41F},
+  .secondary_text = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
   .disabled_text = {.red = 0.58F, .green = 0.58F, .blue = 0.61F},
   .button = {.red = 0.89F, .green = 0.89F, .blue = 0.91F},
   .button_hovered = {.red = 0.85F, .green = 0.85F, .blue = 0.88F},
-  .button_pressed = {.red = 0.77F, .green = 0.77F, .blue = 0.81F},
+  .button_pressed = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
   .button_disabled = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
   .field = {.red = 1, .green = 1, .blue = 1},
   .field_border = {.red = 0.51F, .green = 0.51F, .blue = 0.54F},
@@ -85,17 +85,17 @@ inline constexpr Theme kLightTheme{
 inline constexpr Theme kDarkTheme{
   .background = {.red = 0.12F, .green = 0.12F, .blue = 0.13F},
   .text = {.red = 0.92F, .green = 0.92F, .blue = 0.93F},
-  .secondary_text = {.red = 0.68F, .green = 0.68F, .blue = 0.7F},
+  .secondary_text = {.red = 0.76F, .green = 0.76F, .blue = 0.78F},
   .disabled_text = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
   .button = {.red = 0.23F, .green = 0.23F, .blue = 0.25F},
   .button_hovered = {.red = 0.27F, .green = 0.27F, .blue = 0.3F},
-  .button_pressed = {.red = 0.33F, .green = 0.33F, .blue = 0.36F},
+  .button_pressed = {.red = 0.31F, .green = 0.31F, .blue = 0.34F},
   .button_disabled = {.red = 0.17F, .green = 0.17F, .blue = 0.18F},
   .field = {.red = 0.16F, .green = 0.16F, .blue = 0.17F},
   .field_border = {.red = 0.47F, .green = 0.47F, .blue = 0.5F},
   .track = {.red = 0.3F, .green = 0.3F, .blue = 0.33F},
   .placeholder = {.red = 0.65F, .green = 0.65F, .blue = 0.68F},
-  .selection = {.red = 0.2F, .green = 0.35F, .blue = 0.6F},
+  .selection = {.red = 0.17F, .green = 0.31F, .blue = 0.53F},
   .ring = {.red = 0.4F, .green = 0.62F, .blue = 1},
   .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.42F},
   .accent = {.red = 0.22F, .green = 0.456F, .blue = 0.845F},
@@ -132,9 +132,11 @@ inline Color FrameColor(const Theme& theme, bool ring, bool disabled) {
 }
 
 // Returns `theme` with `background` in place of its own, and the colors that lie on it moved along.
+// The frames of fields still stand out.
 Theme WithBackground(Theme theme, Color background);
 
-// Returns `theme` with `accent` in place of its own, and the colors that go with it.
+// Returns `theme` with `accent` in place of its own, and the colors that go with it, which are
+// changed as far as text and marks need it. The accent itself is not.
 Theme WithAccent(Theme theme, Color accent);
 
 // Returns black or white, whichever is easier to read on `fill`.
@@ -157,6 +159,9 @@ FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text)
 
 // Returns what `color` is in `theme`.
 Color Resolve(const Theme& theme, const ThemedColor& color);
+// The same for a color of text or a mark, not of a fill: ThemeColor::kAccent is then Theme::ring,
+// which shows on every background of the theme.
+Color ResolveMark(const Theme& theme, const ThemedColor& color);
 
 }  // namespace mimikit
 

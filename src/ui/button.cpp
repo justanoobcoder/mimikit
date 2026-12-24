@@ -49,7 +49,7 @@ void ButtonWidget::Paint(Painter& painter) {
   if (state == State::kDisabled) {
     painter.set_text_color(theme.disabled_text);
   } else if (color_) {
-    painter.set_text_color(Resolve(theme, *color_));
+    painter.set_text_color(ResolveMark(theme, *color_));
   } else if (shows_fill) {
     painter.set_text_color(filled->on);
   }

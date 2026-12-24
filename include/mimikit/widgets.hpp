@@ -1034,8 +1034,8 @@ Element LoadingLine(LoadingLineOptions options);
 // Scroll, unless that is `horizontal`, and any height. Widgets that get the focus by Tab are
 // scrolled into view. A thin indicator at the right shows the position when the child does not fit.
 // It can be dragged, and a press beside it scrolls by a page, neither of which moves the focus; for
-// this it takes the pointer on a strip a little wider than itself. A Scroll that does not fit and
-// has nothing in it that Tab stops at can have the focus itself.
+// this it takes the pointer up to 24 pixels from the edge, and the rest of the strip 12. A Scroll
+// that does not fit and has nothing in it that Tab stops at can have the focus itself.
 //
 // A Scroll wants the size of its child. A Column lets its children be as high as they like, so
 // there a Scroll must be wrapped in Grow to get only the height that is left.

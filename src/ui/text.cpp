@@ -43,7 +43,7 @@ class TextBase : public Base, public WidgetText {
   void Paint(Painter& painter) override {
     if (layout_) {
       painter.DrawText(*layout_, {.x = this->bounds().x, .y = this->bounds().y},
-                       color_ ? Resolve(painter.theme(), *color_) : painter.text_color());
+                       color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color());
     }
   }
 

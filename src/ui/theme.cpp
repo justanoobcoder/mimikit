@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <variant>
 
@@ -17,6 +18,9 @@ constexpr float kMiddle = 0.179F;
 // How far a fill goes to white or black under the pointer and when pressed.
 constexpr float kHoveredPart = 0.12F;
 constexpr float kPressedPart = 0.3F;
+// The least contrasts of WCAG 2.2, level AA.
+constexpr float kTextContrast = 4.5F;
+constexpr float kMarkContrast = 3;
 
 // The relative luminance of WCAG 2.
 float Luminance(Color color) {
@@ -25,6 +29,32 @@ float Luminance(Color color) {
   };
   return (0.2126F * linear(color.red)) + (0.7152F * linear(color.green)) +
          (0.0722F * linear(color.blue));
+}
+
+float Contrast(Color a, Color b) {
+  const float first = Luminance(a);
+  const float second = Luminance(b);
+  return (std::max(first, second) + 0.05F) / (std::min(first, second) + 0.05F);
+}
+
+// Returns `base` with `part` of `accent`, or as much less as `text` on it needs to be readable.
+Color Tinted(Color base, Color accent, float part, Color text) {
+  while (part > 0 && Contrast(text, Mix(base, accent, part)) < kTextContrast) {
+    part -= 0.01F;
+  }
+  return Mix(base, accent, std::max(part, 0.0F));
+}
+
+// Returns `mark`, or as little closer to `text` as it needs to show on each color of `under`.
+Color Shown(Color mark, Color text, std::initializer_list<Color> under) {
+  for (int percent = 0; percent < 100; ++percent) {
+    const Color color = Mix(mark, text, static_cast<float>(percent) / 100);
+    if (std::ranges::all_of(
+          under, [color](Color below) { return Contrast(color, below) >= kMarkContrast; })) {
+      return color;
+    }
+  }
+  return text;
 }
 
 // Returns the color of `fill` with an opaque `top` laid over it, `part` as strong.
@@ -66,6 +96,9 @@ Theme WithBackground(Theme theme, Color background) {
     color.green = moved(color.green, old.green, background.green);
     color.blue = moved(color.blue, old.blue, background.blue);
   }
+  theme.field_border =
+    Shown(theme.field_border, theme.text,
+          {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
   return theme;
 }
 
@@ -84,9 +117,11 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, kPressedPart);
   theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
-  theme.ring = accent;
-  theme.selection = Mix(theme.field, accent, 0.3F);
-  theme.selected_row = Mix(theme.background, accent, 0.25F);
+  theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
+  theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
+  theme.ring = Shown(accent, theme.text,
+                     {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
+                      theme.selected_row, theme.track});
   return theme;
 }
 
@@ -143,6 +178,10 @@ Color Resolve(const Theme& theme, const ThemedColor& color) {
       return theme.border;
   }
   return theme.text;
+}
+
+Color ResolveMark(const Theme& theme, const ThemedColor& color) {
+  return color == ThemedColor(ThemeColor::kAccent) ? theme.ring : Resolve(theme, color);
 }
 
 }  // namespace mimikit

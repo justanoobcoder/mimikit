@@ -93,12 +93,15 @@ struct Node {
   std::vector<size_t> children{};
   std::vector<std::string> ids{};
   std::vector<std::string> classes{};
-  std::vector<SvgReference> declared{};  // By its attributes.
+  SvgStyle declared{};  // By its attributes.
   // All that may apply: those it declares, those of style rules and the markers it inherits.
   std::vector<const SvgReference*> references{};
+  bool translucent = false;  // By its attributes or a style rule.
   bool visiting = false;
   int height = 0;  // 0 until measured.
   int count = 0;
+  int layers =
+    0;  // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
   // The vertices of its path or points, and what is in its expansion, for the markers.
   int own_vertices = 0;
   int shapes = 0;
@@ -108,6 +111,15 @@ struct Node {
 // No count of shapes or vertices matters past what is too many anyway.
 int Saturate(int64_t count) {
   return static_cast<int>(std::min(count, int64_t{kMaxSvgElements} + 1));
+}
+
+bool IsMarker(SvgReferenceKind kind) {
+  return kind == SvgReferenceKind::kMarker || kind == SvgReferenceKind::kMarkerMid;
+}
+
+bool Clips(const Node& node) {
+  return std::ranges::contains(node.references, SvgReferenceKind::kClip,
+                               [](const SvgReference* to) { return to->kind; });
 }
 
 bool IsShape(std::string_view tag) {
@@ -140,7 +152,11 @@ void AddReferences(std::string_view name, std::string_view value,
     return;
   }
   SvgReferenceKind kind = SvgReferenceKind::kOther;
-  if (name == "marker-mid") {
+  if (name == "clip-path") {
+    kind = SvgReferenceKind::kClip;
+  } else if (name == "mask") {
+    kind = SvgReferenceKind::kMask;
+  } else if (name == "marker-mid") {
     kind = SvgReferenceKind::kMarkerMid;
   } else if (name == "marker-start" || name == "marker-end") {
     kind = SvgReferenceKind::kMarker;
@@ -178,6 +194,9 @@ class Document {
     }
     if (!Measure(0, 1)) {
       return "SVG refers to itself, or is too deep or large once expanded";
+    }
+    if (nodes_[0].layers > kMaxSvgLayers) {
+      return "SVG nests too many transparent, masked or clipped elements";
     }
     return nullptr;
   }
@@ -322,7 +341,10 @@ class Document {
       if (name == "d" || name == "points") {
         node.own_vertices = Saturate(int64_t{node.own_vertices} + Vertices(value));
       }
-      AddReferences(name, value, node.declared);
+      if (name == "opacity") {
+        node.declared.translucent = node.declared.translucent || IsSvgTranslucent(value);
+      }
+      AddReferences(name, value, node.declared.references);
     }
     return true;
   }
@@ -346,7 +368,8 @@ class Document {
   bool ApplyStyles() {
     rules_ = ParseSvgStyleSheet(css_);
     for (Node& node : nodes_) {
-      for (const SvgReference& reference : node.declared) {
+      node.translucent = node.declared.translucent;
+      for (const SvgReference& reference : node.declared.references) {
         node.references.push_back(&reference);
       }
       for (const SvgStyleRule& rule : rules_) {
@@ -358,8 +381,9 @@ class Document {
           }
           matches = Matches(selector, node);
         }
-        for (size_t i = 0; matches && i < rule.references.size(); ++i) {
-          if (!Add(node, rule.references[i])) {
+        node.translucent = node.translucent || (matches && rule.style.translucent);
+        for (size_t i = 0; matches && i < rule.style.references.size(); ++i) {
+          if (!Add(node, rule.style.references[i])) {
             return false;
           }
         }
@@ -393,8 +417,7 @@ class Document {
         const bool has = std::ranges::any_of(node.references, [reference](const SvgReference* own) {
           return own->kind == reference->kind && own->id == reference->id;
         });
-        if (reference->kind != SvgReferenceKind::kOther && !recursive && !has &&
-            !Add(node, *reference)) {
+        if (IsMarker(reference->kind) && !recursive && !has && !Add(node, *reference)) {
           return false;
         }
       }
@@ -416,6 +439,7 @@ class Document {
     const bool use = node.tag == "use";
     int height = 1;
     int64_t count = 1;
+    int layers = 0;  // Of what is in it.
     node.shapes = IsShape(node.tag) ? 1 : 0;
     // Rectangles, circles and ellipses have no more than 10.
     node.vertices = node.shapes == 0 ? 0 : std::max(node.own_vertices, 10);
@@ -425,6 +449,7 @@ class Document {
         return false;
       }
       height = std::max(height, below + nodes_[next].height);
+      layers = std::max(layers, nodes_[next].layers);
       count += int64_t{times} * nodes_[next].count;
       return count <= kMaxSvgElements;
     };
@@ -444,7 +469,7 @@ class Document {
       hold(nodes_[child]);
     }
     for (const SvgReference* reference : node.references) {
-      if (reference->kind != SvgReferenceKind::kOther) {
+      if (IsMarker(reference->kind)) {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {
@@ -461,8 +486,7 @@ class Document {
     for (const SvgReference* reference : node.references) {
       const int times =
         reference->kind == SvgReferenceKind::kMarkerMid ? node.vertices : node.shapes;
-      if (reference->kind == SvgReferenceKind::kOther || times == 0 ||
-          (!use && !IsShape(node.tag))) {
+      if (!IsMarker(reference->kind) || times == 0 || (!use && !IsShape(node.tag))) {
         continue;
       }
       for (const auto& [id, next] : targets(reference->id)) {
@@ -471,9 +495,46 @@ class Document {
         }
       }
     }
+    node.layers = layers + (Composites(node) ? 1 : 0);
     node.height = height;
     node.count = static_cast<int>(count);
     return true;
+  }
+
+  // Whether lunasvg may draw `node` into a surface of its own, to blend that afterwards.
+  bool Composites(const Node& node) const {
+    return node.translucent || std::ranges::any_of(node.references, [this](const SvgReference* to) {
+             if (to->kind != SvgReferenceKind::kClip) {
+               return to->kind == SvgReferenceKind::kMask;
+             }
+             const auto [first, last] = ids_.equal_range(to->id);
+             return std::ranges::any_of(std::ranges::subrange(first, last), [this](const auto& id) {
+               return NeedsMask(nodes_[id.second]);
+             });
+           });
+  }
+
+  // Whether `node` may be a clip path that lunasvg draws as a mask: one of more than one shape, or
+  // with clip paths on it or in it. A single rectangle, as most are, only limits where it draws.
+  bool NeedsMask(const Node& node) const {
+    if (node.tag != "clipPath") {
+      return false;
+    }
+    return node.children.size() > 1 || Clips(node) ||
+           std::ranges::any_of(node.children, [this](size_t child) {
+             const Node& shape = nodes_[child];
+             if (Clips(shape)) {
+               return true;
+             }
+             // What a <use> in it copies.
+             return std::ranges::any_of(shape.references, [this](const SvgReference* to) {
+               const auto [first, last] = ids_.equal_range(to->id);
+               return to->kind == SvgReferenceKind::kOther &&
+                      std::ranges::any_of(
+                        std::ranges::subrange(first, last),
+                        [this](const auto& id) { return Clips(nodes_[id.second]); });
+             });
+           });
   }
 
   std::vector<Node> nodes_;

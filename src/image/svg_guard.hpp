@@ -15,10 +15,17 @@ namespace mimikit {
 // a style rule counts for every element that the rule may match.
 inline constexpr int kMaxSvgDepth = 256;
 inline constexpr int kMaxSvgElements = 250000;
+// How many elements that lunasvg draws into a surface of their own may be inside one another, again
+// counted through references: those with an opacity below 1, a mask, or a clip path that needs one.
+// Each holds up to two surfaces of the size of the whole picture while what is in it is drawn, so 8
+// of them take up to 256 MiB at 2048 x 2048. Drawings rarely nest more than three.
+inline constexpr int kMaxSvgLayers = 8;
 
 // Makes an untrusted SVG safe to give to lunasvg, which loads files that <image> names and the
 // installed fonts for <text>, never stops on an unterminated CSS comment and takes quadratic time
-// for many, can crash on a <pattern>, and limits neither nesting nor what <use> expands to. Returns
+// for many, can crash on a <pattern>, and limits neither nesting, what <use> and markers expand to,
+// nor the memory of nested layers. It does not guard against the size of one mask or clip path,
+// which lunasvg does not limit. Returns
 // the document with these three elements renamed, so that they are not drawn, or an Error.
 std::expected<std::string, Error> GuardSvg(std::string_view svg);
 

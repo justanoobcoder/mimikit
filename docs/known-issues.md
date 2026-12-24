@@ -154,6 +154,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **Some valid SVGs are refused by the safety check.** It takes a style rule with `mask`, `clip-path` or a marker for
   every element that the last part of its selector may match, so a `*` rule with `clip-path` seems to clip the clip
   path by itself. Classes, as editors export them, work.
+- **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
+  is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
+  does not count.
 - **A crafted SVG can keep a worker busy** for long, for example with huge dashed strokes.
 
 ## Graphics

@@ -1,7 +1,9 @@
 #include "image/svg_styles.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
+#include <optional>
 #include <utility>
 
 namespace mimikit {
@@ -28,8 +30,8 @@ std::string_view TakeName(std::string_view& text) {
   return name;
 }
 
-// Returns the position of the first of `wanted` at or after `at` that is not within quotes, brackets
-// or parentheses, or npos.
+// Returns the position of the first of `wanted` at or after `at` that is not within quotes,
+// brackets or parentheses, or npos.
 size_t FindOutside(std::string_view text, std::string_view wanted, size_t at) {
   int depth = 0;
   for (; at < text.size(); ++at) {
@@ -152,16 +154,27 @@ void AddSvgUrls(std::string_view value, SvgReferenceKind kind,
   }
 }
 
-void AddSvgDeclarations(std::string_view css, std::string_view value_ends,
-                        std::vector<SvgReference>& references) {
-  // The properties that make lunasvg draw what they point to. `fill` and `stroke` only take
-  // gradients and patterns, and patterns are not drawn.
-  constexpr std::pair<std::string_view, SvgReferenceKind> kProperties[] = {
-    {"clip-path", SvgReferenceKind::kOther},
-    {"mask", SvgReferenceKind::kOther},
-    {"marker-start", SvgReferenceKind::kMarker},
-    {"marker-mid", SvgReferenceKind::kMarkerMid},
-    {"marker-end", SvgReferenceKind::kMarker}};
+bool IsSvgTranslucent(std::string_view value) {
+  const size_t start = std::min(value.find_first_not_of(kSpace), value.size());
+  value.remove_prefix(start);
+  value.remove_prefix(value.starts_with('+') ? 1 : 0);
+  float opacity = 0;
+  const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), opacity);
+  // What is not a number counts as translucent, which is never too little.
+  if (error != std::errc()) {
+    return !value.empty();
+  }
+  const bool percent = end != value.data() + value.size() && *end == '%';
+  return opacity < (percent ? 100.0F : 1.0F);
+}
+
+void AddSvgDeclarations(std::string_view css, std::string_view value_ends, SvgStyle& style) {
+  // The properties that make lunasvg draw what they point to, or draw into a surface of their own.
+  // `fill` and `stroke` only take gradients and patterns, and patterns are not drawn.
+  constexpr std::pair<std::string_view, std::optional<SvgReferenceKind>> kProperties[] = {
+    {"clip-path", SvgReferenceKind::kClip},      {"mask", SvgReferenceKind::kMask},
+    {"marker-start", SvgReferenceKind::kMarker}, {"marker-mid", SvgReferenceKind::kMarkerMid},
+    {"marker-end", SvgReferenceKind::kMarker},   {"opacity", std::nullopt}};
   for (const auto& [name, kind] : kProperties) {
     for (size_t at = css.find(name); at != std::string_view::npos; at = css.find(name, at)) {
       const bool part = at > 0 && IsName(css[at - 1]);
@@ -171,7 +184,12 @@ void AddSvgDeclarations(std::string_view css, std::string_view value_ends,
         continue;
       }
       const size_t end = std::min(css.find_first_of(value_ends, colon), css.size());
-      AddSvgUrls(css.substr(colon + 1, end - colon - 1), kind, references);
+      const std::string_view value = css.substr(colon + 1, end - colon - 1);
+      if (kind) {
+        AddSvgUrls(value, *kind, style.references);
+      } else {
+        style.translucent = style.translucent || IsSvgTranslucent(value);
+      }
       at = end;  // What is in a value declares nothing.
     }
   }
@@ -195,8 +213,8 @@ std::vector<SvgStyleRule> ParseSvgStyleSheet(std::string_view css) {
       break;
     }
     SvgStyleRule rule;
-    AddSvgDeclarations(css.substr(open + 1, close - open - 1), ";!", rule.references);
-    if (!rule.references.empty()) {
+    AddSvgDeclarations(css.substr(open + 1, close - open - 1), ";!", rule.style);
+    if (!rule.style.references.empty() || rule.style.translucent) {
       const std::string_view selectors = css.substr(at, open - at);
       for (size_t start = 0; start <= selectors.size();) {
         const size_t comma = std::min(FindOutside(selectors, ",", start), selectors.size());

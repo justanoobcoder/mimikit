@@ -760,6 +760,49 @@ TEST_CASE("style rules that take too long to apply are an error") {
   CHECK_FALSE(DecodeImage(Text(Svg(content)), {}).has_value());
 }
 
+TEST_CASE("transparent and masked elements nest only so far") {
+  // `count` groups with `attributes`, one inside the other.
+  const auto groups = [](int count, std::string_view attributes) {
+    std::string content;
+    for (int i = 0; i < count; ++i) {
+      content += std::format("<g {}>", attributes);
+    }
+    content += R"(<rect width="4" height="2"/>)";
+    for (int i = 0; i < count; ++i) {
+      content += "</g>";
+    }
+    return content;
+  };
+  const std::string shapes =
+    R"(<clipPath id="one"><rect width="4" height="2"/></clipPath>
+       <clipPath id="two"><rect width="4" height="2"/><rect width="1" height="1"/></clipPath>
+       <mask id="m"><rect width="4" height="2" fill="#fff"/></mask>)";
+  for (const char* attributes :
+       {R"(opacity="0.9")", R"(opacity="90%")", R"(style="opacity: .9")", R"(class="a")",
+        R"~(mask="url(#m)")~", R"~(clip-path="url(#two)")~"}) {
+    CAPTURE(std::string_view(attributes));
+    const std::string style = "<style>.a{opacity:0.5}</style>" + shapes;
+    CHECK(DecodeImage(Text(Svg(style + groups(8, attributes))), {}).has_value());
+    CHECK_FALSE(DecodeImage(Text(Svg(style + groups(9, attributes))), {}).has_value());
+  }
+  // What draws no layer may nest as deep as anything.
+  for (const char* attributes :
+       {R"(opacity="1")", R"(opacity="100%")", R"(style="opacity:1;fill-opacity:.5")",
+        R"(stroke-opacity="0.5")", R"~(clip-path="url(#one)")~"}) {
+    CAPTURE(std::string_view(attributes));
+    CHECK(Drawn(Svg(shapes + groups(40, attributes))));
+  }
+  // Masks that mask one another, through references.
+  std::string masks;
+  for (int i = 0; i < 9; ++i) {
+    masks += std::format(R"~(<mask id="m{}"><rect width="4" height="2" mask="url(#m{})"/></mask>)~",
+                         i, i + 1);
+  }
+  masks += R"~(<mask id="m9"><rect width="4" height="2"/></mask><rect width="4" height="2"
+               mask="url(#m0)"/>)~";
+  CHECK_FALSE(DecodeImage(Text(Svg(masks)), {}).has_value());
+}
+
 TEST_CASE("an SVG with many references that do not end is read in little memory") {
   std::string paint;
   while (paint.size() < 1'000'000) {

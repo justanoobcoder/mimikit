@@ -137,7 +137,8 @@ struct PreviewLine {
   ui::Color Palette::* color = nullptr;
 };
 
-// Add, remove or change lines here: the picture is as high as they need.
+// Add, remove or change lines here: the picture is as high as they need. An array needs at least
+// one, so for none, take the For out of LargePreview too.
 constexpr auto kPreviewLines = std::to_array<PreviewLine>({
   {"M8 1.8l1.9 4 4.3.6-3.1 3 .8 4.4L8 11.7l-3.9 2.1.8-4.4-3.1-3 4.3-.6z", &Palette::star},
   {"M3 8.5l3.5 3.5L13 4.5", &Palette::done},

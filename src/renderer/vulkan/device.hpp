@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <span>
+#include <string_view>
+#include <vector>
 
 #include <vk_mem_alloc.h>
 #include <vulkan/vulkan.h>
@@ -18,6 +21,11 @@ namespace mimikit {
 
 // How long to wait for the GPU before giving up on it.
 inline constexpr uint64_t kGpuTimeoutNs = 5'000'000'000;
+
+// Returns the swapchain maintenance extension among those of a device that goes with a surface
+// maintenance extension enabled on the instance, both KHR or both EXT, or null. KHR comes first.
+const char* SwapchainMaintenanceExtension(std::span<const std::string_view> surface_maintenance,
+                                          const std::vector<VkExtensionProperties>& device);
 
 // The logical device with its one queue, its memory allocator and the timeline that counts the
 // submitted frames. Belongs to the render thread.

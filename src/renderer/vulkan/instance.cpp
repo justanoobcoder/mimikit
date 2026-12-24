@@ -38,15 +38,18 @@ std::expected<std::unique_ptr<Instance>, Error> Instance::Create(
 
   // vulkan_wayland.h needs Wayland's types, so the name is spelled out.
   std::vector<const char*> extensions = {VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_wayland_surface"};
-  for (const char* name :
-       {VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME, VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME}) {
-    if (HasExtension(*available, name) &&
-        HasExtension(*available, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) {
-      extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
-      extensions.push_back(name);
-      self->surface_maintenance_ = name;
-      break;
+  // Both, as a driver may have the swapchain extension of only one kind.
+  if (HasExtension(*available, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME)) {
+    for (const char* name : {VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+                             VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME}) {
+      if (HasExtension(*available, name)) {
+        extensions.push_back(name);
+        self->surface_maintenance_.emplace_back(name);
+      }
     }
+  }
+  if (!self->surface_maintenance_.empty()) {
+    extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
   }
 
   std::vector<const char*> layers;

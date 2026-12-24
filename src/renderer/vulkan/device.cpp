@@ -1,5 +1,6 @@
 #include "renderer/vulkan/device.hpp"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <string_view>
@@ -51,6 +52,24 @@ std::expected<std::vector<VkExtensionProperties>, Error> DeviceExtensions(VkPhys
 }
 
 }  // namespace
+
+const char* SwapchainMaintenanceExtension(std::span<const std::string_view> surface_maintenance,
+                                          const std::vector<VkExtensionProperties>& device) {
+  struct Pair {
+    std::string_view surface;
+    const char* swapchain;
+  };
+  for (const Pair& pair : {Pair{VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+                                VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME},
+                           Pair{VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+                                VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME}}) {
+    if (std::ranges::contains(surface_maintenance, pair.surface) &&
+        HasExtension(device, pair.swapchain)) {
+      return pair.swapchain;
+    }
+  }
+  return nullptr;
+}
 
 std::expected<std::unique_ptr<Device>, Error> Device::Create(const VulkanRendererOptions& options) {
   std::unique_ptr<Device> self(new Device());
@@ -160,17 +179,12 @@ std::expected<void, Error> Device::CreateLogicalDevice() {
   }
   std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 
-  // The device extension must be of the same kind, KHR or EXT, as the instance one.
-  const char* maintenance = nullptr;
-  if (instance_->surface_maintenance() == VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME) {
-    maintenance = VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME;
-  } else if (!instance_->surface_maintenance().empty()) {
-    maintenance = VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME;
-  }
+  const char* maintenance =
+    SwapchainMaintenanceExtension(instance_->surface_maintenance(), *available);
   VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR maintenance_features{
     .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_KHR,
   };
-  if (maintenance != nullptr && HasExtension(*available, maintenance)) {
+  if (maintenance != nullptr) {
     VkPhysicalDeviceFeatures2 supported{
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
       .pNext = &maintenance_features,

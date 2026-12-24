@@ -44,6 +44,28 @@ TEST_CASE("validation messages reach the callback") {
   CHECK(messages > 0);
 }
 
+TEST_CASE("the swapchain maintenance extension is one that a surface one goes with") {
+  const auto properties = [](const char* name) {
+    VkExtensionProperties found{};
+    std::string_view(name).copy(found.extensionName, sizeof(found.extensionName) - 1);
+    return found;
+  };
+  const std::vector<std::string_view> both = {VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+                                              VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME};
+  const std::vector<std::string_view> khr = {VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME};
+  const std::vector ext_device = {properties(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME)};
+  const std::vector both_device = {properties(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME),
+                                   properties(VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME)};
+  // A driver that only has the older one, under a loader that knows both.
+  const char* chosen = SwapchainMaintenanceExtension(both, ext_device);
+  REQUIRE(chosen != nullptr);
+  CHECK(std::string_view(chosen) == VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
+  CHECK(std::string_view(SwapchainMaintenanceExtension(both, both_device)) ==
+        VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
+  CHECK(SwapchainMaintenanceExtension(khr, ext_device) == nullptr);
+  CHECK(SwapchainMaintenanceExtension({}, both_device) == nullptr);
+}
+
 TEST_CASE("a renderer on the CPU is only made if that is allowed") {
   PrepareEnvironment();
   if (std::getenv("MIMIKIT_TEST_ICD") == nullptr) {

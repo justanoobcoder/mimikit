@@ -4,7 +4,9 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string_view>
+#include <vector>
 
 #include <vulkan/vulkan.h>
 
@@ -23,16 +25,16 @@ class Instance {
   ~Instance();
 
   VkInstance handle() const { return instance_; }
-  // The enabled surface maintenance extension, KHR or EXT, which decides the swapchain one. Empty
-  // if the loader has neither.
-  std::string_view surface_maintenance() const { return surface_maintenance_; }
+  // The enabled surface maintenance extensions, KHR and EXT, as far as the loader has them. They
+  // decide which swapchain ones a device can have.
+  std::span<const std::string_view> surface_maintenance() const { return surface_maintenance_; }
 
  private:
   Instance() = default;
 
   // Stays at one address: the messenger points at it.
   std::function<void(std::string_view)> on_message_;
-  std::string_view surface_maintenance_;
+  std::vector<std::string_view> surface_maintenance_;
   VkInstance instance_ = VK_NULL_HANDLE;
   VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
 };

@@ -2,7 +2,6 @@
 
 #include <array>
 #include <string>
-#include <utility>
 
 #include "renderer/opengl/context.hpp"
 #include "renderer/opengl/shaders.hpp"

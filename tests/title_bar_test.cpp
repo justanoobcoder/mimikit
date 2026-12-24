@@ -1,6 +1,5 @@
 #include "ui/title_bar.hpp"
 
-#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <memory>

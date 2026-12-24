@@ -56,6 +56,7 @@
 - With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
 - The Menu key crashed the app on a `ListView` whose selected row has no height
 - A `ListView` whose rows have no height, such as images without a `size`, made all of them and opened at the end
+- `Segmented` marked the wrong item after a scroll under a resting pointer
 
 ## 0.2.0
 

@@ -21,6 +21,7 @@ namespace mimikit {
 class Choices : public Pressable {
  public:
   void OnPointer(const PointerEvent& event) override;
+  void OnPointerWithin(std::optional<Point> point) override;
   // Left, Right, Home and End.
   bool OnKey(const KeyEvent& event) override;
   void Describe(AccessibleNode& node) const override;
@@ -51,7 +52,7 @@ class Choices : public Pressable {
   const Signal<int> selected_;
   int shown_ = -1;              // The value of `selected_`.
   std::vector<Rect> areas_;     // Of each item, after OnArrange.
-  std::optional<int> under_;    // The item under the pointer, when it last moved here.
+  std::optional<int> under_;    // The item under the pointer.
   std::optional<int> pressed_;  // The one that the latest press was on.
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> selected_effect_;

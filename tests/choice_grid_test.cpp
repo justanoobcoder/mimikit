@@ -212,5 +212,29 @@ TEST_CASE("a grid builds each content once, and what that reads is not followed"
   CHECK(built == 1);
 }
 
+TEST_CASE("after a scroll, the item that came under a resting pointer is marked") {
+  const Signal<int> selected(-1);
+  TestWindow window(Scroll(
+    ChoiceGrid({.items = Items(10), .selected = selected, .columns = 1, .show_names = false})));
+  const auto marked = [&window] {
+    std::vector<float> at;
+    const Frame frame = window.Paint();
+    for (const FrameItem& item : frame.items) {
+      if (const auto* rect = std::get_if<RoundedRect>(&item);
+          rect != nullptr && rect->border_width > 0) {
+        at.push_back(rect->rect.y);  // NOLINT(performance-inefficient-vector-operation)
+      }
+    }
+    return at;
+  };
+  window.Paint();
+  Send(window, PointerAction::kMove, 20, 20);
+  const std::vector<float> first = marked();
+  REQUIRE(first.size() == 1);
+  // By two items of 28.
+  window.root.OnScroll({.position = {.x = 20, .y = 20}, .delta = {.y = 56}});
+  CHECK(marked() == first);  // The third one, where the first one was.
+}
+
 }  // namespace
 }  // namespace mimikit

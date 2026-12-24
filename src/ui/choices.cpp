@@ -20,17 +20,20 @@ Choices::Choices(const Signal<int>& selected, Prop<bool> disabled,
 }
 
 void Choices::OnPointer(const PointerEvent& event) {
-  const std::optional<int> at = ItemAt(event.position);
+  if (event.action == PointerAction::kPress && event.button == PointerButton::kPrimary) {
+    pressed_ = ItemAt(event.position);
+  }
+  Pressable::OnPointer(event);
+}
+
+void Choices::OnPointerWithin(std::optional<Point> point) {
+  const std::optional<int> at = point ? ItemAt(*point) : std::nullopt;
   if (at != under_) {
     under_ = at;
     if (!disabled()) {
       RequestPaint();
     }
   }
-  if (event.action == PointerAction::kPress && event.button == PointerButton::kPrimary) {
-    pressed_ = at;
-  }
-  Pressable::OnPointer(event);
 }
 
 bool Choices::OnKey(const KeyEvent& event) {

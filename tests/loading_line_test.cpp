@@ -1,6 +1,8 @@
 // LoadingLine.
 
 #include <chrono>
+#include <cmath>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -103,6 +105,68 @@ TEST_CASE("a loading line that is active from the start begins at the left") {
   const std::vector<RoundedRect> lines = Lines(window.Paint());
   REQUIRE(lines.size() == 2);
   CHECK(lines[1].rect.x == 0);
+}
+
+TEST_CASE("a thick streak shares an edge with the line at any scale and place") {
+  for (const float scale : {1.0F, 1.25F, 1.5F, 2.0F}) {
+    for (const float above : {0.0F, 7.0F, 10.0F, 13.0F}) {
+      for (const StreakSide side : {StreakSide::kBelow, StreakSide::kAbove}) {
+        CAPTURE(scale);
+        CAPTURE(above);
+        CAPTURE(side == StreakSide::kAbove);
+        TestWindow window(Column({}, Probed(10, above).element,
+                                 LoadingLine({.active = true, .thickness = 3, .side = side}),
+                                 Separator()));
+        window.Paint(200, 100, scale);
+        window.host.now += milliseconds(600);
+        std::vector<RoundedRect> lines = Lines(window.Paint(200, 100, scale));
+        REQUIRE(lines.size() >= 3);  // After that of the Probe, if it is seen.
+        const Rect below = lines[lines.size() - 1].rect;
+        const Rect streak = lines[lines.size() - 2].rect;
+        const Rect line = lines[lines.size() - 3].rect;
+        CHECK(line.height == below.height);
+        CHECK(below.y * scale == std::floor(((above + 3) * scale) + 0.5F));
+        CHECK(streak.height * scale == doctest::Approx(std::floor((3 * scale) + 0.5F)));
+        if (side == StreakSide::kAbove) {
+          CHECK(streak.y + streak.height == doctest::Approx(line.y + line.height));
+        } else {
+          CHECK(streak.y == doctest::Approx(line.y));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("a loading line takes the same room at rest, and is never thinner than a separator") {
+  const Signal<bool> active(false);
+  Probed probed(10, 10);
+  Probe* probe = probed.probe;
+  TestWindow window(Column({}, LoadingLine({.active = active, .thickness = 3}),
+                           LoadingLine({.thickness = 0}), std::move(probed.element)));
+  window.Paint();
+  CHECK(probe->bounds().y == 4);
+  const int arranges = probe->arranges();
+  active.set(true);
+  window.Paint();
+  CHECK(probe->bounds().y == 4);
+  CHECK(probe->arranges() == arranges);
+}
+
+TEST_CASE("the streak of a loading line has the color of the app, which may change") {
+  const Signal<ThemedColor> color{kRed};
+  TestWindow window(Column({}, LoadingLine({.active = true, .color = color})));
+  window.Paint();
+  window.host.now += milliseconds(600);
+  const auto head = [&window] {
+    const std::vector<RoundedRect> lines = Lines(window.Paint());
+    REQUIRE(lines.size() == 2);
+    REQUIRE(lines[1].fill_end);
+    return *lines[1].fill_end;
+  };
+  CHECK(head().red == 1);
+  CHECK(head().blue == 0);
+  color.set(ThemeColor::kText);
+  CHECK(head().red == kLightTheme.text.red);
 }
 
 TEST_CASE("a loading line out of view asks for no frames, and later begins at the left again") {

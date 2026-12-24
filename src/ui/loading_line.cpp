@@ -24,8 +24,17 @@ constexpr std::chrono::milliseconds kPassTime{1200};
 
 class LoadingLineWidget final : public Widget {
  public:
-  explicit LoadingLineWidget(LoadingLineOptions options) : Widget(Role::kProgressBar) {
+  explicit LoadingLineWidget(LoadingLineOptions options)
+      : Widget(Role::kProgressBar),
+        thickness_(std::max(options.thickness, style::kSeparatorWidth)),
+        side_(options.side) {
     name_.Start(*this, std::move(options.accessible_name));
+    Follow(color_effect_, std::move(options.color), [this](const ThemedColor& color) {
+      if (color != color_) {
+        color_ = color;
+        RequestPaint();
+      }
+    });
     Follow(active_effect_, std::move(options.active), [this](bool active) {
       if (active == active_) {
         return;
@@ -41,8 +50,8 @@ class LoadingLineWidget final : public Widget {
   }
 
   void Paint(Painter& painter) override {
-    const Point start{.x = bounds().x, .y = bounds().y};
-    painter.DrawSeparator(start, bounds().width, painter.theme().border);
+    painter.DrawSeparator({.x = bounds().x, .y = LineTop()}, bounds().width,
+                          painter.theme().border);
     if (!start_ && active_) {
       start_ = painter.now();
     }
@@ -72,12 +81,16 @@ class LoadingLineWidget final : public Widget {
   }
 
  protected:
-  // As a Separator.
   Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
-    return {.height = style::kSeparatorWidth};
+    return {.height = thickness_};
   }
 
  private:
+  float LineTop() const {
+    return side_ == StreakSide::kAbove ? bounds().y + thickness_ - style::kSeparatorWidth
+                                       : bounds().y;
+  }
+
   // Draws what is within the line of the streak, `way` from 0 to 1 through its pass.
   void PaintStreak(Painter& painter, float way) const {
     const float length = bounds().width * kStreakLength;
@@ -87,17 +100,29 @@ class LoadingLineWidget final : public Widget {
     if (right <= left) {
       return;
     }
-    const Color accent = painter.theme().accent;
-    painter.DrawSeparator({.x = bounds().x + left, .y = bounds().y}, right - left,
-                          Faded(accent, (left - tail) / length),
-                          Faded(accent, (right - tail) / length));
+    // In whole pixels from the edge that it shares with the line, so that they meet at any scale.
+    const float height = painter.Thickness(thickness_);
+    float top = painter.Snapped({.y = LineTop()}).y;
+    if (side_ == StreakSide::kAbove) {
+      top += painter.Thickness(style::kSeparatorWidth) - height;
+    }
+    const Color color = Resolve(painter.theme(), color_);
+    painter.DrawRect(
+      {.rect = {.x = bounds().x + left, .y = top, .width = right - left, .height = height},
+       .fill = Faded(color, (left - tail) / length),
+       .fill_end = Faded(color, (right - tail) / length),
+       .fill_across = true});
   }
 
+  const float thickness_;
+  const StreakSide side_;
+  ThemedColor color_;
   bool active_ = false;
   // Of the pass that goes on; none at rest.
   std::optional<std::chrono::steady_clock::time_point> start_;
   AccessibleName name_;
-  // Last, so that it stops before what it writes to is destroyed.
+  // Last, so that they stop before what they write to is destroyed.
+  std::optional<Effect> color_effect_;
   std::optional<Effect> active_effect_;
 };
 

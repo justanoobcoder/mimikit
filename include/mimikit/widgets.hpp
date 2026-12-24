@@ -973,20 +973,32 @@ Element Separator();
 // A thin line down a Row that stretches its children, which is the default.
 Element VerticalSeparator();
 
+// Where the streak of a LoadingLine goes that is thicker than the line.
+enum class StreakSide : uint8_t {
+  kBelow,  // From the top of the line downwards.
+  kAbove,  // From the bottom of the line upwards.
+};
+
 struct LoadingLineOptions {
   // Whether something is going on.
   Prop<bool> active = false;
+  // Of the streak, at least 1. The line itself is always as thin as a Separator, and the rest is
+  // left empty while there is no streak.
+  float thickness = 1;
+  StreakSide side = StreakSide::kBelow;
+  // Of the head of the streak, which fades out towards its tail. As for a Text.
+  Prop<ThemedColor> color{ThemeColor::kAccent};
   // What goes on, for assistive technology, such as "Checking for mail".
   Prop<std::string> accessible_name{};
 };
 
-// A Separator, for below a toolbar, over which a streak of the accent color runs from the left to
-// the right, again and again, while `active`. It takes the same room in both states, so nothing
+// A Separator, for below a toolbar, over which a streak of color runs from the left to the right,
+// again and again, while `active`. It takes the same room in both states, so nothing
 // moves when a load starts or ends. The last run always goes on to its end, so that a short load is
 // seen too. It draws a frame after another while it runs and is in view, and none at rest. For
 // progress that is known, or in the middle of a page, use a ProgressBar.
 //
-//   ui::Column({}, std::move(toolbar), ui::LoadingLine({.active = loading}),
+//   ui::Column({}, std::move(toolbar), ui::LoadingLine({.active = loading, .thickness = 2}),
 //              ui::Grow(std::move(content)))
 Element LoadingLine(LoadingLineOptions options);
 

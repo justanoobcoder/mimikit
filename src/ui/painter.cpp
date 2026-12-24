@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
-#include <optional>
 #include <utility>
 
 #include "ui/style.hpp"
@@ -61,16 +60,15 @@ void Painter::DrawRect(RoundedRect rect) {
   frame_.items.emplace_back(rect);
 }
 
-void Painter::DrawSeparator(Point start, float width, Color color, std::optional<Color> end) {
+void Painter::DrawSeparator(Point start, float width, Color color) {
   Rect line = Shown({.x = start.x, .y = start.y, .width = width});
-  line.height = std::max(Pixel(style::kSeparatorWidth), 1.0F) / frame_.scale;
-  frame_.items.emplace_back(
-    RoundedRect{.rect = line, .fill = color, .fill_end = end, .fill_across = end.has_value()});
+  line.height = Thickness(style::kSeparatorWidth);
+  frame_.items.emplace_back(RoundedRect{.rect = line, .fill = color});
 }
 
 void Painter::DrawVerticalSeparator(Point start, float height, Color color) {
   Rect line = Shown({.x = start.x, .y = start.y, .height = height});
-  line.width = std::max(Pixel(style::kSeparatorWidth), 1.0F) / frame_.scale;
+  line.width = Thickness(style::kSeparatorWidth);
   frame_.items.emplace_back(RoundedRect{.rect = line, .fill = color});
 }
 

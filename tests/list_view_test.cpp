@@ -800,26 +800,6 @@ TEST_CASE("the indicator has an edge while a row is filled with the accent color
   CHECK(edges[0].width == style::kScrollbarWidth + 2);
 }
 
-TEST_CASE("the fill of a selected row goes along with a swipe") {
-  TestWindow window(
-    ListView(Ints{0, 1}, std::identity(),
-             [](const Signal<int>&) {
-               return ContextMenu(
-                 Swipeable({.trailing = {{.label = "a", .color = ThemeColor::kAccent}}},
-                           Element(std::make_unique<Probe>(Size{.width = 10, .height = 40}))),
-                 [] { return std::vector<MenuItem>{}; });
-             },
-             {.selected = Selection{0}}));
-  CHECK(Filled(window.Paint(), kLightTheme.accent) == std::vector{Rect{0, 0, 200, 40}});
-  Press(window, 150, 10);
-  Send(window, PointerAction::kMove, 100, 10);
-  const std::vector<Rect> filled = Filled(window.Paint(), kLightTheme.accent);
-  // The row, and the action in the usual colors.
-  REQUIRE(filled.size() == 2);
-  CHECK(filled[0] == Rect{-50, 0, 200, 40});
-  CHECK(filled[1].x == 150 + style::kSwipeActionGap);
-}
-
 // The rows that are highlighted under the pointer.
 std::vector<RoundedRect> Hovered(const Frame& frame) {
   std::vector<RoundedRect> found;
@@ -953,6 +933,57 @@ TEST_CASE("the list of a popup has no highlight beside its selected row") {
   const Frame frame = popup.Paint();
   CHECK(Filled(frame, kLightTheme.accent).size() == 1);
   CHECK(Hovered(frame).empty());
+}
+
+// Two rows, 40 high, that can be swiped to both sides, of which the first is selected.
+Element SwipedRows() {
+  return ListView(Ints{0, 1}, std::identity(),
+                  [](const Signal<int>&) {
+                    return ContextMenu(
+                      Swipeable({.leading = {{.label = "b", .color = kRed}},
+                                 .trailing = {{.label = "a", .color = ThemeColor::kAccent}}},
+                                Element(std::make_unique<Probe>(Size{.width = 10, .height = 40}))),
+                      [] { return std::vector<MenuItem>{}; });
+                  },
+                  {.selected = Selection{0}});
+}
+
+TEST_CASE("the fill of a selected row goes along with a swipe, and back") {
+  TestWindow window(SwipedRows());
+  CHECK(Filled(window.Paint(), kLightTheme.accent) == std::vector{Rect{0, 0, 200, 40}});
+  Press(window, 150, 10);
+  MoveTo(window, 100, 10);
+  std::vector<Rect> filled = Filled(window.Paint(), kLightTheme.accent);
+  // The row, and the action in the usual colors.
+  REQUIRE(filled.size() == 2);
+  CHECK(filled[0] == Rect{-50, 0, 200, 40});
+  CHECK(filled[1].x == 150 + style::kSwipeActionGap);
+
+  // Too short to stay open.
+  MoveTo(window, 130, 10);
+  Release(window, 130, 10);
+  window.host.now += std::chrono::milliseconds(50);
+  filled = Filled(window.Paint(), kLightTheme.accent);
+  REQUIRE_FALSE(filled.empty());
+  CHECK(filled[0].x < 0);
+  CHECK(filled[0].x > -20);
+  window.host.now += std::chrono::seconds(1);
+  CHECK(Filled(window.Paint(), kLightTheme.accent) == std::vector{Rect{0, 0, 200, 40}});
+
+  Press(window, 50, 10);
+  MoveTo(window, 90, 10);
+  CHECK(Filled(window.Paint(), kLightTheme.accent) == std::vector{Rect{40, 0, 200, 40}});
+}
+
+TEST_CASE("the highlight under the pointer goes along with a swipe") {
+  TestWindow window(SwipedRows());
+  window.Paint();
+  MoveTo(window, 100, 50);
+  REQUIRE(Hovered(window.Paint()).size() == 1);
+  window.root.OnScroll({.position = {.x = 100, .y = 50}, .delta = {.x = 40}, .fingers = true});
+  const std::vector<RoundedRect> hovered = Hovered(window.Paint());
+  REQUIRE(hovered.size() == 1);
+  CHECK(hovered[0].rect == Rect{-40, 40, 200, 40});
 }
 
 TEST_CASE("rows that cannot be selected are not highlighted") {

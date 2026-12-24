@@ -237,7 +237,7 @@ class SwipeableWidget final : public OneChild<Widget> {
     }
     painter.PushClip(bounds(), scroll_offset());
     PaintChild(painter, *children()[0]);
-    // A selected row has moved its fill away from below them.
+    // A selected row that this fills has moved its fill away from below them.
     const bool on_accent = painter.on_accent();
     const Color text = painter.text_color();
     painter.set_on_accent(false);

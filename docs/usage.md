@@ -317,6 +317,8 @@ ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_
 - **Over most of the width, letting go runs the outermost action**: here "Done" or "Trash". Let the user undo it.
 - **Offer the same actions for the keyboard**, such as in a `ContextMenu` around the `Swipeable`, not in it: the keys
   would not find the menu of a selected row there.
+- **In a `ListView`, make the `Swipeable` the whole row**, with any padding inside of it. Only then does the fill of a
+  selected row move along.
 
 `demo/inbox.cpp` does all of this.
 

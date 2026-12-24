@@ -172,9 +172,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A small crafted SVG can still take about 650 MB** while it is drawn, with 250,000 copied elements whose values reach
   the limit of 256 MiB. Lower limits would refuse large plots.
 - **A crafted SVG with a very large mask or clip path can crash the app** or take gigabytes, as lunasvg allocates the
-  whole box of the element. The fix belongs in lunasvg and plutovg.
-- **Some ordinary SVGs keep a worker busy for ever**: those with an arc that ends where it starts, such as an icon of
-  Breeze. The app then does not end either, as it waits for running jobs. The fault is in lunasvg and plutovg.
+  whole box of the element. It is fixed in lunasvg after 3.5.0, which is not released yet.
+- **A crafted SVG with extremely large or small numbers in a path can take all memory**, keep a worker busy for ever and
+  so also keep the app from ending, as plutovg does not check what it calculates from them. The fault is in plutovg.
 - **A crafted SVG with huge dashed strokes can take all memory and crash the app**, or keep a worker busy for long, as
   lunasvg and plutovg do not limit how many dashes they cut a path into. The fault is in them.
 - **A crafted SVG can also keep a worker busy** with many siblings under `:first-child`, `:last-child`, `:only-child`,

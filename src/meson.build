@@ -14,6 +14,7 @@ mimikit_sources = files(
   'image/gif_decoder.cpp',
   'image/image_state.cpp',
   'image/raster.cpp',
+  'image/svg_arcs.cpp',
   'image/svg_decoder.cpp',
   'image/svg_guard.cpp',
   'image/svg_styles.cpp',

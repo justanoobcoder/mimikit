@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "image/fail.hpp"
+#include "image/svg_arcs.hpp"
 #include "image/svg_styles.hpp"
 
 namespace mimikit {
@@ -271,9 +272,13 @@ class Document {
   // Where the '<' of each element is that lunasvg is not to draw.
   const std::vector<size_t>& hidden() const { return hidden_; }
 
+  // The radii that are to be 0, as FindClosedSvgArcs returns them: views into the document.
+  const std::vector<std::string_view>& flat_radii() const { return flat_radii_; }
+
  private:
   static constexpr const char* kFormProblem = "SVG is not well formed";
   static constexpr const char* kCommentProblem = "SVG has an unterminated CSS comment, or too many";
+  static constexpr const char* kArcProblem = "SVG has an arc without length in an escaped path";
   static constexpr const char* kStyleWorkProblem =
     "SVG has style rules or inherited markers that take too long to apply";
 
@@ -389,6 +394,9 @@ class Document {
       if (!value) {
         return kFormProblem;
       }
+      if (!skipped && attribute == "d" && !FlattenArcs(*value)) {
+        return kArcProblem;
+      }
       if (!skipped && !ReadAttribute(attribute, *value, node)) {
         return kCommentProblem;
       }
@@ -411,6 +419,16 @@ class Document {
     }
     nodes_.push_back(std::move(node));
     return nullptr;
+  }
+
+  // Notes the arcs of a path that plutovg must not see. Returns false if they cannot be changed in
+  // place, as the path has entities.
+  bool FlattenArcs(std::string_view raw) {
+    if (raw.contains('&')) {
+      return FindClosedSvgArcs(Decode(raw)).empty();
+    }
+    flat_radii_.append_range(FindClosedSvgArcs(raw));
+    return true;
   }
 
   // Takes what matters of an attribute of the element that is being read; lunasvg has no use for
@@ -744,6 +762,7 @@ class Document {
   std::vector<size_t> open_;    // The elements around what is read, outermost first.
   size_t ignoring_ = 0;         // How deep in an element that lunasvg skips.
   std::vector<size_t> hidden_;  // As hidden() returns it.
+  std::vector<std::string_view> flat_radii_;
   std::unordered_map<std::string, size_t> ids_;  // The first element of each.
   std::string css_;                              // The style sheet, without its comments.
   std::vector<SvgStyleRule> rules_;
@@ -774,6 +793,12 @@ std::expected<std::string, Error> GuardSvg(std::string_view svg) {
   // renamed, as the same characters may stand in an id.
   for (const size_t open : document.hidden()) {
     safe[open + 1] = '_';
+  }
+  for (const std::string_view radius : document.flat_radii()) {
+    const auto start = safe.begin() + (radius.data() - svg.data());
+    // Without its sign, point or exponent, it could run into the next number.
+    std::replace_if(
+      start, start + std::ssize(radius), [](char c) { return c >= '0' && c <= '9'; }, '0');
   }
   return safe;
 }

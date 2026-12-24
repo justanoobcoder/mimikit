@@ -591,6 +591,33 @@ bool Drawn(const std::string& svg) {
   return std::ranges::any_of(image.bitmap->pixels(), [](uint8_t alpha) { return alpha != 0; });
 }
 
+TEST_CASE("an SVG may have arcs that end where they start") {
+  const auto path = [](std::string_view d) {
+    return Svg(std::format(R"(<path d="{}"/>)", d), 64, 64);
+  };
+  // plutovg never got through any of these, which took all memory.
+  for (const char* d : {
+         "M36 36A5 5 0 0 1 41.2 36.2A5 5 0 0 1 41.2 36.2L50 60Z",
+         // Without a new command, separators or a space after the flags.
+         "M36 36A5 5 0 0141.2 36.2 5 5.0 0 0141.2 36.2L50 60Z",
+         "M8 29a35 35 0 0 1 31.6795-6.70163a+9,9e0,145,1,0,0,0z",
+         // The end of the first arc is further off than the second one is large.
+         "M4.2 1.8a7.6 7.6 27.9 1 0 6.40818e-05 0a2.2 2.2 335.6 1 0 -3.06647e-06 0L40 40V0z",
+         "M0 0H40V40H0ZA5 5 0 0 1 1e-22 0Z",
+       }) {
+    CAPTURE(d);
+    CHECK(Drawn(path(d)));
+  }
+  CHECK_FALSE(
+    DecodeImage(Text(path("M36&#32;36A5 5 0 0 1 41.2 36.2A5 5 0 0 1 41.2 36.2Z")), {}).has_value());
+  // One that nearly closes is a whole circle.
+  for (const char* d : {"M32 8A24 24 0 1 1 31.99 8Z", "M32 8A24 24 0 1 1 31.9999 8Z"}) {
+    CAPTURE(d);
+    const DecodedImage circle = Decode(Text(path(d)), {.mask = true});
+    CHECK(circle.bitmap->pixels()[(32 * 64) + 32] == 255);
+  }
+}
+
 TEST_CASE("an SVG loads no file and no font") {
   const std::filesystem::path path =
     std::filesystem::temp_directory_path() / "mimikit_image_test.png";

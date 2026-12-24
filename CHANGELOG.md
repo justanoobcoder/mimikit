@@ -34,6 +34,7 @@
 
 ### Fixed
 
+- Some ordinary SVGs with an arc that ends where it starts took all memory and kept the app from ending
 - A crafted SVG could take all memory while its references were read
 - A crafted SVG could get past all limits on its size and crash or hang the app
 - Some valid SVGs were refused, such as ones whose `fill` names a group around it

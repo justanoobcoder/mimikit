@@ -132,7 +132,9 @@ struct FillColors {
   Color normal{};
   Color hovered{};
   Color pressed{};
-  Color on{};  // Black or white, whichever is easier to read on `normal`.
+  // For what is drawn on `normal`: that of the theme on the accent, and otherwise black or white,
+  // whichever is easier to read.
+  Color on{};
 };
 
 // Returns the colors that go with `fill`. If it is translucent, `background` is what lies below it.

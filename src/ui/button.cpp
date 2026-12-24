@@ -42,7 +42,8 @@ void ButtonWidget::Paint(Painter& painter) {
                     .radius = style::kButtonRadius,
                     .fill = Fill(theme, filled),
                     .border_width = look().ring ? style::kRingWidth : 0,
-                    // The usual ring might not show on the fill.
+                    // The usual ring might not show on the fill. This one can get faint during a
+                    // press if the app chose the label color too, as the shades then follow that.
                     .border_color = shows_fill ? filled->on : theme.ring});
   const Color outer = painter.text_color();
   if (state == State::kDisabled) {

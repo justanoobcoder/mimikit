@@ -909,13 +909,13 @@ void Root::Detach(const Widget& top) {
       glide.reset();
     }
   }
+  if (IsWithin(swiped_, top)) {
+    swiped_ = nullptr;
+  }
   if (!layers_.empty()) {
     CloseLayers(top);
   }
   DropInput(top);
-  if (IsWithin(swiped_, top)) {
-    swiped_ = nullptr;
-  }
   if (IsWithin(hovered_, top)) {
     SetHover(nullptr);
   }

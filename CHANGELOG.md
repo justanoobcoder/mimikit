@@ -42,6 +42,7 @@
 - Scrolling over a window that was closed could be added to the next scroll
 - An input method could carry its composition into the next window after the focused one was closed
 - A paste gave the text of a copy that the compositor had refused, rather than the clipboard
+- The app could crash after a `Dialog` with a swiped `Swipeable` in it went together with the widgets around it
 
 ## 0.2.0
 

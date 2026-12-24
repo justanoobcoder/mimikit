@@ -525,6 +525,32 @@ TEST_CASE("a dialog in a row of a For goes with the row") {
   CHECK(Scrims(Paint(window)) == 1);
 }
 
+TEST_CASE("what is swiped open in a dialog is forgotten when the dialog goes with its owner") {
+  Log log;
+  const Signal<bool> shown{true};
+  const Signal<bool> open{false};
+  TestWindow window(Column({}, If(shown, [&] {
+                             return Dialog({.open = open}, [&] {
+                               return Swipeable({.trailing = {{.label = "Trash"}}},
+                                                Recorder(log, "x"));
+                             });
+                           })));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  open.set(true);
+  const Rect panel = Panel(Paint(window));
+  const Point row{.x = panel.x + 20, .y = panel.y + 20};
+  window.root.OnScroll({.position = row, .delta = {.x = 100}, .fingers = true});
+  window.root.OnScroll({.position = row, .fingers = true, .lifted = true});
+  Paint(window);
+
+  shown.set(false);
+  CHECK(Scrims(Paint(window)) == 0);
+  // Nothing is left to be closed.
+  Press(window, 10, 10);
+  Release(window, 10, 10);
+}
+
 TEST_CASE("a dialog in a row of a ListView goes with the row, also while painting") {
   std::vector<int> numbers(100);
   std::ranges::iota(numbers, 0);

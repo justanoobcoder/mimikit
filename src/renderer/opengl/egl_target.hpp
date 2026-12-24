@@ -36,6 +36,7 @@ class EglTarget final : public RenderTarget {
   EglTarget(OpenGlContext& context, FramePainter& painter, wl_surface* native)
       : context_(context), painter_(painter), native_(native) {}
 
+  void DestroySurface();
   // Gives the buffers of the next frame this size, and makes them current.
   std::expected<void, Error> Prepare(PixelSize size);
 

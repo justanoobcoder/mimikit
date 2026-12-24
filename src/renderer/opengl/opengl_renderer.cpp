@@ -6,6 +6,7 @@
 
 #include <GLES3/gl3.h>
 
+#include "renderer/image_size.hpp"
 #include "renderer/opengl/context.hpp"
 #include "renderer/opengl/egl_target.hpp"
 #include "renderer/opengl/frame_painter.hpp"
@@ -26,7 +27,7 @@ class OpenGlRenderer final : public Renderer {
 
   std::expected<Snapshot, Error> DrawToImage(const Frame& frame) override {
     const PixelSize size = frame.pixel_size;
-    if (auto checked = context_->CheckImageSize(size); !checked) {
+    if (auto checked = CheckImageSize(size, context_->max_image_size()); !checked) {
       return std::unexpected(checked.error());
     }
     const auto width = static_cast<GLsizei>(size.width);

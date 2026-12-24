@@ -6,13 +6,16 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <utility>
 
 #include <EGL/egl.h>
+#include <GLES3/gl3.h>
+// After the header above, which it extends.
+#include <GLES2/gl2ext.h>
 
 #include "mimikit/error.hpp"
 #include "renderer/opengl/opengl_renderer.hpp"
 #include "renderer/warnings.hpp"
-#include "scene/frame.hpp"
 
 namespace mimikit {
 
@@ -43,8 +46,8 @@ class OpenGlContext {
   // Has the default framebuffer be that of `surface`, or none for `EGL_NO_SURFACE`.
   std::expected<void, Error> MakeCurrent(EGLSurface surface);
 
-  // Fails if an image of this size cannot exist.
-  std::expected<void, Error> CheckImageSize(PixelSize size) const;
+  // Fails if the GPU was reset, after which nothing is drawn any more.
+  std::expected<void, Error> CheckReset() const;
 
  private:
   explicit OpenGlContext(OpenGlRendererOptions options) : options_(std::move(options)) {}
@@ -61,6 +64,7 @@ class OpenGlContext {
   EGLContext context_ = EGL_NO_CONTEXT;
   EGLSurface current_ = EGL_NO_SURFACE;
   uint32_t max_image_size_ = 0;
+  PFNGLGETGRAPHICSRESETSTATUSEXTPROC reset_status_ = nullptr;  // Null if resets are not told.
   Warnings warnings_;
 };
 

@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "renderer/image_size.hpp"
+
 namespace mimikit {
 
 std::expected<UniqueTexture, Error> CreateTexture(PixelSize size, bool color, GLint filter) {
@@ -55,7 +57,7 @@ bool PictureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {
 
 std::expected<UniqueTexture, Error> PictureCache::Create(const Bitmap& bitmap) const {
   const PixelSize size = bitmap.size();
-  if (auto fits = context_->CheckImageSize(size); !fits) {
+  if (auto fits = CheckImageSize(size, context_->max_image_size()); !fits) {
     return std::unexpected(std::move(fits).error());
   }
   const bool color = bitmap.format() == BitmapFormat::kRgba;

@@ -114,6 +114,10 @@ In no order.
 - **A lost GPU device is not recovered.** The window reports an error and closes. The renderer is only chosen when the
   app starts, so it does not change to the other one either.
 - **A GPU without OpenGL ES 3.0 is not used**: the CPU draws, if Mesa's software drivers are installed.
+- **With OpenGL, a compositor that hangs also holds up the end of the app**: the driver waits for it without a time
+  limit when it presents. Vulkan gives up after a second.
+- **Without a GPU, starting takes a little longer**, about 16 ms for OpenGL, as each renderer is tried again on the CPU.
+  Keeping the first try is not worth the extra code.
 - **The Vulkan loader must be installed**, also where only OpenGL is used, as the library links to it.
 - **The glyph atlas never shrinks**: up to 16 MiB of video memory for text and 64 MiB for color emoji.
 - **Three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block the render

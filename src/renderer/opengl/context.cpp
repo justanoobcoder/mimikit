@@ -8,9 +8,6 @@
 #include <vector>
 
 #include <EGL/eglext.h>
-#include <GLES3/gl3.h>
-// After the header above, which it extends.
-#include <GLES2/gl2ext.h>
 
 namespace mimikit {
 namespace {
@@ -33,7 +30,7 @@ std::string_view GlString(GLenum name) {
 
 // Mesa's renderers for the CPU. One that runs on top of Vulkan names its device too.
 bool IsSoftware(std::string_view renderer) {
-  constexpr std::array<std::string_view, 3> kNames = {"llvmpipe", "softpipe", "swrast"};
+  constexpr std::array<std::string_view, 2> kNames = {"llvmpipe", "softpipe"};
   return std::ranges::any_of(kNames,
                              [renderer](std::string_view name) { return renderer.contains(name); });
 }
@@ -62,7 +59,8 @@ std::expected<void, Error> CheckGl(std::string_view what) {
   if (first == GL_NO_ERROR) {
     return {};
   }
-  // There may be one for each part of the driver. A lost context reports errors without an end.
+  // There may be one for each part of the driver, and a lost context may report them without an
+  // end.
   for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; ++i) {
   }
   return std::unexpected(Error{std::format("{} failed: OpenGL error {:#x}", what, first)});
@@ -159,15 +157,19 @@ std::expected<void, Error> OpenGlContext::ChooseConfig() {
 }
 
 std::expected<void, Error> OpenGlContext::CreateContext() {
-  const std::array<EGLint, 7> wanted = {
-    EGL_CONTEXT_MAJOR_VERSION,
-    3,
-    EGL_CONTEXT_MINOR_VERSION,
-    0,
-    EGL_CONTEXT_OPENGL_DEBUG,
-    options_.validation ? EGL_TRUE : EGL_FALSE,
-    EGL_NONE,
-  };
+  std::vector<EGLint> wanted = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 0};
+  if (options_.validation) {
+    wanted.insert(wanted.end(), {EGL_CONTEXT_OPENGL_DEBUG, EGL_TRUE});
+  }
+  // Without it, a driver may end the whole process when the GPU is reset.
+  const char* extensions = eglQueryString(display_, EGL_EXTENSIONS);
+  const bool robust =
+    extensions != nullptr && HasWord(extensions, "EGL_EXT_create_context_robustness");
+  if (robust) {
+    wanted.insert(wanted.end(), {EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT,
+                                 EGL_LOSE_CONTEXT_ON_RESET_EXT});
+  }
+  wanted.push_back(EGL_NONE);
   context_ = eglCreateContext(display_, config_, EGL_NO_CONTEXT, wanted.data());
   if (context_ == EGL_NO_CONTEXT) {
     return FailEgl("eglCreateContext");
@@ -177,6 +179,10 @@ std::expected<void, Error> OpenGlContext::CreateContext() {
   }
   if (!options_.allow_software && IsSoftware(GlString(GL_RENDERER))) {
     return std::unexpected(Error{"OpenGL runs only on the CPU"});
+  }
+  if (robust && HasWord(GlString(GL_EXTENSIONS), "GL_EXT_robustness")) {
+    reset_status_ = reinterpret_cast<PFNGLGETGRAPHICSRESETSTATUSEXTPROC>(
+      eglGetProcAddress("glGetGraphicsResetStatusEXT"));
   }
   if (options_.validation) {
     if (auto watched = WatchErrors(); !watched) {
@@ -224,10 +230,9 @@ std::expected<void, Error> OpenGlContext::MakeCurrent(EGLSurface surface) {
   return {};
 }
 
-std::expected<void, Error> OpenGlContext::CheckImageSize(PixelSize size) const {
-  if (size.width == 0 || size.height == 0 || size.width > max_image_size_ ||
-      size.height > max_image_size_) {
-    return std::unexpected(Error{std::format("cannot draw {}x{} pixels", size.width, size.height)});
+std::expected<void, Error> OpenGlContext::CheckReset() const {
+  if (reset_status_ != nullptr && reset_status_() != GL_NO_ERROR) {
+    return std::unexpected(Error{"the GPU was reset"});
   }
   return {};
 }

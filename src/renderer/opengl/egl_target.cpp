@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "renderer/image_size.hpp"
+
 namespace mimikit {
 
 std::expected<std::unique_ptr<EglTarget>, Error> EglTarget::Create(OpenGlContext& context,
@@ -17,13 +19,15 @@ std::expected<std::unique_ptr<EglTarget>, Error> EglTarget::Create(OpenGlContext
     new EglTarget(context, painter, static_cast<wl_surface*>(surface.surface)));
 }
 
-EglTarget::~EglTarget() {
+EglTarget::~EglTarget() { DestroySurface(); }
+
+void EglTarget::DestroySurface() {
   if (surface_ == EGL_NO_SURFACE) {
     return;
   }
   // A surface that is current would only be destroyed later, when the native one may be gone.
   static_cast<void>(context_.MakeCurrent(EGL_NO_SURFACE));
-  eglDestroySurface(context_.display(), surface_);
+  eglDestroySurface(context_.display(), std::exchange(surface_, EGL_NO_SURFACE));
 }
 
 std::expected<void, Error> EglTarget::Prepare(PixelSize size) {
@@ -47,18 +51,21 @@ std::expected<void, Error> EglTarget::Prepare(PixelSize size) {
   }
   size_ = size;
   if (auto current = context_.MakeCurrent(surface_); !current) {
+    DestroySurface();
     return current;
   }
   // Belongs to the surface. The frame callbacks set the pace, so presenting must not wait for them.
   if (eglSwapInterval(context_.display(), 0) != EGL_TRUE) {
-    return FailEgl("eglSwapInterval");
+    auto failed = FailEgl("eglSwapInterval");
+    DestroySurface();  // Or the next frame would use it with the wrong interval.
+    return failed;
   }
   return {};
 }
 
 std::expected<void, Error> EglTarget::Draw(const Frame& frame,
                                            std::move_only_function<void()> before_present) {
-  if (auto checked = context_.CheckImageSize(frame.pixel_size); !checked) {
+  if (auto checked = CheckImageSize(frame.pixel_size, context_.max_image_size()); !checked) {
     return checked;
   }
   if (auto prepared = Prepare(frame.pixel_size); !prepared) {
@@ -66,6 +73,9 @@ std::expected<void, Error> EglTarget::Draw(const Frame& frame,
   }
   if (auto painted = painter_.Paint(frame, true); !painted) {
     return painted;
+  }
+  if (auto running = context_.CheckReset(); !running) {
+    return running;
   }
   before_present();
   if (eglSwapBuffers(context_.display(), surface_) != EGL_TRUE) {

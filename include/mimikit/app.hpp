@@ -122,7 +122,8 @@ struct AppOptions {
   // stderr. Either way, Run then returns EXIT_FAILURE.
   std::function<void(const Error&)> on_error{};
   // Told what is missing from a window that is otherwise drawn, such as the glyphs of a broken font
-  // or a picture too large for the GPU, on the UI thread. The same message comes only once. Without
+  // or a picture too large for the GPU, on the UI thread. The same message comes only once. Also
+  // told each link that App::OpenUrl could not open, if that was given no function to tell. Without
   // it, warnings are printed to stderr. They do not change what Run returns.
   std::function<void(const Error&)> on_warning{};
   // Of all windows. A signal, computed or function is followed.
@@ -148,8 +149,8 @@ struct AppOptions {
 };
 
 struct WindowOptions {
-  // Whether the window is open: false closes it, and closing it in any other way sets false. Give
-  // each window a signal of its own, that is true.
+  // Whether the window is open: false closes it, and closing it in any other way sets false, except
+  // for destroying the App. Give each window a signal of its own, that is true.
   Signal<bool> open{true};
   // Called on the UI thread when the user closes the window, by its title bar or through the
   // window system. Returns whether it closes, so that the app can ask about unsaved changes first

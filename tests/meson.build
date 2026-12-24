@@ -83,7 +83,8 @@ unit_tests = executable(
     dependency('threads'),
   ],
 )
-test('unit', unit_tests)
+# The sanitizers make it several times slower.
+test('unit', unit_tests, timeout: 120)
 
 # The fake compositor's side of the protocols.
 wayland_server_sources = []

@@ -10,10 +10,10 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Touch, pen |
-| Desktop | Drag and drop, a clipboard for more than text, icon themes |
+| Desktop | Drag and drop, a clipboard for more than text, icon themes, opening a link in the browser |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
-| Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
+| Text | Centered lines, tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 
 ## Windows and desktop
@@ -115,6 +115,13 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A removed row disappears at once**: the rows below it do not slide up.
 - **A dialog cannot be moved or be larger than its window.**
 - **The shortcuts of a window cannot change while it is open.**
+- **An app cannot keep a window open** when the user closes it, such as to ask about unsaved changes.
+- **A `ShortcutField` cannot refuse a shortcut**, such as one that is taken. Give it a signal of its own and an `Effect`
+  that puts the old one back, as in `demo/preferences.cpp`.
+- **An app cannot get the text of a `Shortcut`**, such as "Ctrl + K", to show it elsewhere.
+- **A `TextField` cannot be marked as wrong or limited to digits.** Put it into a `Box` with a red border.
+- **`FocusHandle::Focus` does nothing for a widget that the same handler only makes appear.** Call it through
+  `App::Post`.
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
 
 ## Images

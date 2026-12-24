@@ -1,4 +1,4 @@
-// A settings window with every widget: pages chosen in a list, controls, a long list and a dialog.
+// A small settings window: pages chosen in a list, controls, a long list and a dialog.
 
 #include <cstdlib>
 #include <iostream>

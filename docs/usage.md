@@ -246,6 +246,8 @@ for (const File& file : shown.Peek()) {
 }
 ```
 
+`demo/inbox.cpp` does this.
+
 ### Loading more items
 
 `on_near_end` is called when the end of a `ListView` comes near, and for an empty one. Load the next page there:

@@ -124,11 +124,11 @@ struct State {
   ui::Signal<std::string> query{std::string()};
   ui::Signal<bool> only_unread{false};
   ui::Signal<bool> loading{false};
-  ui::Signal<std::optional<int>> message{std::nullopt};
+  ui::Signal<std::vector<int>> messages{std::vector<int>{}};  // The selected ones.
   ui::Signal<std::optional<std::string>> account{"lan@example.org"};
   ui::Signal<std::optional<std::string>> folder{"Inbox"};
-  // The messages that were swiped away or chosen in their menu, the last one at the end.
-  ui::Signal<std::vector<int>> removed{std::vector<int>{}};
+  // The messages that were swiped away or chosen in a menu, those of the last time at the end.
+  ui::Signal<std::vector<std::vector<int>>> removed{std::vector<std::vector<int>>{}};
   ui::Signal<bool> writing{false};
   Draft draft{};
   ui::Signal<int> scrollbars{1};  // A ui::ScrollbarMode.
@@ -272,7 +272,7 @@ void AddOlder(std::vector<Entry>& entries) {
 // Returns the messages that the search, the filter and `removed` leave, with the headings that
 // still have some.
 std::vector<Entry> Shown(const std::vector<Entry>& entries, const std::string& query,
-                         bool only_unread, const std::vector<int>& removed) {
+                         bool only_unread, const std::vector<std::vector<int>>& removed) {
   std::vector<Entry> shown;
   std::optional<Entry> heading;
   for (const Entry& entry : entries) {
@@ -283,7 +283,10 @@ std::vector<Entry> Shown(const std::vector<Entry>& entries, const std::string& q
     const Message& message = entry.message;
     const bool found = message.from.contains(query) || message.subject.contains(query) ||
                        message.text.contains(query);
-    if (!found || (only_unread && !message.unread) || std::ranges::contains(removed, entry.id)) {
+    const bool gone = std::ranges::any_of(removed, [&entry](const std::vector<int>& ids) {
+      return std::ranges::contains(ids, entry.id);
+    });
+    if (!found || (only_unread && !message.unread) || gone) {
       continue;
     }
     if (heading) {
@@ -454,15 +457,38 @@ ui::Element MessageRow(const State& state, const Message& message) {
         ui::Text(message.text, {.color = ui::ThemeColor::kSecondaryText, .max_lines = 1})))));
 }
 
-// A row that can be swiped to the right when it is done, or to the left to snooze it or throw it
-// away. Its menu has the same for the keyboard.
-ui::Element SwipedRow(const State& state, const Message& message, int id) {
-  const auto remove = [id, removed = state.removed, selected = state.message] {
-    removed.Update([id](std::vector<int>& all) { all.push_back(id); });
-    if (selected.Peek() == id) {
-      selected.set(std::nullopt);
+// Takes the messages with `ids` out of the list, for Undo to bring back together.
+void Remove(const State& state, const std::vector<int>& ids) {
+  const ui::Batch batch;
+  state.removed.Update([&ids](std::vector<std::vector<int>>& all) { all.push_back(ids); });
+  state.messages.Update([&ids](std::vector<int>& selected) {
+    std::erase_if(selected, [&ids](int id) { return std::ranges::contains(ids, id); });
+  });
+}
+
+// Returns what the menu of the row of `id` is for: that message alone, or if it is selected, all
+// selected ones that are `shown`. The selection may hold others, which the search or the filter
+// hides.
+std::vector<int> Chosen(const State& state, const std::vector<Entry>& shown, int id) {
+  const std::vector<int> selected = state.messages.Peek();
+  if (!std::ranges::contains(selected, id)) {
+    return {id};
+  }
+  std::vector<int> ids;
+  for (const Entry& entry : shown) {
+    if (std::ranges::contains(selected, entry.id)) {
+      ids.push_back(entry.id);
     }
-  };
+  }
+  return ids;
+}
+
+// A row that can be swiped to the right when it is done, or to the left to snooze it or throw it
+// away. Its menu has the same for the keyboard, and for all selected rows at once.
+ui::Element SwipedRow(const State& state, const ui::Computed<std::vector<Entry>>& shown,
+                      const Message& message, int id) {
+  const auto remove = [state, id] { Remove(state, {id}); };
+  const auto remove_chosen = [state, shown, id] { Remove(state, Chosen(state, shown.Peek(), id)); };
   const Icons& icons = state.icons;
   return ui::ContextMenu(
     ui::Swipeable({.leading = {{.label = "Done",
@@ -478,22 +504,26 @@ ui::Element SwipedRow(const State& state, const Message& message, int id) {
                                  .color = ui::Color{.red = 1, .green = 0.47F, .blue = 0.7F},
                                  .on_action = remove}}},
                   MessageRow(state, message)),
-    [icons, remove] {
+    [icons, remove_chosen] {
       return std::vector<ui::MenuItem>{
-        {.label = "Done", .icon = icons.done, .on_click = remove},
-        {.label = "Snooze", .icon = icons.clock, .on_click = remove},
-        {.label = "Trash", .icon = icons.trash, .on_click = remove, .separator_before = true}};
+        {.label = "Done", .icon = icons.done, .on_click = remove_chosen},
+        {.label = "Snooze", .icon = icons.clock, .on_click = remove_chosen},
+        {.label = "Trash",
+         .icon = icons.trash,
+         .on_click = remove_chosen,
+         .separator_before = true}};
     });
 }
 
-// Brings back the message that was removed last.
+// Brings back the messages that were removed last.
 ui::Element UndoButton(const State& state) {
-  return ui::Button(
-    {.label = "Undo",
-     .on_click =
-       [removed = state.removed] { removed.Update([](std::vector<int>& all) { all.pop_back(); }); },
-     .disabled = [removed = state.removed] { return removed.get().empty(); },
-     .kind = ui::ButtonKind::kFlat});
+  return ui::Button({.label = "Undo",
+                     .on_click =
+                       [removed = state.removed] {
+                         removed.Update([](std::vector<std::vector<int>>& all) { all.pop_back(); });
+                       },
+                     .disabled = [removed = state.removed] { return removed.get().empty(); },
+                     .kind = ui::ButtonKind::kFlat});
 }
 
 // Looks for new messages, of which there are never any.
@@ -543,15 +573,15 @@ ui::Element Messages(ui::App& app, const State& state, const std::vector<Entry>&
               kStreakThickness),
       ui::Grow(
         ui::ListView(shown, &Entry::id,
-                     [state](const ui::Signal<Entry>& row) {
+                     [state, shown](const ui::Signal<Entry>& row) {
                        const Entry entry = row.Peek();
                        return entry.id < 0
                                 ? ui::Box(
                                     {.padding = {.left = 20, .top = 14, .right = 20, .bottom = 4}},
                                     Small(entry.heading))
-                                : SwipedRow(state, entry.message, entry.id);
+                                : SwipedRow(state, shown, entry.message, entry.id);
                      },
-                     {.selected = state.message,
+                     {.selection = state.messages,
                       .text = [](const Entry& entry) { return entry.message.from; },
                       .selectable = [](const Entry& entry) { return entry.id > 0; },
                       .row_style = ui::RowStyle::kRounded,
@@ -569,39 +599,48 @@ ui::Element Tool(const ui::ImageSource& icon, const std::string& name,
 
 ui::Element Reader(const State& state, const std::vector<Entry>& entries) {
   const Icons& icons = state.icons;
-  const ui::Computed<Message> message([entries, selected = state.message] {
-    const std::optional<int> id = selected.get();
+  const ui::Computed<Message> message([entries, selected = state.messages] {
+    const std::vector<int> ids = selected.get();
     for (const Entry& entry : entries) {
-      if (id == entry.id) {
+      if (ids.size() == 1 && ids[0] == entry.id) {
         return entry.message;
       }
     }
     return Message{};
   });
-  const ui::Computed<bool> none([selected = state.message] { return !selected.get(); });
+  const ui::Computed<std::size_t> count(
+    [selected = state.messages] { return selected.get().size(); });
+  const ui::Computed<bool> none([count] { return count.get() == 0; });
   return ui::Column(
     {},
-    Toolbar(ui::Row(
-      {.gap = 4, .align = ui::Align::kCenter},
-      ui::Button({.label = "Done",
-                  .icon = icons.done,
-                  .on_click = [selected = state.message] { selected.set(std::nullopt); },
-                  .disabled = none,
-                  .kind = ui::ButtonKind::kFlat}),
-      ui::Button({.label = "Reply",
-                  .icon = icons.reply,
-                  .on_click = [writing = state.writing] { writing.set(true); },
-                  .disabled = none,
-                  .kind = ui::ButtonKind::kFlat}),
-      Tool(icons.forward, "Forward", none), ui::Grow(Space(0)), Tool(icons.star, "Star", none),
-      Tool(icons.clock, "Snooze", none), Tool(icons.trash, "Move to trash", none))),
+    Toolbar(ui::Row({.gap = 4, .align = ui::Align::kCenter},
+                    ui::Button({.label = "Done",
+                                .icon = icons.done,
+                                .on_click = [selected = state.messages] { selected.set({}); },
+                                .disabled = none,
+                                .kind = ui::ButtonKind::kFlat}),
+                    ui::Button({.label = "Reply",
+                                .icon = icons.reply,
+                                .on_click = [writing = state.writing] { writing.set(true); },
+                                .disabled = none,
+                                .kind = ui::ButtonKind::kFlat}),
+                    Tool(icons.forward, "Forward", none), ui::Grow(Space(0)),
+                    Tool(icons.star, "Star", none), Tool(icons.clock, "Snooze", none),
+                    Tool(icons.trash, "Move to trash", none))),
     ui::If(none,
            [] {
              return ui::Grow(ui::Row(
                {.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
                ui::Text("No conversation selected", {.color = ui::ThemeColor::kSecondaryText})));
            }),
-    ui::If([none] { return !none.get(); },
+    ui::If([count] { return count.get() > 1; },
+           [count] {
+             return ui::Grow(
+               ui::Row({.align = ui::Align::kCenter, .justify = ui::Justify::kCenter},
+                       ui::Text([count] { return std::to_string(count.get()) + " selected"; },
+                                {.color = ui::ThemeColor::kSecondaryText})));
+           }),
+    ui::If([count] { return count.get() == 1; },
            [message, scrollbars = Scrollbars(state)] {
              return ui::Grow(ui::Scroll(
                ui::Column(

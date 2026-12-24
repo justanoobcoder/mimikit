@@ -139,6 +139,19 @@ inline constexpr float kDialogTitleSize = 16;
 // How far the pointer moves before a press is a drag.
 inline constexpr float kDragThreshold = 3;
 
+// The title bar of a window: its buttons and the space between them, which is also left at the
+// right, their icons, and the least space beside the title.
+inline constexpr float kTitleBarHeight = 36;
+inline constexpr float kTitleButtonSize = 28;
+inline constexpr float kTitleButtonGap = 4;
+inline constexpr float kTitleIconSize = 10;
+inline constexpr float kTitleIconWidth = 1.5F;
+inline constexpr float kTitlePaddingX = 8;
+// How far from an edge of a window with a title bar a press resizes it, and how far along the
+// edges from a corner it resizes both.
+inline constexpr float kResizeZone = 5;
+inline constexpr float kResizeCornerZone = 16;
+
 }  // namespace mimikit::style
 
 #endif  // MIMIKIT_UI_STYLE_HPP_

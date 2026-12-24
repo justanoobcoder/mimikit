@@ -200,6 +200,18 @@ they grow, only what is painted differs from that.
 
 A row that is dragged in a `Reorderable` keeps its place in the layout; only what is painted moves.
 
+### The title bar
+
+Where `WindowFrameState::title_bar` says so, the `Root` draws the bar itself (`src/ui/title_bar.hpp`). It is a widget tree
+of its own, neither content nor a layer:
+
+- The content and every layer are arranged below it, so their top is not 0. `Root::window_size` is still the whole window.
+- It takes input also while a dialog is open, and never the focus. Tab does not reach it.
+- A press near a resizable edge resizes the window. This comes before the bar and the content: nothing under the edge is
+  hovered or pressed, so a scrollbar at the right edge loses that strip.
+- A move, a resize and the window menu may swallow the release, so the `Root` ends the press at once.
+- A bar that goes away is destroyed only at the next paint, as a handler of its own button may be what removed it.
+
 ### Accessibility
 
 A `Root` is an `AccessibleSource`: it tells assistive technology what the window holds, as a list of nodes. The list is

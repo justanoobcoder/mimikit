@@ -75,6 +75,16 @@ void Window::Invalidate() {
 
 void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(title)); }
 
+void Window::StartMove() { platform_window_->StartMove(); }
+
+void Window::StartResize(WindowEdge edge) { platform_window_->StartResize(edge); }
+
+void Window::Minimize() { platform_window_->Minimize(); }
+
+void Window::ToggleMaximized() { platform_window_->ToggleMaximized(); }
+
+void Window::ShowMenu(Point position) { platform_window_->ShowMenu(position); }
+
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 
 bool Window::Reposition(const Rect& anchor) { return platform_window_->Reposition(anchor); }

@@ -57,6 +57,7 @@ unit_tests = executable(
   'text_input_state_test.cpp',
   'text_layout_test.cpp',
   'theme_test.cpp',
+  'title_bar_test.cpp',
   'toggle_test.cpp',
   'tooltip_test.cpp',
   'type_ahead_test.cpp',

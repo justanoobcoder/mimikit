@@ -188,6 +188,7 @@ void Root::OnPointer(const PointerEvent& event) {
   }
   pointer_ = event.position;
   UpdateHover();
+  const std::optional<WindowEdge> edge = EdgeUnderPointer();
   if (event.action == PointerAction::kPress) {
     StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
@@ -204,6 +205,13 @@ void Root::OnPointer(const PointerEvent& event) {
     RestTooltip();
   } else if (event.action == PointerAction::kMove) {
     SwipeByPointer(event.position);
+  }
+  // A press at an edge of the window is for resizing it, and nothing else gets it.
+  if (event.action == PointerAction::kPress && edge) {
+    if (event.button == PointerButton::kPrimary) {
+      host_.StartResize(*edge);
+    }
+    return;
   }
   // A press beside a dialog does nothing, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
@@ -443,6 +451,7 @@ void Root::OnPopupClosed() {
 
 void Root::Paint(Size size, Frame& frame) {
   const Batch batch;
+  retired_bar_.reset();
   focus_request_.reset();  // The layer above it stays.
   // What changes before the widgets are painted needs no other frame.
   invalid_ = true;
@@ -497,6 +506,10 @@ void Root::Paint(Size size, Frame& frame) {
   for (const Layer& layer : layers_) {
     layer.top->Paint(painter);
     painter.PaintOnTop();
+  }
+  if (bar_) {
+    bar_->Paint(painter);
+    bar_->PaintBorder(painter, size);
   }
   PaintTooltipLayer(painter, size);
 }
@@ -558,7 +571,8 @@ std::optional<Root::EdgeScroll> Root::FindEdgeScroll(const Widget& dragged, Axis
   const auto length = [axis](const Rect& rect) {
     return axis == Axis::kHorizontal ? rect.width : rect.height;
   };
-  const Rect window = content_->bounds();
+  const Rect area = content_->bounds();
+  const Rect window{.width = size_.width, .height = size_.height};
   const Rect all = dragged.PlaceInWindow(dragged.bounds());
   const float pointer = axis == Axis::kHorizontal ? pointer_->x : pointer_->y;
   const bool past_only = dragged.scrolls_only_past_edges();
@@ -566,7 +580,7 @@ std::optional<Root::EdgeScroll> Root::FindEdgeScroll(const Widget& dragged, Axis
     if (!view->clips_children()) {
       continue;
     }
-    const Rect seen = SeenPart(*view, std::nullopt, window);
+    const Rect seen = SeenPart(*view, std::nullopt, area);
     if (IsEmpty(seen)) {
       continue;
     }
@@ -625,11 +639,17 @@ void Root::StopGlide(const Widget& view) {
 }
 
 void Root::Arrange(Size size, LayoutContext& context) {
-  const Rect window{.width = size.width, .height = size.height};
-  content_->Arrange(window, context);
+  size_ = size;
+  Rect area{.width = size.width, .height = size.height};
+  if (bar_) {
+    bar_->Arrange({.width = size.width, .height = style::kTitleBarHeight}, context);
+    area.y = style::kTitleBarHeight;
+    area.height = std::max(size.height - style::kTitleBarHeight, 0.0F);
+  }
+  content_->Arrange(area, context);
   // By index: a ListView makes and destroys rows, which may open and close layers above its own.
   for (size_t i = 0; i < layers_.size(); ++i) {  // NOLINT(modernize-loop-convert)
-    layers_[i].top->Arrange(window, context);
+    layers_[i].top->Arrange(area, context);
   }
 }
 
@@ -638,6 +658,64 @@ void Root::set_theme(const Theme& theme) {
     theme_ = theme;
     Invalidate();
   }
+}
+
+void Root::set_frame(const WindowFrameState& frame) {
+  frame_ = frame;
+  if (frame.title_bar == (bar_ != nullptr)) {
+    UpdateTitleBar();
+    return;
+  }
+  if (bar_) {
+    Detach(*bar_);
+    retired_bar_ = std::move(bar_);
+  } else {
+    bar_ = std::make_unique<TitleBar>();
+    UpdateTitleBar();
+    bar_->set_root(this);
+  }
+  Invalidate();
+}
+
+void Root::set_title(std::string title) {
+  title_ = std::move(title);
+  UpdateTitleBar();
+}
+
+void Root::set_title_bar_labels(TitleBarLabels labels) {
+  title_bar_labels_ = std::move(labels);
+  UpdateTitleBar();
+}
+
+void Root::UpdateTitleBar() {
+  if (bar_) {
+    bar_->Show(frame_, title_, title_bar_labels_);
+  }
+}
+
+void Root::StartMove() {
+  CancelPress();
+  host_.StartMove();
+}
+
+void Root::ShowWindowMenu(Point position) {
+  CancelPress();
+  host_.ShowWindowMenu(position);
+}
+
+Widget* Root::HitTest(Point point) const {
+  if (bar_ && Contains(bar_->bounds(), point)) {
+    return bar_->HitTest(point);
+  }
+  return TopTree().HitTest(point);
+}
+
+std::optional<WindowEdge> Root::EdgeUnderPointer() const {
+  // Not during a press, whose drag may come near an edge.
+  if (!pointer_ || popup_owner_ != nullptr || pressed_ != nullptr) {
+    return std::nullopt;
+  }
+  return ResizeEdgeAt(frame_, size_, *pointer_);
 }
 
 void Root::Invalidate() {
@@ -886,8 +964,10 @@ void Root::FocusFirst(bool arranged) {
 
 void Root::UpdateHover() {
   // While a popup is open, a press would only close it.
-  const bool reachable = pointer_ && popup_owner_ == nullptr;
-  Widget* hit = reachable ? TopTree().HitTest(*pointer_) : nullptr;
+  // Nothing under an edge that resizes the window is hovered.
+  const std::optional<WindowEdge> edge = EdgeUnderPointer();
+  const bool reachable = pointer_ && popup_owner_ == nullptr && !edge;
+  Widget* hit = reachable ? HitTest(*pointer_) : nullptr;
   if (pressed_ != nullptr && hit != pressed_) {
     hit = nullptr;
   }
@@ -900,9 +980,12 @@ void Root::UpdateHover() {
   }
   // A press keeps the shape of its widget, also while the pointer is outside of it.
   const Widget* shaping = pressed_ != nullptr ? pressed_ : hovered_;
-  const CursorShape cursor = shaping != nullptr && pointer_
-                               ? shaping->cursor(shaping->FromWindow(*pointer_))
-                               : CursorShape::kDefault;
+  CursorShape cursor = CursorShape::kDefault;
+  if (edge) {
+    cursor = ResizeCursor(*edge);
+  } else if (shaping != nullptr && pointer_) {
+    cursor = shaping->cursor(shaping->FromWindow(*pointer_));
+  }
   if (cursor != cursor_) {
     cursor_ = cursor;
     host_.SetCursor(cursor);
@@ -1229,10 +1312,14 @@ bool Root::CloseSwiped() {
 
 AccessibleTree Root::GetAccessibleTree() const {
   const detail::UntrackedScope untracked;
-  const Rect& window = content_->bounds();
+  const Rect window{.width = size_.width, .height = size_.height};
   AccessibleTree tree{.active = window_focused_};
   tree.nodes.push_back({.role = Role::kWindow, .states = {.visible = true}, .bounds = window});
-  AccessibleTreeBuilder builder(window, focused_, tree);
+  if (bar_) {
+    AccessibleTreeBuilder builder(window, focused_, tree);
+    bar_->AddAccessibleNodes(builder);
+  }
+  AccessibleTreeBuilder builder(content_->bounds(), focused_, tree);
   builder.Add(*content_, 0);
   for (const Layer& layer : layers_) {
     builder.Add(*layer.top, 0);
@@ -1287,9 +1374,13 @@ std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId id, Point point) 
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
   using Kind = AccessibleAction::Kind;
   const Batch batch;
-  Widget* const widget = Find(id.widget);
+  // The title bar also works while a layer is open.
+  Widget* widget = bar_ ? bar_->FindButton(id.widget) : nullptr;
+  if (widget == nullptr) {
+    widget = Find(id.widget);
+  }
   // Before the first Paint there is nothing to act on.
-  if (widget == nullptr || IsEmpty(content_->bounds())) {
+  if (widget == nullptr || IsEmpty({.width = size_.width, .height = size_.height})) {
     return false;
   }
   Widget* const list = id.part == kItemPart ? widget->parent() : nullptr;  // Of an item.

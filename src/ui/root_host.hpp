@@ -8,6 +8,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
@@ -63,6 +64,17 @@ class RootHost {
   virtual bool MovePopup(const Rect& anchor) = 0;
   // Closes it soon, which Root::OnPopupClosed follows too.
   virtual void ClosePopup() = 0;
+
+  // What the title bar and the edges of a window that has one do; see PlatformWindow. A Root asks
+  // for StartMove, StartResize and ShowWindowMenu only during a press of a button.
+  virtual void StartMove() = 0;
+  virtual void StartResize(WindowEdge edge) = 0;
+  virtual void MinimizeWindow() = 0;
+  // Maximizes the window, or restores it if it is maximized.
+  virtual void ToggleMaximized() = 0;
+  virtual void ShowWindowMenu(Point position) = 0;
+  // Closes the window soon: not within the call.
+  virtual void CloseWindow() = 0;
 
   // Runs `job` on a worker, and its Finish back on the UI thread, in a Batch.
   virtual void RunJob(std::unique_ptr<detail::Job> job) = 0;

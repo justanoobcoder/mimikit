@@ -16,6 +16,7 @@
 #include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/geometry.hpp"
@@ -23,6 +24,7 @@
 #include "text/shaper.hpp"
 #include "ui/root_host.hpp"
 #include "ui/theme.hpp"
+#include "ui/title_bar.hpp"
 #include "ui/transition.hpp"
 #include "ui/widget.hpp"
 #include "ui/widget_text.hpp"
@@ -71,6 +73,13 @@ class Root final : public AccessibleSource {
   const TextMenuLabels& text_menu() const { return text_menu_; }
   // What the keys do that no widget uses.
   void set_shortcuts(std::vector<WindowShortcut> shortcuts) { shortcuts_ = std::move(shortcuts); }
+  // What the window system says of the window. With `title_bar`, the Root draws one over the top
+  // of the window, puts the content and the layers below it, and resizes the window by its edges.
+  // There is none until told otherwise.
+  void set_frame(const WindowFrameState& frame);
+  // What the title bar shows, and what its buttons are called.
+  void set_title(std::string title);
+  void set_title_bar_labels(TitleBarLabels labels);
   // Makes this the inside of a popup: what is behind shows where nothing is drawn, the first widget
   // gets the focus, and without one the keys go to the top widget.
   void set_popup() { popup_ = true; }
@@ -82,9 +91,13 @@ class Root final : public AccessibleSource {
   std::chrono::steady_clock::time_point Now() const { return host_.Now(); }
   Shaper& shaper() { return shaper_; }
   // The size of the last Paint.
-  Size window_size() const {
-    return {.width = content_->bounds().width, .height = content_->bounds().height};
-  }
+  Size window_size() const { return size_; }
+  // For the title bar: see RootHost. The first two end the press, as its release may never come.
+  void StartMove();
+  void ShowWindowMenu(Point position);
+  void MinimizeWindow() { host_.MinimizeWindow(); }
+  void ToggleMaximized() { host_.ToggleMaximized(); }
+  void CloseWindow() { host_.CloseWindow(); }
   // For the widgets: see Widget. `widget` is the one that calls.
   void TextInputChanged(const Widget& widget, TextChangeCause cause);
   // For the widgets: see Widget::TakeFocus.
@@ -171,6 +184,12 @@ class Root final : public AccessibleSource {
   // a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
   void Arrange(Size size, LayoutContext& context);
+  // Returns the widget at `point` of the window, in the title bar or the top tree, or null.
+  Widget* HitTest(Point point) const;
+  // Returns the edge of the window that a press where the pointer is would resize.
+  std::optional<WindowEdge> EdgeUnderPointer() const;
+  // Has the title bar, if there is one, show what the Root was last told.
+  void UpdateTitleBar();
   // Has the view under the pointer that can go there scroll by `delta` along one axis.
   void ScrollAlong(Axis axis, float delta, const ScrollEvent& event);
   // Has the view under `position` that can go there glide on at the `velocity` of the fingers that
@@ -285,6 +304,10 @@ class Root final : public AccessibleSource {
   Theme theme_ = kLightTheme;
   bool reduced_motion_ = false;
   TextMenuLabels text_menu_;
+  WindowFrameState frame_;
+  std::string title_;
+  TitleBarLabels title_bar_labels_;
+  Size size_{};          // Of the window, as of the last Paint.
   bool popup_ = false;   // See set_popup.
   bool invalid_ = true;  // Until the first Paint.
   bool error_reported_ = false;
@@ -324,6 +347,10 @@ class Root final : public AccessibleSource {
   std::chrono::steady_clock::time_point tooltip_wake_{};  // Of the latest InvalidateAt for it.
   // Destroyed first, so that no widget outlives what it may call.
   std::unique_ptr<Widget> content_;
+  std::unique_ptr<TitleBar> bar_;  // While `frame_.title_bar`.
+  // A title bar that has gone, kept until the next Paint: a handler of one of its widgets may be
+  // what made it go.
+  std::unique_ptr<TitleBar> retired_bar_;
 };
 
 }  // namespace mimikit

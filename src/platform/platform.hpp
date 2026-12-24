@@ -11,6 +11,7 @@
 #include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -50,35 +51,6 @@ struct FileDialogOptions {
 // Told how a file dialog ended, with the place in `filters` of the one that was set then, if the
 // system said.
 using FileDialogDone = std::move_only_function<void(FilesResult, std::optional<size_t> filter)>;
-
-// Some of the four edges of a window.
-struct EdgeSet {
-  bool top = false;
-  bool bottom = false;
-  bool left = false;
-  bool right = false;
-
-  bool operator==(const EdgeSet&) const = default;
-};
-
-// What the window system says about a window's frame and state.
-struct WindowFrameState {
-  // The app has to draw a title bar: the window system does not, and the window is not fullscreen.
-  // Never for a popup.
-  bool title_bar = false;
-  bool active = false;  // The window is drawn as the one in use.
-  bool maximized = false;
-  bool fullscreen = false;
-  // The edges that may be dragged to resize the window. None without `title_bar`, as the window
-  // system then looks after that.
-  EdgeSet resizable{};
-  // Whether `Minimize`, `ToggleMaximized` and `ShowMenu` of the window can do anything.
-  bool can_minimize = true;
-  bool can_maximize = true;
-  bool has_menu = true;
-
-  bool operator==(const WindowFrameState&) const = default;
-};
 
 struct WindowMetrics {
   Size size{};  // Of the whole window, with the title bar that the app draws.

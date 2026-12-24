@@ -17,6 +17,7 @@
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
@@ -190,6 +191,17 @@ class TestHost final : public RootHost {
     return can_move;
   }
   void ClosePopup() override { ++popups_closed; }
+  void StartMove() override { ++moves_started; }
+  void StartResize(WindowEdge edge) override { resizes.push_back(edge); }
+  void MinimizeWindow() override { ++minimizes; }
+  void ToggleMaximized() override {
+    ++maximize_toggles;
+    if (on_maximize) {
+      on_maximize();
+    }
+  }
+  void ShowWindowMenu(Point position) override { window_menus.push_back(position); }
+  void CloseWindow() override { ++closes; }
   void RunJob(std::unique_ptr<detail::Job> job) override { jobs.push_back(std::move(job)); }
   void Post(std::move_only_function<void()> task) override { tasks.push_back(std::move(task)); }
   void OnError(const Error& error) override { errors.push_back(error.message); }
@@ -233,6 +245,13 @@ class TestHost final : public RootHost {
   std::vector<Rect> moves;  // Of the popup.
   bool can_move = true;
   int popups_closed = 0;
+  int moves_started = 0;  // Of the window.
+  std::vector<WindowEdge> resizes;
+  int minimizes = 0;
+  int maximize_toggles = 0;
+  std::vector<Point> window_menus;
+  std::function<void()> on_maximize;  // For a platform that answers at once.
+  int closes = 0;
   std::vector<std::string> errors;
 };
 

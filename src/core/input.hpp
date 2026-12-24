@@ -84,18 +84,6 @@ enum class CursorShape : uint8_t {
   kResizeDiagonalUp,    // The top right and bottom left corners.
 };
 
-// The edge or corner of a window that a resize drags.
-enum class WindowEdge : uint8_t {
-  kTop,
-  kBottom,
-  kLeft,
-  kRight,
-  kTopLeft,
-  kTopRight,
-  kBottomLeft,
-  kBottomRight,
-};
-
 // The keys that widgets act on, after the keyboard layout was applied.
 enum class Key : uint8_t {
   kUnknown,

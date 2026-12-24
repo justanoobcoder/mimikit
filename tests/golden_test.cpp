@@ -20,6 +20,7 @@
 
 #include <doctest/doctest.h>
 
+#include "core/window_frame.hpp"
 #include "renderer/renderer.hpp"
 #include "scene/frame.hpp"
 #include "test_fonts.hpp"
@@ -42,6 +43,7 @@ constexpr Size kDrag{.width = 220, .height = 144};
 constexpr Size kSwipe{.width = 320, .height = 64};
 constexpr Size kTips{.width = 336, .height = 104};
 constexpr Size kAreas{.width = 240, .height = 168};
+constexpr Size kTitled{.width = 220, .height = 72};
 
 // Draws `text` in black on white, wrapped to the frame.
 Snapshot DrawText(const TestRenderer& renderer, std::string_view text, float scale) {
@@ -421,6 +423,38 @@ TEST_CASE("menu buttons and tooltips match the golden images") {
     Frame frame = window.Paint(kTips.width, kTips.height, scale);
     frame.pixel_size = {static_cast<uint32_t>(std::lround(kTips.width * scale)),
                         static_cast<uint32_t>(std::lround(kTips.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  }
+}
+
+// The title bar in use, with the pointer on the button that closes, and of a window that is not in
+// use and maximized, whose title does not fit.
+TEST_CASE("title bars match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  const WindowFrameState used{
+    .title_bar = true,
+    .active = true,
+    .resizable = {.top = true, .bottom = true, .left = true, .right = true}};
+  const WindowFrameState unused{.title_bar = true, .maximized = true};
+  for (const auto& [name, theme, frame_state, title, scale] :
+       {std::tuple{"title-light-1.00", &kLightTheme, used, "Ghi chú", 1.0F},
+        {"title-dark-1.25", &kDarkTheme, used, "Ghi chú", 1.25F},
+        {"title-inactive-1.25", &kLightTheme, unused, "Danh sách việc cần làm trong tuần",
+         1.25F}}) {
+    TestWindow window(Column({.padding = 8}, Text("Nội dung ở bên dưới")));
+    window.root.set_theme(*theme);
+    window.root.set_frame(frame_state);
+    window.root.set_title(title);
+    window.Paint(kTitled.width, kTitled.height);
+    if (frame_state.active) {
+      Send(window, PointerAction::kMove, kTitled.width - 18, 18);
+    }
+    Frame frame = window.Paint(kTitled.width, kTitled.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kTitled.width * scale)),
+                        static_cast<uint32_t>(std::lround(kTitled.height * scale))};
     CheckGolden(renderer.Draw(frame), name);
   }
 }

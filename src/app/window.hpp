@@ -10,6 +10,7 @@
 #include "core/accessibility.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
@@ -81,6 +82,11 @@ class Window final : public WindowDelegate {
   bool Reposition(const Rect& anchor);
 
   // These go to the platform's window as they are.
+  void StartMove();
+  void StartResize(WindowEdge edge);
+  void Minimize();
+  void ToggleMaximized();
+  void ShowMenu(Point position);
   void SetTextInput(TextInputClient* client);
   void TextInputChanged(TextChangeCause cause);
   void SetAccessibleSource(AccessibleSource* source);

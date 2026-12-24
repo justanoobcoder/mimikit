@@ -14,6 +14,7 @@
 #include "app/worker_pool.hpp"
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "core/window_frame.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
@@ -68,6 +69,12 @@ class AppCore {
     void OpenPopup(const Rect& anchor, Size size, Element content) override;
     bool MovePopup(const Rect& anchor) override;
     void ClosePopup() override;
+    void StartMove() override;
+    void StartResize(WindowEdge edge) override;
+    void MinimizeWindow() override;
+    void ToggleMaximized() override;
+    void ShowWindowMenu(Point position) override;
+    void CloseWindow() override { app_.CloseSoon(id_); }
     void RunJob(std::unique_ptr<detail::Job> job) override { app_.Spawn(std::move(job)); }
     void Post(std::move_only_function<void()> task) override { app_.Post(std::move(task)); }
     void OnError(const Error& error) override;

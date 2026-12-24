@@ -106,6 +106,14 @@ struct TextMenuLabels {
   std::string select_all{"Select all"};
 };
 
+// The names of the buttons of a title bar that mimikit draws, for an app in another language.
+struct TitleBarLabels {
+  std::string minimize{"Minimize"};
+  std::string maximize{"Maximize"};
+  std::string restore{"Restore"};  // In place of `maximize` while the window is maximized.
+  std::string close{"Close"};
+};
+
 struct AppOptions {
   // Names the application to the window system, such as "dev.example.hello": the Wayland app id,
   // and the name of its .desktop file.

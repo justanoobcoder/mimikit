@@ -170,6 +170,36 @@ void AppCore::WindowHost::ClosePopup() {
   }
 }
 
+void AppCore::WindowHost::StartMove() {
+  if (Window* shown = window()) {
+    shown->StartMove();
+  }
+}
+
+void AppCore::WindowHost::StartResize(WindowEdge edge) {
+  if (Window* shown = window()) {
+    shown->StartResize(edge);
+  }
+}
+
+void AppCore::WindowHost::MinimizeWindow() {
+  if (Window* shown = window()) {
+    shown->Minimize();
+  }
+}
+
+void AppCore::WindowHost::ToggleMaximized() {
+  if (Window* shown = window()) {
+    shown->ToggleMaximized();
+  }
+}
+
+void AppCore::WindowHost::ShowWindowMenu(Point position) {
+  if (Window* shown = window()) {
+    shown->ShowMenu(position);
+  }
+}
+
 void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
 
 int AppCore::Run() {

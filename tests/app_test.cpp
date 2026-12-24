@@ -179,6 +179,7 @@ TEST_CASE("a warning from creating the renderer reaches the app, and is no failu
   Fixture f(Broken::kPreferredRenderer);
   f.Open();
   f.Show(0);
+  Finish(*f.render_thread);
   CHECK(f.app->Run() == EXIT_SUCCESS);
   CHECK(f.warnings == std::vector<std::string>{"another renderer"});
   CHECK(f.errors.empty());

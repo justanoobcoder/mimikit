@@ -11,7 +11,7 @@ on:
   pull_request:
     paths-ignore: *ignored
   workflow_dispatch:
-  # A release runs all of this first.
+  # A release runs all of this first, if the commit has not passed it yet.
   workflow_call:
 
 # A newer push to the same branch or pull request cancels older runs.

@@ -1,8 +1,8 @@
 name: Release
 
-# Pushing a tag such as `v0.2.0` runs CI on it and publishes a GitHub release, described by the
-# `## 0.2.0` entries of CHANGELOG.md. Versions before 1.0 and tags with a `-` (`v1.0.0-rc.1`) are
-# published as pre-releases.
+# Pushing a tag such as `v0.2.0` publishes a GitHub release, described by the `## 0.2.0` entries of
+# CHANGELOG.md. CI runs first, unless the commit already passed it on `main`. Versions before
+# 1.0 and tags with a `-` (`v1.0.0-rc.1`) are published as pre-releases.
 on:
   push:
     tags: ["v*"]
@@ -14,8 +14,12 @@ jobs:
   version:
     name: Check the version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       notes: ${{ steps.notes.outputs.notes }}
+      tested: ${{ steps.tested.outputs.tested }}
     steps:
       - uses: actions/checkout@v7
       - name: The tag must match meson.build and nix/package.nix
@@ -46,15 +50,30 @@ jobs:
             echo "$notes"
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
+      - id: tested
+        name: Look for a successful CI run of the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only pushes: a pull request tests its merge with `main`, not the commit itself.
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f event=push -f status=success --jq .total_count)
+          echo "Successful runs: $runs"
+          echo "tested=$([ "$runs" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   ci:
     name: CI
     needs: version
+    if: needs.version.outputs.tested != 'true'
     uses: ./.github/workflows/ci.yml
 
   release:
     name: Publish the release
     needs: [version, ci]
+    # Without a condition of its own, this would be skipped along with `ci`.
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      (needs.ci.result == 'success' || needs.ci.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write

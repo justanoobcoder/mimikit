@@ -955,6 +955,21 @@ TEST_CASE("a texture is kept as long as its bitmap, drawn or not") {
   CHECK(renderer.get()->texture_stats().textures == 0);
 }
 
+// As after a window was closed, when no other one draws.
+TEST_CASE("the textures of bitmaps that are gone are freed without a frame") {
+  const TestRenderer renderer;
+  auto bitmap = Solid({4, 4}, kRedPixel);
+  const auto kept = Solid({4, 4}, kGreenPixel);
+  renderer.Draw(TextFrame({Picture{.bitmap = bitmap, .rect = {0, 0, 4, 4}},
+                           Picture{.bitmap = kept, .rect = {8, 0, 4, 4}}}));
+  REQUIRE(renderer.get()->texture_stats().textures == 2);
+  bitmap.reset();
+  renderer.get()->ReleaseUnused();
+  CHECK(renderer.get()->texture_stats().textures == 1);
+  CheckPixel(renderer.Draw(TextFrame({Picture{.bitmap = kept, .rect = {8, 0, 4, 4}}})), 9, 1,
+             kGreenPixel);
+}
+
 TEST_CASE("a picture too large for the device is left out") {
   const TestRenderer renderer;
   // Larger than any device's largest image.

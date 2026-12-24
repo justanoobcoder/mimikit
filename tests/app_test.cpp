@@ -488,6 +488,27 @@ TEST_CASE("a signal shared by two windows redraws both") {
   CHECK(f.Frames() == 4);
 }
 
+// The widgets hold bitmaps, whose textures are only freed when the renderer releases after them.
+TEST_CASE("the renderer is asked to release after the widgets of a closed window are gone") {
+  Fixture f;
+  f.Open();
+  f.Open([&f] {
+    // Stands for a bitmap. Slow, so that the render thread is idle before it is gone.
+    const std::shared_ptr<void> held(nullptr, [&f](void*) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      f.log.widgets_gone = true;
+    });
+    return Button({.label = "text", .on_click = [held] {}});
+  });
+  f.platform->delegate(1).OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  REQUIRE(f.log.widgets_gone);
+  for (int i = 0; i < 500 && !f.log.released_after_widgets; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  CHECK(f.log.released_after_widgets);
+}
+
 TEST_CASE("a change to a window that has closed is harmless") {
   Fixture f;
   const Signal<std::string> text("one");

@@ -359,7 +359,8 @@ as frames in flight still read the old one.
 **Releasing while idle.** Each time its queue runs empty, the render thread calls `Renderer::ReleaseUnused`, as the next
 frame may be hours away. It frees the textures of bitmaps that are gone and, with Vulkan, the copies that new pictures
 went to the GPU through. Vulkan waits for the GPU there only if that frees at least 4 MiB, so that an animation does not
-make the render thread wait for each frame.
+make the render thread wait for each frame. The widgets of a closed window let go of their bitmaps only after its
+target was removed, so `AppCore` calls `RenderThread::ReleaseUnused` once they are gone.
 
 ## Desktop services
 

@@ -51,6 +51,11 @@ class RenderThread {
   // The native surface must live until then.
   void RemoveTarget(TargetId id, std::move_only_function<void()> on_removed);
 
+  // Has the renderer release what nobody uses any more, after the queued work. The thread does that
+  // by itself each time its queue runs empty, so this is only needed after something was let go of
+  // without queueing work, such as the bitmaps of the widgets of a closed window.
+  void ReleaseUnused();
+
   // Draws `frame`. See `RenderTarget::Draw` for `before_present`, which runs on the render thread.
   void Submit(TargetId id, Frame frame, std::move_only_function<void()> before_present);
 

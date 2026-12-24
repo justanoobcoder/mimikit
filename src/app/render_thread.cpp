@@ -62,6 +62,10 @@ void RenderThread::RemoveTarget(TargetId id, std::move_only_function<void()> on_
   });
 }
 
+void RenderThread::ReleaseUnused() {
+  Enqueue([] {});  // The queue runs empty once more.
+}
+
 void RenderThread::Submit(TargetId id, Frame frame,
                           std::move_only_function<void()> before_present) {
   Enqueue([this, id, frame = std::move(frame), before_present = std::move(before_present)] mutable {

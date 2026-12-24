@@ -236,6 +236,9 @@ struct DrawLog {
   std::vector<Error> warnings;  // Of the next frame. Set before it is submitted.
   EventLog events;
   std::atomic<int> releases = 0;  // Calls of `ReleaseUnused`, on the render thread.
+  // Set by a test once widgets are gone, and whether `ReleaseUnused` was called after that.
+  std::atomic<bool> widgets_gone = false;
+  std::atomic<bool> released_after_widgets = false;
 };
 
 class FakeTarget final : public RenderTarget {
@@ -286,7 +289,12 @@ class FakeRenderer final : public Renderer {
   }
   std::expected<Snapshot, Error> DrawToImage(const Frame& /*frame*/) override { return Snapshot{}; }
   std::vector<Error> TakeWarnings() override { return std::exchange(log_->warnings, {}); }
-  void ReleaseUnused() override { ++log_->releases; }
+  void ReleaseUnused() override {
+    if (log_->widgets_gone) {
+      log_->released_after_widgets = true;
+    }
+    ++log_->releases;
+  }
   AtlasStats atlas_stats() const override { return {}; }
   TextureStats texture_stats() const override { return {}; }
 

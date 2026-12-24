@@ -443,6 +443,8 @@ void AppCore::Close(uint64_t id) {
       parent->second.root->OnPopupClosed();
     }
   }
+  closed = {};  // Its widgets let go of their bitmaps.
+  render_thread_->ReleaseUnused();
   if (windows_.empty()) {
     last_window_closed_ = true;
     platform_->Quit();

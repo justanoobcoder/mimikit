@@ -164,8 +164,9 @@ class WaylandClipboard {
   std::string own_type_;
   const std::string own_type_stem_;  // What the types of all copies of this object begin with.
   uint64_t copies_ = 0;
-  // Set from a copy until the compositor has answered it. What it names until then is older than
-  // the copy, such as an earlier copy or what another client had.
+  // Set from a copy until the compositor has answered it. Until then it may still name what is
+  // older than the copy, such as an earlier copy or what another client had, so `not_owner_` does
+  // not count yet. It names the copy itself before it answers.
   Proxy<wl_callback> copying_;
   // The selection that the compositor named last, since the copy, is not `source_`. Once
   // `copying_` is answered, that means `source_` does not have it: the compositor drops a request

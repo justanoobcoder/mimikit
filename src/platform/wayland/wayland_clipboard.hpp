@@ -48,8 +48,8 @@ class UniqueFd {
 // manager of a kind, that kind does nothing. Belongs to the UI thread.
 class WaylandClipboard {
  public:
-  // Both are kept and must outlive this. `tasks` answers a paste of this client's own clipboard.
-  WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks);
+  // All are kept and must outlive this. `tasks` answers a paste of this client's own clipboard.
+  WaylandClipboard(wl_display* display, const WaylandSeat& seat, TaskQueue& tasks);
   WaylandClipboard(const WaylandClipboard&) = delete;
   WaylandClipboard& operator=(const WaylandClipboard&) = delete;
   ~WaylandClipboard() = default;
@@ -110,6 +110,7 @@ class WaylandClipboard {
                            wl_fixed_t /*x*/, wl_fixed_t /*y*/) {}
   static void HandleDrop(void* data, wl_data_device* device);
   static void HandleSelection(void* data, wl_data_device* device, wl_data_offer* offer);
+  static void HandleCopyAnswered(void* data, wl_callback* callback, uint32_t serial);
 
   static void HandleOfferType(void* data, wl_data_offer* offer, const char* type);
   static void HandleSourceActions(void* /*data*/, wl_data_offer* /*offer*/, uint32_t /*actions*/) {}
@@ -146,6 +147,7 @@ class WaylandClipboard {
   // Hands the paste that waits to its window.
   void Deliver();
 
+  wl_display* const display_;
   const WaylandSeat& seat_;
   TaskQueue& tasks_;
 
@@ -162,8 +164,12 @@ class WaylandClipboard {
   std::string own_type_;
   const std::string own_type_stem_;  // What the types of all copies of this object begin with.
   uint64_t copies_ = 0;
-  // The compositor has named another selection since the copy, so `source_` does not have it: it
-  // drops a request with an old serial without a word.
+  // Set from a copy until the compositor has answered it. What it names until then is older than
+  // the copy, such as an earlier copy or what another client had.
+  Proxy<wl_callback> copying_;
+  // The selection that the compositor named last, since the copy, is not `source_`. Once
+  // `copying_` is answered, that means `source_` does not have it: the compositor drops a request
+  // with an old serial without a word.
   bool not_owner_ = false;
 
   // The same for the primary selection.

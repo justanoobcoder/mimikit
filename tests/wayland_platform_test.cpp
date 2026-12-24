@@ -2014,6 +2014,52 @@ TEST_CASE("a refused copy is not taken for an earlier one that a clipboard manag
   CHECK(session.pasted() == std::vector<std::string>{"first"});
 }
 
+// Copies `text` while the compositor's naming of a selection with `types` is read, but not yet
+// dispatched, then pastes once it is, and before the compositor has seen the copy.
+void CopyAndPasteOver(ClipboardSession& session, const std::vector<std::string>& types,
+                      const std::string& text) {
+  session.platform->Post([&session, &types, &text] {
+    auto* display = static_cast<wl_display*>(session.window->native_surface().display);
+    session.compositor.OfferSelection(types);
+    REQUIRE(wl_display_prepare_read(display) == 0);
+    REQUIRE(wl_display_read_events(display) == 0);
+    session.window->SetClipboard(ClipboardKind::kClipboard, text);
+    REQUIRE(wl_display_dispatch_pending(display) >= 0);
+    session.window->RequestPaste(ClipboardKind::kClipboard);
+  });
+  session.Sync();
+}
+
+TEST_CASE("the news of an earlier copy does not take the paste from the next one") {
+  ClipboardSession session;
+  session.Copy("one");
+  CopyAndPasteOver(session, session.compositor.state().source_types, "two");
+  CHECK(session.pasted() == std::vector<std::string>{"two"});
+  CHECK(session.compositor.state().received_types.empty());
+}
+
+TEST_CASE("another client's selection from before a copy counts once the copy is answered") {
+  ClipboardSession session;
+  CopyAndPasteOver(session, {"text/plain;charset=utf-8"}, "mine");
+  CHECK(session.pasted() == std::vector<std::string>{"mine"});
+  CHECK(session.compositor.state().received_types.empty());
+  // The compositor names no selection for the copy, so it refused it.
+  session.Answer(session.RequestPaste(), "theirs");
+  CHECK(session.pasted() == std::vector<std::string>{"mine", "theirs"});
+}
+
+TEST_CASE("a copy replaces one that the compositor has not answered") {
+  ClipboardSession session;
+  session.window->SetClipboard(ClipboardKind::kClipboard, "one");
+  // The answer to the first copy comes for a callback that is gone by then.
+  session.window->SetClipboard(ClipboardKind::kClipboard, "two");
+  session.Sync();
+  session.Offer(session.compositor.state().source_types);
+  session.window->RequestPaste(ClipboardKind::kClipboard);
+  CHECK(Run(*session.platform));
+  CHECK(session.pasted() == std::vector<std::string>{"two"});
+}
+
 TEST_CASE("a paste right after a copy gives the copied text, whatever was offered before") {
   ClipboardSession session;
   session.Offer();

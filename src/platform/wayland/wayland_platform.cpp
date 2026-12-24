@@ -88,7 +88,9 @@ Error DisplayError(wl_display* display, int system_error) {
 class WaylandPlatform final : public Platform {
  public:
   WaylandPlatform(Proxy<wl_display> display, std::unique_ptr<TaskQueue> tasks)
-      : display_(std::move(display)), clipboard_(seat_, *tasks), tasks_(std::move(tasks)) {}
+      : display_(std::move(display)),
+        clipboard_(display_.get(), seat_, *tasks),
+        tasks_(std::move(tasks)) {}
 
   // Binds the globals. Must succeed before any other call.
   std::expected<void, Error> Connect();

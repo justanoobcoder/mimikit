@@ -108,8 +108,9 @@ UniqueFd::~UniqueFd() {
   }
 }
 
-WaylandClipboard::WaylandClipboard(const WaylandSeat& seat, TaskQueue& tasks)
-    : seat_(seat),
+WaylandClipboard::WaylandClipboard(wl_display* display, const WaylandSeat& seat, TaskQueue& tasks)
+    : display_(display),
+      seat_(seat),
       tasks_(tasks),
       // The time too, as process ids repeat between sandboxes.
       own_type_stem_(std::string(kMarkPrefix) + std::to_string(getpid()) + "-" +
@@ -166,6 +167,7 @@ void WaylandClipboard::AddDevice() {
 
 void WaylandClipboard::RemoveDevice() {
   // What is being sent or received has its pipe, and goes on.
+  copying_.reset();
   source_.reset();
   text_.reset();
   drag_.reset();
@@ -180,6 +182,7 @@ void WaylandClipboard::RemoveDevice() {
 }
 
 void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
+  static constexpr wl_callback_listener kAnswerListener = {.done = &HandleCopyAnswered};
   static constexpr wl_data_source_listener kListener = {
     .target = &HandleTarget,
     .send = &HandleSend,
@@ -206,6 +209,10 @@ void WaylandClipboard::Copy(ClipboardKind kind, std::string text) {
   own_type_ = own_type_stem_ + "-" + std::to_string(++copies_);
   wl_data_source_offer(source.get(), own_type_.c_str());
   wl_data_device_set_selection(device_.get(), source.get(), seat_.input_serial());
+  copying_.reset(wl_display_sync(display_));
+  if (copying_) {
+    wl_callback_add_listener(copying_.get(), &kAnswerListener, this);
+  }
   // The old source goes after the new one has taken its place.
   source_ = std::move(source);
   text_ = std::make_shared<const std::string>(std::move(text));
@@ -250,7 +257,7 @@ void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
   }
   // The own text does not come through a pipe, which would cut it. It is taken to be the selection
   // right from the copy on.
-  if (source_ && !not_owner_) {
+  if (source_ && (copying_ || !not_owner_)) {
     const uint64_t id = ++last_receive_;
     receive_.emplace(Receive{.window = window, .id = id, .fd = {}, .text = *text_});
     tasks_.Push([this, id] {
@@ -378,8 +385,12 @@ void WaylandClipboard::HandleSelection(void* data, wl_data_device* /*device*/,
                                        wl_data_offer* offer) {
   auto* self = static_cast<WaylandClipboard*>(data);
   self->selection_ = TakeIncoming(self->incoming_, offer);
-  // An older selection that was still on its way at the copy is followed by the own one.
   self->not_owner_ = !self->selection_ || self->selection_->mark != self->own_type_;
+}
+
+void WaylandClipboard::HandleCopyAnswered(void* data, wl_callback* /*callback*/,
+                                          uint32_t /*serial*/) {
+  static_cast<WaylandClipboard*>(data)->copying_.reset();
 }
 
 void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t /*serial*/,

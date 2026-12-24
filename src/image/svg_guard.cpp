@@ -108,8 +108,8 @@ struct Node {
   bool measured = false;             // Whether what follows holds on every way to it.
   int height = 0;
   int count = 0;
-  int layers =
-    0;  // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
+  // How many surfaces lunasvg may hold at once to draw it, as kMaxSvgLayers counts.
+  int layers = 0;
   // The vertices of its path or points, and what is in its expansion, for the markers.
   int own_vertices = 0;
   int shapes = 0;

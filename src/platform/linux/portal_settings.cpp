@@ -42,17 +42,30 @@ std::unique_ptr<PortalSettings> PortalSettings::Open() {
   }
   std::unique_ptr<PortalSettings> portal(new PortalSettings(std::move(bus)));
   // Before the questions, so that the sender of a change is known once one is answered.
-  portal->portal_ = portal->bus_->Watch(kPortalName, [](bool /*had_owner*/, bool /*has_owner*/) {});
-  if (!portal->portal_) {
+  portal->portal_ =
+    portal->bus_->Watch(kPortalName, [settings = portal.get()](bool /*had_owner*/, bool has_owner) {
+      // One that starts late or again has not been asked, or may say something else.
+      if (has_owner) {
+        static_cast<void>(settings->AskAll());
+      }
+    });
+  // Subscribed first, so that no change between the answer and the subscription is lost.
+  if (!portal->portal_ || !portal->Subscribe(portal->dark_) ||
+      !portal->Subscribe(portal->reduced_motion_) || !portal->AskAll()) {
     return nullptr;
   }
-  for (Setting* setting : {&portal->dark_, &portal->reduced_motion_}) {
-    // Subscribed first, so that no change between the answer and the subscription is lost.
-    if (!portal->Subscribe(*setting) || !portal->Ask(*setting, "ReadOne", setting->read_one)) {
-      return nullptr;
+  return portal;
+}
+
+bool PortalSettings::AskAll() {
+  for (Setting* setting : {&dark_, &reduced_motion_}) {
+    // So that Read is tried again.
+    setting->read.reset();
+    if (!Ask(*setting, "ReadOne", setting->read_one)) {
+      return false;
     }
   }
-  return portal;
+  return true;
 }
 
 bool PortalSettings::Subscribe(Setting& setting) {

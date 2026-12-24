@@ -17,7 +17,8 @@ namespace mimikit {
 // owner drives it as it does a SessionBus. Belongs to one thread.
 class PortalSettings {
  public:
-  // Connects, subscribes to changes and asks for the current values. Null without a session bus.
+  // Connects, subscribes to changes and asks for the current values, and again whenever a portal
+  // starts. Null without a session bus.
   static std::unique_ptr<PortalSettings> Open();
 
   PortalSettings(const PortalSettings&) = delete;
@@ -55,6 +56,8 @@ class PortalSettings {
   static int HandleReply(sd_bus_message* message, void* data, sd_bus_error* error);
 
   bool Subscribe(Setting& setting);
+  // Asks for the current values, in the place of questions that are still open.
+  bool AskAll();
   // Calls `method` of the portal's settings, which is ReadOne, or Read on old portals.
   bool Ask(Setting& setting, const char* method, BusSlot& slot);
 

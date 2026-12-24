@@ -29,6 +29,7 @@
 
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
 - Another process on the session bus could answer a file dialog or change the color scheme
+- The color scheme and the choice for less motion were not read from a desktop portal that started late or restarted
 - A screen reader did not see the app if the accessibility registry started after the app asked for it
 
 ## 0.2.0

@@ -304,6 +304,29 @@ TEST_CASE("without a portal or a bus the answer is light, at once") {
   CHECK(app.told == std::vector{false});
 }
 
+TEST_CASE("a portal that starts late or again is asked anew") {
+  const PrivateBus bus;
+  std::optional<FakePortal> portal;
+  App app;
+  app.Watch();
+  app.RunUntil([&] { return !app.told.empty(); });
+  CHECK(app.told == std::vector{false});
+
+  portal.emplace(PortalOptions{.scheme = 1});
+  app.RunUntil([&] { return app.told.size() == 2; });
+  CHECK(app.told == std::vector{false, true});
+  portal->Change("color-scheme", 2);
+  app.RunUntil([&] { return app.told.size() == 3; });
+
+  // One with only Read, which is found out anew.
+  portal.reset();
+  app.RunFor(milliseconds(20));
+  CHECK(app.told.size() == 3);
+  portal.emplace(PortalOptions{.scheme = 1, .read_one = false});
+  app.RunUntil([&] { return app.told.size() == 4; });
+  CHECK(app.told == std::vector{false, true, false, true});
+}
+
 TEST_CASE("without WatchSettings no configure is held") {
   const PrivateBus bus;
   const FakePortal portal({.answers = false});

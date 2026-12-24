@@ -90,8 +90,10 @@ class Scrollbar {
   // next Paint on.
   void set_crossed(bool crossed) { crossed_ = crossed; }
   // Draws the indicator for content that is `length` high, or wide, and scrolled by `offset`. Draws
-  // nothing if the content fits. During a drag the indicator stays where it was dragged.
-  void Paint(Painter& painter, float length, float offset);
+  // nothing if the content fits. During a drag the indicator stays where it was dragged. With
+  // `edge` it gets a thin edge in the color of the background, to show on a fill in the accent
+  // color too.
+  void Paint(Painter& painter, float length, float offset, bool edge = false);
 
  private:
   struct Drag {

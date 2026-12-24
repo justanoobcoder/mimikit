@@ -74,8 +74,9 @@ In no order.
 Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 - **The accent of an app is taken as it is**, also if it hardly shows on the background.
-- **A `Color` that the app gives a text or an icon stays the same in a selected row**, where it may be hard to read on
-  the accent. A `ThemeColor` changes along.
+- **A `Color` of the app stays the same in a selected row**, while the colors of the theme change to those that show on
+  the accent. A text without a color can be hard to read there on a `Box` with a `Color`: give both one.
+- **The focus ring of a `ListView` hardly shows along its selected row**, as both have the accent color.
 - **A `Reorderable` needs a drag or the keys.** Give each row a menu to move it with single clicks.
 - **A `Tooltip` goes away when the pointer moves onto it.**
 

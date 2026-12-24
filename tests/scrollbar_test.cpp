@@ -411,13 +411,15 @@ TEST_CASE("a hidden scrollbar is not painted, and leaves its strip to the conten
 float SeenAfter(TestWindow& window, int ms) {
   window.host.now += std::chrono::milliseconds(ms);
   const Frame frame = window.Paint();
+  float seen = 0;
+  // The last one: over a row in the accent color, the indicator lies on its edge.
   for (const FrameItem& item : frame.items) {
     const auto* rect = std::get_if<RoundedRect>(&item);
     if (rect != nullptr && rect->rect.x >= 188 && rect->fill.alpha > 0) {
-      return rect->fill.alpha / kLightTheme.scrollbar.alpha;
+      seen = rect->fill.alpha / kLightTheme.scrollbar.alpha;
     }
   }
-  return 0;
+  return seen;
 }
 
 TEST_CASE("an automatic scrollbar is seen while its view is in use, and then fades away") {

@@ -206,7 +206,7 @@ void Scrollbar::OnHover(bool hovered) {
   }
 }
 
-void Scrollbar::Paint(Painter& painter, float length, float offset) {
+void Scrollbar::Paint(Painter& painter, float length, float offset, bool edge) {
   if (mode_ == ScrollbarMode::kHidden) {
     return;
   }
@@ -228,6 +228,7 @@ void Scrollbar::Paint(Painter& painter, float length, float offset) {
     return;
   }
   Color fill = color_ ? ResolveMark(painter.theme(), *color_) : painter.theme().scrollbar;
+  Color around = painter.theme().background;
   if (mode_ == ScrollbarMode::kAuto) {
     const float seen = Fade(painter.now(), moved);
     if (seen == 0) {
@@ -235,18 +236,26 @@ void Scrollbar::Paint(Painter& painter, float length, float offset) {
       return;
     }
     fill.alpha *= seen;
+    around.alpha *= seen;
   }
   const float width = over_ || drag_ ? style::kScrollbarActiveWidth : style::kScrollbarWidth;
   const Rect& bounds = view_.bounds();
   const float start = IndicatorStart();
   const bool vertical = axis_ == Axis::kVertical;
   const float beside = style::kScrollbarMargin + width;
-  painter.DrawRect({.rect = {.x = vertical ? bounds.x + bounds.width - beside : start,
-                             .y = vertical ? start : bounds.y + bounds.height - beside,
-                             .width = vertical ? width : length_,
-                             .height = vertical ? length_ : width},
-                    .radius = width / 2,
-                    .fill = fill});
+  const Rect rect{.x = vertical ? bounds.x + bounds.width - beside : start,
+                  .y = vertical ? start : bounds.y + bounds.height - beside,
+                  .width = vertical ? width : length_,
+                  .height = vertical ? length_ : width};
+  if (edge) {
+    painter.DrawRect({.rect = {.x = rect.x - 1,
+                               .y = rect.y - 1,
+                               .width = rect.width + 2,
+                               .height = rect.height + 2},
+                      .radius = (width / 2) + 1,
+                      .fill = around});
+  }
+  painter.DrawRect({.rect = rect, .radius = width / 2, .fill = fill});
 }
 
 void Scrollbar::OnUseChange() {

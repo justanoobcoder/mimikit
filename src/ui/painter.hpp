@@ -31,6 +31,10 @@ class Painter {
         text_color_(theme.text),
         states_{{.clip = {.width = size.width, .height = size.height}}} {}
 
+  // It points into itself.
+  Painter(const Painter&) = delete;
+  Painter& operator=(const Painter&) = delete;
+
   // The theme, or its colors on the accent, see set_on_accent. Stays valid when that changes.
   const Theme& theme() const { return *theme_; }
   // Whether what is drawn lies on a fill in the accent color: theme() and text_color() are then

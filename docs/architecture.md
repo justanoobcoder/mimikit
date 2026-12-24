@@ -122,8 +122,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 
 - `Painter` puts edges on whole physical pixels, so they stay sharp at a scale such as 1.25.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
-- In a selected row, which has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So whatever
-  the app puts there stays readable, and no widget needs to know where it is.
+- In a selected row, which has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So what has
+  colors of the theme stays readable there, and no widget needs to know where it is.
 - What lies outside of the clip is not painted.
 - Animations ask for the next frame while they paint. Out of view or in a hidden window they stop by themselves.
 - A widget moves what slides with `Widget::Slide`, which jumps if the user wants less motion. The `Root` does the same

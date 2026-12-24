@@ -30,12 +30,14 @@ struct Theme {
   Color ring{};
   Color scrollbar{};  // Translucent.
 
-  Color accent{};  // Fill of a checked checkbox or a switch that is on.
+  // Fill of a checked checkbox, a switch that is on, a primary or selected button and a selected
+  // row.
+  Color accent{};
   Color accent_hovered{};
   Color accent_pressed{};
-  Color on_accent{};  // Text and the tick on it.
-  Color knob{};       // Of a switch that is on.
-  Color selected_row{};
+  Color on_accent{};     // Text and the tick on it.
+  Color knob{};          // Of a switch that is on.
+  Color selected_row{};  // With RowStyle::kSidebar, which has a bar in the accent color on it.
   Color hovered_row{};
   Color scrim{};    // Translucent, dims what is below a dialog.
   Color surface{};  // Background of a dialog or a popup.

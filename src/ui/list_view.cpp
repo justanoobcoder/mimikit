@@ -218,7 +218,7 @@ class ListWidget : public Widget {
     painter.PushClip(bounds(), scroll_offset());
     for (size_t child = 0; child < children().size(); ++child) {
       if (IsSelected(indices_[child])) {
-        PaintSelected(painter, children()[child]->bounds());
+        PaintSelected(painter, child);
       } else if (indices_[child] == hovered_row_) {
         PaintFill(painter, children()[child]->bounds(),
                   Faded(painter.theme().text, style::kHoveredRowPart));
@@ -1072,8 +1072,11 @@ class ListWidget : public Widget {
     return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
   }
 
-  // Whether a selected row is filled with the accent color. That of a sidebar has a bar instead.
-  bool fills_with_accent() const { return style_ != RowStyle::kSidebar; }
+  // Whether the row of a child is filled with the accent color, as a selected one is. That of a
+  // sidebar has a bar instead, and so has one in a list that lies on the accent color itself.
+  bool HasAccentFill(const Painter& painter, size_t child) const {
+    return style_ != RowStyle::kSidebar && !painter.on_accent() && IsSelected(indices_[child]);
+  }
 
   // Returns what is filled below `row` in the row style.
   RoundedRect RowShape(Rect row) const {
@@ -1091,9 +1094,10 @@ class ListWidget : public Widget {
     painter.DrawRect(shape);
   }
 
-  void PaintSelected(Painter& painter, const Rect& row) const {
+  void PaintSelected(Painter& painter, size_t child) const {
     const Theme& theme = painter.theme();
-    if (fills_with_accent()) {
+    const Rect& row = children()[child]->bounds();
+    if (HasAccentFill(painter, child)) {
       PaintFill(painter, row, theme.accent);
       return;
     }
@@ -1107,18 +1111,16 @@ class ListWidget : public Widget {
   }
 
   void PaintRows(Painter& painter) const {
-    const bool outer = painter.on_accent();
     const Color outer_text = painter.text_color();
     for (size_t child = 0; child < children().size(); ++child) {
-      const bool on_accent = fills_with_accent() && IsSelected(indices_[child]);
-      if (on_accent) {
-        painter.set_on_accent(true);
+      if (!HasAccentFill(painter, child)) {
+        PaintChild(painter, *children()[child]);
+        continue;
       }
+      painter.set_on_accent(true);
       PaintChild(painter, *children()[child]);
-      if (on_accent) {
-        painter.set_on_accent(outer);
-        painter.set_text_color(outer_text);
-      }
+      painter.set_on_accent(false);
+      painter.set_text_color(outer_text);
     }
   }
 
@@ -1126,7 +1128,7 @@ class ListWidget : public Widget {
   // the color of the text.
   void PaintRowRing(Painter& painter, size_t child) const {
     const Rect& row = children()[child]->bounds();
-    if (!fills_with_accent() || !IsSelected(indices_[child])) {
+    if (!HasAccentFill(painter, child)) {
       PaintFocusRing(painter, row);
       return;
     }
@@ -1149,7 +1151,11 @@ class ListWidget : public Widget {
     }
     const float average = AverageHeight();
     const float before = (static_cast<float>(indices_[front_]) * average) + offset_ - Top(front_);
-    bar_.Paint(painter, before + bounds().height + LeftBelow(average), before);
+    bool on_accent = false;
+    for (size_t child = 0; child < children().size() && !on_accent; ++child) {
+      on_accent = HasAccentFill(painter, child);
+    }
+    bar_.Paint(painter, before + bounds().height + LeftBelow(average), before, on_accent);
   }
 
   // Returns the height of what is below the view, if the rows that do not exist are `average` high.

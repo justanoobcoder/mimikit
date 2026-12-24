@@ -775,6 +775,31 @@ TEST_CASE("what is in a selected row gets the colors that show on the accent, bu
         std::vector{text, secondary, kRed, text, secondary, kRed, text, secondary, kRed});
 }
 
+TEST_CASE("a list in a selected row marks its own selected row so that it can be read") {
+  TestWindow window(ListView(Ints{0}, std::identity(),
+                             [](const Signal<int>&) {
+                               return Box({.height = 60},
+                                          ListView(Ints{0, 1}, std::identity(),
+                                                   [](const Signal<int>&) { return Text("a"); },
+                                                   {.selected = Selection{0}}));
+                             },
+                             {.selected = Selection{0}}));
+  const Frame frame = window.Paint();
+  const Theme inner = OnAccent(kLightTheme);
+  CHECK(Filled(frame, kLightTheme.accent).size() == 1);
+  CHECK(Filled(frame, inner.selected_row).size() == 1);
+  CHECK(Runs(frame).at(0).color == inner.text);
+}
+
+TEST_CASE("the indicator has an edge while a row is filled with the accent color") {
+  Numbers numbers(Range(100));
+  CHECK(Filled(numbers.Paint(), kLightTheme.background).empty());
+  numbers.selected.set(1);
+  const std::vector<Rect> edges = Filled(numbers.Paint(), kLightTheme.background);
+  REQUIRE(edges.size() == 1);
+  CHECK(edges[0].width == style::kScrollbarWidth + 2);
+}
+
 // The rows that are highlighted under the pointer.
 std::vector<RoundedRect> Hovered(const Frame& frame) {
   std::vector<RoundedRect> found;
@@ -1622,6 +1647,21 @@ TEST_CASE("the focus ring goes around the current row among several") {
   CHECK(Rings(many.Paint()) == std::vector{Rect{.y = 30, .width = 200, .height = 30}});
   many.window->root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 900}});
   CHECK(Rings(many.Paint()) == std::vector{list});
+}
+
+TEST_CASE("the focus ring lies inside of a selected row, in the color of its text") {
+  Many many(Range(100));
+  Down(*many.window, Key::kTab);
+  Down(*many.window, Key::kDown);
+  std::vector<Rect> rings;
+  for (const FrameItem& item : many.Paint().items) {
+    const auto* rect = std::get_if<RoundedRect>(&item);
+    if (rect != nullptr && rect->border_width == style::kRingWidth) {
+      CHECK(rect->border_color == kLightTheme.on_accent);
+      rings.push_back(rect->rect);
+    }
+  }
+  CHECK(rings == std::vector{Rect{.x = 2, .y = 2, .width = 196, .height = 26}});
 }
 
 TEST_CASE("the keys go on from the current row, which follows its item") {

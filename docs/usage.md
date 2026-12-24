@@ -420,7 +420,8 @@ ui::Text("warning", {.color = [dark = app->dark()] {
 ```
 
 In a selected row of a `ListView`, which has the accent color, each `ThemeColor` becomes one that is readable there. A
-`Color` stays what it is, so check yours on the accent too.
+`Color` stays what it is, so check yours on the accent too. Text on a `Box` that you `fill` with a `Color` needs one of
+its own, as the text of the theme changes there.
 
 A `Button` can have colors of its own. Give it a `fill`, and it finds the shades for the pointer and a press, and black or
 white for the label. With `ThemeColor::kAccent` it looks like a primary button. `color` chooses the color of the label

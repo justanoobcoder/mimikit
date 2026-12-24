@@ -57,6 +57,13 @@ Color Shown(Color mark, Color text, std::initializer_list<Color> under) {
   return text;
 }
 
+// Returns `ring` as it shows on all that `theme` draws it on.
+Color RingFor(const Theme& theme, Color ring) {
+  return Shown(ring, theme.text,
+               {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
+                theme.selected_row, theme.track});
+}
+
 // Returns the color of `fill` with an opaque `top` laid over it, `part` as strong.
 Color Covered(Color fill, Color top, float part) {
   const float below = fill.alpha * (1 - part);
@@ -99,6 +106,7 @@ Theme WithBackground(Theme theme, Color background) {
   theme.field_border =
     Shown(theme.field_border, theme.text,
           {theme.background, theme.sidebar, theme.card, theme.surface, theme.field});
+  theme.ring = RingFor(theme, theme.ring);
   return theme;
 }
 
@@ -119,9 +127,7 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
   theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
-  theme.ring = Shown(accent, theme.text,
-                     {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
-                      theme.selected_row, theme.track});
+  theme.ring = RingFor(theme, accent);
   return theme;
 }
 

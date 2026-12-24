@@ -46,7 +46,7 @@ class ButtonWidget : public Pressable {
   // Returns the sizes of what is in a button of at most `max`.
   Parts MeasureParts(Size max, LayoutContext& context) const;
   // Whether it shows that it is selected.
-  bool marked() const { return selected_ && !fill_; }
+  bool marked() const { return selected_ && !fill_ && kind_ != ButtonKind::kPrimary; }
   // Returns the colors of a button that is filled by the app or as a primary one.
   std::optional<FillColors> Filled(const Theme& theme) const;
   Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;

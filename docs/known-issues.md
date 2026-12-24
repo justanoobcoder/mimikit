@@ -141,6 +141,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **The glyph atlas never shrinks**: up to 16 MiB of video memory for text and 64 MiB for color emoji.
 - **With Vulkan, three swapchain images, where two may do.** Two would save about 16 MiB at 2560 x 1440, but might block
   the render thread in fullscreen. This needs a measurement first. With OpenGL the driver chooses the number.
+- **The compositor is not told that a window is opaque**, so it may draw what lies behind it for nothing. What
+  `wl_surface.set_opaque_region` would save was not measured.
 
 ## Tests
 

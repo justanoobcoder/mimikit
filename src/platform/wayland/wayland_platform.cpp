@@ -135,7 +135,8 @@ class WaylandPlatform final : public Platform {
 
   WindowGlobals window_globals();
 
-  // Takes the first seat that is announced, unless one is in use.
+  // Takes the first seat that is announced, unless one is in use. Only once the events at hand are
+  // dispatched, as a later one of them may remove that seat.
   void BindSeat();
 
   // Runs the waiting tasks, then sleeps until there are events or more tasks, a clipboard transfer
@@ -231,7 +232,6 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
     }
   } else if (offered == wl_seat_interface.name) {
     platform->seats_.push_back({.name = name, .version = version});
-    platform->BindSeat();
   } else if (offered == wl_data_device_manager_interface.name) {
     platform->clipboard_.Bind(registry, name, version);
   } else if (offered == zwp_primary_selection_device_manager_v1_interface.name) {
@@ -246,13 +246,12 @@ void WaylandPlatform::HandleGlobalRemove(void* data, wl_registry* /*registry*/, 
   if (gone == seats.end()) {
     return;
   }
-  const bool in_use = gone == seats.begin();
+  const bool in_use = gone == seats.begin() && platform->seat_.proxy() != nullptr;
   seats.erase(gone);
   if (in_use) {
     // The clipboard first, so that nothing the app does in response goes to the seat.
     platform->clipboard_.RemoveDevice();
     platform->seat_.Unbind();
-    platform->BindSeat();
   }
 }
 
@@ -280,6 +279,7 @@ std::expected<void, Error> WaylandPlatform::Connect() {
   if (!wm_base_) {
     return std::unexpected(Error{"the Wayland compositor has no xdg_wm_base"});
   }
+  BindSeat();
   return {};
 }
 
@@ -443,6 +443,8 @@ std::expected<void, Error> WaylandPlatform::Iterate() {
     }
     accessibility_.Flush();
   }
+  // All that was read is dispatched, also what came since the last turn.
+  BindSeat();
   if (quit_) {
     wl_display_cancel_read(display);
     return {};

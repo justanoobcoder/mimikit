@@ -1226,6 +1226,18 @@ TEST_CASE("a seat that was announced earlier takes over from the one that goes")
   CHECK(session.keys().size() == 2);
 }
 
+TEST_CASE("no seat is bound that goes in the same burst as the one in use") {
+  InputSession session;
+  session.compositor.AddSeat();
+  session.compositor.AddSeat();
+  SyncSeats(session);
+  // Both are read before the loop looks.
+  session.compositor.RemoveSeat(0);
+  session.compositor.RemoveSeat(1);
+  SyncSeats(session);
+  CHECK(session.compositor.state().seat_binds == std::vector{0, 2});
+}
+
 TEST_CASE("a press carries the text it types, and a release none") {
   InputSession session;
   session.compositor.KeyboardEnter();

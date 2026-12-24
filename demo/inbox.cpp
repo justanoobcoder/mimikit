@@ -24,7 +24,8 @@ namespace ui = mimikit;
 constexpr float kSidebarWidth = 236;
 constexpr float kListWidth = 452;
 constexpr float kToolbarHeight = 51;
-constexpr float kRowHeight = 30;  // In the sidebar.
+constexpr float kStreakThickness = 2;  // While it looks for messages.
+constexpr float kRowHeight = 30;       // In the sidebar.
 constexpr float kAvatarSize = 28;
 constexpr float kSmallText = 11;
 // Of the dialog that writes a message.
@@ -328,10 +329,12 @@ ui::Element AccountPicture(std::string_view address, float size) {
   return Avatar({static_cast<char>(address[0] - 'a' + 'A')}, color, size);
 }
 
-ui::Element Toolbar(ui::Element content, ui::Element line = ui::Separator()) {
+// `line` is below the content, and `thickness` its height, of which the lowest pixel is the line.
+ui::Element Toolbar(ui::Element content, ui::Element line = ui::Separator(), float thickness = 1) {
   return ui::Column(
     {},
-    ui::Box({.padding = {.left = 12, .right = 12}, .height = kToolbarHeight}, std::move(content)),
+    ui::Box({.padding = {.left = 12, .right = 12}, .height = kToolbarHeight + 1 - thickness},
+            std::move(content)),
     std::move(line));
 }
 
@@ -516,24 +519,27 @@ ui::Element Messages(ui::App& app, const State& state, const std::vector<Entry>&
     {.width = kListWidth},
     ui::Column(
       {},
-      Toolbar(
-        ui::Row({.gap = 4, .align = ui::Align::kCenter},
-                ui::Button({.label = "All",
-                            .icon = state.icons.inbox,
-                            .on_click = [only_unread] { only_unread.set(false); },
-                            .selected = [only_unread] { return !only_unread.get(); },
-                            .kind = ui::ButtonKind::kFlat}),
-                ui::Button({.label = "Unread",
-                            .icon = state.icons.unread,
-                            .on_click = [only_unread] { only_unread.set(true); },
-                            .selected = only_unread,
-                            .kind = ui::ButtonKind::kFlat}),
-                ui::Grow(Space(0)), ReloadButton(app, state), UndoButton(state),
-                ui::Button({.label = "Compose",
-                            .icon = state.icons.pen,
-                            .on_click = [writing = state.writing] { writing.set(true); },
-                            .kind = ui::ButtonKind::kFlat})),
-        ui::LoadingLine({.active = state.loading, .accessible_name = "Checking for new messages"})),
+      Toolbar(ui::Row({.gap = 4, .align = ui::Align::kCenter},
+                      ui::Button({.label = "All",
+                                  .icon = state.icons.inbox,
+                                  .on_click = [only_unread] { only_unread.set(false); },
+                                  .selected = [only_unread] { return !only_unread.get(); },
+                                  .kind = ui::ButtonKind::kFlat}),
+                      ui::Button({.label = "Unread",
+                                  .icon = state.icons.unread,
+                                  .on_click = [only_unread] { only_unread.set(true); },
+                                  .selected = only_unread,
+                                  .kind = ui::ButtonKind::kFlat}),
+                      ui::Grow(Space(0)), ReloadButton(app, state), UndoButton(state),
+                      ui::Button({.label = "Compose",
+                                  .icon = state.icons.pen,
+                                  .on_click = [writing = state.writing] { writing.set(true); },
+                                  .kind = ui::ButtonKind::kFlat})),
+              ui::LoadingLine({.active = state.loading,
+                               .thickness = kStreakThickness,
+                               .side = ui::StreakSide::kAbove,
+                               .accessible_name = "Checking for new messages"}),
+              kStreakThickness),
       ui::Grow(
         ui::ListView(shown, &Entry::id,
                      [state](const ui::Signal<Entry>& row) {

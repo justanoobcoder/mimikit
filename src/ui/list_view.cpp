@@ -652,7 +652,7 @@ class ListWidget : public Widget {
     Arrange(bounds(), context);
     const auto found = std::ranges::find(indices_, *current_);
     if (found == indices_.end()) {
-      return false;  // A row without height is not among those in view.
+      return false;  // Not expected, as every row has some height, but it would be a crash.
     }
     Widget* widget = children()[static_cast<size_t>(found - indices_.begin())].get();
     // A row as high as the list may leave no room beside it, so the corner of the list is better.

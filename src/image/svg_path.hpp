@@ -93,9 +93,11 @@ struct SvgContour {
 };
 
 // Maps `path` and turns its curves into lines that are nowhere further than `tolerance` from them.
-// Each curve becomes at most 256 lines.
-std::vector<SvgContour> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,
-                                       double tolerance);
+// Each curve becomes at most 256 lines. Returns nothing if there would be more than `max_points`
+// points, of which no memory is taken for more.
+std::optional<std::vector<SvgContour>> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,
+                                                      double tolerance,
+                                                      size_t max_points = SIZE_MAX);
 
 }  // namespace mimikit
 

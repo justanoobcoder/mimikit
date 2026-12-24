@@ -124,7 +124,7 @@ TEST_CASE("Rectangles and ellipses") {
 TEST_CASE("Flattening keeps within the tolerance") {
   const SvgPath circle = SvgPath::Ellipse(0, 0, 100, 100);
   for (const double tolerance : {1.0, 0.1, 0.01}) {
-    const std::vector<SvgContour> contours = FlattenSvgPath(circle, {}, tolerance);
+    const std::vector<SvgContour> contours = *FlattenSvgPath(circle, {}, tolerance);
     REQUIRE(contours.size() == 1);
     CHECK(contours[0].closed);
     const Points& points = contours[0].points;
@@ -135,18 +135,26 @@ TEST_CASE("Flattening keeps within the tolerance") {
       CHECK(std::hypot((a.x + b.x) / 2, (a.y + b.y) / 2) >= 100 - tolerance - 0.03);
     }
   }
-  CHECK(FlattenSvgPath(circle, {}, 0).front().points.size() <= 4 * 256);
+  CHECK(FlattenSvgPath(circle, {}, 0)->front().points.size() <= 4 * 256);
+}
+
+TEST_CASE("Flattening gives up on too many points") {
+  const SvgPath circle = SvgPath::Ellipse(0, 0, 100, 100);
+  const size_t points = FlattenSvgPath(circle, {}, 0.1)->front().points.size();
+  CHECK(FlattenSvgPath(circle, {}, 0.1, points + 1).has_value());
+  CHECK(!FlattenSvgPath(circle, {}, 0.1, points - 1).has_value());
+  CHECK(!FlattenSvgPath(SvgPath::Parse("M0 0h1M0 0h1"), {}, 0.1, 3).has_value());
 }
 
 TEST_CASE("Flattening drops moves but keeps dots") {
-  CHECK(FlattenSvgPath(SvgPath::Parse("M5 5"), {}, 0.1).empty());
+  CHECK(FlattenSvgPath(SvgPath::Parse("M5 5"), {}, 0.1)->empty());
   for (const std::string_view d : {"M5 5h0", "M5 5z", "M1 1M5 5l0 0M9 9"}) {
-    const std::vector<SvgContour> contours = FlattenSvgPath(SvgPath::Parse(d), {}, 0.1);
+    const std::vector<SvgContour> contours = *FlattenSvgPath(SvgPath::Parse(d), {}, 0.1);
     REQUIRE(contours.size() == 1);
     CHECK(contours[0].points == Points{{5, 5}});
   }
   const std::vector<SvgContour> mapped =
-    FlattenSvgPath(SvgPath::Parse("M1 1h1"), {.a = 1e300, .d = 1e300}, 0.1);
+    *FlattenSvgPath(SvgPath::Parse("M1 1h1"), {.a = 1e300, .d = 1e300}, 0.1);
   CHECK(mapped[0].points == Points{{1e9, 1e9}});
 }
 

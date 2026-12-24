@@ -535,9 +535,10 @@ SvgRect SvgPath::Bounds() const {
   return any ? bounds : SvgRect{};
 }
 
-std::vector<SvgContour> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,
-                                       double tolerance) {
+std::optional<std::vector<SvgContour>> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,
+                                                      double tolerance, size_t max_points) {
   std::vector<SvgContour> contours;
+  size_t count = 0;  // The points in `contours`.
   SvgContour contour;
   bool drawn = false;  // Whether the contour has more than its move.
   const auto finish = [&] {
@@ -546,6 +547,7 @@ std::vector<SvgContour> FlattenSvgPath(const SvgPath& path, const SvgMatrix& mat
           contour.points.back() == contour.points.front()) {
         contour.points.pop_back();
       }
+      count += contour.points.size();
       contours.push_back(std::move(contour));
     }
     contour = {};
@@ -556,6 +558,10 @@ std::vector<SvgContour> FlattenSvgPath(const SvgPath& path, const SvgMatrix& mat
   SvgPoint current;
   const auto take = [&] { return Bounded(matrix.Map(points[next++])); };
   for (const SvgPath::Verb verb : path.verbs()) {
+    // A verb adds at most the lines of one curve.
+    if (count + contour.points.size() > max_points) {
+      return std::nullopt;
+    }
     switch (verb) {
       case SvgPath::Verb::kMove:
         finish();
@@ -591,6 +597,9 @@ std::vector<SvgContour> FlattenSvgPath(const SvgPath& path, const SvgMatrix& mat
     }
   }
   finish();
+  if (count > max_points) {
+    return std::nullopt;
+  }
   return contours;
 }
 

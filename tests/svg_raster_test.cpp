@@ -16,7 +16,7 @@ namespace {
 constexpr SvgPixelRect kClip{-100, -100, 300, 300};
 
 std::vector<SvgContour> Flatten(std::string_view d) {
-  return FlattenSvgPath(SvgPath::Parse(d), {}, 0.01);
+  return *FlattenSvgPath(SvgPath::Parse(d), {}, 0.01);
 }
 
 SvgCoverage Fill(std::string_view d, SvgFillRule rule = SvgFillRule::kNonZero,
@@ -100,7 +100,7 @@ TEST_CASE("Far away coordinates") {
 
 TEST_CASE("Area of a circle") {
   const std::vector<SvgContour> circle =
-    FlattenSvgPath(SvgPath::Ellipse(30.3, 30.7, 20, 20), {}, 0.1);
+    *FlattenSvgPath(SvgPath::Ellipse(30.3, 30.7, 20, 20), {}, 0.1);
   CheckArea(FillSvgContours(circle, SvgFillRule::kNonZero, kClip), std::numbers::pi * 400);
 }
 
@@ -160,8 +160,9 @@ TEST_CASE("Turning back and going straight on") {
 
 TEST_CASE("Ring of a circle") {
   for (const SvgJoin join : {SvgJoin::kMiter, SvgJoin::kRound, SvgJoin::kBevel}) {
-    const auto outline = StrokeSvgContours(
-      FlattenSvgPath(SvgPath::Ellipse(50, 50, 30, 30), {}, 0.05), {.width = 6, .join = join}, 0.05);
+    const auto outline =
+      StrokeSvgContours(*FlattenSvgPath(SvgPath::Ellipse(50, 50, 30, 30), {}, 0.05),
+                        {.width = 6, .join = join}, 0.05);
     REQUIRE(outline.has_value());
     const SvgCoverage ring = FillSvgContours(*outline, SvgFillRule::kNonZero, kClip);
     CheckArea(ring, std::numbers::pi * ((33 * 33) - (27 * 27)));

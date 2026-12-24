@@ -50,7 +50,10 @@ class SourceWidget : public Widget {
 
   // Follows `source`, and calls OnState now and whenever it, or what it knows, changes. Call it
   // once, at the end of the constructor.
-  void Show(Prop<ImageSource> source) {
+  //
+  // Not inlined, as GCC 16 at -O3 then takes an IconWidget for an ImageWidget in a branch that
+  // never runs, and warns about array bounds.
+  [[gnu::noinline]] void Show(Prop<ImageSource> source) {
     Follow(source_effect_, std::move(source), [this](const ImageSource& value) {
       if (value != source_.Peek()) {
         // The old picture goes at once.

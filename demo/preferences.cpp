@@ -212,10 +212,17 @@ bool IsDelay(const std::string& text) {
 
 // Returns why the settings cannot be saved, or nothing.
 std::string FindProblem(const Preferences& preferences) {
+  std::vector<std::string> keys;
   for (const Replacement& item : preferences.replacements.Peek()) {
-    if (item.key.Peek().empty() && !item.text.Peek().empty()) {
-      return "\"" + item.text.Peek() + "\" chưa có từ gõ tắt";
+    const std::string key = item.key.Peek();
+    if (key.empty()) {
+      if (!item.text.Peek().empty()) {
+        return "\"" + item.text.Peek() + "\" chưa có từ gõ tắt";
+      }
+    } else if (std::ranges::contains(keys, key)) {
+      return "Từ gõ tắt \"" + key + "\" bị trùng";
     }
+    keys.push_back(key);
   }
   for (const Program& program : preferences.programs.Peek()) {
     if (!IsDelay(program.delay.Peek())) {

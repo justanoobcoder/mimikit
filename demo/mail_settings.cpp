@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <expected>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -46,6 +48,12 @@ constexpr ui::Color kLine = Rgb(0x27272F);
 constexpr ui::Color kButtonLine = Rgb(0x3E3E45);
 constexpr ui::Color kChosen = Rgb(0x201E35);
 constexpr ui::Color kNothing{.alpha = 0};
+
+// The sizes of the text of the mails: the default and the ends of the slider.
+constexpr int kTextSize = 14;
+constexpr int kSmallestText = 12;
+constexpr int kLargestText = 24;
+constexpr int kTextStep = 2;
 
 struct Page {
   std::string title{};
@@ -98,6 +106,7 @@ struct Settings {
   ui::Signal<int> swipe_left{2};
   ui::Signal<int> full_swipe_left{3};
   ui::Signal<bool> mouse{true};
+  ui::Signal<double> text_size{kTextSize};  // Of the mails, in pixels per em.
 };
 
 // The names in the file. A choice is saved as its place, which is below `count`.
@@ -136,6 +145,7 @@ std::string ToJson(const Settings& settings) {
   for (const Flag& flag : Flags(settings)) {
     add(flag.key, flag.value.Peek() ? "true" : "false");
   }
+  add("mail_text_size", std::to_string(std::lround(settings.text_size.Peek())));
   return text + "\n}\n";
 }
 
@@ -151,18 +161,26 @@ std::string_view ValueOf(std::string_view text, std::string_view key) {
   return text.substr(0, text.find_first_of(",}\n"));
 }
 
+// The same for a whole number, if there is one.
+std::optional<int> NumberOf(std::string_view text, std::string_view key) {
+  const std::string_view value = ValueOf(text, key);
+  int number = 0;
+  const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
+  if (error != std::errc() || end != value.data() + value.size()) {
+    return std::nullopt;
+  }
+  return number;
+}
+
 // Takes over the settings in `text`: all of them, or none if one is missing or wrong.
 bool FromJson(std::string_view text, const Settings& settings) {
   std::vector<std::function<void()>> changes;
   for (const Choice& choice : Choices(settings)) {
-    const std::string_view value = ValueOf(text, choice.key);
-    int place = -1;
-    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), place);
-    if (error != std::errc() || end != value.data() + value.size() || place < 0 ||
-        place >= choice.count) {
+    const std::optional<int> place = NumberOf(text, choice.key);
+    if (!place || *place < 0 || *place >= choice.count) {
       return false;
     }
-    changes.emplace_back([signal = choice.value, place] { signal.set(place); });
+    changes.emplace_back([signal = choice.value, place = *place] { signal.set(place); });
   }
   for (const Flag& flag : Flags(settings)) {
     const std::string_view value = ValueOf(text, flag.key);
@@ -171,6 +189,11 @@ bool FromJson(std::string_view text, const Settings& settings) {
     }
     changes.emplace_back([signal = flag.value, on = value == "true"] { signal.set(on); });
   }
+  const std::optional<int> size = NumberOf(text, "mail_text_size");
+  if (!size || *size < kSmallestText || *size > kLargestText) {
+    return false;
+  }
+  changes.emplace_back([signal = settings.text_size, size = *size] { signal.set(size); });
   for (const auto& change : changes) {
     change();
   }
@@ -269,12 +292,12 @@ ui::Element Note(ui::Prop<std::string> text) {
   return ui::Text(std::move(text), {.size = 12, .color = ui::ThemeColor::kSecondaryText});
 }
 
-ui::Element Names(std::string title, std::string note) {
+ui::Element Names(std::string title, ui::Prop<std::string> note) {
   return ui::Column({.gap = 1}, ui::Text(std::move(title), {.weight = 600}), Note(std::move(note)));
 }
 
 // A part of a card with the control at the right.
-ui::Element Beside(std::string title, std::string note, ui::Element control) {
+ui::Element Beside(std::string title, ui::Prop<std::string> note, ui::Element control) {
   return ui::Box({.padding = {.left = 16, .top = 12, .right = 16, .bottom = 12}},
                  ui::Row({.gap = 16, .align = ui::Align::kCenter},
                          ui::Grow(Names(std::move(title), std::move(note))), std::move(control)));
@@ -359,6 +382,27 @@ ui::Element General(const Backup& backup) {
                 Outlined("Import…", backup.busy, [backup] { backup.Import(); })),
         ui::If([note = backup.note] { return !note.get().empty(); },
                [note = backup.note] { return Note(note); })))));
+}
+
+ui::Element Appearance(const ui::Signal<double>& text_size) {
+  constexpr float kSliderWidth = 172;
+  const auto note = [text_size] {
+    const int size = static_cast<int>(std::lround(text_size.get()));
+    return "The text of your emails: " +
+           (size == kTextSize ? "default" : std::to_string(size) + " px");
+  };
+  return ui::Column(
+    {.gap = 16, .padding = 32}, ui::Text("Appearance", {.size = 26, .weight = 700}),
+    Card(Beside(
+      "Mail text size", note,
+      ui::Row({.gap = 8, .align = ui::Align::kCenter}, ui::Text("A", {.size = 12}),
+              ui::Box({.width = kSliderWidth}, ui::Slider({.value = text_size,
+                                                           .min = kSmallestText,
+                                                           .max = kLargestText,
+                                                           .step = kTextStep,
+                                                           .marks = true,
+                                                           .accessible_name = "Mail text size"})),
+              ui::Text("A", {.size = 20})))));
 }
 
 struct Account {
@@ -485,19 +529,30 @@ ui::Element SettingsPanel(const std::vector<Page>& pages, const Backup& backup) 
                               [backup] { return ui::Grow(ui::Scroll(General(backup))); }),
                        ui::If([page] { return page.get() == 1; },
                               [accounts] { return ui::Grow(ui::Scroll(AccountsPage(accounts))); }),
-                       ui::If([page] { return page.get() > 1; },
+                       ui::If([page] { return page.get() == 2; },
+                              [size = backup.settings.text_size] { return Appearance(size); }),
+                       ui::If([page] { return page.get() > 2; },
                               [] {
                                 return ui::Column({.padding = 32},
                                                   Note("This page is empty in the demo."));
                               }))));
 }
 
-ui::Element Mail(std::string from, std::string subject, std::string start) {
-  return ui::Box({.padding = {.left = 16, .top = 10, .right = 16, .bottom = 10}},
-                 ui::Column({.gap = 2}, ui::Text(std::move(from), {.weight = 600, .max_lines = 1}),
-                            ui::Text(std::move(subject), {.max_lines = 1}),
-                            ui::Text(std::move(start),
-                                     {.color = ui::ThemeColor::kSecondaryText, .max_lines = 1})));
+ui::Element Mail(std::string from, std::string subject, std::string start, float size) {
+  return ui::Box(
+    {.padding = {.left = 16, .top = 10, .right = 16, .bottom = 10}},
+    ui::Column({.gap = 2}, ui::Text(std::move(from), {.size = size, .weight = 600, .max_lines = 1}),
+               ui::Text(std::move(subject), {.size = size, .max_lines = 1}),
+               ui::Text(std::move(start),
+                        {.size = size, .color = ui::ThemeColor::kSecondaryText, .max_lines = 1})));
+}
+
+ui::Element Mails(float size) {
+  return ui::Column(
+    {}, Mail("Account team", "Your account sign-in code", "We received a request…", size),
+    Mail("Linh", "Lunch on Friday?", "The place by the lake has a table…", size),
+    Mail("Music", "Your subscription is confirmed", "Thank you for staying…", size),
+    Mail("Minh", "Photos from the trip", "Here are the ones I promised…", size));
 }
 
 ui::Element Content(const Backup& backup) {
@@ -509,10 +564,12 @@ ui::Element Content(const Backup& backup) {
       ui::Column({},
                  ui::Box({.padding = ui::Insets::All(12)},
                          ui::Button({.label = "Settings", .on_click = [open] { open.set(true); }})),
-                 Mail("Account team", "Your account sign-in code", "We received a request…"),
-                 Mail("Linh", "Lunch on Friday?", "The place by the lake has a table…"),
-                 Mail("Music", "Your subscription is confirmed", "Thank you for staying…"),
-                 Mail("Minh", "Photos from the trip", "Here are the ones I promised…"),
+                 // The size of a Text is fixed, so another size makes new ones.
+                 ui::For([size = backup.settings.text_size] { return std::vector{size.get()}; },
+                         [](double size) { return size; },
+                         [](const ui::Signal<double>& size) {
+                           return Mails(static_cast<float>(size.Peek()));
+                         }),
                  ui::Dialog({.open = open, .padding = 1, .accessible_name = "Settings"},
                             [backup, pages = Pages()] { return SettingsPanel(pages, backup); }))),
     ui::Box({.fill = kLine, .width = 1}, ui::Column({})));

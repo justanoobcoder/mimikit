@@ -137,6 +137,7 @@ renderer_internal_tests = executable(
     mimikit_dep,
     doctest_dep,
     dependency('fontconfig'),
+    dependency('egl'),
     dependency('glesv2'),
     dependency('vulkan'),
   ],

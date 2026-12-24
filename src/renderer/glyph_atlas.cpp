@@ -107,20 +107,23 @@ std::expected<GlyphAtlas::Found, Error> GlyphAtlas::Place(bool color, PixelSize 
   Page& page = *pages_[kind];
   const auto position = page.packer.Add(size.width, size.height);
   if (!position) {
-    const uint32_t side = page.packer.side();
-    if (side >= limit) {
-      if (emptied_[kind]) {
-        // This frame alone needs more than the largest image.
-        ++stats_.dropped;
-        warnings_->Add({"a frame needs more glyphs than the atlas holds"});
-        return Found{};
+    if (!emptied_[kind]) {
+      const uint32_t side = page.packer.side();
+      // A failure is only reported if the image cannot be emptied either.
+      if (side < limit && Replace(color, std::min(2 * side, limit))) {
+        return Found{.state = State::kReplaced};
       }
       emptied_[kind] = true;
+      const auto emptied = Replace(color, side);
+      if (emptied) {
+        return Found{.state = State::kReplaced};
+      }
+      warnings_->Add({"the glyph atlas cannot get a new image: " + emptied.error().message});
     }
-    if (auto replaced = Replace(color, std::min(2 * side, limit)); !replaced) {
-      return std::unexpected(replaced.error());
-    }
-    return Found{.state = State::kReplaced};
+    // This frame alone needs more than the largest image that there can be.
+    ++stats_.dropped;
+    warnings_->Add({"a frame needs more glyphs than the atlas holds"});
+    return Found{};
   }
 
   // Offsets of copies must be multiples of the texel size, at most 4 here.

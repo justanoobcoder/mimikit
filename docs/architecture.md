@@ -351,8 +351,8 @@ image that is read back is not.
 API: the backend owns the images and copies the pixels into them.
 
 **The glyph atlas** is shared by all windows: one image for coverage, which also holds icons, and one for color glyphs.
-An image starts at 512 x 512 and doubles up to 4096 x 4096, and is then emptied. Each time a new image takes its place,
-as frames in flight still read the old one.
+An image starts at 512 x 512 and doubles up to 4096 x 4096, and is then emptied, as it is where a larger one cannot be
+made. Each time a new image takes its place, as frames in flight still read the old one.
 
 **Pictures** have a texture each, shared by all windows and freed once nobody holds the bitmap.
 

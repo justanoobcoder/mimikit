@@ -34,9 +34,9 @@ struct AtlasGlyph {
 
 // The glyphs that have been drawn, in an image for coverage, which also holds masks such as icons,
 // and one for color glyphs, shared by all targets of a renderer. An image starts small and doubles
-// when it is full; at the largest size it is emptied. Either way it is replaced by a new one, so
-// that frames in flight keep the old one. Creating the atlas costs nothing: everything is made for
-// the first glyph. Belongs to the render thread.
+// when it is full; at the largest size, or where a larger one cannot be made, it is emptied. Either
+// way it is replaced by a new one, so that frames in flight keep the old one. Creating the atlas
+// costs nothing: everything is made for the first glyph. Belongs to the render thread.
 //
 // This knows where everything is; the class of the graphics API that derives from it has the images
 // and copies the pixels into them.
@@ -64,7 +64,8 @@ class GlyphAtlas {
   std::expected<bool, Error> IsScalable(const std::shared_ptr<const FontFace>& face);
 
   // Looks the glyph up, rasterizing it the first time. `size_64` is in 1/64 of a physical pixel and
-  // `quarter` as for `GlyphRasterizer::Rasterize`. Fails only if the atlas itself does.
+  // `quarter` as for `GlyphRasterizer::Rasterize`. Fails only if the atlas itself does: without
+  // FreeType, or without any image for the glyph.
   std::expected<Found, Error> Find(const std::shared_ptr<const FontFace>& face, uint32_t glyph,
                                    uint32_t size_64, int quarter);
 

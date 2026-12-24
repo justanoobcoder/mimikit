@@ -48,6 +48,7 @@
 - A paste by assistive technology could land in the wrong place in a field that was composing text
 - Undo in a text field could take back the last edit together with a text that the app set after the field had
   lost the focus
+- A window no longer closes when there is no video memory to grow the glyph atlas
 - The textures of the pictures of a closed window stayed in memory until another window drew
 
 ### Improved

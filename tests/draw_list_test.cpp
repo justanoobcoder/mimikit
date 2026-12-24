@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <vector>
 
 #include <doctest/doctest.h>
 
@@ -22,9 +23,67 @@ class FakeAtlas : public GlyphAtlas {
  public:
   explicit FakeAtlas(Warnings& warnings) : GlyphAtlas(4096, warnings) {}
 
+  uint32_t largest_image = 4096;  // A larger one cannot be made, as without video memory.
+
  private:
-  std::expected<void, Error> ReplaceImage(bool /*color*/, uint32_t /*side*/) override { return {}; }
+  std::expected<void, Error> ReplaceImage(bool /*color*/, uint32_t side) override {
+    if (side > largest_image) {
+      return std::unexpected(Error{"out of memory"});
+    }
+    return {};
+  }
 };
+
+// Adds masks of their own until one does not simply go into the image.
+GlyphAtlas::State FillUp(FakeAtlas& atlas) {
+  constexpr PixelSize kSize{200, 200};
+  for (int i = 0; i < 100; ++i) {
+    const auto found = atlas.FindMask(*Mask(kSize, std::vector<uint8_t>(40'000, 255)));
+    REQUIRE(found.has_value());
+    if (found->state != GlyphAtlas::State::kDraw) {
+      return found->state;
+    }
+  }
+  return GlyphAtlas::State::kDraw;
+}
+
+TEST_CASE("an atlas that cannot grow is emptied once a frame, then leaves glyphs out") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  atlas.largest_image = 512;
+  atlas.BeginFrame();
+  CHECK(FillUp(atlas) == GlyphAtlas::State::kReplaced);
+  CHECK(atlas.stats().coverage_side == 512);
+  CHECK(FillUp(atlas) == GlyphAtlas::State::kSkip);
+  CHECK(atlas.stats().dropped == 1);
+  atlas.BeginFrame();
+  CHECK(FillUp(atlas) == GlyphAtlas::State::kReplaced);
+  CHECK_FALSE(warnings.Take().empty());
+}
+
+TEST_CASE("an atlas that cannot get any new image keeps what it has") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  const auto first = Mask({200, 200}, std::vector<uint8_t>(40'000, 255));
+  REQUIRE(atlas.FindMask(*first).has_value());
+  atlas.largest_image = 0;
+  atlas.BeginFrame();
+  CHECK(FillUp(atlas) == GlyphAtlas::State::kSkip);
+  CHECK(atlas.stats().dropped == 1);
+  CHECK(atlas.stats().replacements == 0);
+  const auto found = atlas.FindMask(*first);
+  REQUIRE(found.has_value());
+  CHECK(found->state == GlyphAtlas::State::kDraw);
+  CHECK_FALSE(warnings.Take().empty());
+}
+
+TEST_CASE("an atlas without any image fails") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  atlas.largest_image = 0;
+  atlas.BeginFrame();
+  CHECK_FALSE(atlas.FindMask(*Mask({4, 4}, std::vector<uint8_t>(16, 255))).has_value());
+}
 
 class FakeTextures : public PictureTextures {
  public:

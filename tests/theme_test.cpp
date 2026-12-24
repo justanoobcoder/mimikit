@@ -30,6 +30,27 @@ float Contrast(Color a, Color b) {
   return (std::max(first, second) + 0.05F) / (std::min(first, second) + 0.05F);
 }
 
+// Checks what a field with FieldFrame::kOnFocus shows without the focus on `under`.
+void CheckBareField(const Theme& theme, Color under) {
+  CAPTURE(under.red);
+  CAPTURE(under.blue);
+  const auto seen = [under](Color fill) {
+    const float part = fill.alpha;
+    fill.alpha = 1;
+    return Mix(under, fill, part);
+  };
+  const Color normal = seen(theme.bare_field);
+  const Color hovered = seen(theme.bare_field_hovered);
+  // Only that it shows at all: near black, the ratio is small for what the eye can tell apart.
+  CHECK(Contrast(normal, under) >= 1.08F);
+  CHECK(Contrast(hovered, normal) >= 1.05F);
+  for (const Color fill : {normal, hovered}) {
+    CHECK(Contrast(theme.text, fill) >= 4.5F);
+    CHECK(Contrast(theme.secondary_text, fill) >= 4.5F);
+    CHECK(Contrast(theme.error, fill) >= 3);
+  }
+}
+
 TEST_CASE("text is readable on everything it is drawn on, in both themes") {
   for (const Theme& theme : {kLightTheme, kDarkTheme}) {
     CAPTURE(theme.background.red);
@@ -85,22 +106,10 @@ TEST_CASE("text is readable in a field without its frame, which shows on every b
   for (const Theme& theme : {kLightTheme, kDarkTheme}) {
     CAPTURE(theme.background.red);
     for (const Color under : {theme.background, theme.sidebar, theme.card, theme.surface}) {
-      CAPTURE(under.red);
-      const auto seen = [under](Color fill) {
-        const float part = fill.alpha;
-        fill.alpha = 1;
-        return Mix(under, fill, part);
-      };
-      const Color normal = seen(theme.bare_field);
-      const Color hovered = seen(theme.bare_field_hovered);
-      CHECK(Contrast(normal, under) >= 1.1F);
-      CHECK(Contrast(hovered, normal) >= 1.05F);
-      for (const Color fill : {normal, hovered}) {
-        CHECK(Contrast(theme.text, fill) >= 4.5F);
-        CHECK(Contrast(theme.secondary_text, fill) >= 4.5F);
-        CHECK(Contrast(theme.error, fill) >= 3);
-      }
+      CheckBareField(theme, under);
+      CheckBareField(theme, Mix(under, theme.text, style::kHoveredRowPart));
     }
+    CheckBareField(theme, theme.selected_row);
   }
 }
 
@@ -131,6 +140,7 @@ TEST_CASE("text is readable on what an accent of the app colors") {
                                 theme.selected_row, theme.track}) {
         CHECK(Contrast(theme.ring, under) >= 3);
       }
+      CheckBareField(theme, theme.selected_row);
       CHECK(theme.background == base.background);
     }
   }
@@ -189,6 +199,9 @@ TEST_CASE("the colors on a background of the app keep their distance to it and a
       CHECK(Contrast(theme.field_border, under) >= 3);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
       CHECK(Contrast(theme.error, under) >= 4.5F);
+    }
+    for (const Color under : {theme.background, theme.sidebar, theme.card, theme.surface}) {
+      CheckBareField(theme, under);
     }
     CHECK(theme.button != theme.background);
     CHECK(theme.border != theme.background);

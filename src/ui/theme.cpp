@@ -37,9 +37,24 @@ float Contrast(Color a, Color b) {
   return (std::max(first, second) + 0.05F) / (std::min(first, second) + 0.05F);
 }
 
-// Returns `base` with `part` of `accent`, or as much less as `text` on it needs to be readable.
-Color Tinted(Color base, Color accent, float part, Color text) {
-  while (part > 0 && Contrast(text, Mix(base, accent, part)) < kTextContrast) {
+// Returns the color of `fill` with an opaque `top` laid over it, `part` as strong.
+Color Covered(Color fill, Color top, float part) {
+  const float below = fill.alpha * (1 - part);
+  const float alpha = part + below;
+  const auto channel = [&](float under, float over) {
+    return ((over * part) + (under * below)) / alpha;
+  };
+  return {.red = channel(fill.red, top.red),
+          .green = channel(fill.green, top.green),
+          .blue = channel(fill.blue, top.blue),
+          .alpha = alpha};
+}
+
+// Returns `base` with `part` of `accent`, or as much less as `text` on it needs to be readable,
+// also with the translucent `cover` between them.
+Color Tinted(Color base, Color accent, float part, Color text, Color cover = {.alpha = 0}) {
+  while (part > 0 &&
+         Contrast(text, Covered(Mix(base, accent, part), cover, cover.alpha)) < kTextContrast) {
     part -= 0.01F;
   }
   return Mix(base, accent, std::max(part, 0.0F));
@@ -64,19 +79,6 @@ Color RingFor(const Theme& theme, Color ring) {
   return Shown(ring, theme.text,
                {theme.background, theme.sidebar, theme.card, theme.surface, theme.field,
                 theme.selected_row, theme.track});
-}
-
-// Returns the color of `fill` with an opaque `top` laid over it, `part` as strong.
-Color Covered(Color fill, Color top, float part) {
-  const float below = fill.alpha * (1 - part);
-  const float alpha = part + below;
-  const auto channel = [&](float under, float over) {
-    return ((over * part) + (under * below)) / alpha;
-  };
-  return {.red = channel(fill.red, top.red),
-          .green = channel(fill.green, top.green),
-          .blue = channel(fill.blue, top.blue),
-          .alpha = alpha};
 }
 
 }  // namespace
@@ -131,7 +133,8 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
   theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
-  theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
+  theme.selected_row =
+    Tinted(theme.background, accent, 0.25F, theme.secondary_text, theme.bare_field_hovered);
   theme.ring = RingFor(theme, accent);
   return theme;
 }

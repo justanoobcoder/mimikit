@@ -47,6 +47,9 @@ a failure: a disabled button, or one behind a dialog. `Compose` and `Commit` wri
 A call that cannot be done tells `TestOptions::on_failure` what is wrong, with all that the window has. Without
 `on_failure`, it is printed and the process ends. The handler must not throw: use `FAIL_CHECK`, not `FAIL`.
 
+A menu or popover closes with `Press({.key = "Escape"})`. There is no click beside it, as a click needs a widget that the
+mouse reaches.
+
 ## Time and work
 
 - **The clock stands still.** `test.Advance(5s)` lets five seconds pass at once, with the timers and animations on the

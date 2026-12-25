@@ -433,6 +433,19 @@ ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_
 
 ## Side panels
 
+`Split` puts a line between two parts that the user can drag, such as a list and what is chosen in it. The app keeps the
+size in a signal:
+
+```cpp
+const ui::Signal<float> list_width{450};
+
+ui::Split({.size = list_width, .min = 300, .max = 720, .min_content = 420, .initial = 450}, MailList(), Reader());
+```
+
+- In a small window the panel gives way, without a change of the signal: that is what the user chose.
+- To hide one of the parts, wrap it in a `Show`. The other one then has all the room.
+- For three parts, make one `Split` the content of another.
+
 `SidePanel` shows a panel, such as a sidebar, beside the content while a signal is true:
 
 ```cpp
@@ -448,6 +461,7 @@ ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
 - A button in the panel that changes `pinned` hides the panel and, while it floats, docks it again.
 - Give the panel its width with a `Box`, or its height at the top and the bottom. Its color is the `fill` of the
   `SidePanel`, as its corners are round while it floats.
+- `.resize = ui::PanelResize{.size = width, ...}` lets the user drag its line, as that of a `Split`.
 - For several sides, make one `SidePanel` the content of another. The outer one gets the corners.
 
 `demo/inbox.cpp` has one.

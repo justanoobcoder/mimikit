@@ -1202,5 +1202,19 @@ TEST_CASE("setting the whole text drops what is being composed, also in an empty
   CHECK(value.get().empty());
 }
 
+TEST_CASE("the line of a Split has the size of the panel as its value") {
+  const Signal<float> size{80};
+  TestWindow window(Split({.size = size, .min = 40, .min_content = 60, .accessible_name = "Width"},
+                          Text("a"), Text("b")));
+  window.Paint();
+  const AccessibleNode line = Get(window, Role::kSeparator, "Width");
+  CHECK(line.value == AccessibleValue{.now = 80, .min = 40, .max = 139});
+  CHECK(line.states.focusable);
+  CHECK(Do(window, line, Kind::kSetValue, 100));
+  CHECK(size.Peek() == 100);
+  CHECK(Do(window, line, Kind::kSetValue, 500));
+  CHECK(size.Peek() == 139);
+}
+
 }  // namespace
 }  // namespace mimikit

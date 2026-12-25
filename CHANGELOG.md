@@ -32,6 +32,8 @@
 - `DropArea` takes files that the user drags from another app
 - `Show` hides a widget and keeps its state, unlike `If`
 - `FirstThatFits` shows the first of its children that has room, such as buttons with or without labels
+- `Split` lets the user resize two parts of a window by the line between them
+- `SidePanelOptions::resize` lets the user resize a `SidePanel`
 - `App::OpenPath` shows a file in the app that the user has for it
 - `WindowHandle::Activate` brings a window to the front, such as after a click on a notification
 - `WindowHandle::active` tells whether the user is in a window

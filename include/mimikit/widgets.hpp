@@ -1218,6 +1218,16 @@ Element Swipeable(SwipeOptions options, Element child);
 // Where a SidePanel has its panel.
 enum class PanelSide : uint8_t { kLeft, kRight, kTop, kBottom };
 
+// How the user resizes the panel of a SidePanel, as with a Split, see SplitOptions.
+struct PanelResize {
+  Signal<float> size;
+  float min = 0;
+  std::optional<float> max{};
+  float min_content = 0;
+  std::optional<float> initial{};
+  Prop<std::string> accessible_name{};
+};
+
 struct SidePanelOptions {
   // Whether the panel is docked beside the content. The app changes it, such as by a button in the
   // panel.
@@ -1227,6 +1237,9 @@ struct SidePanelOptions {
   Prop<ThemedColor> fill{ThemeColor::kSidebar};
   // Whether the panel goes a little past its place and back as it slides in over the content.
   bool bounce = true;
+  // With it, the user can drag the line beside the docked panel. The panel then has this size, also
+  // while it floats, instead of the one it needs, so do not give it one of its own.
+  std::optional<PanelResize> resize{};
 };
 
 // Shows `panel` at a side of `content`, such as a sidebar, with a line between them. Without
@@ -1241,8 +1254,9 @@ struct SidePanelOptions {
 // it.
 //
 // At the left and the right the panel is as wide as it needs and fills the height, at the top and
-// the bottom the other way around: give it its size with a Box. It has round corners while it
-// floats, at which it is not cut off, so give it some padding and no `fill` of its own.
+// the bottom the other way around: give it its size with a Box, or let the user do so with
+// `resize`. It has round corners while it floats, at which it is not cut off, so give it some
+// padding and no `fill` of its own.
 //
 // For panels at several sides, make one SidePanel the content of another. In a Column or a Row,
 // wrap it in Grow.
@@ -1256,6 +1270,35 @@ struct SidePanelOptions {
 //                                    ui::Grow(std::move(folders)))),
 //                 std::move(messages))
 Element SidePanel(SidePanelOptions options, Element panel, Element content);
+
+struct SplitOptions {
+  PanelSide side = PanelSide::kLeft;  // Of the panel.
+  // The width of the panel, or its height at the top or the bottom: what the user chose. The app
+  // can set it, and keep it for the next start. In a window that is too small, the panel is shorter
+  // than this says, until there is room again.
+  Signal<float> size;
+  float min = 0;
+  std::optional<float> max{};
+  // What the content keeps. The panel gives way to it down to `min`.
+  float min_content = 0;
+  // What a double click on the line, or Enter, sets.
+  std::optional<float> initial{};
+  // Of the line, for assistive technology, such as "Width of the list".
+  Prop<std::string> accessible_name{};
+};
+
+// Shows `panel` at a side of `content`, with a line between them that the user can drag. Tab stops
+// at the line, which the arrow keys, Home and End then move. If one of them is an If or a Show that
+// hides what is in it, the other one has all the room, without the line.
+//
+// For three parts, make one Split the content of another. The inner panel then gives way first if
+// the window is too small, if `min_content` of the outer one counts both parts beside it. It is as
+// large as it is offered, so wrap it in Grow in a Column or a Row. For a panel that hides at the
+// edge of the window, see SidePanel, which can be resized likewise.
+//
+//   ui::Split({.size = list_width, .min = 300, .max = 720, .min_content = 420, .initial = 450},
+//             MailList(), Reader())
+Element Split(SplitOptions options, Element panel, Element content);
 
 struct ShortcutsOptions {
   // What keys do while the focus is in the child, unless the widget that has it uses them itself.

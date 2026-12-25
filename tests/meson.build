@@ -56,6 +56,7 @@ unit_tests = executable(
   'shortcut_test.cpp',
   'side_panel_test.cpp',
   'slider_test.cpp',
+  'split_test.cpp',
   'stack_test.cpp',
   'structure_test.cpp',
   'svg_document_test.cpp',

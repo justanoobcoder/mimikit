@@ -251,6 +251,9 @@ A row that is dragged in a `Reorderable` keeps its place in the layout; only wha
 
 ### Side panels
 
+`Divider` is the line that the user drags in a `Split` and a `SidePanel`. It lies over both sides, and knows how long the
+panel may be: the signal of the app has the length that was chosen, and `Fit` the one that there is room for.
+
 A `SidePanel` arranges its panel at its place also while it is hidden, and moves it as a `Scroll` does. So only docking
 and undocking lay something out, and Tab and a `FocusHandle` find what is in a hidden panel, which then slides in.
 

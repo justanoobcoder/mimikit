@@ -11,6 +11,7 @@
 #include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/divider.hpp"
 #include "ui/follow.hpp"
 #include "ui/one_child.hpp"
 #include "ui/root.hpp"
@@ -70,6 +71,11 @@ class SidePanelWidget final : public Widget {
     content_ = beside.get();
     // Tab goes through them as they lie in the window.
     Append(at_end_ ? std::move(beside) : std::move(sliding));
+    if (options.resize) {
+      auto divider = std::make_unique<Divider>(options.side, *std::move(options.resize));
+      divider_ = divider.get();
+      Append(std::move(divider));
+    }
     Append(at_end_ ? std::move(sliding) : std::move(beside));
     Follow(fill_effect_, std::move(options.fill), [this](const ThemedColor& fill) {
       fill_ = fill;
@@ -91,6 +97,10 @@ class SidePanelWidget final : public Widget {
   Widget* HitTest(Point point) override {
     if (!Contains(bounds(), point)) {
       return nullptr;
+    }
+    // It lies over both.
+    if (docked_ && divider_ != nullptr && Contains(divider_->bounds(), point)) {
+      return divider_;
     }
     // One on its way out takes no input.
     if (docked_ || open_) {
@@ -159,6 +169,9 @@ class SidePanelWidget final : public Widget {
       PaintPanel(painter);
       painter.PopOffset();
     }
+    if (docked_ && divider_ != nullptr) {
+      PaintChild(painter, *divider_);
+    }
     painter.PopClip();
   }
 
@@ -167,7 +180,7 @@ class SidePanelWidget final : public Widget {
     if (!docked_) {
       return content_->Measure({.max = constraints.max}, context);
     }
-    const Size panel = panel_->Measure({.max = constraints.max}, context);
+    const Size panel = MeasurePanel({}, constraints.max, constraints.max, context);
     const float taken = Along(panel) + style::kSeparatorWidth;
     Size rest = constraints.max;
     float& along = horizontal_ ? rest.width : rest.height;
@@ -184,6 +197,9 @@ class SidePanelWidget final : public Widget {
     if (!docked_) {
       return content;
     }
+    if (horizontal_ && divider_ != nullptr) {
+      return std::max(divider_->least(), divider_->least_panel() + content);
+    }
     // At the left or the right, the panel does not shrink.
     return horizontal_ ? panel_->Measure({}, context).width + style::kSeparatorWidth + content
                        : std::max(panel_->MinWidth(context), content);
@@ -194,7 +210,7 @@ class SidePanelWidget final : public Widget {
     const Size room{.width = std::max(bounds().width - (2 * margin), 0.0F),
                     .height = std::max(bounds().height - (2 * margin), 0.0F)};
     const Size least = horizontal_ ? Size{.height = room.height} : Size{.width = room.width};
-    const float length = Along(panel_->Measure({.min = least, .max = room}, context));
+    const float length = Along(MeasurePanel(least, room, Extent(), context));
     Rect panel = AtSide(margin + length);
     // Without the margin, which is at the outer side along the axis, and at both across it.
     if (horizontal_) {
@@ -218,11 +234,26 @@ class SidePanelWidget final : public Widget {
       }
     }
     content_->Arrange(content, context);
+    if (divider_ != nullptr && docked_) {
+      divider_->Place(bounds(), length, context);
+    } else if (divider_ != nullptr) {
+      divider_->Hide(context);
+    }
   }
 
  private:
   float Along(Size size) const { return horizontal_ ? size.width : size.height; }
   Size Extent() const { return {.width = bounds().width, .height = bounds().height}; }
+
+  // Measures the panel between `least` and `most` in a widget of `all`.
+  Size MeasurePanel(Size least, Size most, Size all, LayoutContext& context) {
+    if (divider_ != nullptr) {
+      float& longest = horizontal_ ? most.width : most.height;
+      longest = std::min(divider_->Fit(Along(all)), longest);
+      (horizontal_ ? least.width : least.height) = longest;
+    }
+    return panel_->Measure({.min = least, .max = most}, context);
+  }
 
   // Returns the part of bounds() up to `depth` from the edge of the panel.
   Rect AtSide(float depth) const {
@@ -382,6 +413,7 @@ class SidePanelWidget final : public Widget {
   const Signal<bool> pinned_;
   SlidingPanel* panel_ = nullptr;  // The two children.
   Widget* content_ = nullptr;
+  Divider* divider_ = nullptr;  // Between them, or null without one.
   ThemedColor fill_;
   bool docked_ = false;  // As `pinned_` says.
   bool open_ = false;    // It floats over the content.

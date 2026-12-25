@@ -486,13 +486,14 @@ void Harness::DragTo(const TestWindow& window, const Spot& from, const Query& qu
   if (!to) {
     return;
   }
-  const Size size = platform_->Find(to->surface)->size();
-  const Rect seen = Intersect(to->node.bounds, {.width = size.width, .height = size.height});
-  if (to->surface != from.surface || !to->node.states.visible || IsEmpty(seen)) {
-    Fail(std::format("the {} to drag to is out of view", testing::Describe(query)), where);
+  const std::optional<Spot> end = SpotOn(to->surface, to->node.id);
+  if (!end || end->surface != from.surface) {
+    Fail(std::format("the {} to drag to is out of view, or something covers it",
+                     testing::Describe(query)),
+         where);
     return;
   }
-  Drag(from, Center(seen), where);
+  Drag(from, end->point, where);
 }
 
 void Harness::MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Where& where) {

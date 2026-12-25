@@ -149,7 +149,7 @@ class TestWindow {
              const std::source_location& where = std::source_location::current()) const;
   // As an input method, such as one for Vietnamese or Chinese: shows `text` as being written in the
   // text field, in place of what it showed before, and `Commit` writes `text` instead of it. Not
-  // for a password or with `digits_only`, which take no input method.
+  // with `digits_only`, which takes no input method.
   void Compose(const std::string& text,
                const std::source_location& where = std::source_location::current()) const;
   void Commit(const std::string& text,

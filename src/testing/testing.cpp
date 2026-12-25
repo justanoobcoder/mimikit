@@ -138,12 +138,13 @@ std::string TestWindow::Tree() const { return harness_->TreeOf(*this); }
 void TestWindow::Click(const Query& query, const ClickOptions& options,
                        const std::source_location& where) const {
   const KeyModifiers modifiers{.shift = options.shift, .control = options.control};
-  const auto spot = harness_->GoTo(*this, query, true, modifiers, where);
+  // First, as the window may then look different.
+  SetActive(true, where);
+  const auto spot = is_open() ? harness_->GoTo(*this, query, true, modifiers, where) : std::nullopt;
   if (!spot) {
     return;
   }
   const PointerButton button = ButtonOf(options.button);
-  harness_->platform().SetActive(id_);
   for (int click = 1; click <= options.count; ++click) {
     harness_->SendButton(
       *spot,
@@ -159,15 +160,21 @@ void TestWindow::Hover(const Query& query, const std::source_location& where) co
 }
 
 void TestWindow::Drag(const Query& from, const Query& to, const std::source_location& where) const {
+  SetActive(true, where);
+  if (!is_open()) {
+    return;
+  }
   if (const auto start = harness_->GoTo(*this, from, true, {}, where)) {
-    harness_->platform().SetActive(id_);
     harness_->DragTo(*this, *start, to, where);
   }
 }
 
 void TestWindow::DragBy(const Query& from, Point by, const std::source_location& where) const {
+  SetActive(true, where);
+  if (!is_open()) {
+    return;
+  }
   if (const auto start = harness_->GoTo(*this, from, true, {}, where)) {
-    harness_->platform().SetActive(id_);
     harness_->Drag(*start, {.x = start->point.x + by.x, .y = start->point.y + by.y}, where);
   }
 }

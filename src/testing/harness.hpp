@@ -75,7 +75,7 @@ class Harness {
   // node.
   std::optional<Spot> GoTo(const TestWindow& window, const Query& query, bool use,
                            const KeyModifiers& modifiers, const Where& where);
-  // Drags from `from`, where the pointer is, to the center of what `query` is for.
+  // Drags from `from`, where the pointer is, to what `query` is for.
   void DragTo(const TestWindow& window, const Spot& from, const Query& query, const Where& where);
   void MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Where& where);
   // Sends a press or a release there, unless the surface was closed meanwhile.

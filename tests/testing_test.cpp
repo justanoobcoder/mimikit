@@ -673,7 +673,60 @@ TEST_CASE("a drag ends where the user can see it") {
     },
     {.size = {200, 200}});
   window.Drag({.name = "from"}, {.name = "to"});
-  CHECK(f.TakeFailure() == "the widget \"to\" to drag to is out of view");
+  CHECK(f.TakeFailure() == "the widget \"to\" to drag to is out of view, or something covers it");
+}
+
+TEST_CASE("one of several choices is clicked") {
+  Fixture f;
+  const Signal<int> tab(0);
+  const Signal<int> color(0);
+  const auto dot = [] { return Box({.width = 30, .height = 30}, Text("")); };
+  const TestWindow window = f.Open([tab, color, dot] {
+    return Column({}, Segmented({.items = {"one", "two"}, .selected = tab}),
+                  ChoiceGrid({.items = {{"red", dot}, {"blue", dot}}, .selected = color}));
+  });
+  window.Click({.name = "two"});
+  CHECK(tab.Peek() == 1);
+  window.Click({.name = "blue"});
+  CHECK(color.Peek() == 1);
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("a window that a click makes active may look different then") {
+  Fixture f;
+  int clicks = 0;
+  const WindowHandle handle;
+  const TestWindow window = f.Open(
+    [&clicks, handle] {
+      return Column({},
+                    If([handle] { return handle.active(); },
+                       [] { return Box({.height = 100}, Text("banner")); }),
+                    Button({.label = "Go", .on_click = [&clicks] { ++clicks; }}));
+    },
+    {.title = "first", .handle = handle});
+  f.Open([] { return Text("text"); }, {.title = "second"});
+  CHECK_FALSE(window.Has({.name = "banner"}));
+  window.Click({.name = "Go"});
+  CHECK(clicks == 1);
+  CHECK(window.active());
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("a drag does not end on what is covered") {
+  Fixture f;
+  const Signal<double> value(0);
+  const TestWindow window = f.Open([value] {
+    return Column(
+      {}, Text("behind"), Dialog({.open = Signal<bool>(true), .title = "Volume"}, [value] {
+        return Column({}, Slider({.value = value, .accessible_name = "slider"}), Text("end"));
+      }));
+  });
+  window.Drag({.name = "slider"}, {.name = "behind"});
+  CHECK(f.TakeFailure().starts_with("the widget \"behind\" to drag to"));
+  CHECK(value.Peek() == 0);
+  window.Drag({.name = "slider"}, {.name = "end"});
+  CHECK(value.Peek() > 0);
+  CHECK(f.failures->empty());
 }
 
 }  // namespace

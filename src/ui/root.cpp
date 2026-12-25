@@ -1738,9 +1738,14 @@ bool Root::IsUnder(AccessibleId id, Point point) const {
   }
   // What is around it may take the pointer for it, as a button does for its label. But where a view
   // takes it for its scrollbar, what could use it by itself does not get it.
+  if (hit == nullptr || !is_in(widget, hit)) {
+    return false;
+  }
+  if (id.part == kItemPart) {
+    return hit == widget->parent() && hit->role() == Role::kRadioGroup;  // Which has no scrollbar.
+  }
   const AccessibleNode node = DescribeWidget(*widget);
-  return hit != nullptr && is_in(widget, hit) && id.part != kItemPart && !node.clickable &&
-         !node.states.editable;
+  return !node.clickable && !node.states.editable;
 }
 
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {

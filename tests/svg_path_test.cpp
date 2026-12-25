@@ -165,8 +165,6 @@ TEST_CASE("Matrices") {
   CHECK(scale.Times(move).Map({1, 1}) == SvgPoint{4, 6});
   CHECK(scale.Inverse()->Map({2, 3}) == SvgPoint{1, 1});
   CHECK(!SvgMatrix{.a = 0}.Inverse());
-  CHECK(SvgMatrix{.a = 2, .d = 8}.Scale() == 4);
-  CHECK(SvgMatrix{.a = 0, .d = 0}.Scale() == 0);
   const SvgRect mapped = MapRect({.a = -1}, {0, 0, 2, 1});
   CHECK(mapped.left == -2);
   CHECK(mapped.right == 0);

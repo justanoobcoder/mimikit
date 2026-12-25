@@ -21,14 +21,6 @@ constexpr double kMaxStrokeWidth = 2 * SvgPath::kMaxCoordinate;
 constexpr double kMaxMiterLimit = 1e6;
 constexpr int kMaxArcSteps = 1 << 16;
 
-SvgPoint Bounded(SvgPoint point, double limit) {
-  const auto bound = [limit](double value) {
-    return std::isnan(value) ? 0 : std::clamp(value, -limit, limit);
-  };
-  return {bound(point.x), bound(point.y)};
-}
-
-SvgPoint Add(SvgPoint a, SvgPoint b) { return {a.x + b.x, a.y + b.y}; }
 SvgPoint Subtract(SvgPoint a, SvgPoint b) { return {a.x - b.x, a.y - b.y}; }
 SvgPoint Times(SvgPoint a, double factor) { return {a.x * factor, a.y * factor}; }
 double Distance(SvgPoint a, SvgPoint b) { return std::hypot(b.x - a.x, b.y - a.y); }

@@ -47,6 +47,13 @@ inline constexpr size_t kMaxSvgFileDepth = 256;
 // The elements of an SVG and its style sheet. Follows no reference and opens no file.
 class SvgDocument {
  public:
+  // Not copied, as the views into its own strings would still lead to the original.
+  SvgDocument(SvgDocument&&) = default;
+  SvgDocument& operator=(SvgDocument&&) = default;
+  SvgDocument(const SvgDocument&) = delete;
+  SvgDocument& operator=(const SvgDocument&) = delete;
+  ~SvgDocument() = default;
+
   // Reads `svg`, which must outlive the document, as the document keeps views into it. An SVG that
   // is not well formed is an Error. Time and memory are linear in its length.
   static std::expected<SvgDocument, Error> Parse(std::string_view svg);

@@ -21,15 +21,6 @@ constexpr int kMaxLinesPerCurve = 256;
 // How far the control points of a quarter of a circle are from its ends, in radii.
 constexpr double kQuarterHandle = 0.5522847498307936;
 
-// Returns `value` within `limit` of 0, and 0 for NaN.
-double Bounded(double value, double limit = SvgPath::kMaxCoordinate) {
-  return std::isnan(value) ? 0 : std::clamp(value, -limit, limit);
-}
-
-SvgPoint Bounded(SvgPoint point) { return {Bounded(point.x), Bounded(point.y)}; }
-
-SvgPoint Add(SvgPoint a, SvgPoint b) { return {a.x + b.x, a.y + b.y}; }
-
 // Returns `from` + `factor` * (`to` - `from`).
 SvgPoint Toward(SvgPoint from, SvgPoint to, double factor) {
   return {from.x + (factor * (to.x - from.x)), from.y + (factor * (to.y - from.y))};
@@ -372,16 +363,6 @@ std::optional<SvgMatrix> SvgMatrix::Inverse() const {
     }
   }
   return inverse;
-}
-
-double SvgMatrix::Scale() const {
-  // Dividing by the largest number first keeps the products finite.
-  const double largest = std::max({std::abs(a), std::abs(b), std::abs(c), std::abs(d)});
-  if (!(largest > 0) || !std::isfinite(largest)) {
-    return 0;
-  }
-  const double determinant = ((a / largest) * (d / largest)) - ((b / largest) * (c / largest));
-  return Bounded(largest * std::sqrt(std::abs(determinant)), std::numeric_limits<double>::max());
 }
 
 SvgRect MapRect(const SvgMatrix& matrix, const SvgRect& rect) {

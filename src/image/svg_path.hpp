@@ -1,7 +1,9 @@
 #ifndef MIMIKIT_IMAGE_SVG_PATH_HPP_
 #define MIMIKIT_IMAGE_SVG_PATH_HPP_
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -31,8 +33,6 @@ struct SvgMatrix {
   SvgMatrix Times(const SvgMatrix& inner) const;
   // Returns nothing if there is none, or if it has a number that is not finite.
   std::optional<SvgMatrix> Inverse() const;
-  // Returns by how much lengths grow: the square root of what areas grow by.
-  double Scale() const;
 };
 
 struct SvgRect {
@@ -86,6 +86,15 @@ class SvgPath {
   std::vector<SvgPoint> points_;
   size_t start_ = 0;  // The point of the last move.
 };
+
+// Returns `value` within `limit` of 0, and 0 for NaN.
+inline double Bounded(double value, double limit = SvgPath::kMaxCoordinate) {
+  return std::isnan(value) ? 0 : std::clamp(value, -limit, limit);
+}
+inline SvgPoint Bounded(SvgPoint point, double limit = SvgPath::kMaxCoordinate) {
+  return {Bounded(point.x, limit), Bounded(point.y, limit)};
+}
+inline SvgPoint Add(SvgPoint a, SvgPoint b) { return {a.x + b.x, a.y + b.y}; }
 
 // A line of points; the last is joined to the first if it is closed.
 struct SvgContour {

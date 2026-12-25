@@ -55,7 +55,7 @@ class TableWidget final : public Widget {
   }
 
   float OnMinWidth(LayoutContext& context) override {
-    const std::vector<float> smallest = Smallest(context);
+    const std::vector<float> smallest = Smallest(Contents(context), context);
     return Sum(smallest) + Gaps(smallest.size(), options_.column_gap);
   }
 
@@ -131,11 +131,27 @@ class TableWidget final : public Widget {
     return columns;
   }
 
+  // Shares `free` among `takers`, columns that expand, by their `contents`, or equally if they have
+  // none.
+  static void Expand(std::vector<float>& widths, const std::vector<float>& contents,
+                     const std::vector<std::size_t>& takers, float free) {
+    float sum = 0;
+    for (const std::size_t column : takers) {
+      sum += contents[column];
+    }
+    for (const std::size_t column : takers) {
+      widths[column] +=
+        sum > 0 ? free * (contents[column] / sum) : free / static_cast<float>(takers.size());
+    }
+  }
+
   // Makes the columns of `widths` at least as wide as `needed` says of each cell. What a cell over
-  // several columns needs beyond them goes to those of its columns that grow, or else to those
-  // without a width of their own, or else, with `all`, to each of them.
+  // several columns needs beyond them goes to those of its columns that grow, or else to those that
+  // expand, by their `contents`, or else to those without a width of their own, or else, with
+  // `all`, to each of them.
   template <typename Needed>
-  void Widen(std::vector<float>& widths, bool all, Needed needed) const {
+  void Widen(std::vector<float>& widths, const std::vector<float>& contents, bool all,
+             Needed needed) const {
     for (std::size_t i = 0; i < cells_.size(); ++i) {
       if (cells_[i].columns == 1) {
         float& width = widths[cells_[i].column];
@@ -154,6 +170,13 @@ class TableWidget final : public Widget {
       std::vector<std::size_t> takers =
         ColumnsOf(cell, [](Kind kind) { return kind == Kind::kGrow; });
       if (takers.empty()) {
+        takers = ColumnsOf(cell, [](Kind kind) { return kind == Kind::kExpand; });
+        if (!takers.empty()) {
+          Expand(widths, contents, takers, missing);
+          continue;
+        }
+      }
+      if (takers.empty()) {
         takers = ColumnsOf(cell, [](Kind kind) { return kind != Kind::kFixed; });
       }
       if (takers.empty() && all) {
@@ -165,10 +188,24 @@ class TableWidget final : public Widget {
     }
   }
 
-  // Returns the narrowest width of each column.
-  std::vector<float> Smallest(LayoutContext& context) const {
+  // Returns the width that the cells of each column that expands would like, without the cells over
+  // several columns, and 0 for the other columns.
+  std::vector<float> Contents(LayoutContext& context) const {
     std::vector<float> widths(options_.columns.size());
-    Widen(widths, true, [&](std::size_t i) { return children()[i]->MinWidth(context); });
+    for (std::size_t i = 0; i < cells_.size(); ++i) {
+      const Cell& cell = cells_[i];
+      if (cell.columns == 1 && KindOf(options_.columns[cell.column]) == Kind::kExpand) {
+        widths[cell.column] =
+          std::max(widths[cell.column], children()[i]->Measure({}, context).width);
+      }
+    }
+    return widths;
+  }
+
+  // Returns the narrowest width of each column.
+  std::vector<float> Smallest(const std::vector<float>& contents, LayoutContext& context) const {
+    std::vector<float> widths(options_.columns.size());
+    Widen(widths, contents, true, [&](std::size_t i) { return children()[i]->MinWidth(context); });
     return widths;
   }
 
@@ -193,27 +230,11 @@ class TableWidget final : public Widget {
     return missing - (slack * part);
   }
 
-  // Shares `free` among the columns that expand, by their widths, or equally if they have none.
-  void Expand(std::vector<float>& widths, float free) const {
-    float sum = 0;
-    int count = 0;
-    for (std::size_t i = 0; i < widths.size(); ++i) {
-      if (KindOf(options_.columns[i]) == Kind::kExpand) {
-        sum += widths[i];
-        ++count;
-      }
-    }
-    for (std::size_t i = 0; i < widths.size(); ++i) {
-      if (KindOf(options_.columns[i]) == Kind::kExpand) {
-        widths[i] += sum > 0 ? free * (widths[i] / sum) : free / static_cast<float>(count);
-      }
-    }
-  }
-
   // Returns the width of each column in a table that may be `max` wide.
   std::vector<float> Widths(float max, LayoutContext& context) const {
     const std::vector<TableColumn>& columns = options_.columns;
-    const std::vector<float> smallest = Smallest(context);
+    const std::vector<float> contents = Contents(context);
+    const std::vector<float> smallest = Smallest(contents, context);
     const bool bounded = std::isfinite(max);
     // Without the gaps. Infinite without a bound.
     const float room = std::max(max - Gaps(columns.size(), options_.column_gap), 0.0F);
@@ -226,7 +247,7 @@ class TableWidget final : public Widget {
     }
     // What the content would like. No limit is given, so that this is the same however wide the
     // table is: a table in a table in a table is then not measured anew for each of them.
-    Widen(widths, false, [&](std::size_t i) {
+    Widen(widths, contents, false, [&](std::size_t i) {
       const Cell& cell = cells_[i];
       const bool fixed = cell.columns == 1 && KindOf(columns[cell.column]) == Kind::kFixed;
       return fixed ? 0 : children()[i]->Measure({}, context).width;
@@ -273,7 +294,9 @@ class TableWidget final : public Widget {
     if (missing < 0 &&
         std::ranges::none_of(
           columns, [](const TableColumn& column) { return KindOf(column) == Kind::kGrow; })) {
-      Expand(widths, -missing);
+      const Cell all{.column = 0, .columns = columns.size()};
+      Expand(widths, contents, ColumnsOf(all, [](Kind kind) { return kind == Kind::kExpand; }),
+             -missing);
     }
     const std::vector<float> shares = Share(growing, std::max(room - used, 0.0F));
     for (std::size_t i = 0; i < columns.size(); ++i) {

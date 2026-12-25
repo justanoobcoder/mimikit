@@ -140,6 +140,52 @@ TEST_CASE("columns that expand share what is left by what they hold") {
   CHECK(WidthsFor({{.expand = true}, {.grow = 1}}, {50, 50}) == Widths{50, 150});
 }
 
+// As WidthsFor, for two columns that hold 45 and 5, with a heading over both.
+std::vector<float> WidthsBelow(std::vector<TableColumn> columns, float smallest, float wanted) {
+  Cells cells;
+  std::vector<TableRow> rows(2);
+  rows[0].cells.emplace_back(cells.Make(45, 45));
+  rows[0].cells.emplace_back(cells.Make(5, 5));
+  rows[1].cells.emplace_back(cells.Make(smallest, wanted), 2);
+  TestWindow window(Column({}, Table({.columns = std::move(columns)}, std::move(rows))));
+  window.Paint();
+  return {cells[0].width, cells[1].width};
+}
+
+TEST_CASE("a cell over columns that expand leaves them their proportions") {
+  const std::vector<TableColumn> both{{.expand = true}, {.expand = true}};
+  for (const float smallest : {5.0F, 150.0F}) {
+    const std::vector<float> widths = WidthsBelow(both, smallest, 150);
+    CHECK(widths[0] == doctest::Approx(180));
+    CHECK(widths[1] == doctest::Approx(20));
+  }
+  // It does not widen a column of the content beside one that expands.
+  CHECK(WidthsBelow({{}, {.expand = true}}, 5, 150) == std::vector<float>{45, 155});
+}
+
+TEST_CASE("columns that expand leave the gaps, and shrink before those with a width") {
+  using Widths = std::vector<float>;
+  CHECK(WidthsOf(Place({{.expand = true}, {.expand = true}}, 20)) == Widths{90, 90});
+  CHECK(WidthsOf(Place({{.width = 80}, {.percent = 45}, {.expand = true}})) == Widths{80, 90, 30});
+}
+
+TEST_CASE("a table that expands fills a column that expands") {
+  Cells cells;
+  std::vector<TableRow> inner(1);
+  inner[0].cells.emplace_back(cells.Make(5, 30));
+  inner[0].cells.emplace_back(cells.Make(5, 10));
+  std::vector<TableRow> outer(1);
+  outer[0].cells.emplace_back(
+    Table({.columns = {{.expand = true}, {.expand = true}}}, std::move(inner)));
+  outer[0].cells.emplace_back(cells.Make(5, 40));
+  TestWindow window(
+    Column({}, Table({.columns = {{.expand = true}, {.expand = true}}}, std::move(outer))));
+  window.Paint();
+  CHECK(cells[0].width == 75);
+  CHECK(cells[1].width == 25);
+  CHECK(cells[2].width == 100);
+}
+
 TEST_CASE("a table that expands is as wide as its content where there is no limit") {
   Cells cells;
   Element first = cells.Make(100, 200);

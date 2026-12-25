@@ -580,6 +580,9 @@ std::vector<SvgVertex> SvgPathVertices(const SvgPath& path, bool between) {
             vertices.resize(1);
           }
           vertices.push_back({.point = points[next]});
+        } else if (!between && vertices.size() > 2) {
+          vertices[1] = vertices.back();
+          vertices.resize(2);
         }
         start = vertices.size() - 1;
         next += 1;

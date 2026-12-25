@@ -162,7 +162,8 @@ TEST_CASE("Flattening drops moves but keeps dots") {
 TEST_CASE("The first and the last vertex do not need those between") {
   for (const std::string_view d :
        {"M1 1h1", "M1 1h1v1h1v1", "M1 1h1v1z", "M1 1h1v1zh5v1", "M1 1h1v1zM4 4h1v1z", "M1 1M2 2",
-        "M1 1a4 4 0 1 1 8 0a4 4 0 1 1 -8 0z", "M1 1h1v1M5 5h1v1h1zm1 1", "M1 1h0v2"}) {
+        "M1 1a4 4 0 1 1 8 0a4 4 0 1 1 -8 0z", "M1 1h1v1M5 5h1v1h1zm1 1", "M1 1h0v2",
+        "M1 1h1zh1zh1zh1zh1", "M1 1v1zh1zh1zv1z"}) {
     CAPTURE(d);
     const SvgPath path = SvgPath::Parse(d);
     const std::vector<SvgVertex> all = SvgPathVertices(path, true);

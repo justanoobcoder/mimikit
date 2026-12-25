@@ -358,7 +358,8 @@ clipboard devices, serials, popup grabs), and the next one is taken.
   the compositor has answered the copy (`wl_display.sync`), it may still name an older selection, so the own text is
   pasted. From then on, what it named last decides.
 - `WaylandActivation` brings windows to the front. A token that the app asks for itself names the window that has the
-  focus and the serial of the latest input, as compositors do not believe it otherwise. A link waits for one.
+  focus and the serial of the latest input, as compositors do not believe it otherwise. A link or file that is
+  opened waits for one.
 - Files that another app drags are only accepted where a widget takes them: each motion asks the `Root`. Their list
   comes through a pipe after the drop, and goes to the widget that is there by then.
 - The primary selection is always pasted through the compositor, also this app's own text, as only its offer says whose

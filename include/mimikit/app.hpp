@@ -164,7 +164,7 @@ struct AppOptions {
 
 // Names a window, such as for a click on a notification. Like a Signal it is a cheap handle whose
 // copies are the same one. Give each window one of its own, by WindowOptions::handle. UI thread
-// only.
+// only: another thread may only pass a copy on to App::Post, while the UI thread keeps one.
 class WindowHandle {
  public:
   // Whether the window is the one that the user uses, also while one of its menus is open. Followed

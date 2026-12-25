@@ -711,8 +711,8 @@ opened.Cancel();
 
 ### Copying
 
-Text fields and selected texts copy by themselves. `app.SetClipboard(text)` does it for a button such as "Copy all". Call
-it from the handler, as the compositor may refuse a copy without input from the user.
+Text fields and selected texts copy by themselves. `app.SetClipboard(text)` does it for a button such as "Copy all".
+Call it from the handler, as the compositor may refuse a copy without input from the user.
 
 ### Choosing files
 

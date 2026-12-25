@@ -96,18 +96,22 @@ class TextBase : public Base, public WidgetText {
     return all;
   }
 
-  // None for an offset that `max_lines` hides.
+  // None for an offset that an ellipsis hides.
   TextRange GetLine(size_t offset) const override {
     if (!layout_ || outdated_) {
       return {};
     }
     const std::span<const TextLine> lines = layout_->lines();
-    const TextLine& last = lines.back();
-    if (offset >= last.end && last.end < shown_.text.size()) {
+    const auto next = std::ranges::upper_bound(lines, offset, {}, &TextLine::begin);
+    const TextLine& line = *std::prev(next);
+    const size_t end = next == lines.end() ? line.end : next->begin;
+    // Between two lines that show all of their text there is at most a newline.
+    const bool cut = next == lines.end() ? end < shown_.text.size()
+                                         : line.end < end && shown_.text[line.end] != '\n';
+    if (cut && offset >= line.end) {
       return {};
     }
-    const auto next = std::ranges::upper_bound(lines, offset, {}, &TextLine::begin);
-    return {.begin = std::prev(next)->begin, .end = next == lines.end() ? last.end : next->begin};
+    return {.begin = line.begin, .end = cut ? line.end : end};
   }
 
   std::optional<size_t> FindLetter(Point point) const override {
@@ -188,14 +192,13 @@ class TextBase : public Base, public WidgetText {
   // Those of the text that layout() is of, which may be an older one until the next layout.
   const std::vector<TextLink>& laid_links() const { return laid_links_; }
 
-  // Returns how many of links() are not after what `max_lines` shows. All before the layout.
-  size_t CountShownLinks() const {
-    if (!layout_ || outdated_ || layout_->lines().back().end == shown_.text.size()) {
-      return links().size();
+  // Whether a part of `link`, one of links(), is not hidden by an ellipsis. True before the layout.
+  bool Shows(const TextLink& link) const {
+    if (!layout_ || outdated_) {
+      return true;
     }
-    const auto hidden =
-      std::ranges::lower_bound(links(), layout_->lines().back().end, {}, &TextLink::begin);
-    return static_cast<size_t>(hidden - links().begin());
+    const auto line = std::ranges::upper_bound(layout_->lines(), link.begin, {}, &TextLine::end);
+    return line != layout_->lines().end() && line->begin < link.end;
   }
 
   // As of the last layout; null if the text cannot be shaped.
@@ -215,10 +218,44 @@ class TextBase : public Base, public WidgetText {
     return prepared_ ? prepared_->MinWidth(lines_) : 0;
   }
 
+  // Lines may run over the edges, and low ones have letters that reach out of them.
+  Rect DrawnArea() const override {
+    Rect area = this->bounds();
+    if (!layout_) {
+      return area;
+    }
+    const std::span<const TextLine> lines = layout_->lines();
+    float left = lines.front().x;
+    float right = left;
+    for (const TextLine& line : lines) {
+      left = std::min(left, line.x);
+      right = std::max(right, line.x + line.width);
+    }
+    const Rect first = InkStrip(lines.front());
+    const Rect last = InkStrip(lines.back());
+    return Unite(area, {.x = area.x + left,
+                        .y = first.y,
+                        .width = right - left,
+                        .height = last.y + last.height - first.y});
+  }
+
   // The width may differ from the one that was measured with.
   void OnArrange(LayoutContext& context) override { Wrap(this->bounds().width, context); }
 
  private:
+  // The strip of `line`, as high as its letters may be if they do not decide how high the line is.
+  Rect InkStrip(const TextLine& line) const {
+    Rect strip = Strip(line);
+    if (lines_.height) {
+      const float baseline = this->bounds().y + line.baseline;
+      const float top = std::min(strip.y, baseline - layout_->overhang());
+      const float bottom = std::max(strip.y + strip.height, baseline + layout_->overhang());
+      strip.y = top;
+      strip.height = bottom - top;
+    }
+    return strip;
+  }
+
   // Calls `draw(decoration, line, left, right)` for each stretch of a line in view that has a
   // decoration for which `wanted` is true, without the spaces that end the line.
   template <typename Wanted, typename Draw>
@@ -229,7 +266,7 @@ class TextBase : public Base, public WidgetText {
     const std::span<const TextLine> lines = layout_->lines();
     for (size_t i = 0; i < lines.size(); ++i) {
       const TextLine& line = lines[i];
-      if (!painter.Visible(Strip(line))) {
+      if (!painter.Visible(InkStrip(line))) {
         continue;
       }
       size_t end = line.end;
@@ -377,7 +414,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // For the keys that act on the selection, after a press. Tab would be of no use for these, and a
   // new dialog is not to start on its message, so it only stops at links.
   bool focusable() const override { return selectable_ || !links().empty(); }
-  bool tab_stop() const override { return CountShownLinks() > 0; }
+  bool tab_stop() const override { return FindLink(0, false).has_value(); }
   bool drags() const override { return selectable_; }
   CursorShape cursor(Point point) const override {
     if (!(dragging_ && moved_) && LinkAt(point)) {
@@ -447,25 +484,21 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   }
 
   void OnTabFocus(bool backwards) override {
-    link_.reset();
-    if (const size_t count = CountShownLinks(); count > 0) {
-      link_ = backwards ? count - 1 : 0;
-    }
+    link_ = FindLink(backwards ? links().size() : 0, backwards);
   }
 
   // Goes on from the link with the focus, or else from the cursor that a press has left.
   bool MoveFocusWithin(bool backwards) override {
     const size_t cursor = editor_.selection().cursor;
-    const size_t count = CountShownLinks();
-    const auto after = std::min(
-      count, static_cast<size_t>(std::ranges::lower_bound(links(), cursor, {}, &TextLink::begin) -
-                                 links().begin()));
+    const auto after = static_cast<size_t>(
+      std::ranges::lower_bound(links(), cursor, {}, &TextLink::begin) - links().begin());
     const size_t next = link_ ? *link_ + 1 : after;
-    const size_t before = link_.value_or(after);
-    if (backwards ? before == 0 : next >= count) {
+    const std::optional<size_t> found =
+      FindLink(backwards ? link_.value_or(after) : next, backwards);
+    if (!found) {
       return false;
     }
-    link_ = backwards ? before - 1 : next;
+    link_ = found;
     return true;
   }
 
@@ -575,8 +608,8 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   }
 
   void OnFocusChange(bool focused, bool ring) override {
-    if (ring && !link_ && CountShownLinks() > 0) {
-      link_ = 0;  // In a new dialog, which nothing but this tells.
+    if (ring && !link_) {
+      link_ = FindLink(0, false);  // In a new dialog, which nothing but this tells.
     }
     if (focused != focused_ || ring != ring_) {
       focused_ = focused;
@@ -619,7 +652,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
  protected:
   void OnArrange(LayoutContext& context) override {
     TextBase::OnArrange(context);
-    if (link_ && *link_ >= CountShownLinks()) {
+    if (link_ && !Shows(links()[*link_])) {
       link_.reset();  // Less room has hidden it.
     }
   }
@@ -649,7 +682,9 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       if (i + 1 < lines.size() && selected.end > line.end && editor_.text()[line.end] == '\n') {
         // Moved inside: the widest line has no room beside it.
         TextSpan stub = BreakSpan(line);
-        const float shift = std::max(std::min(bounds().width - stub.right, 0.0F), -stub.left);
+        const float left = strip.x - bounds().x;
+        const float shift =
+          std::max(std::min(left + strip.width - stub.right, 0.0F), left - stub.left);
         stub.left += shift;
         stub.right += shift;
         Highlight(painter, strip, stub);
@@ -689,6 +724,18 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
                          const std::vector<TextLink>& after) {
     return index < before.size() && index < after.size() &&
            before[index].target == after[index].target;
+  }
+
+  // Returns the first link from index `from` on that the user can see, or with `backwards` the last
+  // one before it.
+  std::optional<size_t> FindLink(size_t from, bool backwards) const {
+    while (backwards ? from > 0 : from < links().size()) {
+      const size_t at = backwards ? --from : from++;
+      if (Shows(links()[at])) {
+        return at;
+      }
+    }
+    return std::nullopt;
   }
 
   // Makes `link` the one that the keys are for.

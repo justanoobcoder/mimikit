@@ -383,6 +383,38 @@ TEST_CASE("Tab passes over links that a limit of lines hides") {
   CHECK(opened.size() == count);
 }
 
+TEST_CASE("Tab passes over links that an ellipsis hides before the last line") {
+  std::vector<std::string> opened;
+  const Parts parts{{.text = "seen", .link = "first"},
+                    {.text = " very long text that does not fit in there "},
+                    {.text = "b", .link = "hidden"},
+                    {.text = "\n"},
+                    {.text = "c", .link = "last"}};
+  Element element =
+    RichText(parts, {.text = {.max_lines = 5, .wrap = TextWrap::kNone},
+                     .on_link = [&](const std::string& link) { opened.push_back(link); }});
+  std::unique_ptr<Widget> widget = std::move(element).Take();
+  const WidgetText* const text = widget->accessible_text();
+  TestWindow window(Column({}, Element(std::move(widget))));
+  window.root.OnFocusChange(true);
+  window.Paint(100, 100);
+  for (int i = 0; i < 2; ++i) {
+    Down(window, Key::kTab);
+    Down(window, Key::kEnter);
+  }
+  Down(window, Key::kTab, {.shift = true});
+  Down(window, Key::kEnter);
+  CHECK(opened == std::vector<std::string>{"first", "last", "first"});
+
+  // The same letters have no line, for a screen reader.
+  const size_t newline = text->text().find('\n');
+  CHECK(text->GetLine(0).begin == 0);
+  CHECK(text->GetLine(0).end < newline);
+  CHECK(text->GetLine(newline - 1) == TextRange{});
+  CHECK(text->GetLine(newline) == TextRange{});
+  CHECK(text->GetLine(newline + 1) == TextRange{.begin = newline + 1, .end = newline + 2});
+}
+
 TEST_CASE("selecting takes the keys from a link that was pressed") {
   Linked linked(true);
   TestWindow& window = *linked.window;

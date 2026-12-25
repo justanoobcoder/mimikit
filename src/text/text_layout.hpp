@@ -44,9 +44,10 @@ struct TextLine {
   size_t end = 0;
   float x = 0;  // The left edge of the text, not counting spaces that hang past either edge.
   float baseline = 0;
-  float ascent =
-    0;  // From the top of the line to the baseline: more than that of the fonts on it if
-  float descent = 0;              // the line is to be higher. From there to its bottom.
+  // From the baseline to the top and to the bottom of the line. Not always those of the fonts on
+  // it, see LineOptions::height, and one of them may be below 0 for a low line.
+  float ascent = 0;
+  float descent = 0;
   float width = 0;                // Without the spaces that end the line.
   float advance = 0;              // With them: where a caret after the last one goes.
   float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
@@ -154,8 +155,6 @@ class PreparedText {
 
   // The width that fits every paragraph on one line.
   float natural_width() const { return natural_width_; }
-  // The narrowest width that breaks no word.
-  float min_width() const { return min_width_; }
 
   // Breaks the lines that are longer than `max_width`, if one is given.
   TextLayout Wrap(std::optional<float> max_width = std::nullopt,

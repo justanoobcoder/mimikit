@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -145,12 +146,12 @@ TEST_CASE("prepared text wraps to any width without being prepared again") {
   REQUIRE(prepared.has_value());
   CHECK(prepared->natural_width() ==
         doctest::Approx(Width("Ti\u1EBFng Vi\u1EC7t c\u00F3 d\u1EA5u")));
-  CHECK(prepared->min_width() == doctest::Approx(Width("Ti\u1EBFng")));
+  CHECK(prepared->MinWidth({}) == doctest::Approx(Width("Ti\u1EBFng")));
 
   CHECK(prepared->Wrap().lines().size() == 2);
   CHECK(prepared->Wrap(prepared->natural_width()).lines().size() == 2);
   // One word on each line.
-  CHECK(prepared->Wrap(prepared->min_width()).lines().size() == 5);
+  CHECK(prepared->Wrap(prepared->MinWidth({})).lines().size() == 5);
   const TextLayout wrapped = prepared->Wrap(prepared->natural_width());
   // The space before the newline hangs: it has its room, but not in the width.
   CHECK(wrapped.lines()[0].advance > wrapped.lines()[0].width);
@@ -661,6 +662,8 @@ TEST_CASE("lines are as high as they are told to be, with the letters in the mid
   CHECK(low.size().height == doctest::Approx(10));
   CHECK(low.lines()[1].baseline - low.lines()[0].baseline == doctest::Approx(5));
   CHECK(LayoutWith("a\nb", std::nullopt, {.height = LineHeight::Pixels(-5)}).size().height == 0);
+  const LineHeight unknown = LineHeight::Times(std::numeric_limits<float>::quiet_NaN());
+  CHECK(LayoutWith("a", std::nullopt, {.height = unknown}).size().height == 0);
 }
 
 TEST_CASE("a factor for the height is of the largest letters on the line") {

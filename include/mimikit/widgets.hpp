@@ -56,8 +56,8 @@ struct TextOptions {
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
-  // Where the lines break. What runs over the edge is drawn, but takes no clicks. With `max_lines`
-  // nothing does: each line that is too wide ends with an ellipsis.
+  // Where the lines break. What runs over the edge is drawn, but takes no clicks. With `max_lines`,
+  // each line that is too wide ends with an ellipsis instead, if there is room for one.
   TextWrap wrap = TextWrap::kAnywhere;
   // How far the first line of the whole text starts from the edge, such as beside a small picture
   // that the text flows around. Below 0 it starts outside of the text, where it is drawn, but takes

@@ -508,7 +508,7 @@ void PreparedText::SetHeight(TextLine& line, const LineHeight& height,
   for (const ShapedRun& run : line.runs) {
     size = std::max(size, run.size);
   }
-  const float wanted = std::max((height.factor * size) + height.pixels, 0.0F);
+  const float wanted = std::max(0.0F, (height.factor * size) + height.pixels);
   const float half = (wanted - line.ascent - line.descent) / 2;
   line.ascent += half;
   line.descent += half;
@@ -547,7 +547,8 @@ std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, std::span<const TextCo
            1;
   };
   std::vector<GlyphRun> runs;
-  // Baselines only grow from one line to the next.
+  // Baselines grow from one line to the next. Only where a low line has smaller letters than the
+  // one before may they step back, by far less than `overhang_`.
   const float first = top - origin.y - overhang_;
   const float last = bottom - origin.y + overhang_;
   const auto begin = std::ranges::upper_bound(lines_, first, {}, &TextLine::baseline);

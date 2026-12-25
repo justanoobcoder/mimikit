@@ -89,6 +89,27 @@ TEST_CASE("what runs over the edge of a text is drawn, and marked where it is se
   CHECK(marked[0].width == std::round(Width(text)));
 }
 
+TEST_CASE("text that reaches out of its place is drawn as long as a part of it is in view") {
+  const auto drawn = [](Element element) {
+    TestWindow window(Column({.align = Align::kStart}, std::move(element)));
+    return Runs(window.Paint(200, 100)).size();
+  };
+  // Nothing is left of the width of the first, and of the height of the last.
+  CHECK(drawn(Text("ab", {.indent = -Width("ab") / 2})) == 1);
+  CHECK(drawn(Box({.width = 0}, Text("hello", {.wrap = TextWrap::kNone}))) == 1);
+  CHECK(drawn(Text("hello", {.line_height = LineHeight::Pixels(0)})) == 1);
+
+  TestWindow scrolled(Scroll(
+    Row({}, Box({.width = 50}, Text("one two three four five six", {.wrap = TextWrap::kNone})),
+        Box({.width = 900}, Text(""))),
+    {.horizontal = true}));
+  scrolled.Paint(100, 100);
+  scrolled.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.x = 80}});
+  const std::vector<GlyphRun> runs = Runs(scrolled.Paint(100, 100));
+  REQUIRE(runs.size() == 1);
+  CHECK(runs[0].origin.x == -80);
+}
+
 TEST_CASE("centered text is drawn and selected where it is") {
   TestWindow window(Column({}, Text("Hello", {.align = TextAlign::kCenter, .selectable = true})));
   window.root.OnFocusChange(true);

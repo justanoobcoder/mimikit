@@ -37,6 +37,7 @@ An event changes signals. The widgets that follow them ask for a layout or a rep
 | `src/platform` | The window system as an interface, with the backends `wayland` and `linux` (fonts, desktop portal, accessibility) |
 | `src/renderer` | The graphics API as an interface, with the backends `vulkan` and `opengl` |
 | `src/app` | Connects all of it: `App`, `Window`, `RenderThread`, `WorkerPool` |
+| `src/testing` | The library for the tests of apps: an `App` on a platform in memory |
 
 Which module may include what is in [design.md](design.md#layers), and `tests/check_includes.py` checks it.
 
@@ -497,6 +498,20 @@ A request such as a click may change or close anything. So nothing keeps a point
 
 An object path holds the number of the window, the widget and the part: `/org/a11y/atspi/accessible/1_25_0`. All windows
 are children of the application, popups too. An open popup is told as the active window, as it gets the keys.
+
+## Tests of apps
+
+`src/testing` is a static library of its own. It has a real `AppCore`, `Window` and `Root` on a `TestPlatform`, with a
+renderer that draws nothing.
+
+- `Harness` finds widgets in the tree of `AccessibleSource`, and uses them by the events of a `WindowDelegate`.
+  `AccessibleSource::IsUnder` tells whether the pointer reaches one.
+- `Platform::Now` is the clock of the UI thread, so the `TestPlatform` can stop it. Code there never asks the system
+  for the time.
+- The `WorkerPool` has no threads: `Settle` runs the jobs. It also waits for the render thread, which hands closed
+  windows back.
+- An animation asks for a frame after each frame, so without time passing it would never end: `Settle` shows only a few
+  frames, and `Advance` goes on with them.
 
 ## Errors
 

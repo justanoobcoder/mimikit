@@ -25,6 +25,7 @@ meson compile -C build
 ## Documentation
 
 - [Usage](docs/usage.md): writing an app
+- [Testing an app](docs/testing-apps.md): clicking and typing in the windows of an app, in its tests
 - [API reference](docs/development.md#api-reference): every widget and its options, made from the headers
 - [Architecture](docs/architecture.md): how the code works
 - [Design](docs/design.md): goals, decisions and their reasons, budgets

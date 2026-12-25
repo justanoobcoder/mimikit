@@ -820,6 +820,11 @@ MIMIKIT_RENDERER=opengl ./app      # or vulkan; it overrides the choice of the a
 
 If the chosen one does not start, the other one is used and `on_warning` is told.
 
+## Tests
+
+`<mimikit/testing.hpp>` clicks and types in the windows of an app without a window system: see
+[Testing an app](testing-apps.md).
+
 ## Faster builds
 
 Precompile a header that includes `<mimikit/mimikit.hpp>`, such as with Meson's `cpp_pch`, and split a large app into

@@ -29,6 +29,8 @@
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
+- `<mimikit/testing.hpp>` runs the windows of an app in its tests: it clicks, types, finds widgets by name and moves the
+  clock
 - `DropArea` takes files that the user drags from another app
 - `Show` hides a widget and keeps its state, unlike `If`
 - `FirstThatFits` shows the first of its children that has room, such as buttons with or without labels

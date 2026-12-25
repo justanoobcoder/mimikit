@@ -7,6 +7,7 @@ settings, dialogs.
 Docs, each the source of truth for its topic. Read the relevant one before a change:
 
 - `docs/usage.md`: writing an app
+- `docs/testing-apps.md`: testing the windows of an app
 - `docs/architecture.md`: how the code works: modules, threads, the life of a frame, widgets, text, rendering
 - `docs/design.md`: goals, decisions with their reasons, layers, input-method rules, budgets
 - `docs/building.md`: dependencies, and building without Nix

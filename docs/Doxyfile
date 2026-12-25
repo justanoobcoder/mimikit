@@ -8,7 +8,8 @@ GENERATE_LATEX         = NO
 QUIET                  = YES
 WARN_AS_ERROR          = FAIL_ON_WARNINGS
 
-INPUT                  = $(MIMIKIT_SOURCE_DIR)/include/mimikit $(MIMIKIT_SOURCE_DIR)/docs/usage.md
+INPUT                  = $(MIMIKIT_SOURCE_DIR)/include/mimikit $(MIMIKIT_SOURCE_DIR)/docs/usage.md \
+                         $(MIMIKIT_SOURCE_DIR)/docs/testing-apps.md
 FILTER_PATTERNS        = "*.hpp=python3 $(MIMIKIT_SOURCE_DIR)/docs/doxygen_filter.py"
 USE_MDFILE_AS_MAINPAGE = $(MIMIKIT_SOURCE_DIR)/docs/usage.md
 MARKDOWN_ID_STYLE      = GITHUB

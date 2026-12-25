@@ -1,0 +1,74 @@
+# Testing an app
+
+`<mimikit/testing.hpp>` runs the windows of an app inside a test. There is no window system and nothing is drawn, so
+the tests also run on a server, and a click takes well under a millisecond. It is a library of its own, `mimikit-testing`
+for pkg-config, and the app itself does not need it. It works with any test framework; the examples use doctest.
+
+```meson
+test('ui', executable('ui_tests', 'ui_test.cpp', 'main_window.cpp',
+                      dependencies: [dependency('mimikit-testing'), dependency('doctest')]))
+```
+
+```cpp
+#include <mimikit/mimikit.hpp>
+#include <mimikit/testing.hpp>
+
+using namespace mimikit::testing;
+
+TEST_CASE("a new item is added by Enter") {
+  TestApp test = *TestApp::Create({.on_failure = [](const Failure& f) { FAIL_CHECK(f.message); }});
+  OpenMainWindow(test.app());  // Code of the app.
+  const TestWindow window = test.window();
+  window.Click({.role = mimikit::Role::kTextField, .name = "New item"});
+  window.Type("Milk\n");
+  CHECK(window.Has({.role = mimikit::Role::kListItem, .name = "Milk"}));
+}
+```
+
+So that a test can open a window, give the app a function that takes the `App&` and opens it, and call that from `main`
+too. `tests/inbox_test.cpp` tests the demo `inbox` this way.
+
+## Finding widgets
+
+A `Query` names a widget as a screen reader does: by its role and its name. A button is called by its label, and
+something without a text by its `accessible_name`. So a widget that a test cannot name is one that a blind user cannot
+find either.
+
+- `Has` and `All` look, `Get` returns the one that matches, with its text and states.
+- `Within` looks only in one place, such as a dialog or a row.
+- `Tree` returns all there is. Print it while writing a test.
+- Rows of a `ListView` far out of view do not exist: scroll there first.
+
+## Using them
+
+`Click`, `Drag`, `Type`, `Press` and the others go the same way as the input of a user. What a user could not reach is
+a failure: a disabled button, or one behind a dialog. `Compose` and `Commit` write as an input method does.
+
+A call that cannot be done tells `TestOptions::on_failure` what is wrong, with all that the window has. Without
+`on_failure`, it is printed and the process ends. The handler must not throw: use `FAIL_CHECK`, not `FAIL`.
+
+## Time and work
+
+- **The clock stands still.** `test.Advance(5s)` lets five seconds pass at once, with the timers and animations on the
+  way.
+- **Every action settles**: the tasks and jobs that follow from it are done when it returns. After the test itself
+  changed a signal, call `test.Settle()`.
+- **Jobs of `App::Spawn` run on the thread of the test**, in order, so give the app something fast to work with instead
+  of a server.
+- **Other threads** of the app come back by `App::Post`: wait for them with `test.WaitUntil`.
+
+## The system around the app
+
+The test has its own clipboard and preferences, collects the links that are opened, and answers file dialogs:
+
+```cpp
+window.Click({.name = "Attach"});
+test.AnswerFileDialog(std::vector<std::string>{"/tmp/a.pdf"});
+CHECK(window.Has({.name = "a.pdf"}));
+```
+
+## Limits
+
+- Nothing is drawn, so a test cannot check how something looks.
+- Texts have the fonts of the computer. Do not count on exact sizes, or set `FONTCONFIG_FILE` to a configuration with
+  fonts of your own.

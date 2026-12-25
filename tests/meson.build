@@ -100,6 +100,17 @@ unit_tests = executable(
 # The sanitizers make it several times slower.
 test('unit', unit_tests, timeout: 120)
 
+testing_tests = executable(
+  'testing_tests',
+  'test_main.cpp',
+  'testing_test.cpp',
+  # As the tests of an app.
+  link_with: [mimikit_lib, mimikit_testing_lib],
+  include_directories: include_directories('../include'),
+  dependencies: [doctest_dep, dependency('threads')],
+)
+test('testing', testing_tests, timeout: 60)
+
 # The fake compositor's side of the protocols.
 wayland_server_sources = []
 foreach xml : wayland_protocol_xml

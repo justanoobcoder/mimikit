@@ -22,6 +22,7 @@ After a change to the dependencies in the flake, delete `build` and set it up ag
 | `wayland` | The Wayland backend against a small server in the test, and the portal and accessibility against fake ones on buses of their own |
 | `vulkan_renderer`, `opengl_renderer` | The same pixels and golden images on each renderer, on Mesa's CPU drivers with validation; any validation message fails |
 | `renderer_internals` | What only one of the renderers has |
+| `testing` | The library for the tests of apps, used as an app does |
 | `includes` | Which headers each module may include |
 
 The tests never touch the running compositor or the session bus. The dev shell gives them fixed fonts
@@ -160,7 +161,7 @@ To script this in the private compositor, run fcitx5 under `dbus-run-session` wi
 ## CI
 
 `.github/workflows/ci.yml` runs in the dev shell on every push to `main` and every pull request, unless only Markdown
-other than `docs/usage.md` changed:
+other than `docs/usage.md` and `docs/testing-apps.md` changed:
 
 | Job | Runs |
 |---|---|

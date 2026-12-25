@@ -38,3 +38,9 @@ import('pkgconfig').generate(
   mimikit_lib,
   description: 'GUI library for native desktop apps',
 )
+import('pkgconfig').generate(
+  mimikit_testing_lib,
+  name: 'mimikit-testing',
+  description: 'Runs the windows of a mimikit app in its tests',
+  requires: mimikit_lib,
+)

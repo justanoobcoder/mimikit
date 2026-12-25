@@ -59,7 +59,7 @@ fontconfig and the Vulkan headers. Use Nix there.
 meson setup build --buildtype=release
 meson compile -C build
 ./build/demo/hello
-sudo meson install -C build    # optional: the library, the headers and a pkg-config file
+sudo meson install -C build    # optional: the libraries, the headers and pkg-config files
 ```
 
 With Nix, the flake's dev shell has all dependencies, so nothing needs to be installed:

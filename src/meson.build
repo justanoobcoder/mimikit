@@ -150,3 +150,14 @@ mimikit_dep = declare_dependency(
   link_with: mimikit_lib,
   include_directories: include_dirs,
 )
+
+# What the tests of an app link with, beside the library.
+mimikit_testing_lib = static_library(
+  'mimikit-testing',
+  'testing/harness.cpp',
+  'testing/test_platform.cpp',
+  'testing/testing.cpp',
+  dependencies: [mimikit_dep, dependency('fontconfig')],
+  pic: true,
+  install: true,
+)

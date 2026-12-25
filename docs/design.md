@@ -66,6 +66,9 @@ shapes.
 - Reading a signal returns a copy, for the same reason.
 - Structure only changes where the app says so: `If`, `For`, `ListView`.
 - `Prop<T>` takes a value, a signal, a computed or a function, so every option can be fixed or follow something.
+- Tests of apps find widgets by role and name, as assistive technology does, and not by an id for tests: that needs
+  nothing from the app, and shows what lacks a name. What fails goes to a handler, so that no test framework is
+  needed.
 - `Prop<T>` and `ThemedColor` have implicit constructors, or `.label = "Clear"` would not compile. `Signal<T>` holds a
   `std::shared_ptr`, as widgets and callbacks share it in no fixed order. These are the exceptions to the code style.
 

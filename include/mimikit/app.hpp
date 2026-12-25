@@ -25,6 +25,10 @@
 
 namespace mimikit {
 
+namespace testing {
+class Harness;
+}  // namespace testing
+
 // The library's side of an App. Apps only see App.
 class AppCore;
 
@@ -472,6 +476,8 @@ class App {
                 std::move_only_function<void(std::expected<void, Error>)> done = {});
 
  private:
+  friend class testing::Harness;
+
   explicit App(std::unique_ptr<AppCore> core);
 
   void SpawnJob(std::unique_ptr<detail::Job> job);

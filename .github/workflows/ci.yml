@@ -1,7 +1,7 @@
 name: CI
 
-# Markdown never reaches the build or the tests, so changes to it alone skip CI. Only usage.md is part
-# of the API reference.
+# Markdown never reaches the build or the tests, so changes to it alone skip CI. Only those named
+# below are part of the API reference.
 on:
   push:
     branches: [main]
@@ -11,6 +11,7 @@ on:
       - "!.gitignore"
       - "!.github/workflows/release.yml"
       - docs/usage.md
+      - docs/testing-apps.md
   pull_request:
     paths: *checked
   workflow_dispatch:

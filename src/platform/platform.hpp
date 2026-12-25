@@ -17,6 +17,7 @@
 #include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "platform/unique_fd.hpp"
 #include "renderer/renderer.hpp"
 #include "scene/frame.hpp"
 
@@ -58,7 +59,8 @@ struct FileDialogOptions {
 // system said.
 using FileDialogDone = std::move_only_function<void(FilesResult, std::optional<size_t> filter)>;
 
-// Told whether a link was handed over, or why not. No error if the user chose no app for it.
+// Told whether a link or a file was handed over, or why not. No error if the user chose no app for
+// it.
 using OpenUrlDone = std::move_only_function<void(std::expected<void, Error>)>;
 
 struct WindowMetrics {
@@ -220,6 +222,9 @@ class Platform {
   // Opens `url` in the app that the user has for it, such as a browser. `parent` and `done` are as
   // for `ShowFileDialog`.
   virtual void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) = 0;
+
+  // As `OpenUrl`, for a file that was opened to read it.
+  virtual void OpenFile(PlatformWindow* parent, UniqueFd file, OpenUrlDone done) = 0;
 
   // What `NativeSurface::display` is for the windows. Usable from any thread, as long as the
   // platform lives.

@@ -24,6 +24,7 @@
 #include <wayland-client.h>
 
 #include "platform/platform.hpp"
+#include "platform/unique_fd.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
 #include "platform/wayland/wayland_seat.hpp"
@@ -101,12 +102,6 @@ bool WriteSome(int fd, std::string_view text, size_t& written) {
 }
 
 }  // namespace
-
-UniqueFd::~UniqueFd() {
-  if (fd_ >= 0) {
-    close(fd_);
-  }
-}
 
 WaylandClipboard::WaylandClipboard(wl_display* display, const WaylandSeat& seat, TaskQueue& tasks)
     : display_(display),

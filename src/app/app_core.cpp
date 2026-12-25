@@ -330,8 +330,8 @@ void AppCore::ShowFileDialog(const FileDialogOptions& options, FileDialogDone do
   }
 }
 
-void AppCore::OpenUrl(const std::string& url, OpenUrlDone done) {
-  auto in_batch = [this, done = std::move(done)](std::expected<void, Error> result) mutable {
+OpenUrlDone AppCore::Telling(OpenUrlDone done) {
+  return [this, done = std::move(done)](std::expected<void, Error> result) mutable {
     const Batch batch;
     if (done) {
       done(std::move(result));
@@ -339,11 +339,30 @@ void AppCore::OpenUrl(const std::string& url, OpenUrlDone done) {
       options_.on_warning(result.error());
     }
   };
+}
+
+void AppCore::OpenUrl(const std::string& url, OpenUrlDone done) {
   if (const auto it = windows_.find(used_); it != windows_.end()) {
-    it->second.window->OpenUrl(url, std::move(in_batch));
+    it->second.window->OpenUrl(url, Telling(std::move(done)));
   } else {
-    platform_->OpenUrl(nullptr, url, std::move(in_batch));
+    platform_->OpenUrl(nullptr, url, Telling(std::move(done)));
   }
+}
+
+void AppCore::OpenPath(const std::string& path, OpenUrlDone done) {
+  auto work = [path] { return OpenForReading(path); };
+  auto opened = [this, done = std::move(done)](std::expected<UniqueFd, Error> file) mutable {
+    if (!file) {
+      Telling(std::move(done))(
+        std::unexpected(Error{"cannot open the file: " + file.error().message}));
+    } else if (const auto it = windows_.find(used_); it != windows_.end()) {
+      it->second.window->OpenFile(std::move(*file), Telling(std::move(done)));
+    } else {
+      platform_->OpenFile(nullptr, std::move(*file), Telling(std::move(done)));
+    }
+  };
+  Spawn(std::make_unique<detail::FunctionJob<decltype(work), decltype(opened)>>(std::move(work),
+                                                                                std::move(opened)));
 }
 
 WindowCallbacks AppCore::CallbacksFor(uint64_t id) {

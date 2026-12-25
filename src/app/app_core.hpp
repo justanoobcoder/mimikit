@@ -52,6 +52,7 @@ class AppCore {
   Timer PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task);
   void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   void OpenUrl(const std::string& url, OpenUrlDone done);
+  void OpenPath(const std::string& path, OpenUrlDone done);
   // For a WindowHandle, of a window that is in the list.
   void ActivateWindow(uint64_t id, std::string token);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
@@ -128,6 +129,8 @@ class AppCore {
   void CloseSoon(uint64_t id);
   void Close(uint64_t id);
   void Report(const Error& error);
+  // Calls `done` in a Batch, or without one has on_warning told of an error.
+  OpenUrlDone Telling(OpenUrlDone done);
 
   AppOptions options_;
   Signal<bool> system_dark_{false};     // What the platform last said.

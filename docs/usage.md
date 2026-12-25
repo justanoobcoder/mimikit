@@ -749,7 +749,8 @@ The system may ignore these options, and the user may choose another type of fil
 ### Opening links
 
 `app.OpenUrl("https://example.org")` opens a link in the browser. It returns at once, and a failure is a warning, see
-[Errors](#errors), unless you give it a function to tell.
+[Errors](#errors), unless you give it a function to tell. `app.OpenPath(path)` does the same for a file, such as an
+attachment that was saved.
 
 ## Errors
 

@@ -3,6 +3,9 @@
 
 // A window system and a renderer that only record what they are asked to do.
 
+#include <unistd.h>
+
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -123,6 +126,12 @@ class FakePlatform final : public Platform {
   // As for `ShowFileDialog`.
   void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) override {
     links.push_back({.parent = parent, .url = url, .done = std::move(done)});
+  }
+  void OpenFile(PlatformWindow* parent, UniqueFd file, OpenUrlDone done) override {
+    std::string text(100, '\0');
+    text.resize(
+      static_cast<size_t>(std::max<ssize_t>(read(file.get(), text.data(), text.size()), 0)));
+    links.push_back({.parent = parent, .url = "file with " + text, .done = std::move(done)});
   }
   // Runs the tasks, including those they post, until none waits or one calls Quit.
   std::expected<void, Error> Run() override {

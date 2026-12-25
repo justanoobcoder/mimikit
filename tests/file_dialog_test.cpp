@@ -1,6 +1,11 @@
-// ShowFileDialog and OpenUrl of the Wayland platform, against a private dbus-daemon and a fake
-// portal.
+// ShowFileDialog, OpenUrl and OpenFile of the Wayland platform, against a private dbus-daemon and a
+// fake portal.
 
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
@@ -21,6 +26,7 @@
 #include "mimikit/error.hpp"
 #include "platform/linux/portal_file_chooser.hpp"
 #include "platform/platform.hpp"
+#include "platform/unique_fd.hpp"
 #include "platform/wayland/wayland_platform.hpp"
 #include "private_bus.hpp"
 #include "run_platform.hpp"
@@ -53,8 +59,8 @@ class FakePortal {
     forge_ = std::move(forge);
   }
 
-  // Each as "method parent title", with the link for a title, followed by " option=value" for each
-  // option.
+  // Each as "method parent title", with the link or the content of the file for a title, followed
+  // by " option=value" for each option.
   std::vector<std::string> calls() {
     const std::scoped_lock lock(mutex_);
     return calls_;
@@ -144,7 +150,16 @@ class FakePortal {
     }
     const char* parent = nullptr;
     const char* title = nullptr;
-    REQUIRE(sd_bus_message_read(call, "ss", &parent, &title) > 0);
+    std::string file;
+    if (sd_bus_message_is_method_call(call, "org.freedesktop.portal.OpenURI", "OpenFile") > 0) {
+      int fd = -1;
+      REQUIRE(sd_bus_message_read(call, "sh", &parent, &fd) > 0);
+      file.resize(100);
+      file.resize(static_cast<size_t>(std::max<ssize_t>(read(fd, file.data(), file.size()), 0)));
+      title = file.c_str();
+    } else {
+      REQUIRE(sd_bus_message_read(call, "ss", &parent, &title) > 0);
+    }
     REQUIRE(sd_bus_message_enter_container(call, SD_BUS_TYPE_ARRAY, "{sv}") >= 0);
     std::string options;
     while (sd_bus_message_enter_container(call, SD_BUS_TYPE_DICT_ENTRY, "sv") > 0) {
@@ -554,6 +569,38 @@ TEST_CASE("a link is opened for the window, and the user may choose no app for i
   app.RunUntil([&opened] { return opened > 0; });
   CHECK(portal.calls() ==
         std::vector<std::string>{"OpenURI wayland:window0 https://example.org/?a=\u1ea3" + token});
+}
+
+TEST_CASE("a file is opened for the window, with a token for the app that shows it") {
+  const PrivateBus bus;
+  FakePortal portal(Answer{});
+  const App app;
+  std::array<int, 2> ends = {-1, -1};
+  REQUIRE(pipe2(ends.data(), O_CLOEXEC) == 0);
+  REQUIRE(write(ends[1], "text", 4) == 4);
+  close(ends[1]);
+  bool opened = false;
+  app.platform->OpenFile(app.window.get(), UniqueFd(ends[0]),
+                         [&opened](const std::expected<void, Error>& result) {
+                           CHECK(result);
+                           opened = true;
+                         });
+  app.RunUntil([&opened] { return opened; });
+  CHECK(portal.calls() ==
+        std::vector<std::string>{"OpenFile wayland:window0 text activation_token=token0"});
+}
+
+TEST_CASE("a file that cannot be opened is an error") {
+  const PrivateBus bus;
+  const App app;
+  std::string error;
+  app.platform->OpenFile(nullptr, UniqueFd(open("/dev/null", O_RDONLY | O_CLOEXEC)),
+                         [&error](const std::expected<void, Error>& result) {
+                           REQUIRE_FALSE(result);
+                           error = result.error().message;
+                         });
+  app.RunUntil([&error] { return !error.empty(); });
+  CHECK(error.starts_with("cannot open the file: "));
 }
 
 TEST_CASE("a link that cannot be opened is an error") {

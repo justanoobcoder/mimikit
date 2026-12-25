@@ -10,12 +10,12 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include <wayland-client.h>
 
 #include "core/input.hpp"
+#include "platform/unique_fd.hpp"
 #include "platform/wayland/proxy.hpp"
 
 namespace mimikit {
@@ -23,24 +23,6 @@ namespace mimikit {
 class TaskQueue;
 class WaylandSeat;
 class WaylandWindow;
-
-// Sole owner of a file descriptor, or of none.
-class UniqueFd {
- public:
-  UniqueFd() = default;
-  explicit UniqueFd(int fd) : fd_(fd) {}
-  UniqueFd(UniqueFd&& other) noexcept : fd_(std::exchange(other.fd_, -1)) {}
-  UniqueFd& operator=(UniqueFd&& other) noexcept {
-    std::swap(fd_, other.fd_);  // `other` closes what this held.
-    return *this;
-  }
-  ~UniqueFd();
-
-  int get() const { return fd_; }  // -1 for none.
-
- private:
-  int fd_ = -1;
-};
 
 // Copy and paste of text: the clipboard through the wl_data_device of the seat, and the primary
 // selection through its zwp_primary_selection_device_v1. Never blocks: the pipes are read and

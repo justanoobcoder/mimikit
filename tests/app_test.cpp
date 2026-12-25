@@ -1,8 +1,12 @@
+#include <unistd.h>
+
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <expected>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -280,6 +284,35 @@ TEST_CASE("a link belongs to the window that was used last, and a failure is a w
     CHECK(f.warnings.empty());
   }
   CHECK(f.errors.empty());
+}
+
+TEST_CASE("a file is opened by a worker and handed over, and a failure is a warning") {
+  Fixture f;
+  f.Open();
+  f.platform->delegate(0).OnFocusChange(true);
+  const std::filesystem::path directory =
+    std::filesystem::temp_directory_path() / ("mimikit-app-test-" + std::to_string(getpid()));
+  std::filesystem::create_directory(directory);
+  const std::string path = directory / "a.txt";
+  std::ofstream(path) << "text";
+  f.app->OpenPath(path, {});
+  f.RunUntil([&f] { return !f.platform->links.empty(); });
+  CHECK(f.platform->links[0].parent == f.platform->window(0));
+  CHECK(f.platform->links[0].url == "file with text");
+  for (const std::string& wrong : {directory.string(), path + "x", path + std::string("\0x", 2)}) {
+    CAPTURE(wrong);
+    std::string told;
+    f.app->OpenPath(wrong, [&told](const std::expected<void, Error>& result) {
+      told = result ? "opened" : result.error().message;
+    });
+    f.RunUntil([&told] { return !told.empty(); });
+    CHECK(told.starts_with("cannot open the file: "));
+  }
+  f.app->OpenPath(path + "x", {});
+  f.RunUntil([&f] { return !f.warnings.empty(); });
+  CHECK(f.platform->links.size() == 1);
+  CHECK(f.errors.empty());
+  std::filesystem::remove_all(directory);
 }
 
 TEST_CASE("an app can keep a window open that the user closes, and close it itself") {

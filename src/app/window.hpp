@@ -105,6 +105,8 @@ class Window final : public WindowDelegate {
   void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   // Opens a link for this window; see Platform::OpenUrl.
   void OpenUrl(const std::string& url, OpenUrlDone done);
+  // Likewise a file; see Platform::OpenFile.
+  void OpenFile(UniqueFd file, OpenUrlDone done);
 
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;

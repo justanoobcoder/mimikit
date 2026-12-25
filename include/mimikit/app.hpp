@@ -125,8 +125,9 @@ struct AppOptions {
   std::function<void(const Error&)> on_error{};
   // Told what is missing from a window that is otherwise drawn, such as the glyphs of a broken font
   // or a picture too large for the GPU, on the UI thread. The same message comes only once. Also
-  // told each link that App::OpenUrl could not open, if that was given no function to tell. Without
-  // it, warnings are printed to stderr. They do not change what Run returns.
+  // told each link or file that App::OpenUrl or App::OpenPath could not open, if that was given no
+  // function to tell. Without it, warnings are printed to stderr. They do not change what Run
+  // returns.
   std::function<void(const Error&)> on_warning{};
   // Of all windows. A signal, computed or function is followed.
   Prop<ColorScheme> color_scheme{ColorScheme::kSystem};
@@ -436,6 +437,13 @@ class App {
   //   ui::Button({.label = "Website", .on_click = [&app] { app.OpenUrl("https://example.org"); }})
   void OpenUrl(const std::string& url,
                std::move_only_function<void(std::expected<void, Error>)> done = {});
+
+  // As OpenUrl, for a file: shows it in the app that the user has for its kind, which gets it to
+  // read. Not for a directory. Keep the file, as the other app may read it later.
+  //
+  //   {.on_click = [&app, saved] { app.OpenPath(saved); }}
+  void OpenPath(const std::string& path,
+                std::move_only_function<void(std::expected<void, Error>)> done = {});
 
  private:
   explicit App(std::unique_ptr<AppCore> core);

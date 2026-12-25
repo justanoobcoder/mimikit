@@ -87,6 +87,11 @@ void App::OpenUrl(const std::string& url,
   core_->OpenUrl(url, std::move(done));
 }
 
+void App::OpenPath(const std::string& path,
+                   std::move_only_function<void(std::expected<void, Error>)> done) {
+  core_->OpenPath(path, std::move(done));
+}
+
 void App::OpenFile(OpenFileOptions options, std::move_only_function<void(FileResult)> done) {
   const std::optional<size_t> filter = PlaceOf(options.filter, options.filters);
   core_->ShowFileDialog({.title = std::move(options.title),

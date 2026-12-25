@@ -33,6 +33,7 @@
 #include "platform/linux/portal_settings.hpp"
 #include "platform/linux/session_bus.hpp"
 #include "platform/platform.hpp"
+#include "platform/unique_fd.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
 #include "platform/wayland/wayland_activation.hpp"
@@ -109,6 +110,7 @@ class WaylandPlatform final : public Platform {
   void ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                       FileDialogDone done) override;
   void OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) override;
+  void OpenFile(PlatformWindow* parent, UniqueFd file, OpenUrlDone done) override;
   std::expected<void, Error> Run() override;
   void* native_display() const override { return display_.get(); }
   void Quit() override { quit_ = true; }
@@ -421,6 +423,14 @@ void WaylandPlatform::OpenUrl(PlatformWindow* parent, const std::string& url, Op
     [url, done = std::move(done)](const std::string& name, const std::string& token) mutable {
       return std::make_unique<PortalLink>(url, name, token, std::move(done));
     });
+}
+
+void WaylandPlatform::OpenFile(PlatformWindow* parent, UniqueFd file, OpenUrlDone done) {
+  AskPortal(parent, true,
+            [file = std::move(file), done = std::move(done)](const std::string& name,
+                                                             const std::string& token) mutable {
+              return std::make_unique<PortalLink>(file, name, token, std::move(done));
+            });
 }
 
 void WaylandPlatform::UpdateRequests(std::span<const pollfd> fds) {

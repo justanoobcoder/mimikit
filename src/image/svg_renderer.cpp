@@ -748,6 +748,12 @@ std::expected<std::vector<uint8_t>, Error> DrawSvg(const SvgDocument& document, 
   // The natural size is the viewport of the root, stretched to the size wanted.
   svg::Frame frame{.matrix = {.a = size.width / natural->width, .d = size.height / natural->height},
                    .viewport = said.viewport};
+  // The root turns around the middle of the picture, as a box of CSS does.
+  const SvgMatrix to_middle{.e = natural->width / 2, .f = natural->height / 2};
+  const SvgMatrix from_middle{.e = -to_middle.e, .f = -to_middle.f};
+  frame.matrix = frame.matrix.Times(to_middle)
+                   .Times(ParseSvgTransform(root.Attribute("transform")))
+                   .Times(from_middle);
   bool shown = count > 0;
   if (const std::optional<SvgRect>& view_box = said.view_box) {
     shown = shown && view_box->width() > 0 && view_box->height() > 0;

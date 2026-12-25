@@ -259,6 +259,24 @@ TEST_CASE("Transforms") {
   CHECK(Draw16(R"x(<rect width="16" height="16" transform="scale(0 1)"/>)x").Coverage() == 0);
 }
 
+TEST_CASE("A transform on the root is around the middle") {
+  const auto draw = [](std::string_view attributes, PixelSize size) {
+    return Draw(
+      std::format(R"x(<svg {}><rect width="4" height="2" fill="red"/></svg>)x", attributes), size);
+  };
+  // The rectangle at the top left goes to the bottom right, or to the top right.
+  const Picture half = draw(R"x(width="16" height="8" transform="rotate(180)")x", {16, 8});
+  CHECK(half.At(0, 0) == kClear);
+  CHECK(half.At(12, 6) == kRed);
+  CHECK(half.Coverage() == doctest::Approx(8).epsilon(0.01));
+  const Picture quarter =
+    draw(R"x(width="8" height="8" viewBox="0 0 16 16" transform="rotate(90)")x", {16, 16});
+  CHECK(quarter.At(15, 0) == kRed);
+  CHECK(quarter.At(14, 3) == kRed);
+  CHECK(quarter.At(13, 0) == kClear);
+  CHECK(quarter.At(0, 0) == kClear);
+}
+
 TEST_CASE("Nested viewports, symbol and use") {
   const Picture nested = Draw16(
     R"x(<svg x="4" y="4" width="8" height="8" viewBox="0 0 2 2">

@@ -104,10 +104,11 @@ bool IsContainer(SvgKind kind) {
 
 // Returns the bounds of the shape of `path` and of its paint.
 Bounds ShapeBounds(const SvgPath& path, const SvgStyle& style, const Viewport& viewport) {
-  if (path.empty()) {
+  const std::optional<SvgRect> bounds = path.Bounds();
+  if (!bounds) {
     return {};
   }
-  const SvgRect shape = path.Bounds();
+  const SvgRect shape = *bounds;
   SvgRect paint = shape;
   if (style.stroke.url || style.stroke.kind != SvgPaint::Kind::kNone) {
     // How far a stroke reaches past the path, in half widths: a miter or a square cap the most.

@@ -74,8 +74,9 @@ class SvgPath {
   const std::vector<Verb>& verbs() const { return verbs_; }
   const std::vector<SvgPoint>& points() const { return points_; }
 
-  // Returns the exact bounds of the curves, not of their control points; empty for an empty path.
-  SvgRect Bounds() const;
+  // Returns the exact bounds of the curves, not of their control points; nothing for a path without
+  // a line or curve.
+  std::optional<SvgRect> Bounds() const;
 
  private:
   // Returns whether a segment can be appended, after a Close by starting a new contour.

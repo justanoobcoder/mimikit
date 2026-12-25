@@ -342,6 +342,13 @@ TEST_CASE("Gradients") {
   CHECK(draw(R"x(<linearGradient id="g" href="#g"/>)x").Coverage() == 0);
 }
 
+TEST_CASE("A path that only moves has no part in a bounding box") {
+  CHECK(Draw16(R"x(<clipPath id="c" clipPathUnits="objectBoundingBox">
+                     <rect width="0.5" height="1"/></clipPath>
+                   <g clip-path="url(#c)"><path d="M0 0"/><rect x="8" width="8" height="16"/></g>)x")
+          .Coverage() == 64);
+}
+
 TEST_CASE("Clip paths") {
   constexpr std::string_view kClipped =
     R"x(<rect width="16" height="16" fill="red" clip-path="url(#c)"/>)x";

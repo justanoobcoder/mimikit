@@ -19,7 +19,8 @@ constexpr Verb kCubic = Verb::kCubic;
 constexpr Verb kClose = Verb::kClose;
 
 void CheckBounds(const SvgPath& path, SvgRect expected, double epsilon = 1e-9) {
-  const SvgRect bounds = path.Bounds();
+  REQUIRE(path.Bounds().has_value());
+  const SvgRect bounds = *path.Bounds();
   CHECK(std::abs(bounds.left - expected.left) <= epsilon);
   CHECK(std::abs(bounds.top - expected.top) <= epsilon);
   CHECK(std::abs(bounds.right - expected.right) <= epsilon);
@@ -106,7 +107,7 @@ TEST_CASE("Bounds are of the curves") {
   CheckBounds(SvgPath::Parse("M0 0C0 4 8 4 8 0"), {0, 0, 8, 3});
   CheckBounds(SvgPath::Parse("M0 0Q5 10 10 0"), {0, 0, 10, 5});
   CheckBounds(SvgPath::Parse("M1 1h1M100 100"), {1, 1, 2, 1});
-  CheckBounds(SvgPath::Parse("M5 5"), {0, 0, 0, 0});
+  CHECK_FALSE(SvgPath::Parse("M5 5").Bounds().has_value());
   CheckBounds(SvgPath::Parse("M5 5z"), {5, 5, 5, 5});
 }
 

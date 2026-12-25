@@ -490,7 +490,7 @@ void SvgPath::Close() {
   }
 }
 
-SvgRect SvgPath::Bounds() const {
+std::optional<SvgRect> SvgPath::Bounds() const {
   SvgRect bounds{.left = kMaxCoordinate,
                  .top = kMaxCoordinate,
                  .right = -kMaxCoordinate,
@@ -532,7 +532,7 @@ SvgRect SvgPath::Bounds() const {
         break;
     }
   }
-  return any ? bounds : SvgRect{};
+  return any ? std::optional(bounds) : std::nullopt;
 }
 
 std::optional<std::vector<SvgContour>> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,

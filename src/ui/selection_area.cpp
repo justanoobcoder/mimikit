@@ -94,8 +94,7 @@ void SelectionAreaWidget::FollowDrag() {
   if (nearest == texts.end() || !anchor_) {
     return;
   }
-  cursor_ =
-    Spot{.text = (*nearest)->widget().id(), .offset = (*nearest)->OffsetAtWindow(point)};
+  cursor_ = Spot{.text = (*nearest)->widget().id(), .offset = (*nearest)->OffsetAtWindow(point)};
   Apply();
 }
 
@@ -138,8 +137,8 @@ void SelectionAreaWidget::SelectAll() {
     return;
   }
   anchor_ = Spot{.text = texts.front()->widget().id()};
-  cursor_ = Spot{.text = texts.back()->widget().id(),
-                 .offset = texts.back()->editor().text().size()};
+  cursor_ =
+    Spot{.text = texts.back()->widget().id(), .offset = texts.back()->editor().text().size()};
   unit_ = SelectionUnit::kLetters;
   Apply();
   RequestPaint();
@@ -166,8 +165,8 @@ void SelectionAreaWidget::Clear() {
 
 bool SelectionAreaWidget::Holds(AreaText& text) const {
   const uint64_t id = text.widget().id();
-  return anchor_ && (anchor_->text == id || cursor_->text == id ||
-                     !text.editor().selected_text().empty());
+  return anchor_ &&
+         (anchor_->text == id || cursor_->text == id || !text.editor().selected_text().empty());
 }
 
 std::string SelectionAreaWidget::SelectedText() {
@@ -210,8 +209,17 @@ void SelectionAreaWidget::Apply() {
     }
     // A text between the two is selected from the end that is nearer to the anchor to the other.
     const size_t size = editor.text().size();
-    const size_t anchor = i == from ? anchor_->offset : (from < to ? 0 : size);
-    const size_t cursor = i == to ? cursor_->offset : (from < to ? size : 0);
+    size_t anchor = 0;
+    size_t cursor = size;
+    if (to < from) {
+      std::swap(anchor, cursor);
+    }
+    if (i == from) {
+      anchor = anchor_->offset;
+    }
+    if (i == to) {
+      cursor = cursor_->offset;
+    }
     const bool ends = i == from || i == to;
     SelectBetween(editor, anchor, cursor, ends ? unit_ : SelectionUnit::kLetters);
   }

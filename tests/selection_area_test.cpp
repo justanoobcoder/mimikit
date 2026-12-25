@@ -63,10 +63,10 @@ struct Area {
 Element Line(Prop<std::string> text) { return Text(std::move(text), {.selectable = true}); }
 
 Element Lines() {
-  return SelectionArea(Column({}, Line("alpha one"), Line("beta two"),
-                              RichText(std::vector<TextPart>{{.text = "gamma "},
-                                                             {.text = "three", .weight = 700}},
-                                       {.text = {.selectable = true}})));
+  return SelectionArea(
+    Column({}, Line("alpha one"), Line("beta two"),
+           RichText(std::vector<TextPart>{{.text = "gamma "}, {.text = "three", .weight = 700}},
+                    {.text = {.selectable = true}})));
 }
 
 TEST_CASE("a drag selects over several texts, in both directions") {
@@ -195,8 +195,8 @@ TEST_CASE("a text that goes during a drag over it ends the drag") {
 }
 
 TEST_CASE("other texts and areas are left out") {
-  Area area(SelectionArea(Column({}, Line("one"), Text("label"), SelectionArea(Line("inner")),
-                                 Line("two"))));
+  Area area(SelectionArea(
+    Column({}, Line("one"), Text("label"), SelectionArea(Line("inner")), Line("two"))));
   CHECK(area.Drag(0, 0, 100, 3) == "one\ntwo");
   CHECK(area.Drag(0, 2, 100, 3) == "inner");
 }
@@ -207,7 +207,8 @@ TEST_CASE("cells beside each other are chosen by the place along the line") {
   CHECK(area.Drag(0, 0, 190, 0) == "left\nright");
 }
 
-TEST_CASE("a drag past the edge of a view scrolls to texts further down, and rests without frames") {
+TEST_CASE(
+  "a drag past the edge of a view scrolls to texts further down, and rests without frames") {
   std::vector<int> items(30);
   for (int i = 0; i < 30; ++i) {
     items[static_cast<size_t>(i)] = i;

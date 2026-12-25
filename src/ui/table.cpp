@@ -131,17 +131,26 @@ class TableWidget final : public Widget {
     return columns;
   }
 
-  // Shares `free` among `takers`, columns that expand, by their `contents`, or equally if they have
-  // none.
+  // Shares `free` among `takers`, columns that expand, so that their widths get as close to the
+  // proportions of their `contents` as they can, or to equal ones if they have none. No column gets
+  // narrower.
   static void Expand(std::vector<float>& widths, const std::vector<float>& contents,
                      const std::vector<std::size_t>& takers, float free) {
     float sum = 0;
     for (const std::size_t column : takers) {
       sum += contents[column];
     }
+    std::vector<Growing> growing(widths.size());
     for (const std::size_t column : takers) {
-      widths[column] +=
-        sum > 0 ? free * (contents[column] / sum) : free / static_cast<float>(takers.size());
+      if (sum <= 0 || contents[column] > 0) {
+        growing[column] = {.factor = sum > 0 ? contents[column] : 1, .min = widths[column]};
+        free += widths[column];
+      }
+    }
+    const std::vector<float> shares = Share(growing, free);
+    for (const std::size_t column : takers) {
+      // A column without content has no share, and stays as it is.
+      widths[column] = std::max(widths[column], shares[column]);
     }
   }
 

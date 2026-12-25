@@ -182,6 +182,20 @@ TEST_CASE("what a cell over columns that expand holds counts beside another colu
   }
 }
 
+TEST_CASE("columns that expand are in proportion though one of them cannot be narrower") {
+  // A text beside a picture, below a banner.
+  Cells cells;
+  std::vector<TableRow> rows(2);
+  rows[0].cells.emplace_back(cells.Make(600, 600), 2);
+  rows[1].cells.emplace_back(cells.Make(20, 250));
+  rows[1].cells.emplace_back(cells.Make(250, 250));
+  TestWindow window(
+    Column({}, Table({.columns = {{.expand = true}, {.expand = true}}}, std::move(rows))));
+  window.Paint(700);
+  CHECK(cells[1].width == doctest::Approx(350));
+  CHECK(cells[2].width == doctest::Approx(350));
+}
+
 TEST_CASE("columns that expand leave the gaps, and shrink before those with a width") {
   using Widths = std::vector<float>;
   CHECK(WidthsOf(Place({{.expand = true}, {.expand = true}}, 20)) == Widths{90, 90});

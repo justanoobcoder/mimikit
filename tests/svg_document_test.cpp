@@ -192,9 +192,9 @@ TEST_CASE("style sheets and attributes apply in the order of CSS") {
 
 TEST_CASE("a style sheet for another medium does not apply") {
   const auto fill = [](std::string_view media) {
-    return Declared(std::string("<style media=\"")
+    return Declared(std::string(R"x(<style media=")x")
                       .append(media)
-                      .append("\">rect{fill:red}</style><rect id=\"t\"/>"));
+                      .append(R"x(">rect{fill:red}</style><rect id="t"/>)x"));
   };
   for (const std::string_view media : {"", "all", " Screen ", "print, screen"}) {
     CAPTURE(media);

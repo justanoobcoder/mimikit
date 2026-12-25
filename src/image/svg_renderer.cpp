@@ -79,9 +79,7 @@ uint64_t PixelCount(const SvgPixelRect& area) {
 }
 
 // Returns whether a matrix maps to the pixels with finite numbers and keeps an area.
-bool IsDrawable(const SvgMatrix& matrix) {
-  return matrix.Inverse().has_value();
-}
+bool IsDrawable(const SvgMatrix& matrix) { return matrix.Inverse().has_value(); }
 
 bool IsShape(SvgKind kind) {
   switch (kind) {

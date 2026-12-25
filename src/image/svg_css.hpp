@@ -93,27 +93,13 @@ inline constexpr size_t kSvgProperties = 22;
 
 // The names of the properties, in the order of SvgProperty.
 inline constexpr std::array<std::string_view, kSvgProperties> kSvgPropertyNames{
-  "clip-path",
-  "clip-rule",
-  "color",
-  "display",
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "mask",
-  "mask-type",
-  "opacity",
-  "overflow",
-  "stop-color",
-  "stop-opacity",
-  "stroke",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-miterlimit",
-  "stroke-opacity",
-  "stroke-width",
+  "clip-path",         "clip-rule",      "color",
+  "display",           "fill",           "fill-opacity",
+  "fill-rule",         "mask",           "mask-type",
+  "opacity",           "overflow",       "stop-color",
+  "stop-opacity",      "stroke",         "stroke-dasharray",
+  "stroke-dashoffset", "stroke-linecap", "stroke-linejoin",
+  "stroke-miterlimit", "stroke-opacity", "stroke-width",
   "visibility",
 };
 
@@ -155,7 +141,8 @@ struct SvgCssSubject {
   std::vector<uint32_t> classes{};  // Sorted, without duplicates.
 };
 
-// A document with more selectors is refused, as each takes memory and is compared with every element.
+// A document with more selectors is refused, as each takes memory and is compared with every
+// element.
 inline constexpr size_t kMaxSvgSelectors = 100000;
 
 // The rules of the style sheets of a document.

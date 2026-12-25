@@ -199,8 +199,8 @@ TEST_CASE("Stroke properties") {
 
 TEST_CASE("Dashes in the units of pathLength") {
   const auto covered = [](std::string_view attributes) {
-    return Draw16(std::format(R"x(<path d="M0 8H16" stroke="red" stroke-width="2" {}/>)x",
-                              attributes))
+    return Draw16(
+             std::format(R"x(<path d="M0 8H16" stroke="red" stroke-width="2" {}/>)x", attributes))
       .Coverage();
   };
   // Half of the path is one dash.
@@ -289,8 +289,9 @@ TEST_CASE("A nested viewport with a visible overflow does not cut") {
                              overflow))
             .Coverage() == 64);
   }
-  CHECK(Draw16(R"x(<svg width="4" height="4" overflow="hidden"><rect width="8" height="8"/></svg>)x")
-          .Coverage() == 16);
+  CHECK(
+    Draw16(R"x(<svg width="4" height="4" overflow="hidden"><rect width="8" height="8"/></svg>)x")
+      .Coverage() == 16);
 }
 
 TEST_CASE("Opacity of groups") {

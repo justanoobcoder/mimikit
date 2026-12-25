@@ -389,6 +389,10 @@ void Root::OnKey(const KeyEvent& event) {
       return;
     }
   }
+  if (event.key == Key::kTab && focused_ != nullptr &&
+      RunShortcut(event, focused_->shortcuts(), focused_->id())) {
+    return;
+  }
   // Control tells moving the focus from a Tab of the widget.
   const bool takes_tab = focused_ != nullptr && focused_->takes_tab();
   if (event.key == Key::kTab && event.modifiers.control == takes_tab && !event.modifiers.alt &&

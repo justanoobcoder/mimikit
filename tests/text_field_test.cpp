@@ -1493,5 +1493,234 @@ TEST_CASE("a view narrower than the field in it follows the caret") {
   }
 }
 
+// A field with a list of names below it, as for the receivers of a mail: Down and Up go through the
+// list, and Tab and Enter take the marked name in place of the word at the caret.
+struct Suggesting {
+  static constexpr const char* kName = "Hoàng <h@example.org>, ";
+
+  Suggesting()
+      : f({.value = value,
+           .on_submit = [this] { log.emplace_back("submit"); },
+           .shortcuts =
+             {{.keys = {.key = "Down"},
+               .on_press = [this] { log.emplace_back("down"); },
+               .disabled = no_list,
+               .repeats = true},
+              {.keys = {.key = "Tab"}, .on_press = [this] { Accept(); }, .disabled = no_list},
+              {.keys = {.key = "Enter"}, .on_press = [this] { Accept(); }, .disabled = no_list}},
+           .selection = selection,
+           .focus = focus}) {
+    f.Focus();
+  }
+
+  void Accept() {
+    log.emplace_back("accept");
+    const std::string text = value.Peek();
+    const size_t caret = selection.Peek().cursor;
+    const size_t space = text.rfind(' ', caret == 0 ? 0 : caret - 1);
+    const size_t begin = space == std::string::npos ? 0 : space + 1;
+    value.set(text.substr(0, begin) + kName + text.substr(caret));
+    const size_t after = begin + std::string(kName).size();
+    selection.set({.cursor = after, .anchor = after});
+    no_list.set(true);
+  }
+
+  Log log;
+  Signal<std::string> value{std::string()};
+  Signal<TextSelection> selection{TextSelection{}};
+  Signal<bool> no_list{false};
+  FocusHandle focus;
+  FieldWindow f;
+};
+
+TEST_CASE("the app knows the caret and the selection, and sets them") {
+  const Signal<std::string> value{std::string("một hai")};
+  const Signal<TextSelection> selection{TextSelection{.cursor = 2, .anchor = 2}};
+  int told = 0;
+  FieldWindow f({.value = value, .selection = selection});
+  const Effect effect([&] {
+    const auto [cursor, anchor] = selection.get();
+    // Never one without the other.
+    CHECK(std::max(cursor, anchor) <= value.get().size());
+    ++told;
+  });
+  f.Focus();
+  CHECK(selection.Peek() == TextSelection{.cursor = 9, .anchor = 9});
+  f.Key(Key::kLeft, {.shift = true});
+  CHECK(selection.Peek() == TextSelection{.cursor = 8, .anchor = 9});
+  f.Type("ă");
+  CHECK(value.Peek() == "một haă");
+  CHECK(selection.Peek() == TextSelection{.cursor = 10, .anchor = 10});
+  CHECK(told == 4);
+
+  selection.set({.cursor = 0, .anchor = 5});
+  CHECK(f.selection() == TextSelection{.cursor = 0, .anchor = 5});
+  f.Type("x");
+  CHECK(value.Peek() == "x haă");
+  selection.set({.cursor = 99, .anchor = 4});  // Past the end, and inside of a letter.
+  CHECK(selection.Peek() == TextSelection{.cursor = 6, .anchor = 4});
+  value.set("");
+  CHECK(selection.Peek() == TextSelection{});
+  value.set("abc");
+  CHECK(selection.Peek() == TextSelection{});
+  f.Type("x");
+  CHECK(value.Peek() == "xabc");
+}
+
+TEST_CASE("a field starts with the selection of the app") {
+  const Signal<TextSelection> selection{TextSelection{.cursor = 1, .anchor = 1}};
+  FieldWindow f({.value = Signal<std::string>("abc"), .selection = selection});
+  f.window.root.OnFocusChange(true);
+  CHECK(selection.Peek() == TextSelection{.cursor = 1, .anchor = 1});
+}
+
+TEST_CASE("the caret may move with an answer to an edit, which one undo takes back") {
+  const Signal<std::string> value{std::string()};
+  const Signal<TextSelection> selection{TextSelection{}};
+  FieldWindow f({.value = value, .selection = selection});
+  // Puts the caret into brackets.
+  const Effect effect([&] {
+    if (value.get() == "(") {
+      value.set("()");
+      selection.set({.cursor = 1, .anchor = 1});
+    }
+  });
+  f.Focus();
+  f.Type("(");
+  CHECK(value.Peek() == "()");
+  CHECK(f.selection() == TextSelection{.cursor = 1, .anchor = 1});
+  f.Type("a");
+  CHECK(value.Peek() == "(a)");
+  f.Ctrl(Key::kZ);
+  f.Ctrl(Key::kZ);
+  CHECK(value.Peek().empty());
+}
+
+TEST_CASE("the keys of a field come before its own, unless they are disabled") {
+  Suggesting s;
+  s.f.Type("ho");
+  s.f.Key(Key::kDown);
+  s.f.window.root.OnKey({.key = Key::kDown, .repeated = true});
+  s.f.Key(Key::kTab);
+  s.f.window.root.OnKey({.key = Key::kTab, .repeated = true});  // Does not move the focus.
+  CHECK(s.log == Log{"down", "down", "accept"});
+  CHECK(s.value.Peek() == Suggesting::kName);
+  CHECK(s.f.selection().cursor == s.value.Peek().size());
+  CHECK(s.f.log.empty());
+  s.log.clear();
+  s.f.Key(Key::kEnter);
+  CHECK(s.log == Log{"submit"});
+  s.f.Key(Key::kTab);
+  CHECK(s.f.log == Log{"other ring"});
+}
+
+TEST_CASE("the keys of a field are left to an input method that composes") {
+  Suggesting s;
+  s.f.Compose("hoa", TextRange{.begin = 3, .end = 3});
+  s.f.Key(Key::kDown);
+  CHECK(s.log.empty());
+  s.f.window.root.OnTextInput({.commit = "hoà"});
+  s.f.Key(Key::kDown);
+  s.f.Key(Key::kEnter);
+  CHECK(s.log == Log{"down", "accept"});
+  CHECK(s.value.Peek() == Suggesting::kName);
+}
+
+// The events of fcitx5 for "hoaf" in the Telex layout with surrounding text and no preedit: each
+// letter is committed, and what the tone changes is deleted first.
+TEST_CASE("an input method that corrects what it committed goes on after a name was taken") {
+  Suggesting s;
+  const auto type_hoaf = [&s] {
+    for (const char* letter : {"h", "o", "a"}) {
+      s.f.window.root.OnTextInput({.commit = letter});
+    }
+    s.f.window.root.OnTextInput({.delete_before = 1, .commit = "à"});
+  };
+  type_hoaf();
+  CHECK(s.value.Peek() == "hoà");
+  CHECK(s.selection.Peek() == TextSelection{.cursor = 4, .anchor = 4});
+  s.f.window.host.changes.clear();
+  s.f.Key(Key::kTab);
+  // The input method hears of the new text and caret before its next event, as from the app.
+  CHECK(s.f.window.host.changes == std::vector<TextChangeCause>{TextChangeCause::kOther});
+  CHECK(s.f.client().text() == Suggesting::kName);
+  CHECK(s.f.selection().cursor == std::string(Suggesting::kName).size());
+  type_hoaf();
+  CHECK(s.value.Peek() == std::string(Suggesting::kName) + "hoà");
+  CHECK(s.selection.Peek().cursor == s.value.Peek().size());
+}
+
+TEST_CASE("a selection that the app sets ends a composition where the user sees it") {
+  Suggesting s;
+  s.f.Type("ab");
+  s.f.Compose("việ", TextRange{.begin = 5, .end = 5});
+  CHECK(s.selection.Peek() == TextSelection{.cursor = 2, .anchor = 2});
+  s.selection.set({.cursor = 1, .anchor = 1});
+  CHECK(s.value.Peek() == "abviệ");
+  CHECK(s.selection.Peek() == TextSelection{.cursor = 1, .anchor = 1});
+  CHECK(Underlines(s.f.window.Paint()).empty());
+}
+
+TEST_CASE("the app may change what is pasted") {
+  const Signal<std::string> value{std::string()};
+  std::string pasted;
+  FieldWindow f({.value = value, .on_paste = [&pasted](const std::string& text) {
+                   pasted = text;
+                   return text == "drop" ? "" : "<" + text + ">";
+                 }});
+  f.Focus();
+  f.Ctrl(Key::kV);
+  f.window.root.OnPaste("a\nb");
+  CHECK(pasted == "a\nb");
+  CHECK(value.Peek() == "<a b>");
+  f.Ctrl(Key::kA);
+  f.Ctrl(Key::kV);
+  f.window.root.OnPaste("drop");
+  CHECK(value.Peek() == "<a b>");
+}
+
+TEST_CASE("a handle tells whether its field has the focus of the window") {
+  const FocusHandle focus;
+  const Signal<bool> disabled{false};
+  FieldWindow f({.disabled = disabled, .focus = focus});
+  CHECK_FALSE(focus.focused());
+  SUBCASE("another widget takes it") {
+    f.Focus();
+    CHECK(focus.focused());
+    f.Key(Key::kTab);
+  }
+  SUBCASE("the window loses it") {
+    focus.Focus();
+    CHECK(focus.focused());
+    f.window.root.OnFocusChange(false);
+  }
+  SUBCASE("it is disabled") {
+    f.Focus();
+    disabled.set(true);
+  }
+  CHECK_FALSE(focus.focused());
+}
+
+TEST_CASE("the font of a field sets its height and its letters") {
+  const Signal<std::string> value{std::string()};
+  const auto height = [&value](float size) {
+    TestWindow window(Column({}, TextField({.value = value, .placeholder = "abc", .size = size})));
+    return Filled(window.Paint(), kLightTheme.field).at(0).height;
+  };
+  CHECK(height(style::kTextSize) == doctest::Approx(FieldHeight()).epsilon(0.02));
+  CHECK(height(28) > FieldHeight() + 10);
+  value.set("abc");
+  TestWindow field(TextField({.value = value, .size = 20, .weight = 700, .family = "monospace"}));
+  TestWindow area(TextArea({.value = value, .size = 20, .weight = 700, .family = "monospace"}));
+  TestWindow text(Text("abc", {.size = 20, .weight = 700, .family = "monospace"}));
+  const std::vector<GlyphRun> expected = Runs(text.Paint());
+  for (TestWindow* window : {&field, &area}) {
+    const std::vector<GlyphRun> runs = Runs(window->Paint());
+    REQUIRE(runs.size() == 1);
+    CHECK(runs[0].font == expected.at(0).font);
+    CHECK(runs[0].size == expected[0].size);
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

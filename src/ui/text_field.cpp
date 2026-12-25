@@ -3,11 +3,15 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "core/input.hpp"
 #include "core/text_input.hpp"
+#include "mimikit/shortcut.hpp"
 #include "mimikit/widgets.hpp"
 #include "text/text_editor.hpp"
 #include "text/text_layout.hpp"
@@ -20,15 +24,16 @@
 namespace mimikit {
 namespace {
 
-constexpr TextStyle kStyle{.size = style::kTextSize};
 constexpr TextStyle kHintStyle{.size = style::kFieldHintSize};
 
 class TextFieldWidget : public TextEditBase {
  public:
   explicit TextFieldWidget(TextFieldOptions options)
-      : TextEditBase(options.value, LineMode::kOne, options.frame, options.digits_only),
+      : TextEditBase(options, LineMode::kOne, options.digits_only),
         password_(options.password),
-        on_submit_(std::move(options.on_submit)) {
+        on_submit_(std::move(options.on_submit)),
+        shortcuts_(std::move(options.shortcuts)),
+        on_paste_(std::move(options.on_paste)) {
     if (IsGiven(options.icon)) {
       Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
     }
@@ -100,6 +105,20 @@ class TextFieldWidget : public TextEditBase {
         return true;
       default:
         return OnEditingKey(event);
+    }
+  }
+
+  // Those keys are for the input method while it composes, should it leave them to the field.
+  std::span<const WindowShortcut> shortcuts() const override {
+    return editor().preedit().empty() ? std::span<const WindowShortcut>(shortcuts_)
+                                      : std::span<const WindowShortcut>();
+  }
+
+  void OnPaste(std::string_view text) override {
+    if (!on_paste_) {
+      TextEditBase::OnPaste(text);
+    } else if (const std::string changed = on_paste_(std::string(text)); !changed.empty()) {
+      TextEditBase::OnPaste(changed);
     }
   }
 
@@ -208,7 +227,7 @@ class TextFieldWidget : public TextEditBase {
     if (measured_) {
       return;
     }
-    const auto empty = TextLayout::Create(context.shaper, "", kStyle);
+    const auto empty = TextLayout::Create(context.shaper, "", style());
     if (!empty) {
       context.error = empty.error();
       return;
@@ -242,7 +261,7 @@ class TextFieldWidget : public TextEditBase {
     if (!layout_ || display.text() != display_->text()) {
       layout_.reset();
       // A font that cannot be matched was reported by the layout.
-      if (auto layout = TextLayout::Create(*shaping, display.text(), kStyle)) {
+      if (auto layout = TextLayout::Create(*shaping, display.text(), style())) {
         layout_ = *std::move(layout);
       }
     }
@@ -371,7 +390,9 @@ class TextFieldWidget : public TextEditBase {
 
   const bool password_;
   const std::function<void()> on_submit_;
-  Note placeholder_{kStyle};
+  const std::vector<WindowShortcut> shortcuts_;
+  const std::function<std::string(const std::string&)> on_paste_;
+  Note placeholder_{style()};
   Note hint_{kHintStyle};
   bool measured_ = false;
   float ascent_ = 0;  // Of the font of the style.

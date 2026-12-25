@@ -7,6 +7,7 @@
 #include <string>
 
 #include "mimikit/geometry.hpp"
+#include "mimikit/text_style.hpp"
 
 namespace mimikit {
 
@@ -18,14 +19,6 @@ struct TextRange {
   size_t end = 0;
 
   bool operator==(const TextRange&) const = default;
-};
-
-// The selected text is between the two, in either order; none is selected if they are equal.
-struct TextSelection {
-  size_t cursor = 0;  // Where text goes in, and what moves with shift held.
-  size_t anchor = 0;
-
-  bool operator==(const TextSelection&) const = default;
 };
 
 // What an input method wants done, all at once, in the order of the members.

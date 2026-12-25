@@ -241,7 +241,19 @@ ui::TextField({.value = query, .focus = search});
 ui::Button({.label = "Find", .on_click = [search] { search.Focus(); }});
 ```
 
-It also works for a field that the same handler only makes appear, as in a new row.
+It also works for a field that the same handler only makes appear, as in a new row. `search.focused()` tells whether the
+field has the focus.
+
+A field that completes what is typed needs its caret and some of its keys. `selection` is bound to the caret, and
+`shortcuts` come before the keys of the field, but not while an input method composes:
+
+```cpp
+ui::TextField({.value = to,
+               .shortcuts = {{.keys = {.key = "Tab"}, .on_press = Accept, .disabled = no_list}},
+               .selection = caret});
+```
+
+`Accept` sets `to` and `caret` in one `Batch`, or in a handler, which is one.
 
 ### Images
 

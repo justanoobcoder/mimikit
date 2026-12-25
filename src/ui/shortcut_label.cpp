@@ -33,6 +33,8 @@ std::string_view ShortcutKey(const KeyEvent& event) {
       return "Enter";
     case Key::kEscape:
       return "Escape";
+    case Key::kTab:
+      return "Tab";
     case Key::kBackspace:
       return "Backspace";
     case Key::kDelete:

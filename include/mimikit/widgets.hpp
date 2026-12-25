@@ -313,13 +313,18 @@ class FocusHandle {
   // A widget that is not there yet, as in a row or a dialog that the same handler adds, gets the
   // focus once it is shown, unless the user presses a key or a button before it is made.
   void Focus() const;
+  // Whether the widget has the focus of a window that has it too. Followed like a signal.
+  bool focused() const { return focused_.get(); }
 
+  // For the library.
+  void SetFocused(bool focused) const { focused_.set(focused); }
   // For the library: which press of the user the last call of Focus came after, or 0 once a widget
   // has answered it.
   const Signal<uint64_t>& request() const { return request_; }
 
  private:
   Signal<uint64_t> request_{0};
+  Signal<bool> focused_{false};
 };
 
 // What is drawn around the text of a TextField or a TextArea.
@@ -365,6 +370,26 @@ struct TextFieldOptions {
   Prop<bool> disabled{};
   // Called for Enter, once for each press, on the UI thread.
   std::function<void()> on_submit{};
+  // What keys do in place of what the field does with them, such as to go through a list below it.
+  // They rest while an input method composes, as the keys are then for that. Only here "Tab" is a
+  // key too: without a shortcut for it, or while that is disabled, it moves the focus.
+  //
+  //   {.keys = {.key = "Down"}, .on_press = Next, .disabled = no_list, .repeats = true}
+  std::vector<WindowShortcut> shortcuts{};
+  // Where the caret is and what is selected, shown and written like `value`, in the text as the
+  // field has it. It starts there. While an input method composes, that is where the new text goes,
+  // which `value` does not have yet.
+  //
+  // With it, a `value` that the app sets does not move the caret, but for one past the end of the
+  // text. To change both, set them in one Batch.
+  std::optional<Signal<TextSelection>> selection{};
+  // Called with what is pasted, on the UI thread. What it returns goes into the field in its place,
+  // or nothing if that is empty.
+  std::function<std::string(const std::string& text)> on_paste{};
+  // Of the text and the placeholder, as in TextOptions.
+  float size = 14;
+  int weight = 400;
+  std::string family{};
   // Lets the app give the field the focus.
   std::optional<FocusHandle> focus{};
   // What is drawn around the text.
@@ -400,6 +425,12 @@ struct TextAreaOptions {
   // A disabled area is greyed out, takes no input and cannot have the focus. It still follows
   // `value` and can be scrolled.
   Prop<bool> disabled{};
+  // As for a TextField.
+  std::optional<Signal<TextSelection>> selection{};
+  // Of the text and the placeholder, as in TextOptions.
+  float size = 14;
+  int weight = 400;
+  std::string family{};
   // Lets the app give the area the focus.
   std::optional<FocusHandle> focus{};
   // How many lines of text the area is high, unless the layout says otherwise, as Grow or a Box do.

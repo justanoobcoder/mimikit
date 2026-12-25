@@ -29,6 +29,12 @@
 - `on_click` of a `Button` and a `Clickable` can take a `Click`, which tells whether Shift or Ctrl was held
 - `ClickableOptions::selected` marks a `Clickable` as chosen, and `selected_fill`, `hover_fill` and `radius` set how it looks
 - `HoverArea` tells the app whether the pointer is over something
+- `TextFieldOptions::shortcuts` gives keys another meaning in a `TextField`, also Tab
+- `TextFieldOptions::selection` and `TextAreaOptions::selection` are where the caret is, for the app to read and set
+- `TextFieldOptions::on_paste` lets the app change what is pasted
+- `size`, `weight` and `family` set the font of a `TextField` and a `TextArea`
+- `FocusHandle::focused` tells whether the widget has the focus
+- A `ShortcutField` records Tab with Ctrl, Alt or Super
 - `TextOptions::line_height` sets how high the lines of a `Text` are
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"

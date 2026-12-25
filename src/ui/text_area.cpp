@@ -25,12 +25,10 @@
 namespace mimikit {
 namespace {
 
-constexpr TextStyle kStyle{.size = style::kTextSize};
-
 class TextAreaWidget : public TextEditBase {
  public:
   explicit TextAreaWidget(TextAreaOptions options)
-      : TextEditBase(options.value, LineMode::kSeveral, options.frame),
+      : TextEditBase(options, LineMode::kSeveral),
         rows_(std::max(options.rows, 1)),
         tab_indents_(options.tab_indents),
         bar_(*this, {.scrollbar = std::move(options.scrollbar)}) {
@@ -264,7 +262,7 @@ class TextAreaWidget : public TextEditBase {
       return;
     }
     const std::string lines(static_cast<size_t>(rows_) - 1, '\n');
-    const auto layout = TextLayout::Create(context.shaper, lines, kStyle);
+    const auto layout = TextLayout::Create(context.shaper, lines, style());
     if (!layout) {
       context.error = layout.error();
       return;
@@ -402,10 +400,10 @@ class TextAreaWidget : public TextEditBase {
     display_.emplace(editor().text(), editor().selection().cursor, editor().preedit(), false);
     if (layout_) {
       // A font that cannot be matched was reported by the layout.
-      if (!layout_->Update(display_->text(), kStyle, width)) {
+      if (!layout_->Update(display_->text(), style(), width)) {
         layout_.reset();
       }
-    } else if (auto layout = DocumentLayout::Create(shaper, display_->text(), kStyle, width)) {
+    } else if (auto layout = DocumentLayout::Create(shaper, display_->text(), style(), width)) {
       layout_ = *std::move(layout);
     }
   }
@@ -654,7 +652,7 @@ class TextAreaWidget : public TextEditBase {
 
   const int rows_;
   const bool tab_indents_;
-  Note placeholder_{kStyle};
+  Note placeholder_{style()};
   float rows_height_ = 0;  // Of `rows_` lines.
   Point drag_point_{};     // Where the pointer of a drag last was.
   std::optional<std::chrono::steady_clock::time_point> drag_time_;  // Of its last frame.

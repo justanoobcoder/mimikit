@@ -82,8 +82,12 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
     std::optional<TextLayout> layout_;
   };
 
-  TextEditBase(const Signal<std::string>& value, LineMode lines, FieldFrame frame,
-               bool digits_only = false);
+  // `Options` are those of the TextField or the TextArea.
+  template <typename Options>
+  TextEditBase(const Options& options, LineMode lines, bool digits_only = false)
+      : TextEditBase(
+          options.value, options.selection, lines, options.frame, digits_only,
+          {.font = {.family = options.family, .weight = options.weight}, .size = options.size}) {}
 
   // Starts to follow the app. Not for the constructor of this class, as it calls what the subclass
   // overrides.
@@ -92,6 +96,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
 
   TextEditor& editor() { return editor_; }
   const TextEditor& editor() const { return editor_; }
+  const TextStyle& style() const { return style_; }
   // Whether there is padding, for a frame that is always there or comes with the focus.
   bool framed() const { return frame_ != FieldFrame::kNone; }
   // The space around the text.
@@ -155,6 +160,10 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   Color TextColor(const Theme& theme) const { return disabled_ ? theme.disabled_text : theme.text; }
 
  private:
+  TextEditBase(const Signal<std::string>& value,
+               const std::optional<Signal<TextSelection>>& selection, LineMode lines,
+               FieldFrame frame, bool digits_only, TextStyle style);
+
   // What an edit may change.
   struct Snapshot {
     std::string text{};
@@ -184,7 +193,11 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   Snapshot Observe() const;
   void Report(TextChangeCause cause, const Snapshot& before);
   void Changed(TextChangeCause cause);
+  // Takes over what the app has set `value_` and `selection_` to.
+  void FollowApp(const std::string& value, const std::optional<TextSelection>& selection);
   void FollowValue(const std::string& value);
+  // Sets `selection_` to what is selected.
+  void TellSelection();
   void FollowFocus(const FocusHandle& handle);
   void SetDisabled(bool disabled);
   void SetInvalid(bool invalid);
@@ -199,8 +212,11 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   std::vector<MenuItem> MenuItems();
 
   const Signal<std::string> value_;
+  const std::optional<Signal<TextSelection>> selection_;
   TextEditor editor_;
   const FieldFrame frame_;
+  const TextStyle style_;
+  std::optional<FocusHandle> focus_;
   bool wants_focus_ = false;  // Once a Root shows it.
   bool disabled_ = false;
   bool invalid_ = false;

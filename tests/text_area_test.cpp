@@ -1069,5 +1069,22 @@ TEST_CASE("Two clicks on either half of the last letter of a word select the wor
   CHECK(pick(Width("Hello a") - 1) == "a");
 }
 
+TEST_CASE("the app moves the caret of an area, which scrolls there") {
+  const Signal<std::string> value{std::string("1\n2\n3\n4\n5\n6\n7\n8\n9")};
+  const Signal<TextSelection> selection{TextSelection{}};
+  TestWindow window(TextArea({.value = value, .selection = selection}));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 60);
+  Down(window, Key::kTab);
+  window.Paint(200, 60);
+  Down(window, Key::kDown);
+  CHECK(selection.Peek() == TextSelection{.cursor = 2, .anchor = 2});
+  selection.set({.cursor = 17, .anchor = 17});
+  const std::vector<Rect> carets = Carets(window.Paint(200, 60));
+  REQUIRE(carets.size() == 1);
+  CHECK(carets[0].y > 0);
+  CHECK(carets[0].y + carets[0].height <= 60);
+}
+
 }  // namespace
 }  // namespace mimikit

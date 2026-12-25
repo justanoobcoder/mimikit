@@ -18,7 +18,8 @@ struct Shortcut {
   // other characters as Shift makes them: Ctrl+Shift+K has "k", and Ctrl+Shift+= has "+" on a US
   // keyboard. Or one of those that type none, for which Ctrl and Ctrl+Shift are two shortcuts:
   // "Enter", "Escape", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Left", "Right",
-  // "Up" and "Down", also for those of the keypad.
+  // "Up" and "Down", also for those of the keypad. "Tab" only gets that far with a modifier other
+  // than Shift, except in TextFieldOptions::shortcuts, as it moves the focus.
   std::string key{};
 
   bool operator==(const Shortcut&) const = default;

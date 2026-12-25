@@ -30,12 +30,15 @@ const TextLayout* TextEditBase::Note::Layout(Shaper& shaper, std::optional<float
   return layout_ ? &*layout_ : nullptr;
 }
 
-TextEditBase::TextEditBase(const Signal<std::string>& value, LineMode lines, FieldFrame frame,
-                           bool digits_only)
+TextEditBase::TextEditBase(const Signal<std::string>& value,
+                           const std::optional<Signal<TextSelection>>& selection, LineMode lines,
+                           FieldFrame frame, bool digits_only, TextStyle style)
     : MenuOwner(Role::kTextField),
       value_(value),
+      selection_(selection),
       editor_(value_.Peek(), lines, digits_only),
-      frame_(frame) {}
+      frame_(frame),
+      style_(std::move(style)) {}
 
 float TextEditBase::PaddingX() const { return framed() ? style::kFieldPaddingX : 0; }
 
@@ -47,8 +50,15 @@ void TextEditBase::Start(Prop<bool> disabled, Prop<bool> invalid,
   name_.Start(*this, std::move(accessible_name));
   Follow(disabled_effect_, std::move(disabled), [this](bool is) { SetDisabled(is); });
   Follow(invalid_effect_, std::move(invalid), [this](bool is) { SetInvalid(is); });
-  value_effect_.emplace([this] { FollowValue(value_.get()); });
+  value_effect_.emplace([this] {
+    const std::string value = value_.get();
+    const auto selection =
+      selection_.transform([](const Signal<TextSelection>& signal) { return signal.get(); });
+    const detail::UntrackedScope untracked;
+    FollowApp(value, selection);
+  });
   if (focus) {
+    focus_ = focus;
     focus_effect_.emplace([this, handle = *focus] { FollowFocus(handle); });
   }
 }
@@ -85,20 +95,26 @@ void TextEditBase::OnHover(bool hovered) {
 }
 
 void TextEditBase::OnFocusChange(bool focused, bool /*ring*/) {
-  if (focused != focused_) {
+  const bool changed = focused != focused_;
+  if (changed) {
     focused_ = focused;
     // What the app sets from now on is no correction of the text. Before FinishPreedit, whose
     // edit the app may still correct.
     if (answering_) {
       // An effect that corrected the last edit may have moved the focus too, before the effect of
       // this widget has run.
-      FollowValue(value_.Peek());
+      FollowApp(value_.Peek(), selection_.transform([](const Signal<TextSelection>& signal) {
+        return signal.Peek();
+      }));
       answering_ = false;
     }
     RequestPaint();
   }
   if (!focused) {
     FinishPreedit();
+  }
+  if (changed && focus_) {
+    focus_->SetFocused(focused);
   }
 }
 
@@ -310,9 +326,17 @@ void TextEditBase::Report(TextChangeCause cause, const Snapshot& before) {
     RevealFocus();
   }
   answering_ = typed;
+  // Last, as effects of the app may follow.
+  const Batch batch;
   if (typed) {
-    // Last, as effects of the app may follow.
     value_.set(editor_.text());
+  }
+  TellSelection();
+}
+
+void TextEditBase::TellSelection() {
+  if (selection_) {
+    selection_->set(editor_.selection());
   }
 }
 
@@ -322,7 +346,19 @@ void TextEditBase::Changed(TextChangeCause cause) {
   RequestPaint();
 }
 
-// The widget's own changes of the value come back here as the text it already has.
+// The widget's own changes come back here as what it already has.
+void TextEditBase::FollowApp(const std::string& value,
+                             const std::optional<TextSelection>& selection) {
+  FollowValue(value);
+  if (selection && *selection != editor_.selection()) {
+    // The app may go on with its answer to the last edit.
+    const bool answering = answering_;
+    Apply(TextChangeCause::kOther, [&] { editor_.Select(*selection); });
+    answering_ = answering_ || answering;
+  }
+  TellSelection();
+}
+
 void TextEditBase::FollowValue(const std::string& value) {
   if (!(answering_ ? editor_.AmendText(value) : editor_.SetText(value))) {
     return;

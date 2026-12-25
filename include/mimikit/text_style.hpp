@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_TEXT_STYLE_HPP_
 #define MIMIKIT_TEXT_STYLE_HPP_
 
+#include <cstddef>
 #include <cstdint>
 
 namespace mimikit {
@@ -33,6 +34,15 @@ enum class TextDirection : uint8_t {
   kAuto,  // That of its first letter that has one, for each paragraph.
   kLeftToRight,
   kRightToLeft,
+};
+
+// What is selected in a text, as offsets in bytes of UTF-8: what is between the two, in either
+// order, or nothing if they are equal.
+struct TextSelection {
+  size_t cursor = 0;  // Where text goes in, and what moves with Shift held.
+  size_t anchor = 0;
+
+  bool operator==(const TextSelection&) const = default;
 };
 
 }  // namespace mimikit

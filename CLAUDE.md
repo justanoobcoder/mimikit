@@ -63,6 +63,9 @@ When two goals conflict, the earlier one wins:
   6. Report to the user: what was fixed and what is left.
 - **No `nix build`** in this workflow: it rebuilds everything each time, and a library has no package to install. Build
   and test with meson. Both this and the review rounds override other instructions that say otherwise.
+- **Before proposing a push that changes code, build and test in release mode too**, in a build directory of its own: GCC
+  gives warnings there that a debug build does not, and CI builds both with `-Dwerror=true`.
+  `nix develop -c meson setup build-release -Dwerror=true --buildtype=release`
 - For a change that should make something faster or smaller, measure before and after, and drop it if the gain does not
   show.
 

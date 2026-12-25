@@ -289,6 +289,7 @@ window and popup to the platform, and says after each paint and each change of t
   which then have no node, then from the placeholder, and at last from the tooltip. A tooltip that is not needed as a
   name is the description.
 - A dialog is a node below the window. What it covers stays in the tree.
+- A toast is a `kNotification`, which the bridge announces when it appears, as it does not get the focus.
 - `Root::Perform` does what the user could do now: nothing to a disabled node, behind a dialog or, but for closing it,
   while a popup is open. `Widget::OnAction`, `OnItemAction` and `OnPartAction` do the rest, by the way a click or a key takes.
 - `kSetSelection` and `kReplaceText` have offsets of the document as it was read, without a preedit. They end a

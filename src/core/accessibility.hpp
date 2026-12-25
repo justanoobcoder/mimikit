@@ -25,6 +25,7 @@ enum class Role : uint8_t {
   kList,
   kListItem,
   kDialog,
+  kNotification,  // Told when it appears.
   kCheckbox,
   kSwitch,
   kSelect,

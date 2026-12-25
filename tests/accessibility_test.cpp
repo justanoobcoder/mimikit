@@ -23,10 +23,10 @@ namespace mimikit {
 namespace {
 
 std::string NameOf(Role role) {
-  constexpr const char* kNames[] = {"group",  "text",     "button", "field",  "list",   "row",
-                                    "dialog", "checkbox", "switch", "select", "radios", "radio",
-                                    "slider", "progress", "image",  "menu",   "item",   "separator",
-                                    "scroll", "link",     "window"};
+  constexpr const char* kNames[] = {
+    "group",    "text",   "button",    "field",  "list",  "row",    "dialog",   "notification",
+    "checkbox", "switch", "select",    "radios", "radio", "slider", "progress", "image",
+    "menu",     "item",   "separator", "scroll", "link",  "window"};
   return kNames[static_cast<int>(role)];
 }
 

@@ -94,6 +94,7 @@ mimikit_sources = files(
   'ui/text_field.cpp',
   'ui/theme.cpp',
   'ui/title_bar.cpp',
+  'ui/toaster.cpp',
   'ui/toggle.cpp',
   'ui/table.cpp',
   'ui/tooltip.cpp',

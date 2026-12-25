@@ -95,6 +95,15 @@ TEST_CASE("only the top of what came or went is told") {
   CHECK(Compare(with, ListOf({})) == Events{"1 ChildrenChanged:remove:0=5"});
 }
 
+TEST_CASE("a notification is told when it appears, but not in a new window") {
+  const AccessibleTree before = ListOf({});
+  AccessibleTree after = before;
+  after.nodes.push_back(Node(8, 0, Role::kNotification, "Sent"));
+  CHECK(Compare(before, after) == Events{"0 ChildrenChanged:add:1=8", "8 Announcement::1=Sent"});
+  CHECK(Compare(after, after).empty());
+  CHECK(CompareTrees(nullptr, AtspiTree(after, false)).empty());
+}
+
 TEST_CASE("a node that moves to another parent leaves one and joins the other") {
   AccessibleTree before = ListOf({5});
   before.nodes.push_back(Node(8, 0, Role::kButton));

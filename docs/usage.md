@@ -447,7 +447,7 @@ ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
 
 `demo/inbox.cpp` has one.
 
-## Dialogs, popovers, menus and tooltips
+## Dialogs, popovers, menus, toasts and tooltips
 
 A `Dialog` is shown while its signal is true. It takes no room where it stands, so put it beside what opens it:
 
@@ -502,6 +502,16 @@ ui::ContextMenu(ui::Text(name), [name] {
 shortcut too.
 
 For a menu on each row of a `ListView`, return a `ContextMenu` from the builder of the row.
+
+A `Toaster` around the content of a window shows what just happened, for a few seconds. Its `ToastHandle` shows a
+message from anywhere:
+
+```cpp
+const ui::ToastHandle toasts;
+ui::Toaster(toasts, Inbox(toasts));
+// In a handler:
+toasts.Show({.text = "Message deleted", .action = "Undo", .on_action = Restore});
+```
 
 A `Tooltip` appears when the pointer rests on a widget. Give one to each button that only has an icon:
 

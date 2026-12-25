@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -1297,6 +1298,48 @@ struct DialogOptions {
 //                                           .on_click = [open] { open.set(false); }}));
 //              }));
 Element Dialog(DialogOptions options, std::function<Element()> builder);
+
+struct ToastOptions {
+  // What happened, in a few words. Screen readers say it, without moving the focus.
+  std::string text;
+  // The label of the button beside the text, such as "Undo". Without one there is none.
+  std::string action{};
+  // Called for a click on that button, once the toast is gone. It may show the next one.
+  std::function<void()> on_action{};
+  // How long the toast is shown. While the pointer or the focus is on it, it stays, and has all of
+  // this time again after that.
+  std::chrono::milliseconds duration{5000};
+};
+
+// Shows a toast in the Toaster it was given to. Like a Signal it is a cheap handle whose copies are
+// the same one.
+class ToastHandle {
+ public:
+  // Shows `toast` in place of the one that is there, if any. Without a Toaster yet, once there is
+  // one.
+  void Show(ToastOptions toast) const {
+    shown_.set(std::make_shared<const ToastOptions>(std::move(toast)));
+  }
+
+  // For the library: what is shown, or null.
+  const Signal<std::shared_ptr<const ToastOptions>>& shown() const { return shown_; }
+
+ private:
+  Signal<std::shared_ptr<const ToastOptions>> shown_{nullptr};
+};
+
+// Shows `child` as it is, and a toast over the lower edge of it: a short message that goes away by
+// itself, such as after something was done, with a way to undo it. For the whole window, put it
+// around all of its content. A click on the toast leaves the focus where it is, and Tab reaches its
+// button after `child`. A dialog covers it.
+//
+// The user may miss a toast, so what must be read or decided belongs in a Dialog, and what the
+// button does should be possible in another way too.
+//
+//   const ui::ToastHandle toasts;
+//   ui::Toaster(toasts, Inbox());
+//   toasts.Show({.text = "Message deleted", .action = "Undo", .on_action = Restore});
+Element Toaster(const ToastHandle& toasts, Element child);
 
 // Where a Popover is shown, seen from its anchor.
 enum class PopoverSide : uint8_t { kAbove, kBelow, kLeft, kRight };

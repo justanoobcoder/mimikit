@@ -167,6 +167,15 @@ inline constexpr float kPopoverGap = 4;
 inline constexpr float kPopoverShadowBlur = 12;
 inline constexpr float kPopoverLeastRoom = 96;
 
+// Of a toast: the space around it, that inside of it and before its button, its corners, its shadow
+// and how wide it is at most.
+inline constexpr float kToastMargin = 16;
+inline constexpr float kToastPadding = 12;
+inline constexpr float kToastGap = 16;
+inline constexpr float kToastRadius = 10;
+inline constexpr float kToastShadowBlur = 16;
+inline constexpr float kToastMaxWidth = 480;
+
 // How far the pointer moves before a press is a drag.
 inline constexpr float kDragThreshold = 3;
 

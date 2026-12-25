@@ -55,6 +55,9 @@ constexpr std::array kAllStates{
   kIndeterminate, kCheckable, kHasPopup,  kReadOnly, kInvalidEntry,
 };
 
+// ATSPI_LIVE_POLITE: a screen reader ends what it says before.
+constexpr int32_t kPolite = 1;
+
 constexpr uint64_t Bit(const State& state) { return uint64_t{1} << state.bit; }
 
 AtspiEvent ObjectEvent(AccessibleId source, const char* member, const char* detail) {
@@ -247,6 +250,8 @@ AtspiRole AtspiTree::role(size_t node) const {
       return {32, "list item"};
     case Role::kDialog:
       return {16, "dialog"};
+    case Role::kNotification:
+      return {101, "notification"};
     case Role::kCheckbox:
       return {7, "check box"};
     case Role::kSwitch:
@@ -427,6 +432,12 @@ std::vector<AtspiEvent> CompareTrees(const AtspiTree* before, const AtspiTree& a
       got_focus = !(old && was_active && before->nodes()[*old].states.focused);
     }
     if (!old) {
+      if (before != nullptr && node.role == Role::kNotification) {
+        AtspiEvent event = ObjectEvent(node.id, "Announcement", "");
+        event.detail1 = kPolite;
+        event.value = node.name;
+        events.push_back(std::move(event));
+      }
       continue;
     }
     CompareChildren(*before, *old, after, i, events);

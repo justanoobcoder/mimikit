@@ -1135,16 +1135,14 @@ void Root::OpenLayer(Widget& top, const Widget& owner) {
   if (popup_owner_ != nullptr) {
     DismissPopup();  // It belongs to what the layer covers.
   }
-  Below below{.place = lost_,
-              .focused = focused_ != nullptr,
-              .by_press = focus_by_press_,
-              .must_show = FocusMustShow()};
-  if (focused_ != nullptr) {
-    below.place = PlaceOf(*focused_);
-  }
+  // Copied, not moved, into the layer: a move makes GCC 16 warn (maybe-uninitialized) in release.
+  const Below below{.place = focused_ != nullptr ? std::optional<Place>(PlaceOf(*focused_)) : lost_,
+                    .focused = focused_ != nullptr,
+                    .by_press = focus_by_press_,
+                    .must_show = FocusMustShow()};
   SetFocus(nullptr, false);
   lost_.reset();
-  layers_.push_back({.top = &top, .owner = &owner, .below = std::move(below)});
+  layers_.push_back({.top = &top, .owner = &owner, .below = below});
   // Nothing of the new layer is arranged yet, so nothing is hovered.
   UpdateHover();
   // Last: a layer that belongs to a widget in this one comes above it.

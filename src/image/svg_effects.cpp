@@ -111,7 +111,8 @@ void Renderer::AddClipShape(size_t index, const SvgStyle& parent, const Frame& f
   }
   // A <use> in a clip path may only point to a shape.
   const std::optional<size_t> target = UseTarget(index);
-  if (!target || !IsShape(document_.elements()[*target].kind) || !Visit(*target)) {
+  if (!target || !IsShape(document_.elements()[*target].kind) ||
+      !ConditionsHold(document_.elements()[*target]) || !Visit(*target)) {
     return;
   }
   const SvgStyle used = Style(style, *target);

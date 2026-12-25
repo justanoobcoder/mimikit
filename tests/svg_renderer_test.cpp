@@ -506,6 +506,10 @@ TEST_CASE("A switch draws the first child that fits") {
                    width="16" height="16" systemLanguage="fr"/></clipPath><rect width="4" height="4"
                    clip-path="url(#c)"/>)x")
           .Coverage() == 0);
+  CHECK(Draw16(R"x(<defs><rect id="r" width="16" height="16" systemLanguage="fr"/></defs><clipPath
+                   id="c"><use href="#r"/></clipPath><rect width="4" height="4"
+                   clip-path="url(#c)"/>)x")
+          .Coverage() == 0);
   // One that shows nothing is chosen all the same.
   CHECK(draw("<g/>") == kClear);
   CHECK(draw(R"x(<rect display="none"/>)x") == kClear);

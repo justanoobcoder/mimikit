@@ -277,6 +277,22 @@ TEST_CASE("Nested viewports, symbol and use") {
           .Coverage() == 0);
 }
 
+TEST_CASE("A nested viewport with a visible overflow does not cut") {
+  for (const std::string_view overflow :
+       {R"x(overflow="visible")x", R"x(overflow="auto")x", R"x(style="overflow: visible")x"}) {
+    CAPTURE(overflow);
+    CHECK(Draw16(std::format(R"x(<svg width="4" height="4" {}><rect width="8" height="8"/></svg>)x",
+                             overflow))
+            .Coverage() == 64);
+    CHECK(Draw16(std::format(R"x(<symbol id="s" {}><rect width="8" height="8"/></symbol>
+                                 <use href="#s" width="4" height="4"/>)x",
+                             overflow))
+            .Coverage() == 64);
+  }
+  CHECK(Draw16(R"x(<svg width="4" height="4" overflow="hidden"><rect width="8" height="8"/></svg>)x")
+          .Coverage() == 16);
+}
+
 TEST_CASE("Opacity of groups") {
   // Where the two overlap, the upper one hides the lower one, then both are half transparent.
   const Picture group = Draw16(

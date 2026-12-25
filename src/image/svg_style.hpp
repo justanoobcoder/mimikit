@@ -44,6 +44,7 @@ struct SvgStyle {
   // Not inherited.
   bool shown = true;  // Whether `display` is not "none".
   bool mask_alpha = false;
+  bool overflow_visible = false;  // Whether a nested <svg> or a <symbol> does not cut.
   double opacity = 1;
   double stop_opacity = 1;
   SvgPaint stop_color{.kind = SvgPaint::Kind::kColor};

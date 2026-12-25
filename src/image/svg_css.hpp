@@ -76,6 +76,7 @@ enum class SvgProperty : uint8_t {
   kMask,
   kMaskType,
   kOpacity,
+  kOverflow,
   kStopColor,
   kStopOpacity,
   kStroke,
@@ -88,7 +89,7 @@ enum class SvgProperty : uint8_t {
   kStrokeWidth,
   kVisibility,
 };
-inline constexpr size_t kSvgProperties = 21;
+inline constexpr size_t kSvgProperties = 22;
 
 // The names of the properties, in the order of SvgProperty.
 inline constexpr std::array<std::string_view, kSvgProperties> kSvgPropertyNames{
@@ -102,6 +103,7 @@ inline constexpr std::array<std::string_view, kSvgProperties> kSvgPropertyNames{
   "mask",
   "mask-type",
   "opacity",
+  "overflow",
   "stop-color",
   "stop-opacity",
   "stroke",

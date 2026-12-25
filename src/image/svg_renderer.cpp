@@ -496,6 +496,10 @@ void Renderer::DrawNested(size_t index, const SvgStyle& style, const Frame& fram
   if (!IsDrawable(inner.matrix)) {
     return;
   }
+  if (style.overflow_visible) {
+    DrawChildren(index, style, inner, target);
+    return;
+  }
   // A layer is only needed to cut off what reaches out of the viewport.
   const Bounds bounds = MeasureChildren(index, style, nested->viewport);
   if (!bounds.paint || error_ != nullptr) {

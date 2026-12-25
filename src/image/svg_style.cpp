@@ -79,6 +79,8 @@ constexpr std::array<Keyword<SvgJoin>, 3> kJoins{
   {{"miter", SvgJoin::kMiter}, {"round", SvgJoin::kRound}, {"bevel", SvgJoin::kBevel}}};
 constexpr std::array<Keyword<bool>, 3> kVisibilities{
   {{"visible", true}, {"hidden", false}, {"collapse", false}}};
+constexpr std::array<Keyword<bool>, 4> kOverflows{
+  {{"visible", true}, {"auto", true}, {"hidden", false}, {"scroll", false}}};
 constexpr std::array<Keyword<bool>, 2> kMaskTypes{{{"luminance", false}, {"alpha", true}}};
 
 // Copies from `parent` a property that is not inherited by itself.
@@ -98,6 +100,9 @@ void InheritProperty(const SvgStyle& parent, SvgProperty property, SvgStyle& sty
       break;
     case SvgProperty::kOpacity:
       style.opacity = parent.opacity;
+      break;
+    case SvgProperty::kOverflow:
+      style.overflow_visible = parent.overflow_visible;
       break;
     case SvgProperty::kStopColor:
       style.stop_color = parent.stop_color;
@@ -167,6 +172,9 @@ void SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) 
       break;
     case SvgProperty::kOpacity:
       SetOpacity(value, style.opacity);
+      break;
+    case SvgProperty::kOverflow:
+      SetKeyword(value, kOverflows, style.overflow_visible);
       break;
     case SvgProperty::kStopOpacity:
       SetOpacity(value, style.stop_opacity);
@@ -253,6 +261,7 @@ SvgStyle ComputeSvgStyle(const SvgStyle& parent, const SvgDeclarations& declared
   style.shown = initial.shown;
   style.mask_alpha = initial.mask_alpha;
   style.opacity = initial.opacity;
+  style.overflow_visible = initial.overflow_visible;
   style.stop_opacity = initial.stop_opacity;
   style.stop_color = initial.stop_color;
   style.clip_path = initial.clip_path;

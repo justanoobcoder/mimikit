@@ -1711,5 +1711,59 @@ TEST_CASE("a click on the title bar closes a popup and does nothing else") {
   CHECK(f.platform->quits == 0);
 }
 
+TEST_CASE("a handle tells whether its window is active, until that has closed") {
+  auto f = std::make_unique<Fixture>();
+  const WindowHandle handle;
+  std::vector<bool> told;
+  const Effect effect([&told, handle] { told.push_back(handle.active()); });
+  const auto configure = [&f](size_t window, bool active) {
+    WindowMetrics metrics = kMetrics;
+    metrics.frame.active = active;
+    f->platform->delegate(window).OnConfigure(metrics);
+  };
+  f->app->OpenWindow({.handle = handle}, [] { return Text("text"); });
+  configure(0, true);
+  // Also without a frame, which the first one still waits for.
+  configure(0, false);
+  configure(0, true);
+  CHECK(told == std::vector{false, true, false, true});
+  SUBCASE("closed") {
+    f->platform->delegate(0).OnCloseRequested();
+    CHECK(f->app->Run() == EXIT_SUCCESS);
+    CHECK(told.back() == false);
+    f->app->OpenWindow({.handle = handle}, [] { return Text("text"); });
+    configure(1, true);
+    CHECK(told.back());
+  }
+  SUBCASE("given to a second window, before the first one closes") {
+    f->app->OpenWindow({.handle = handle}, [] { return Text("text"); });
+    f->platform->delegate(0).OnCloseRequested();
+    CHECK(f->app->Run() == EXIT_SUCCESS);
+    CHECK(told.back());
+  }
+  SUBCASE("the app is gone") {
+    f.reset();
+    CHECK(told.back());
+  }
+}
+
+TEST_CASE("a window belongs to its parent if that is open") {
+  const Fixture f;
+  const WindowHandle main;
+  const auto build = [] { return Text("text"); };
+  f.app->OpenWindow({.parent = main}, build);
+  f.app->OpenWindow({.handle = main}, build);
+  f.app->OpenWindow({.parent = main}, build);
+  f.platform->delegate(1).OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  f.app->OpenWindow({.parent = main}, build);
+  const std::vector<PlatformWindowOptions>& made = f.platform->windows();
+  REQUIRE(made.size() == 4);
+  CHECK(made[0].parent == nullptr);
+  CHECK(made[1].parent == nullptr);
+  CHECK(made[2].parent == f.platform->window(1));
+  CHECK(made[3].parent == nullptr);
+}
+
 }  // namespace
 }  // namespace mimikit

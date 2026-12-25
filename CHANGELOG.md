@@ -29,6 +29,8 @@
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
+- `WindowHandle::active` tells whether the user is in a window
+- `WindowOptions::parent` keeps a window above the one it belongs to
 - `App::SetClipboard` copies a text, such as for a button
 - `App::reduced_motion` tells whether the user asked for less motion
 - `AppOptions::quit_with_last_window` can keep `App::Run` going without a window

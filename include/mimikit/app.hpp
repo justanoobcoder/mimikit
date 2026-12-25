@@ -161,6 +161,26 @@ struct AppOptions {
   bool quit_with_last_window{true};
 };
 
+// Names a window, such as for a click on a notification. Like a Signal it is a cheap handle whose
+// copies are the same one. Give each window one of its own, by WindowOptions::handle. UI thread
+// only.
+class WindowHandle {
+ public:
+  // Whether the window is the one that the user uses, also while one of its menus is open. Followed
+  // like a signal. False while the window is not open; once the App is gone, it stays as it was.
+  bool active() const { return link_->active.get(); }
+
+ private:
+  friend AppCore;
+  struct Link {
+    AppCore* app = nullptr;  // Null while the window is not open.
+    uint64_t window = 0;
+    Signal<bool> active{false};
+  };
+
+  std::shared_ptr<Link> link_ = std::make_shared<Link>();
+};
+
 struct WindowOptions {
   // Whether the window is open: false closes it, and closing it in any other way sets false, except
   // for destroying the App. Give each window a signal of its own, that is true.
@@ -194,6 +214,12 @@ struct WindowOptions {
   //
   //   {.keys = {.key = "/"}, .on_press = [search] { search.Focus(); }}
   std::vector<WindowShortcut> shortcuts{};
+  // Names this window from now on, as long as it is open.
+  WindowHandle handle{};
+  // The window that this one belongs to, such as that of a message being written to the main one:
+  // this one stays above it, and a tiling compositor lets it float. Both can be used. It must be on
+  // the screen already, and has no effect otherwise. If it closes, this one stays open.
+  std::optional<WindowHandle> parent{};
 };
 
 // What the user chose in a file dialog: the absolute path of a file or directory, std::nullopt if

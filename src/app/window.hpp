@@ -27,6 +27,9 @@ struct WindowCallbacks {
 
   std::function<void()> on_close_requested;
 
+  // The window system has said something new of the window. A frame follows once one can be drawn.
+  std::function<void(const WindowMetrics&)> on_configure{};
+
   // Input. Each may be empty.
   std::function<void(const PointerEvent&)> on_pointer{};
   std::function<void(const ScrollEvent&)> on_scroll{};
@@ -68,6 +71,9 @@ class Window final : public WindowDelegate {
   // Does not wait for the GPU: the platform's window disappears once the render thread is done with
   // it.
   ~Window() override;
+
+  // What the platform knows it as, for a window that belongs to it.
+  PlatformWindow* platform_window() const { return platform_window_.get(); }
 
   // Asks for a new frame, because the content changed.
   void Invalidate();

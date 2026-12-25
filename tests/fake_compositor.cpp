@@ -167,7 +167,14 @@ struct FakeCompositor::Handlers {
     Request(resource, "minimize");
   }
 
+  static void SetParent(wl_client* /*client*/, wl_resource* resource, wl_resource* parent) {
+    FakeCompositor* self = Self(resource);
+    const int window = parent != nullptr ? self->Find(&Window::toplevel, parent) : -1;
+    self->Update([window](FakeState& state) { state.parents.push_back(window); });
+  }
+
   static constexpr struct xdg_toplevel_interface kToplevel = {.destroy = &DestroyToplevel,
+                                                              .set_parent = &SetParent,
                                                               .set_title = &SetTitle,
                                                               .set_app_id = &SetAppId,
                                                               .show_window_menu = &ShowMenu,

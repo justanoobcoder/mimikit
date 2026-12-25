@@ -116,6 +116,9 @@ void Window::OpenUrl(const std::string& url, OpenUrlDone done) {
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
   configured_ = true;
+  if (callbacks_.on_configure) {
+    callbacks_.on_configure(metrics);
+  }
   Invalidate();
 }
 

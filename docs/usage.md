@@ -668,6 +668,16 @@ ui::Dialog({.open = asking, .title = "Discard the changes?"}, [open, asking] {
 });
 ```
 
+A `WindowHandle` names a window for what comes later. `handle.active()` tells whether the user is in it, and `parent`
+keeps a window above another one, such as that of a message being written:
+
+```cpp
+const ui::WindowHandle main;
+app->OpenWindow({.title = "Mail", .handle = main}, build);
+// In a handler:
+app->OpenWindow({.title = "New message", .parent = main}, build_message);
+```
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

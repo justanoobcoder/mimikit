@@ -322,6 +322,17 @@ TEST_CASE("the title changes while the window is open, and a long one is cut") {
   CHECK(session.compositor.state().commits == 1);
 }
 
+TEST_CASE("a window that belongs to another one says so before it is shown") {
+  Session session;
+  Recorder recorder(*session.platform);
+  const auto child =
+    session.platform->CreateWindow({.size = {50, 50}, .parent = session.window.get()}, &recorder);
+  REQUIRE(child);
+  session.Sync();
+  CHECK(session.compositor.state().parents == std::vector{0});
+  CHECK(session.compositor.state().commits == 2);
+}
+
 TEST_CASE("a configure is acked by the frame that follows it, and frame done comes back") {
   Session session;
   const uint32_t serial = session.Configure(0, 0);

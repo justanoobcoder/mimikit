@@ -22,6 +22,8 @@
 
 namespace mimikit {
 
+class PlatformWindow;
+
 struct PlatformWindowOptions {
   std::string app_id{};
   std::string title{};
@@ -31,6 +33,7 @@ struct PlatformWindowOptions {
   // platform adds the height to the two sizes above, and asks for no less than the whole bar.
   float title_bar_height = 0;
   float title_bar_min_width = 0;
+  PlatformWindow* parent = nullptr;  // Kept above it. Only used while the window is made.
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise

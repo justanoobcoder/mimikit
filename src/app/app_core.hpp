@@ -104,8 +104,11 @@ class AppCore {
     // Of WindowOptions, with the effect that follows it. None for a popup.
     std::optional<Signal<bool>> open{};
     std::optional<Effect> open_effect{};
+    WindowHandle handle{};  // Of WindowOptions. Of nobody else for a popup.
   };
 
+  // Returns the window that `handle` names, or null while that is not open.
+  const AppWindow* Find(const std::optional<WindowHandle>& handle) const;
   // Opens a popup of the window with this id.
   void OpenPopup(uint64_t parent, const PopupOptions& options, Element content);
   // Returns the popup of the window with this id, or null.

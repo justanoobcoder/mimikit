@@ -209,6 +209,11 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   xdg_toplevel_set_app_id(toplevel_.get(), options.app_id.c_str());
   title_ = CutTitle(options.title);
   xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
+  if (options.parent != nullptr) {
+    // Every window of this platform is one of its own.
+    const auto& parent = static_cast<const WaylandWindow&>(*options.parent);
+    xdg_toplevel_set_parent(toplevel_.get(), parent.toplevel_.get());
+  }
   if (globals.decoration_manager != nullptr) {
     decoration_.reset(zxdg_decoration_manager_v1_get_toplevel_decoration(globals.decoration_manager,
                                                                          toplevel_.get()));

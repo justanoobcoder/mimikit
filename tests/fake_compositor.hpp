@@ -59,6 +59,7 @@ struct FakeState {
   uint32_t decoration_mode = 0;  // 0 if none was requested.
   // The requests of xdg_toplevel that a title bar makes, in order, such as "resize 7 1".
   std::vector<std::string> window_requests;
+  std::vector<int> parents;  // The surface of each xdg_toplevel.set_parent; -1 for none.
   std::pair<int32_t, int32_t> viewport_destination = {0, 0};
   std::vector<uint32_t> acked_serials;
   int frame_requests = 0;

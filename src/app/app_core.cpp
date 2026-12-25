@@ -62,8 +62,22 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
     });
 }
 
-// A popup goes before its window, as the window system wants it.
-AppCore::~AppCore() { windows_.erase(popup_); }
+AppCore::~AppCore() {
+  // The app may keep the handles.
+  for (const auto& [id, window] : windows_) {
+    window.handle.link_->app = nullptr;
+  }
+  // A popup goes before its window, as the window system wants it.
+  windows_.erase(popup_);
+}
+
+const AppCore::AppWindow* AppCore::Find(const std::optional<WindowHandle>& handle) const {
+  if (!handle || handle->link_->app != this) {
+    return nullptr;
+  }
+  const auto it = windows_.find(handle->link_->window);
+  return it != windows_.end() ? &it->second : nullptr;
+}
 
 void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& build) {
   // Ends after the window is in the list.
@@ -73,15 +87,18 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                   .height = std::max(options.size.height, options.min_size.height)};
   auto host = std::make_unique<WindowHost>(*this, id);
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
+  const AppWindow* parent = Find(options.parent);
   const std::string title = Untracked([&options] { return options.title.get(); });
-  auto window = Window::Create(*platform_, *render_thread_,
-                               {.app_id = options_.id,
-                                .title = title,
-                                .size = size,
-                                .min_size = options.min_size,
-                                .title_bar_height = style::kTitleBarHeight,
-                                .title_bar_min_width = style::kTitleBarMinWidth},
-                               CallbacksFor(id));
+  auto window =
+    Window::Create(*platform_, *render_thread_,
+                   {.app_id = options_.id,
+                    .title = title,
+                    .size = size,
+                    .min_size = options.min_size,
+                    .title_bar_height = style::kTitleBarHeight,
+                    .title_bar_min_width = style::kTitleBarMinWidth,
+                    .parent = parent != nullptr ? parent->window->platform_window() : nullptr},
+                   CallbacksFor(id));
   if (!window) {
     options.open.set(false);
     Report(window.error());
@@ -109,8 +126,11 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                                               .window = std::move(*window),
                                               .on_close = std::move(options.on_close),
                                               .title_effect = std::move(title_effect),
-                                              .open = options.open})
+                                              .open = options.open,
+                                              .handle = std::move(options.handle)})
                        .first->second;
+  added.handle.link_->app = this;
+  added.handle.link_->window = id;
   added.open_effect.emplace([this, id, open = std::move(options.open)] {
     if (!open.get()) {
       CloseSoon(id);
@@ -331,6 +351,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
         window.window->AccessibleChanged();
       },
     .on_close_requested = [this, id] { AskToClose(id); },
+    .on_configure =
+      [this, id](const WindowMetrics& metrics) {
+        const Batch batch;
+        windows_.find(id)->second.handle.link_->active.set(metrics.frame.active);
+      },
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =
       [this, id](const PointerEvent& event) {
@@ -464,6 +489,11 @@ void AppCore::Close(uint64_t id) {
     return;  // A popup that went with its window.
   }
   closed.mapped().open_effect.reset();  // It looks for the window in the list.
+  // Unless another window has the handle by now.
+  if (WindowHandle::Link& link = *closed.mapped().handle.link_; link.window == id) {
+    link.app = nullptr;
+    link.active.set(false);
+  }
   if (closed.mapped().open) {
     closed.mapped().open->set(false);
   }

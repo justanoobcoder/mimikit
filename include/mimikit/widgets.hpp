@@ -269,6 +269,24 @@ Element Clickable(ClickableOptions options, Element child);
 // it does not count where `child` lets the pointer through. Layout cannot tell it from `child`.
 Element HoverArea(const Signal<bool>& hovered, Element child);
 
+struct DropAreaOptions {
+  // Gets the absolute paths of the files that were dropped, at least one and in the order that the
+  // other app gives them. One can be a directory. Read them in a job of App::Spawn.
+  std::function<void(const std::vector<std::string>& paths)> on_drop{};
+  Prop<bool> disabled{false};
+  float radius = 6;  // Of the corners of the frame, for a child that has round ones.
+};
+
+// Takes files that the user drags from another app and drops on `child`, such as to attach them.
+// While they are over it, it has a frame in the accent color. Of nested ones the innermost counts.
+// Only copies: the other app keeps its files. Offer a button that does the same with
+// App::OpenFiles, as a drag cannot be done with the keyboard. In a Stack it takes nothing where
+// `child` lets the pointer through. Layout cannot tell it from `child`.
+//
+//   ui::DropArea({.on_drop = [attach](const std::vector<std::string>& paths) { attach(paths); }},
+//                Message())
+Element DropArea(DropAreaOptions options, Element child);
+
 struct LinkOptions {
   // What the link leads to. While it is empty, `child` is shown as it is.
   Prop<std::string> link{};

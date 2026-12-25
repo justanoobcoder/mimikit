@@ -82,8 +82,10 @@ struct FakeState {
   // Of xdg-activation, such as "token 7 0" with the serial and the surface of a request, which is
   // answered with "token0" and so on, and "activate token0 1" with that of an activation.
   std::vector<std::string> activations;
-  int tokens = 0;                      // Asked for so far.
-  std::vector<int> exports;            // The surface of each export_toplevel.
+  int tokens = 0;            // Asked for so far.
+  std::vector<int> exports;  // The surface of each export_toplevel.
+  // What the client says of a drag, such as "accept text/uri-list", "actions 1 1" and "finish".
+  std::vector<std::string> drags;
   int accepts = 0;                     // wl_data_offer.accept requests.
   std::vector<FakePopup> popups;       // In the order made.
   std::vector<FakePopup> repositions;  // Of each xdg_popup.reposition.
@@ -169,8 +171,10 @@ class FakeCompositor {
   // Makes a selection of another client with these types.
   void OfferSelection(const std::vector<std::string>& types);
   // A drag with these types comes over the window, and leaves it.
-  void DragEnter(const std::vector<std::string>& types);
+  void DragEnter(const std::vector<std::string>& types, double x = 0, double y = 0);
+  void DragMotion(double x, double y);
   void DragLeave();
+  void Drop();
   // Takes the selection from the client's source.
   void CancelSelection();
   // Asks the client's selection for its text. Returns the end to read, which the caller owns.

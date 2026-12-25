@@ -1816,5 +1816,21 @@ TEST_CASE("a handle activates its window while that is open") {
   }
 }
 
+TEST_CASE("files that are dropped on a window reach its widgets") {
+  const Fixture f;
+  std::vector<std::string> dropped;
+  f.Open([&dropped] {
+    return Row(
+      {},
+      DropArea({.on_drop = [&dropped](const std::vector<std::string>& paths) { dropped = paths; }},
+               Box({.width = 50, .height = 50}, Text("text"))));
+  });
+  f.Show(0);
+  CHECK(f.platform->delegate(0).OnFilesOver(Point{10, 10}));
+  CHECK(!f.platform->delegate(0).OnFilesOver(Point{90, 10}));
+  f.platform->delegate(0).OnFilesDropped({10, 10}, {"/a"});
+  CHECK(dropped == std::vector<std::string>{"/a"});
+}
+
 }  // namespace
 }  // namespace mimikit

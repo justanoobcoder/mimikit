@@ -93,6 +93,11 @@ class WindowDelegate {
   // Input, in the order it happened. Never before the first `OnConfigure`.
   virtual void OnPointer(const PointerEvent& event) = 0;
   virtual void OnScroll(const ScrollEvent& event) = 0;
+  // Files of another app are dragged over the window, now at `position`, or no longer: null.
+  // Returns whether they could be dropped there. The pointer has left meanwhile.
+  virtual bool OnFilesOver(std::optional<Point> position) = 0;
+  // They were dropped at `position`, some time ago. Follows after they are no longer over it.
+  virtual void OnFilesDropped(Point position, const std::vector<std::string>& paths) = 0;
   // Only while the window has the keyboard focus.
   virtual void OnKey(const KeyEvent& event) = 0;
   // The window got or lost the keyboard focus. Keys held down at that moment send no release.

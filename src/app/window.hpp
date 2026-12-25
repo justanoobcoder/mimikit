@@ -4,7 +4,9 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "app/render_thread.hpp"
 #include "core/accessibility.hpp"
@@ -33,6 +35,8 @@ struct WindowCallbacks {
   // Input. Each may be empty.
   std::function<void(const PointerEvent&)> on_pointer{};
   std::function<void(const ScrollEvent&)> on_scroll{};
+  std::function<bool(std::optional<Point>)> on_files_over{};
+  std::function<void(Point, const std::vector<std::string>&)> on_files_dropped{};
   std::function<void(const KeyEvent&)> on_key{};
   std::function<void(bool focused)> on_focus_change{};
   std::function<void(const TextInputEdit&)> on_text_input{};
@@ -113,6 +117,8 @@ class Window final : public WindowDelegate {
   void OnCloseRequested() override;
   void OnPointer(const PointerEvent& event) override;
   void OnScroll(const ScrollEvent& event) override;
+  bool OnFilesOver(std::optional<Point> position) override;
+  void OnFilesDropped(Point position, const std::vector<std::string>& paths) override;
   void OnKey(const KeyEvent& event) override;
   void OnFocusChange(bool focused) override;
   void OnTextInput(const TextInputEdit& edit) override;

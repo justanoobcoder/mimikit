@@ -110,6 +110,8 @@ class Delegate final : public WindowDelegate {
   void OnCloseRequested() override {}
   void OnPointer(const PointerEvent& /*event*/) override {}
   void OnScroll(const ScrollEvent& /*event*/) override {}
+  bool OnFilesOver(std::optional<Point> /*position*/) override { return false; }
+  void OnFilesDropped(Point /*position*/, const std::vector<std::string>& /*paths*/) override {}
   void OnKey(const KeyEvent& /*event*/) override {}
   void OnFocusChange(bool /*focused*/) override {}
   void OnTextInput(const TextInputEdit& /*edit*/) override {}

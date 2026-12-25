@@ -29,6 +29,7 @@
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
+- `DropArea` takes files that the user drags from another app
 - `App::OpenPath` shows a file in the app that the user has for it
 - `WindowHandle::Activate` brings a window to the front, such as after a click on a notification
 - `WindowHandle::active` tells whether the user is in a window

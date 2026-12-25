@@ -19,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stop_token>
 #include <string>
 #include <thread>
@@ -72,6 +73,16 @@ class Recorder final : public WindowDelegate {
     scroll_events.push_back(event);
     platform_.Quit();
   }
+  bool OnFilesOver(std::optional<Point> position) override {
+    files_over.push_back(position);
+    platform_.Quit();
+    return position && position->x < 50;
+  }
+  void OnFilesDropped(Point position, const std::vector<std::string>& paths) override {
+    dropped_at = position;
+    dropped.push_back(paths);
+    platform_.Quit();
+  }
   void OnKey(const KeyEvent& event) override {
     key_events.push_back(event);
     if (on_key) {
@@ -107,6 +118,9 @@ class Recorder final : public WindowDelegate {
   int close_requests = 0;
   std::vector<PointerEvent> pointer_events;
   std::vector<ScrollEvent> scroll_events;
+  std::vector<std::optional<Point>> files_over;  // Taken in the left half.
+  std::vector<std::vector<std::string>> dropped;
+  Point dropped_at{};
   std::vector<KeyEvent> key_events;
   std::vector<bool> focus_changes;
   std::vector<TextInputEdit> edits;
@@ -2214,6 +2228,120 @@ TEST_CASE("a drag is never accepted, and its offer is destroyed when it leaves")
   session.Answer(session.RequestPaste(), "still here");
   session.Offer();
   CHECK(std::ranges::count(session.compositor.state().destroyed, "wl_data_offer") == 2);
+}
+
+TEST_CASE("files that are dropped on a window are told once their list has come") {
+  testing::FakeOptions options = {.keymap = kKeymap};
+  std::vector<std::string> requests = {"accept text/uri-list", "actions 1 1"};
+  std::vector<std::string> refusal = {"accept none", "actions 0 0"};
+  std::string finish = "finish";
+  SUBCASE("version 3") {}
+  SUBCASE("version 1, without actions") {
+    options.data_device_version = 1;
+    requests.pop_back();
+    refusal.pop_back();
+    finish.clear();
+  }
+  ClipboardSession session(options);
+  FakeCompositor& compositor = session.compositor;
+  compositor.DragEnter({"text/plain", "text/uri-list"}, 10, 20);
+  compositor.DragMotion(11, 20);
+  session.Sync();
+  CHECK(compositor.state().drags == requests);
+  // Refused where the window does not take them, and taken again.
+  compositor.DragMotion(60, 20);
+  session.Sync();
+  std::vector<std::string> expected = requests;
+  expected.append_range(refusal);
+  CHECK(compositor.state().drags == expected);
+  compositor.DragMotion(12.5, 20);
+  session.Sync();
+  expected.append_range(requests);
+  CHECK(compositor.state().drags == expected);
+  CHECK(session.recorder->files_over ==
+        std::vector<std::optional<Point>>{{{10, 20}}, {{11, 20}}, {{60, 20}}, {{12.5, 20}}});
+
+  compositor.Drop();
+  session.Sync();
+  CHECK(session.recorder->files_over.back() == std::nullopt);
+  const int fd = compositor.TakeReceiveFd();
+  REQUIRE(fd >= 0);
+  CHECK(compositor.state().received_types.back() == "text/uri-list");
+  // In two parts, and nothing before the end.
+  REQUIRE(write(fd, "file:///a%20", 12) == 12);
+  session.Sync();
+  CHECK(session.recorder->dropped.empty());
+  REQUIRE(write(fd, "b\r\nhttps://c\r\nfile:///d\r\n", 26) == 26);
+  close(fd);
+  while (session.recorder->dropped.empty()) {
+    REQUIRE(Run(*session.platform));
+  }
+  session.Sync();
+  CHECK(session.recorder->dropped == std::vector<std::vector<std::string>>{{"/a b", "/d"}});
+  CHECK(session.recorder->dropped_at == Point{12.5, 20});
+  if (!finish.empty()) {
+    expected.push_back(finish);
+  }
+  CHECK(compositor.state().drags == expected);
+  CHECK(std::ranges::count(compositor.state().destroyed, "wl_data_offer") == 1);
+}
+
+TEST_CASE("files that are not dropped on a window, or never come, are not told") {
+  ClipboardSession session;
+  FakeCompositor& compositor = session.compositor;
+  size_t offers = 1;
+  SUBCASE("they leave") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    compositor.DragLeave();
+    session.Sync();
+    CHECK(session.recorder->files_over.back() == std::nullopt);
+  }
+  SUBCASE("dropped where they are refused") {
+    compositor.DragEnter({"text/uri-list"}, 60, 10);
+    compositor.Drop();
+    session.Sync();
+    CHECK(compositor.state().received_types.empty());
+  }
+  SUBCASE("the window is gone while the list is on its way") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    compositor.Drop();
+    session.Sync();
+    const int fd = compositor.TakeReceiveFd();
+    session.window->DetachDelegate();
+    session.Sync();
+    // Nobody reads any more, which is told to the other app by a signal without this.
+    close(fd);
+  }
+  SUBCASE("the window is gone while they are over it") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    session.Sync();
+    session.window->DetachDelegate();
+    compositor.DragMotion(11, 10);
+    compositor.Drop();
+    session.Sync();
+    CHECK(compositor.state().drags.back() == "actions 0 0");
+  }
+  SUBCASE("the seat goes") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    session.Sync();
+    compositor.RemoveSeat(0);
+    session.Sync();
+    CHECK(session.recorder->files_over.back() == std::nullopt);
+  }
+  SUBCASE("another drop comes before the list of the first one") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    compositor.Drop();
+    compositor.DragEnter({"text/uri-list"}, 20, 10);
+    compositor.Drop();
+    session.Sync();
+    close(compositor.TakeReceiveFd());
+    Feed(compositor.TakeReceiveFd(), "");
+    offers = 2;
+  }
+  session.Sync();
+  CHECK(session.recorder->dropped.empty());
+  CHECK(static_cast<size_t>(std::ranges::count(compositor.state().destroyed, "wl_data_offer")) ==
+        offers);
 }
 
 TEST_CASE("the clipboard works whichever of the seat and its manager comes first") {

@@ -319,6 +319,47 @@ void Root::OnPointer(const PointerEvent& event) {
   }
 }
 
+bool Root::OnFilesOver(std::optional<Point> position) {
+  const Batch batch;
+  files_ = position;
+  UpdateFileTarget();
+  return file_target_ != nullptr;
+}
+
+void Root::OnFilesDropped(Point position, const std::vector<std::string>& paths) {
+  const Batch batch;
+  // Others may be dragged over the window by now.
+  if (Widget* const target = FindFileTarget(position)) {
+    FinishEdit();  // As for a click: the app may read or change the text.
+    target->OnFilesDropped(paths);
+  }
+}
+
+Widget* Root::FindFileTarget(Point point) const {
+  Widget* widget = popup_owner_ == nullptr ? HitTest(point) : nullptr;
+  if (widget != nullptr) {
+    widget = Deepest(widget, point);
+  }
+  while (widget != nullptr && !widget->takes_files()) {
+    widget = widget->parent();
+  }
+  return widget;
+}
+
+void Root::UpdateFileTarget() {
+  Widget* const target = files_ ? FindFileTarget(*files_) : nullptr;
+  Widget* const old = std::exchange(file_target_, target);
+  if (old == target) {
+    return;
+  }
+  if (old != nullptr) {
+    old->OnFilesOver(false);
+  }
+  if (target != nullptr) {
+    target->OnFilesOver(true);
+  }
+}
+
 void Root::OnScroll(ScrollEvent event) {
   const Batch batch;
   SetTooltip({.spot = FindTooltip()});
@@ -588,6 +629,7 @@ void Root::Paint(Size size, Frame& frame) {
   }
   // Layout or scrolling may have moved another widget under the pointer.
   UpdateHover();
+  UpdateFileTarget();
   invalid_ = false;
   if (glides_[0] || glides_[1] || edge_scroll_) {
     Invalidate();
@@ -1056,6 +1098,9 @@ void Root::Detach(std::span<const Widget* const> tops) {
   }
   if (IsWithinAny(swiped_, tops)) {
     swiped_ = nullptr;
+  }
+  if (IsWithinAny(file_target_, tops)) {
+    file_target_ = nullptr;
   }
   std::vector<Card> cards;  // Those that stay.
   std::ranges::copy_if(cards_, std::back_inserter(cards),

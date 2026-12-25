@@ -16,9 +16,6 @@
 
 namespace mimikit {
 
-// Returns the path of a file: URI, or empty if it is none.
-std::string PathOfUri(std::string_view uri);
-
 // One file dialog of the desktop portal.
 class PortalFileChooser final : public PortalRequest {
  public:

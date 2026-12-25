@@ -10,7 +10,7 @@ In no order.
 | Area | Missing |
 |---|---|
 | Input | Touch, pen |
-| Desktop | Drag and drop, a clipboard for more than text, icon themes |
+| Desktop | Dragging anything but files into a window, or out of one, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
@@ -35,6 +35,8 @@ In no order.
 - **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again, unless
   `AppOptions::quit_with_last_window` is false.
 - **An open file dialog does not block the windows**, and the app cannot close it.
+- **A `DropArea` gets no files from an app in a sandbox** that hands them over through the portal (Flatpak), and nothing
+  scrolls while files are dragged.
 - **An app is not told whether `WindowHandle::Activate` worked**, as compositors do not say.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**
 

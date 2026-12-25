@@ -185,6 +185,7 @@ in it can color all of it, and put its child in the middle with `.vertical = ui:
 | `Button`, `MenuButton` | An action, a menu | |
 | `Clickable` | Any content that acts as a button | |
 | `HoverArea` | Knowing whether the pointer is over something | `Signal<bool>` |
+| `DropArea` | Taking files that are dragged from another app | |
 | `Link` | A picture or other content that is a link | `Prop<std::string>` |
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |
 | `Slider` | A number in a range | `Signal<double>` |
@@ -745,6 +746,13 @@ Bind `filter` to a `Signal<int>` to choose the first type that is shown and to l
 for the extension of a new file.
 
 The system may ignore these options, and the user may choose another type of file, so check what you get.
+
+To take files that the user drags from another app, put a `DropArea` around the place for them. It shows a frame while
+files are over it, and `on_drop` gets their paths. Keep a button that calls `OpenFiles`, for those who use the keyboard:
+
+```cpp
+ui::DropArea({.on_drop = [attach](const std::vector<std::string>& paths) { attach(paths); }}, Message());
+```
 
 ### Opening links
 

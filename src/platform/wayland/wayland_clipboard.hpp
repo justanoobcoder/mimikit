@@ -15,6 +15,7 @@
 #include <wayland-client.h>
 
 #include "core/input.hpp"
+#include "mimikit/geometry.hpp"
 #include "platform/unique_fd.hpp"
 #include "platform/wayland/proxy.hpp"
 
@@ -24,10 +25,11 @@ class TaskQueue;
 class WaylandSeat;
 class WaylandWindow;
 
-// Copy and paste of text: the clipboard through the wl_data_device of the seat, and the primary
-// selection through its zwp_primary_selection_device_v1. Never blocks: the pipes are read and
-// written as far as they allow, and the event loop polls them for the rest. Without a seat, or the
-// manager of a kind, that kind does nothing. Belongs to the UI thread.
+// Copy and paste of text, and files dropped by other apps: the clipboard and the files through the
+// wl_data_device of the seat, and the primary selection through its
+// zwp_primary_selection_device_v1. Never blocks: the pipes are read and written as far as they
+// allow, and the event loop polls them for the rest. Without a seat, or the manager of a kind, that
+// kind does nothing. Belongs to the UI thread.
 class WaylandClipboard {
  public:
   // All are kept and must outlive this. `tasks` answers a paste of this client's own clipboard.
@@ -50,8 +52,8 @@ class WaylandClipboard {
   // Asks for the text of the selection of that kind, which `window`'s delegate gets in a later turn
   // of the event loop, if at all. Replaces the paste that waits.
   void Paste(ClipboardKind kind, WaylandWindow* window);
-  // Drops the paste of `window`, if it is the one that waits.
-  void CancelPaste(const WaylandWindow* window);
+  // Forgets `window`: drops its paste if that is the one that waits, and files for it.
+  void RemoveWindow(const WaylandWindow* window);
 
   // Appends what `poll` is to wait for: nothing while no transfer is under way.
   void AddPollFds(std::vector<pollfd>& fds) const;
@@ -66,8 +68,29 @@ class WaylandClipboard {
     size_t type = 0;     // Index into the text types; their number while there is none.
     std::string mark{};  // The type that says whose copy it is, if one of mimikit's was offered.
   };
-  using DataOffer = Offer<wl_data_offer>;
+  struct DataOffer : Offer<wl_data_offer> {
+    bool files = false;   // It has a list of files.
+    uint32_t action = 0;  // What the compositor chose for a drag.
+  };
   using PrimaryOffer = Offer<zwp_primary_selection_offer_v1>;
+
+  // What is dragged over a window.
+  struct Drag {
+    std::unique_ptr<DataOffer> offer;
+    WaylandWindow* window = nullptr;  // Null for none that can take it.
+    uint32_t serial = 0;
+    Point position{};
+    bool accepted = false;
+  };
+
+  // Files that were dropped, whose list is on its way.
+  struct Drop {
+    std::unique_ptr<DataOffer> offer;
+    WaylandWindow* window = nullptr;
+    Point position{};
+    UniqueFd fd;
+    std::string list;
+  };
 
   // A copy that another client reads more slowly than it can be written.
   struct Send {
@@ -88,15 +111,17 @@ class WaylandClipboard {
   static void HandleEnter(void* data, wl_data_device* device, uint32_t serial, wl_surface* surface,
                           wl_fixed_t x, wl_fixed_t y, wl_data_offer* offer);
   static void HandleLeave(void* data, wl_data_device* device);
-  static void HandleMotion(void* /*data*/, wl_data_device* /*device*/, uint32_t /*time*/,
-                           wl_fixed_t /*x*/, wl_fixed_t /*y*/) {}
+  static void HandleMotion(void* data, wl_data_device* device, uint32_t time, wl_fixed_t x,
+                           wl_fixed_t y);
   static void HandleDrop(void* data, wl_data_device* device);
   static void HandleSelection(void* data, wl_data_device* device, wl_data_offer* offer);
   static void HandleCopyAnswered(void* data, wl_callback* callback, uint32_t serial);
 
   static void HandleOfferType(void* data, wl_data_offer* offer, const char* type);
   static void HandleSourceActions(void* /*data*/, wl_data_offer* /*offer*/, uint32_t /*actions*/) {}
-  static void HandleOfferAction(void* /*data*/, wl_data_offer* /*offer*/, uint32_t /*action*/) {}
+  static void HandleOfferAction(void* data, wl_data_offer* /*offer*/, uint32_t action) {
+    static_cast<DataOffer*>(data)->action = action;
+  }
 
   static void HandleTarget(void* /*data*/, wl_data_source* /*source*/, const char* /*type*/) {}
   static void HandleSend(void* data, wl_data_source* source, const char* type, int32_t fd);
@@ -116,9 +141,18 @@ class WaylandClipboard {
   static void HandlePrimaryCancelled(void* data, zwp_primary_selection_source_v1* source);
 
   // Returns the offer just introduced if it is `offer`, and null otherwise.
-  template <typename T>
-  static std::unique_ptr<Offer<T>> TakeIncoming(std::unique_ptr<Offer<T>>& incoming,
-                                                const T* offer);
+  template <typename Known, typename T>
+  static std::unique_ptr<Known> TakeIncoming(std::unique_ptr<Known>& incoming, const T* offer);
+  // Asks the window whether it takes the files at the place of the drag, and tells the other
+  // client.
+  void UpdateDrag();
+  // The drag is over, or no longer over the window, which is told.
+  void EndDrag();
+  // Has what `receive` asks for written to the descriptor that it is given. Returns the end to
+  // read, or none.
+  static UniqueFd OpenPipe(const std::function<void(int fd)>& receive);
+  // Reads what has arrived of the files that were dropped, and delivers them if that was all.
+  void ReadDrop();
   void CopyPrimary(std::string text);
   // Pastes what `receive` has the owner write to the descriptor that it is given.
   void PasteFrom(WaylandWindow* window, const std::function<void(int fd)>& receive);
@@ -136,9 +170,10 @@ class WaylandClipboard {
   // In creation order: the objects made later are destroyed first.
   Proxy<wl_data_device_manager> manager_;
   Proxy<wl_data_device> device_;
-  std::unique_ptr<DataOffer> incoming_;      // Introduced, but not yet said what it is for.
-  std::unique_ptr<DataOffer> selection_;     // The clipboard.
-  std::unique_ptr<DataOffer> drag_;          // Never accepted; kept until it leaves.
+  std::unique_ptr<DataOffer> incoming_;   // Introduced, but not yet said what it is for.
+  std::unique_ptr<DataOffer> selection_;  // The clipboard.
+  std::optional<Drag> drag_;
+  std::optional<Drop> drop_;                 // The latest one.
   Proxy<wl_data_source> source_;             // Set while this client owns the selection.
   std::shared_ptr<const std::string> text_;  // What `source_` offers.
   // A type that `source_` offers besides text, which no other client and no earlier copy does: a

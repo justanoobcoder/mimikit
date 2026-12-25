@@ -148,7 +148,7 @@ WaylandWindow::WaylandWindow(const WindowGlobals& globals, LogicalSize size,
 
 WaylandWindow::~WaylandWindow() {
   accessibility_->SetSource(this, nullptr, is_popup(), {});
-  clipboard_->CancelPaste(this);
+  clipboard_->RemoveWindow(this);
   seat_->RemoveWindow(this);
   std::erase(gate_->waiting, this);
 }
@@ -425,7 +425,7 @@ void WaylandWindow::RequestPaste(ClipboardKind kind) { clipboard_->Paste(kind, t
 
 void WaylandWindow::DetachDelegate() {
   delegate_ = nullptr;
-  clipboard_->CancelPaste(this);
+  clipboard_->RemoveWindow(this);
   SetTextInput(nullptr);
   SetAccessibleSource(nullptr);
 }

@@ -50,6 +50,9 @@ class Root final : public AccessibleSource {
   // Tab and Shift+Tab move the focus, or with control from a widget that takes them itself; other
   // keys go to the focused widget.
   void OnKey(const KeyEvent& event);
+  // Files that are dragged over the window; see WindowDelegate.
+  bool OnFilesOver(std::optional<Point> position);
+  void OnFilesDropped(Point position, const std::vector<std::string>& paths);
   // Whether the window has the keyboard focus; it does not until this says so.
   void OnFocusChange(bool focused);
   // These go to the focused widget.
@@ -294,6 +297,10 @@ class Root final : public AccessibleSource {
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
   static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
+  // Returns the innermost widget that takes files at `point` of the window, or null.
+  Widget* FindFileTarget(Point point) const;
+  // Finds the one at `files_` again, and tells it and the one before.
+  void UpdateFileTarget();
   // Sets `over_`, and tells those that the pointer left.
   void SetOver(Widget* widget);
   // Tells `widget`, which may be null, and those above it that the pointer, a press or the
@@ -392,8 +399,10 @@ class Root final : public AccessibleSource {
   std::optional<HeldShortcut> shortcut_held_;
   bool tab_held_ = false;  // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
-  Widget* over_ = nullptr;     // The deepest widget in `hovered_` under the pointer, see Beneath.
-  Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
+  Widget* over_ = nullptr;      // The deepest widget in `hovered_` under the pointer, see Beneath.
+  std::optional<Point> files_;  // Where files are dragged over the window.
+  Widget* file_target_ = nullptr;  // Takes them there.
+  Widget* pressed_ = nullptr;      // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;       // As the host was last told, see UpdateTextInput.
   std::array<std::optional<Glide>, 2> glides_;  // By Axis.

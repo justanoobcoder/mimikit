@@ -15,6 +15,7 @@
 #include <ctime>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,6 +24,8 @@
 
 #include <wayland-client.h>
 
+#include "mimikit/geometry.hpp"
+#include "platform/linux/file_uri.hpp"
 #include "platform/platform.hpp"
 #include "platform/unique_fd.hpp"
 #include "platform/wayland/proxy.hpp"
@@ -46,6 +49,10 @@ constexpr std::string_view kMarkPrefix = "application/x-mimikit-";
 
 // How much of a paste is kept.
 constexpr size_t kMaxPasteSize = size_t{1} << 20;
+
+// The type of a list of files, and how long one may be. A longer one is given up.
+constexpr const char* kFilesType = "text/uri-list";
+constexpr size_t kMaxFilesSize = size_t{16} << 20;
 
 // How many copies may wait for their readers, so that readers that never read cannot use up the
 // file descriptors.
@@ -99,6 +106,30 @@ bool WriteSome(int fd, std::string_view text, size_t& written) {
     }
   }
   return true;
+}
+
+enum class ReadState : uint8_t { kWaiting, kEnd, kFull, kFailed };
+
+// Appends what has arrived at `fd` to `text`, until that is longer than `limit`.
+ReadState ReadSome(int fd, std::string& text, size_t limit) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): filled by read.
+  std::array<char, 16384> buffer;
+  while (text.size() <= limit) {
+    const ssize_t count = read(fd, buffer.data(), buffer.size());
+    if (count > 0) {
+      text.append(buffer.data(), static_cast<size_t>(count));
+    } else if (count == 0) {
+      return ReadState::kEnd;
+    } else if (errno != EINTR) {
+      return errno == EAGAIN ? ReadState::kWaiting : ReadState::kFailed;
+    }
+  }
+  return ReadState::kFull;
+}
+
+Point ToPoint(wl_fixed_t x, wl_fixed_t y) {
+  return {.x = static_cast<float>(wl_fixed_to_double(x)),
+          .y = static_cast<float>(wl_fixed_to_double(y))};
 }
 
 }  // namespace
@@ -165,7 +196,7 @@ void WaylandClipboard::RemoveDevice() {
   copying_.reset();
   source_.reset();
   text_.reset();
-  drag_.reset();
+  EndDrag();
   selection_.reset();
   incoming_.reset();
   device_.reset();
@@ -267,27 +298,39 @@ void WaylandClipboard::Paste(ClipboardKind kind, WaylandWindow* window) {
   }
 }
 
-void WaylandClipboard::PasteFrom(WaylandWindow* window,
-                                 const std::function<void(int fd)>& receive) {
+UniqueFd WaylandClipboard::OpenPipe(const std::function<void(int fd)>& receive) {
   // Only the end that is read here does not block: the other client expects an ordinary pipe.
   std::array<int, 2> ends = {-1, -1};
   if (pipe2(ends.data(), O_CLOEXEC) != 0) {
-    return;
+    return {};
   }
   UniqueFd read_end(ends[0]);
   const UniqueFd write_end(ends[1]);
   if (!SetNonBlocking(read_end.get())) {
-    return;
+    return {};
   }
   // libwayland sends a duplicate, so this end can close now.
   receive(write_end.get());
-  receive_.emplace(
-    Receive{.window = window, .id = ++last_receive_, .fd = std::move(read_end), .text = {}});
+  return read_end;
 }
 
-void WaylandClipboard::CancelPaste(const WaylandWindow* window) {
+void WaylandClipboard::PasteFrom(WaylandWindow* window,
+                                 const std::function<void(int fd)>& receive) {
+  if (UniqueFd fd = OpenPipe(receive); fd.get() >= 0) {
+    receive_.emplace(
+      Receive{.window = window, .id = ++last_receive_, .fd = std::move(fd), .text = {}});
+  }
+}
+
+void WaylandClipboard::RemoveWindow(const WaylandWindow* window) {
   if (receive_ && receive_->window == window) {
     receive_.reset();
+  }
+  if (drag_ && drag_->window == window) {
+    drag_->window = nullptr;
+  }
+  if (drop_ && drop_->window == window) {
+    drop_.reset();
   }
 }
 
@@ -297,6 +340,9 @@ void WaylandClipboard::AddPollFds(std::vector<pollfd>& fds) const {
   }
   if (receive_ && receive_->fd.get() >= 0) {
     fds.push_back({.fd = receive_->fd.get(), .events = POLLIN, .revents = 0});
+  }
+  if (drop_) {
+    fds.push_back({.fd = drop_->fd.get(), .events = POLLIN, .revents = 0});
   }
 }
 
@@ -313,28 +359,50 @@ void WaylandClipboard::HandlePoll(std::span<const pollfd> fds) {
   if (receive_ && ready(receive_->fd.get())) {
     Read();
   }
+  if (drop_ && ready(drop_->fd.get())) {
+    ReadDrop();
+  }
 }
 
 void WaylandClipboard::Read() {
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): filled by read.
-  std::array<char, 16384> buffer;
   std::string& text = receive_->text;
-  while (text.size() <= kMaxPasteSize) {
-    const ssize_t count = read(receive_->fd.get(), buffer.data(), buffer.size());
-    if (count > 0) {
-      text.append(buffer.data(), static_cast<size_t>(count));
-    } else if (count == 0) {
-      Deliver();
+  switch (ReadSome(receive_->fd.get(), text, kMaxPasteSize)) {
+    case ReadState::kWaiting:
       return;
-    } else if (errno != EINTR) {
-      if (errno != EAGAIN) {
-        receive_.reset();
-      }
+    case ReadState::kFailed:
+      receive_.reset();
       return;
-    }
+    case ReadState::kFull:
+      text.resize(FloorCodePoint(text, kMaxPasteSize));
+      break;
+    case ReadState::kEnd:
+      break;
   }
-  text.resize(FloorCodePoint(text, kMaxPasteSize));
   Deliver();
+}
+
+void WaylandClipboard::ReadDrop() {
+  const ReadState state = ReadSome(drop_->fd.get(), drop_->list, kMaxFilesSize);
+  if (state == ReadState::kWaiting) {
+    return;
+  }
+  // Taken first: the delegate may do anything.
+  const Drop done = std::move(*drop_);
+  drop_.reset();
+  if (state != ReadState::kEnd) {
+    return;
+  }
+  wl_data_offer* offer = done.offer->proxy.get();
+  // An error without an action, which a compositor should not drop.
+  if (wl_data_offer_get_version(offer) >= WL_DATA_OFFER_FINISH_SINCE_VERSION &&
+      done.offer->action != WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE) {
+    wl_data_offer_finish(offer);
+  }
+  const std::vector<std::string> paths = PathsOfUriList(done.list);
+  WindowDelegate* delegate = done.window->input_delegate();
+  if (!paths.empty() && delegate != nullptr) {
+    delegate->OnFilesDropped(done.position, paths);
+  }
 }
 
 void WaylandClipboard::Deliver() {
@@ -354,8 +422,9 @@ void WaylandClipboard::HandleDataOffer(void* data, wl_data_device* /*device*/,
     .action = &HandleOfferAction,
   };
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->incoming_ = std::make_unique<DataOffer>(
-    DataOffer{.proxy = Proxy<wl_data_offer>(offer), .type = kTextTypes.size()});
+  self->incoming_ = std::make_unique<DataOffer>();
+  self->incoming_->proxy.reset(offer);
+  self->incoming_->type = kTextTypes.size();
   wl_data_offer_add_listener(offer, &kListener, self->incoming_.get());
 }
 
@@ -365,11 +434,12 @@ void WaylandClipboard::HandleOfferType(void* data, wl_data_offer* /*offer*/, con
   if (std::string_view(type).starts_with(kMarkPrefix)) {
     offer->mark = type;
   }
+  offer->files = offer->files || std::string_view(type) == kFilesType;
 }
 
-template <typename T>
-std::unique_ptr<WaylandClipboard::Offer<T>> WaylandClipboard::TakeIncoming(
-  std::unique_ptr<Offer<T>>& incoming, const T* offer) {
+template <typename Known, typename T>
+std::unique_ptr<Known> WaylandClipboard::TakeIncoming(std::unique_ptr<Known>& incoming,
+                                                      const T* offer) {
   if (incoming && incoming->proxy.get() == offer) {
     return std::move(incoming);
   }
@@ -388,19 +458,72 @@ void WaylandClipboard::HandleCopyAnswered(void* data, wl_callback* /*callback*/,
   static_cast<WaylandClipboard*>(data)->copying_.reset();
 }
 
-void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t /*serial*/,
-                                   wl_surface* /*surface*/, wl_fixed_t /*x*/, wl_fixed_t /*y*/,
+void WaylandClipboard::HandleEnter(void* data, wl_data_device* /*device*/, uint32_t serial,
+                                   wl_surface* surface, wl_fixed_t x, wl_fixed_t y,
                                    wl_data_offer* offer) {
   auto* self = static_cast<WaylandClipboard*>(data);
-  self->drag_ = TakeIncoming(self->incoming_, offer);
+  self->EndDrag();
+  std::unique_ptr<DataOffer> dragged = TakeIncoming(self->incoming_, offer);
+  WaylandWindow* window = dragged && dragged->files ? self->seat_.Find(surface) : nullptr;
+  self->drag_.emplace(Drag{
+    .offer = std::move(dragged), .window = window, .serial = serial, .position = ToPoint(x, y)});
+  self->UpdateDrag();
+}
+
+void WaylandClipboard::HandleMotion(void* data, wl_data_device* /*device*/, uint32_t /*time*/,
+                                    wl_fixed_t x, wl_fixed_t y) {
+  auto* self = static_cast<WaylandClipboard*>(data);
+  if (self->drag_) {
+    self->drag_->position = ToPoint(x, y);
+    self->UpdateDrag();
+  }
+}
+
+void WaylandClipboard::UpdateDrag() {
+  WindowDelegate* delegate = drag_->window != nullptr ? drag_->window->input_delegate() : nullptr;
+  const bool accepted = delegate != nullptr && delegate->OnFilesOver(drag_->position);
+  if (accepted == drag_->accepted) {
+    return;
+  }
+  drag_->accepted = accepted;
+  wl_data_offer* offer = drag_->offer->proxy.get();
+  wl_data_offer_accept(offer, drag_->serial, accepted ? kFilesType : nullptr);
+  if (wl_data_offer_get_version(offer) >= WL_DATA_OFFER_SET_ACTIONS_SINCE_VERSION) {
+    const uint32_t action =
+      accepted ? WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY : WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE;
+    wl_data_offer_set_actions(offer, action, action);
+  }
+}
+
+void WaylandClipboard::EndDrag() {
+  if (!drag_) {
+    return;
+  }
+  const Drag ended = std::move(*drag_);
+  drag_.reset();
+  if (ended.window != nullptr && ended.window->input_delegate() != nullptr) {
+    ended.window->input_delegate()->OnFilesOver(std::nullopt);
+  }
 }
 
 void WaylandClipboard::HandleLeave(void* data, wl_data_device* /*device*/) {
-  static_cast<WaylandClipboard*>(data)->drag_.reset();
+  static_cast<WaylandClipboard*>(data)->EndDrag();
 }
 
 void WaylandClipboard::HandleDrop(void* data, wl_data_device* /*device*/) {
-  static_cast<WaylandClipboard*>(data)->drag_.reset();
+  auto* self = static_cast<WaylandClipboard*>(data);
+  if (self->drag_ && self->drag_->accepted && self->drag_->window != nullptr) {
+    wl_data_offer* offer = self->drag_->offer->proxy.get();
+    UniqueFd fd = OpenPipe([offer](int end) { wl_data_offer_receive(offer, kFilesType, end); });
+    if (fd.get() >= 0) {
+      self->drop_.emplace(Drop{.offer = std::move(self->drag_->offer),
+                               .window = self->drag_->window,
+                               .position = self->drag_->position,
+                               .fd = std::move(fd),
+                               .list = {}});
+    }
+  }
+  self->EndDrag();
 }
 
 void WaylandClipboard::HandleSend(void* data, wl_data_source* /*source*/, const char* /*type*/,

@@ -404,6 +404,14 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     // Also while the window has a popup, which then follows what opened it.
     .on_scroll =
       [this, id](const ScrollEvent& event) { windows_.find(id)->second.root->OnScroll(event); },
+    .on_files_over =
+      [this, id](std::optional<Point> position) {
+        return windows_.find(id)->second.root->OnFilesOver(position);
+      },
+    .on_files_dropped =
+      [this, id](Point position, const std::vector<std::string>& paths) {
+        windows_.find(id)->second.root->OnFilesDropped(position, paths);
+      },
     .on_key =
       [this, id](const KeyEvent& event) {
         // Not every window system gives the popup the focus.

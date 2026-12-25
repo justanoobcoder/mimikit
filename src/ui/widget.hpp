@@ -228,6 +228,12 @@ class Widget {
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}
+  // Whether files of another app can be dropped on this widget and all in it.
+  virtual bool takes_files() const { return false; }
+  // For such a widget, unless one below it is meant: files are over it now, or no longer.
+  virtual void OnFilesOver(bool /*over*/) {}
+  // Likewise: they were dropped.
+  virtual void OnFilesDropped(const std::vector<std::string>& /*paths*/) {}
   // Whether a press on this widget or one below it leaves the focus where it is, as on a card that
   // completes what is typed.
   virtual bool keeps_focus() const { return false; }

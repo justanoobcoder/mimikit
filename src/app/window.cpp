@@ -147,6 +147,16 @@ void Window::OnScroll(const ScrollEvent& event) {
   }
 }
 
+bool Window::OnFilesOver(std::optional<Point> position) {
+  return callbacks_.on_files_over && callbacks_.on_files_over(position);
+}
+
+void Window::OnFilesDropped(Point position, const std::vector<std::string>& paths) {
+  if (callbacks_.on_files_dropped) {
+    callbacks_.on_files_dropped(position, paths);
+  }
+}
+
 void Window::OnKey(const KeyEvent& event) {
   if (callbacks_.on_key) {
     callbacks_.on_key(event);

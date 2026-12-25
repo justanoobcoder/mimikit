@@ -610,8 +610,23 @@ struct FakeCompositor::Handlers {
                                                                   .release = &Destroy};
 
   static void Accept(wl_client* /*client*/, wl_resource* resource, uint32_t /*serial*/,
-                     const char* /*type*/) {
-    Self(resource)->Update([](FakeState& state) { ++state.accepts; });
+                     const char* type) {
+    Self(resource)->Update([type](FakeState& state) {
+      ++state.accepts;
+      state.drags.push_back(std::string("accept ") + (type != nullptr ? type : "none"));
+    });
+  }
+
+  static void SetActions(wl_client* /*client*/, wl_resource* resource, uint32_t actions,
+                         uint32_t preferred) {
+    Self(resource)->Update([&](FakeState& state) {
+      state.drags.push_back("actions " + std::to_string(actions) + " " + std::to_string(preferred));
+    });
+    wl_data_offer_send_action(resource, preferred);
+  }
+
+  static void FinishDrag(wl_client* /*client*/, wl_resource* resource) {
+    Self(resource)->Update([](FakeState& state) { state.drags.emplace_back("finish"); });
   }
 
   static void Receive(wl_client* /*client*/, wl_resource* resource, const char* type, int32_t fd) {
@@ -622,8 +637,11 @@ struct FakeCompositor::Handlers {
     });
   }
 
-  static constexpr struct wl_data_offer_interface kOffer = {
-    .accept = &Accept, .receive = &Receive, .destroy = &Destroy};
+  static constexpr struct wl_data_offer_interface kOffer = {.accept = &Accept,
+                                                            .receive = &Receive,
+                                                            .destroy = &Destroy,
+                                                            .finish = &FinishDrag,
+                                                            .set_actions = &SetActions};
 
   static void CreateDataSource(wl_client* client, wl_resource* resource, uint32_t id) {
     FakeCompositor* self = Self(resource);
@@ -1149,12 +1167,22 @@ void FakeCompositor::OfferSelection(const std::vector<std::string>& types) {
   Send(data_device_, [&] { wl_data_device_send_selection(data_device_, MakeOffer(types)); });
 }
 
-void FakeCompositor::DragEnter(const std::vector<std::string>& types) {
+void FakeCompositor::DragEnter(const std::vector<std::string>& types, double x, double y) {
   Send(data_device_, [&] {
     wl_resource* offer = MakeOffer(types);
-    wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), TargetSurface(), 0, 0,
-                              offer);
+    wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), TargetSurface(),
+                              wl_fixed_from_double(x), wl_fixed_from_double(y), offer);
   });
+}
+
+void FakeCompositor::DragMotion(double x, double y) {
+  Send(data_device_, [&] {
+    wl_data_device_send_motion(data_device_, 0, wl_fixed_from_double(x), wl_fixed_from_double(y));
+  });
+}
+
+void FakeCompositor::Drop() {
+  Send(data_device_, [&] { wl_data_device_send_drop(data_device_); });
 }
 
 void FakeCompositor::DragLeave() {

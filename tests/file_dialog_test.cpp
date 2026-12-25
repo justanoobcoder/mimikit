@@ -24,7 +24,7 @@
 #include "fake_compositor.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/error.hpp"
-#include "platform/linux/portal_file_chooser.hpp"
+#include "platform/linux/file_uri.hpp"
 #include "platform/platform.hpp"
 #include "platform/unique_fd.hpp"
 #include "platform/wayland/wayland_platform.hpp"
@@ -218,6 +218,8 @@ class Delegate final : public WindowDelegate {
   void OnCloseRequested() override {}
   void OnPointer(const PointerEvent& /*event*/) override {}
   void OnScroll(const ScrollEvent& /*event*/) override {}
+  bool OnFilesOver(std::optional<Point> /*position*/) override { return false; }
+  void OnFilesDropped(Point /*position*/, const std::vector<std::string>& /*paths*/) override {}
   void OnKey(const KeyEvent& /*event*/) override {}
   void OnFocusChange(bool /*focused*/) override {}
   void OnTextInput(const TextInputEdit& /*edit*/) override {}
@@ -273,6 +275,13 @@ TEST_CASE("the path of a file URI") {
     CAPTURE(wrong);
     CHECK(PathOfUri(wrong).empty());
   }
+}
+
+TEST_CASE("the paths of a list of URIs") {
+  CHECK(PathsOfUriList("# two\r\nfile:///a%20b\r\nhttps://a/b\r\nfile:///c") ==
+        std::vector<std::string>{"/a b", "/c"});
+  CHECK(PathsOfUriList("file:///a\nfile:///b\n") == std::vector<std::string>{"/a", "/b"});
+  CHECK(PathsOfUriList("").empty());
 }
 
 TEST_CASE("a chosen file is told, and the dialog belongs to the window") {

@@ -159,6 +159,23 @@ TEST_CASE("Flattening drops moves but keeps dots") {
   CHECK(mapped[0].points == Points{{1e9, 1e9}});
 }
 
+TEST_CASE("The first and the last vertex do not need those between") {
+  for (const std::string_view d :
+       {"M1 1h1", "M1 1h1v1h1v1", "M1 1h1v1z", "M1 1h1v1zh5v1", "M1 1h1v1zM4 4h1v1z", "M1 1M2 2",
+        "M1 1a4 4 0 1 1 8 0a4 4 0 1 1 -8 0z", "M1 1h1v1M5 5h1v1h1zm1 1", "M1 1h0v2"}) {
+    CAPTURE(d);
+    const SvgPath path = SvgPath::Parse(d);
+    const std::vector<SvgVertex> all = SvgPathVertices(path, true);
+    const std::vector<SvgVertex> ends = SvgPathVertices(path, false);
+    CHECK(all.size() <= path.verbs().size());
+    CHECK(ends.size() <= 4);
+    CHECK(ends.front().point == all.front().point);
+    CHECK(ends.front().Angle() == all.front().Angle());
+    CHECK(ends.back().point == all.back().point);
+    CHECK(ends.back().Angle() == all.back().Angle());
+  }
+}
+
 TEST_CASE("Matrices") {
   const SvgMatrix scale{.a = 2, .d = 3};
   const SvgMatrix move{.e = 1, .f = 1};

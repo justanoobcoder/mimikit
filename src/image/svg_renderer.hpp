@@ -15,11 +15,11 @@
 
 namespace mimikit {
 
-// How deep elements may be inside one another, counted through <use>, clip paths and masks. Each
-// level is a few calls on the stack, and the document itself may be this deep.
+// How deep elements may be inside one another, counted through <use>, clip paths, masks and
+// markers. Each level is a few calls on the stack, and the document itself may be this deep.
 inline constexpr int kMaxSvgNesting = static_cast<int>(kMaxSvgFileDepth);
 // How many elements may be looked at, those counted again that are drawn again by a <use>, a clip
-// path or a mask. As many as a file may hold.
+// path, a mask or a marker. As many as a file may hold.
 inline constexpr size_t kMaxSvgVisits = kMaxSvgFileElements;
 // How many points the lines of one flattened path may have; one with more is not drawn. As for the
 // outline of a stroke, 64 MiB of points.

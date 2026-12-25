@@ -103,8 +103,10 @@ struct SvgVertex {
   double Angle() const;
 };
 
-// Returns the vertices of a path. Where a contour is closed there is one more, at its start.
-std::vector<SvgVertex> SvgPathVertices(const SvgPath& path);
+// Returns the vertices of a path, at most one for each verb. Where a contour is closed there is one
+// more, at its start. Without `between`, only the first and the last are sure to be there, and at
+// most two others, so that a long path takes no memory.
+std::vector<SvgVertex> SvgPathVertices(const SvgPath& path, bool between);
 
 // Returns `value` within `limit` of 0, and 0 for NaN.
 inline double Bounded(double value, double limit = SvgPath::kMaxCoordinate) {

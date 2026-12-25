@@ -157,16 +157,18 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
 - **SVG filters and blend modes are not drawn**, such as shadows and blurs. The rest of the file is.
-- **An SVG marker does not take the colors of its line** by `context-fill` and `context-stroke`.
+- **An SVG marker does not take the colors of its line** by `context-fill` and `context-stroke`, and an
+  `opacity`, `clip-path` or `mask` on the `<marker>` itself does nothing. Set them on what is in it.
 - **CSS in an SVG lacks some selectors**: of the pseudo-classes only `:root`, `:first-child` and `:last-child` work, and
   `[name*=value]` and `[name~=value]` do not. Rules with those and with `@media` do nothing. A rule sees only elements
-  and attributes that mimikit reads, so `text + path` and `[data-x]` match nothing.
+  and attributes that mimikit reads, so `text + path` and `[data-x]` match nothing, and `[href]` also
+  matches `xlink:href`.
 - **A `<switch>` in an SVG takes the user to read English**, whatever the language of the system.
 - **`vector-effect` and the CSS `transform` property are ignored** in an SVG.
 - **A thin, too transparent line can show within one path of an SVG** where two of its parts that go around in opposite
   directions share an edge. Make both go the same way, or draw them as two elements.
 - **A very large SVG may be refused**, as a file is not trusted to end: with more than 250,000 elements, counted again
-  for each `<use>`, clip path and mask, a nesting of more than 256, more than 100,000 CSS selectors, too much memory
+  for each `<use>`, clip path, mask and marker, a nesting of more than 256, more than 100,000 CSS selectors, too much memory
   for its layers, or too much work.
 - **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** before it is refused, and 20 seconds at
   the largest size.

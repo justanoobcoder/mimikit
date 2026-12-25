@@ -627,7 +627,9 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
   // Markers can nest, so nothing large of the shape is held while they are drawn.
   const auto markers =
     static_cast<size_t>(std::ranges::find(steps, SvgPaintStep::kMarkers) - steps.begin());
-  PaintShape(index, style, frame, target, opacity, steps.first(markers));
+  if (markers > 0) {
+    PaintShape(index, style, frame, target, opacity, steps.first(markers));
+  }
   DrawMarkers(index, style, frame, target);
   if (markers + 1 < steps.size() && Read(index)) {
     PaintShape(index, style, frame, target, opacity, steps.subspan(markers + 1));
@@ -694,6 +696,7 @@ void Renderer::PaintShape(size_t index, const SvgStyle& style, const Frame& fram
     }
   }
 }
+
 uint64_t CountPoints(std::span<const SvgContour> contours) {
   uint64_t count = 0;
   for (const SvgContour& contour : contours) {
@@ -776,7 +779,7 @@ std::expected<SvgSize, Error> MeasureSvg(const SvgDocument& document) {
     }
   }
   if (!(size.width > 0) || !(size.height > 0)) {
-    svg::Renderer renderer(document, 0, kMaxSvgWork);
+    svg::Renderer renderer(document, kMinSvgLayerBytes, kMaxSvgWork);
     const svg::Bounds bounds = renderer.MeasureRoot(root.viewport);
     if (renderer.error() != nullptr) {
       return Fail(renderer.error());

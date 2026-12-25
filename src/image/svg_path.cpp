@@ -535,7 +535,7 @@ double SvgVertex::Angle() const {
   return (from + to) / 2;
 }
 
-std::vector<SvgVertex> SvgPathVertices(const SvgPath& path) {
+std::vector<SvgVertex> SvgPathVertices(const SvgPath& path, bool between) {
   // Returns the way from the first point to the first of the others that is not at the same place.
   const auto direction = [](SvgPoint from, std::initializer_list<SvgPoint> others) {
     for (const SvgPoint to : others) {
@@ -547,6 +547,7 @@ std::vector<SvgVertex> SvgPathVertices(const SvgPath& path) {
   };
   const std::vector<SvgPoint>& points = path.points();
   std::vector<SvgVertex> vertices;
+  vertices.reserve(between ? path.verbs().size() : 4);
   size_t start = 0;  // The vertex where the contour began.
   size_t next = 0;   // In `points`.
   auto hidden = path.hidden().begin();
@@ -563,6 +564,10 @@ std::vector<SvgVertex> SvgPathVertices(const SvgPath& path) {
       last.in = in;
     } else {
       last.out = out;
+      // The start of the contour is still needed to close it.
+      if (!between && vertices.size() - 1 > start) {
+        vertices.pop_back();
+      }
       vertices.push_back({.point = to, .in = in});
     }
   };
@@ -571,6 +576,9 @@ std::vector<SvgVertex> SvgPathVertices(const SvgPath& path) {
       case SvgPath::Verb::kMove:
         // What goes on after a Z does so from the vertex that is there.
         if (!closed || points[next] != vertices.back().point) {
+          if (!between && vertices.size() > 1) {
+            vertices.resize(1);
+          }
           vertices.push_back({.point = points[next]});
         }
         start = vertices.size() - 1;

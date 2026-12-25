@@ -328,6 +328,14 @@ TEST_CASE("The size, place and direction of a marker") {
   CHECK(draw(R"x(markerWidth="0")x", right).Coverage() == 0);
 }
 
+TEST_CASE("Markers count for the size of an SVG that has none") {
+  const SvgSize size = Measure(R"x(<svg><marker id="m" markerUnits="userSpaceOnUse"
+    markerWidth="4" markerHeight="4"><rect width="4" height="4"/></marker>
+    <path d="M5 5h10v10" marker-mid="url(#m)" marker-end="url(#m)"/></svg>)x");
+  CHECK(size.width == 19);
+  CHECK(size.height == 19);
+}
+
 TEST_CASE("Markers take part in the paint of a shape") {
   const std::string_view marker = R"x(<marker id="a" markerUnits="userSpaceOnUse" refX="1" refY="1"
     overflow="visible"><rect width="2" height="2" fill="red"/></marker>)x";

@@ -66,30 +66,23 @@ std::optional<Renderer::Marker> Renderer::ResolveMarker(std::optional<std::strin
   return marker;
 }
 
-std::vector<SvgVertex> Renderer::MarkedVertices(size_t index, const SvgStyle& style,
-                                                const Viewport& viewport) {
-  if (!Read(index)) {
-    return {};
-  }
-  const SvgPath path = ShapePath(index, viewport);
-  if (!path.Bounds() || !Charge(path.verbs().size() * kPointWork)) {
-    return {};
-  }
-  std::vector<SvgVertex> vertices = SvgPathVertices(path);
-  if (!style.marker_mid) {
-    // A copy, to not hold the memory of the others.
-    return {vertices.front(), vertices.back()};
-  }
-  return vertices;
-}
-
 template <typename Use>
 void Renderer::ForEachMarker(size_t index, const SvgStyle& style, const Viewport& viewport,
                              Use use) {
-  const std::vector<SvgVertex> vertices = MarkedVertices(index, style, viewport);
-  const uint64_t bytes = vertices.capacity() * sizeof(SvgVertex);
-  if (vertices.empty() || !Take(bytes)) {
+  if (!Read(index)) {
     return;
+  }
+  std::vector<SvgVertex> vertices;
+  uint64_t bytes = 0;
+  // The path is not held while the markers are drawn.
+  {
+    const SvgPath path = ShapePath(index, viewport);
+    const size_t verbs = path.verbs().size();
+    bytes = style.marker_mid ? verbs * sizeof(SvgVertex) : 0;
+    if (!path.Bounds() || !Charge(verbs * kPointWork) || !Take(bytes)) {
+      return;
+    }
+    vertices = SvgPathVertices(path, style.marker_mid.has_value());
   }
   const std::span<const SvgVertex> all = vertices;
   const auto each = [&](std::optional<std::string_view> id, std::span<const SvgVertex> at,

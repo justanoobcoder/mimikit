@@ -213,8 +213,8 @@ class Renderer {
   // Turns the dashes of a shape, given in the units of its pathLength, into those of its `length`.
   void ScaleDashes(size_t index, double length, SvgStroke& stroke) const;
 
-  // The viewport of a nested <svg> or a <symbol>: where it is in the user space of its parent, and
-  // the frame of its children within that. Nothing if it shows nothing.
+  // The viewport of a nested <svg>, a <symbol> or a <marker>: where it is in the user space of its
+  // parent, and the frame of its children within that. Nothing if it shows nothing.
   struct Nested {
     SvgRect rect{};
     SvgMatrix matrix{};  // From the children to the parent.
@@ -266,9 +266,6 @@ class Renderer {
   };
   std::optional<Marker> ResolveMarker(std::optional<std::string_view> id, const SvgStyle& shape,
                                       const Viewport& viewport);
-  // Returns the first and the last vertex of a shape, with those between if they have a marker.
-  std::vector<SvgVertex> MarkedVertices(size_t index, const SvgStyle& style,
-                                        const Viewport& viewport);
   // Calls `use` for each marker of a shape with the matrix to the user space of the shape.
   template <typename Use>
   void ForEachMarker(size_t index, const SvgStyle& style, const Viewport& viewport, Use use);
@@ -293,8 +290,9 @@ class Renderer {
   void Paint(std::span<const SvgContour> contours, SvgFillRule rule, const Fill& fill,
              SvgSurface& target);
 
-  // Buffers that are held while more is drawn count against a budget: layers, masks and coverage of
-  // the size of one. Not counted are the lines and coverage of the one shape being rasterized.
+  // Buffers that are held while more is drawn count against a budget: layers, masks, coverage of
+  // the size of one, and the vertices of a line with markers. Not counted are the lines and
+  // coverage of the one shape being rasterized.
   bool Take(uint64_t bytes) {
     if (bytes > layer_bytes_left_) {
       SetError("SVG: the layers take too much memory");

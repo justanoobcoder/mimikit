@@ -112,8 +112,15 @@ class PopoverPanel : public Widget {
       hidden_ = hidden;
       RequestLayout();
     }
-    if (!options_->takes_focus) {
-      FollowFocus();
+  }
+
+  // Closes a card once the focus has left its owner.
+  void OnFocusSettled() override {
+    Root& root = *FindRoot();
+    const bool focused = root.HoldsFocus(owner_);
+    if (std::exchange(focused_, focused) && !focused) {
+      // Not at once, as effects of the app must not run into the Paint.
+      root.Post([open = options_->open] { open.set(false); });
     }
   }
 
@@ -135,6 +142,8 @@ class PopoverPanel : public Widget {
   }
 
  protected:
+  void OnAttach(Root& root) override { focused_ = root.HoldsFocus(owner_); }
+
   // The size of the window, which the Root gives it.
   Size OnMeasure(const Constraints& constraints, LayoutContext& /*context*/) override {
     return constraints.max;
@@ -187,22 +196,11 @@ class PopoverPanel : public Widget {
     return {.start = start + margin, .end = start + length - margin};
   }
 
-  // Closes a card once the focus has left its owner. Asked in each Paint and not when the focus
-  // moves, as it is nowhere for a moment while a layer takes it.
-  void FollowFocus() {
-    Root& root = *FindRoot();
-    const bool focused = root.HoldsFocus(owner_);
-    if (std::exchange(focused_, focused) && !focused) {
-      // Not at once, as effects of the app must not run into the Paint.
-      root.Post([open = options_->open] { open.set(false); });
-    }
-  }
-
   const std::shared_ptr<const PopoverOptions> options_;
   const Widget& owner_;
   Rect anchor_{};         // What is seen of the owner, in the window.
   bool hidden_ = false;   // Nothing is seen of it.
-  bool focused_ = false;  // It held the focus in the last Paint.
+  bool focused_ = false;  // The owner held the focus when that was last asked.
   Rect panel_{};
   AccessibleName name_;
 };

@@ -236,6 +236,9 @@ class Widget {
   virtual void OnPressOutside() {}
   // For the same: its owner has its place now, and this one is arranged in `area` next.
   virtual void OnOwnerArranged(const Rect& /*area*/) {}
+  // For the top of a card, in each Paint: the focus is where it stays now. Before that it can be
+  // nowhere for a moment, as while a layer takes it or its widget is made anew.
+  virtual void OnFocusSettled() {}
   // The touchpad over this widget or one below it scrolls by `delta`. Returns whether it was used,
   // or else the parent gets it. A wheel does so in steps, only for the widget that CanScroll chose,
   // so one that overrides this overrides that too. So does a drag held at an edge of this widget,

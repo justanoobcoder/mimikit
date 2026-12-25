@@ -410,19 +410,59 @@ TEST_CASE("a press before a popover was shown does not close it") {
 }
 
 TEST_CASE("a context menu opens in a card, and leaves the focus") {
-  TestWindow window(Popover({.open = Signal(true), .takes_focus = false}, TextField({}), [] {
-    return ContextMenu(Text("mail"), [] { return std::vector<MenuItem>{{.label = "Copy"}}; });
-  }));
+  const Signal<std::string> value{std::string()};
+  std::string read;
+  TestWindow window(Popover({.open = Signal(true), .takes_focus = false},
+                            TextField({.value = value}), [&read, value] {
+                              return ContextMenu(Text("mail"), [&read, value] {
+                                read = value.Peek();
+                                return std::vector<MenuItem>{{.label = "Copy"}};
+                              });
+                            }));
   window.root.OnFocusChange(true);
   Down(window, Key::kTab);
   const Rect panel = Panel(Paint(window)).value_or(Rect{});
   const Point at{.x = panel.x + kPadding + 2, .y = panel.y + kPadding + 2};
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
   window.root.OnPointer({.position = at});
   window.root.OnPointer(
     {.action = PointerAction::kPress, .position = at, .button = PointerButton::kSecondary});
   CHECK(window.host.popups.size() == 1);
+  CHECK(read == "vi\u1ec7t");
   window.root.OnPopupClosed();
+  window.root.OnTextInput({.commit = "a"});
+  CHECK(value.Peek() == "vi\u1ec7ta");
   CHECK(window.host.text_input != nullptr);
+}
+
+TEST_CASE("a card closes for a focus that left before it was shown, but not for one that is back") {
+  const Signal<bool> open{false};
+  const Signal<int> made{0};
+  const FocusHandle focus;
+  TestWindow window(Column(
+    {},
+    Popover(
+      {.open = open, .takes_focus = false},
+      Column({}, For([made] { return std::vector<int>{made.get()}; }, [](int id) { return id; },
+                     [focus](const Signal<int>&) { return TextField({.focus = focus}); })),
+      [] { return Text("b"); }),
+    Button({.label = "a"})));
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  Paint(window);
+  open.set(true);
+  bool stays = false;
+  SUBCASE("it left") { Down(window, Key::kTab); }
+  SUBCASE("it is back") {
+    stays = true;
+    Paint(window);
+    const Batch batch;
+    made.set(1);
+    focus.Focus();
+  }
+  Paint(window);
+  window.host.RunTasks();
+  CHECK(open.Peek() == stays);
 }
 
 }  // namespace

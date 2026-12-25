@@ -287,6 +287,9 @@ void Root::OnPointer(const PointerEvent& event) {
       pressed_ = hovered_;
       press_at_ = event.position;
     } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && used) {
+      if (KeepsFocus(hovered_)) {
+        FinishEdit();  // The menu takes the input method from the field.
+      }
       // A point has no area, which would look like nothing to be seen.
       RequestContextMenu(
         *hovered_,
@@ -559,6 +562,9 @@ void Root::Paint(Size size, Frame& frame) {
   }
   RegainFocus();
   FocusFirst(true);
+  for (const Card& card : cards_) {
+    card.top->OnFocusSettled();
+  }
   const Widget* shown = std::exchange(reveal_focus_, false) ? focused_ : nullptr;
   if (const std::optional<uint64_t> asked = std::exchange(reveal_, std::nullopt)) {
     shown = Find(*asked);

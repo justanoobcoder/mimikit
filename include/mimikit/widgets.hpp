@@ -112,6 +112,10 @@ struct TextPart {
   bool operator==(const TextPart&) const = default;
 };
 
+// What the user is told of `link` while the pointer rests on it, as a text whose parts may look
+// different; nothing if it is empty. It is called once for each time the pointer comes to a link.
+using LinkTooltip = std::function<std::vector<TextPart>(const std::string& link)>;
+
 struct RichTextOptions {
   // For the text as a whole, and for what its parts leave open.
   TextOptions text{};
@@ -121,6 +125,11 @@ struct RichTextOptions {
   // this, a link is shown as any other part. Not inside what takes the pointer as a whole, such as
   // a Button or a Clickable.
   std::function<void(const std::string& link)> on_link{};
+  // Shown as a Tooltip on a link that can be clicked, in place of one around the text. Without
+  // this, it is the link itself, so that the user sees where it leads. An app that shows links from
+  // somebody else may put the host first and make it bold, as a long address can hide it. It reads
+  // from left to right, and is cut after 8 lines.
+  LinkTooltip link_tooltip{};
 };
 
 // Shows a text whose parts differ in font, size or color. It is one text: its lines break as if

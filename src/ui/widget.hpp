@@ -92,6 +92,13 @@ struct SwipeEvent {
   float velocity = 0;  // For kEnd: that of the fingers, in logical pixels per second.
 };
 
+// A link under the pointer.
+struct LinkSpot {
+  size_t link = 0;  // Which one of the widget.
+  std::string target{};
+  Rect area{};  // What of it is there, as the part on one line, in the coordinates of bounds().
+};
+
 class AreaText;
 class SelectionAreaWidget;
 
@@ -190,6 +197,14 @@ class Widget {
 
   // The text of the tooltip of this widget and all in it, which may be empty; null without one.
   virtual const std::string* tooltip() const { return nullptr; }
+  // Returns the link of this widget at `point`, in the coordinates of bounds(), or nothing. It then
+  // has a tooltip of its own, in place of tooltip().
+  virtual std::optional<LinkSpot> LinkSpotAt(Point /*point*/) const { return std::nullopt; }
+  // Returns what that tooltip shows, see MakeLinkTooltip; null for an empty one. Runs code of the
+  // app, so it is called as a handler of input is.
+  virtual std::unique_ptr<Widget> TooltipOfLink(const std::string& /*target*/) const {
+    return nullptr;
+  }
   // For a widget that HitTest returns in place of what is in it: returns the deepest widget at
   // `point` all the same, for its tooltip, or this one.
   virtual Widget* Beneath(Point /*point*/) { return this; }

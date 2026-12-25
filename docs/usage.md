@@ -89,7 +89,14 @@ ui::RichText(std::vector<ui::TextPart>{{.text = "Read "}, {.text = "the guide", 
 ```
 
 Check a link that is from somebody else, as in a mail, before opening it: it can have any scheme, and its text can
-name another address.
+name another address. A tooltip shows the link while the pointer rests on it. For such links, have it begin with what
+matters most, as a long address can hide it:
+
+```cpp
+.link_tooltip = [](const std::string& link) {
+  return std::vector<ui::TextPart>{{.text = HostOf(link) + "\n", .weight = 700}, {.text = link}};
+}
+```
 
 `ui::SelectionArea` gives all selectable texts in it one selection, as in a page with headings and paragraphs:
 

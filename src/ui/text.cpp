@@ -24,6 +24,7 @@
 #include "ui/style.hpp"
 #include "ui/styled_text.hpp"
 #include "ui/theme.hpp"
+#include "ui/tooltip.hpp"
 #include "ui/widget.hpp"
 #include "ui/widget_text.hpp"
 
@@ -401,8 +402,12 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // `T` is a string or the parts of a RichText.
   template <typename T>
   InteractiveText(Prop<T> text, const TextOptions& options,
-                  std::function<void(const std::string&)> on_link = {})
-      : TextBase(options), selectable_(options.selectable), on_link_(std::move(on_link)) {
+                  std::function<void(const std::string&)> on_link = {},
+                  LinkTooltip link_tooltip = {})
+      : TextBase(options),
+        selectable_(options.selectable),
+        on_link_(std::move(on_link)),
+        link_tooltip_(std::move(link_tooltip)) {
     Follow(text_effect_, std::move(text),
            [this](const T& value) { SetText(Styled(value, selectable_, on_link_ != nullptr)); });
   }
@@ -423,6 +428,24 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // the row of a list, like one without links.
   Widget* HitTest(Point point) override {
     return selectable_ || LinkAt(point) ? TextBase::HitTest(point) : nullptr;
+  }
+
+  std::optional<LinkSpot> LinkSpotAt(Point point) const override {
+    const std::optional<size_t> link = LinkAt(point);
+    if (!link) {
+      return std::nullopt;
+    }
+    LinkSpot spot{.link = *link, .target = links()[*link].target, .area = bounds()};
+    // One that wraps may have its ends far from each other.
+    for (const Rect& area : LinkAreas(laid_links()[*link])) {
+      if (Contains(area, point)) {
+        spot.area = area;
+      }
+    }
+    return spot;
+  }
+  std::unique_ptr<Widget> TooltipOfLink(const std::string& target) const override {
+    return MakeLinkTooltip(link_tooltip_, target);
   }
 
   TextSelection selection() const override { return editor_.selection(); }
@@ -994,9 +1017,10 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
 
   const bool selectable_;
   const std::function<void(const std::string&)> on_link_;  // Null for a text without links.
-  std::optional<size_t> link_;                             // The one of links() that Enter opens.
-  std::optional<size_t> pressed_link_;                     // The one that the button went down on.
-  bool ring_ = false;                                      // Shows which one `link_` is.
+  const LinkTooltip link_tooltip_;
+  std::optional<size_t> link_;          // The one of links() that Enter opens.
+  std::optional<size_t> pressed_link_;  // The one that the button went down on.
+  bool ring_ = false;                   // Shows which one `link_` is.
   TextEditor editor_{LineMode::kSeveral};
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters, and in a SelectionArea.
   bool by_unit_ = false;               // The drag is by words or paragraphs.
@@ -1022,8 +1046,8 @@ Element Text(Prop<std::string> text, TextOptions options) {
 
 Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options) {
   if (options.text.selectable || options.on_link) {
-    return Element(std::make_unique<InteractiveText>(std::move(parts), options.text,
-                                                     std::move(options.on_link)));
+    return Element(std::make_unique<InteractiveText>(
+      std::move(parts), options.text, std::move(options.on_link), std::move(options.link_tooltip)));
   }
   return Element(std::make_unique<TextWidget>(std::move(parts), std::move(options.text)));
 }

@@ -171,12 +171,23 @@ class Root final : public AccessibleSource {
     bool fling = false;  // Of the fingers.
   };
 
-  // The tooltip of the widget under the pointer. It waits while `since` is set, else it is shown or
-  // was dismissed, and stays so until the pointer is over the tooltip of another widget or of none.
-  struct TooltipState {
+  // What under the pointer has a tooltip: a widget, or a link in one.
+  struct TooltipSpot {
     Widget* owner = nullptr;
+    std::optional<LinkSpot> link{};
+
+    // Whether both have the same tooltip.
+    bool IsAt(const TooltipSpot& other) const;
+  };
+
+  // The tooltip under the pointer. It waits while `since` is set, else it is shown or was
+  // dismissed, and stays so until the pointer is over another one or none.
+  struct TooltipState {
+    TooltipSpot spot{};
     std::optional<std::chrono::steady_clock::time_point> since{};  // When the pointer last moved.
     bool shown = false;
+    // What it shows, from when that is known; null for an empty one.
+    std::unique_ptr<Widget> content{};
   };
 
   // Where in the tree order a widget was that lost the focus. Ids, as it and the widgets around it
@@ -316,10 +327,10 @@ class Root final : public AccessibleSource {
   bool CloseSwiped();
   // Returns the deepest widget at `point` of the window in `hit`, which HitTest found there.
   static Widget* Deepest(Widget* hit, Point point);
-  // Returns the widget whose tooltip is under the pointer: the nearest one at or above what is
-  // there that has one, or null.
-  Widget* TooltipOwner() const;
-  void SetTooltip(const TooltipState& state);
+  // Returns whose tooltip is under the pointer: the nearest widget at or above what is there that
+  // has one. Without an owner if there is none.
+  TooltipSpot FindTooltip() const;
+  void SetTooltip(TooltipState state);
   // The pointer moved: the delay of a tooltip that is not shown yet starts again.
   void RestTooltip();
   // Has a frame painted at `when`, unless one is already to come, which then asks again.

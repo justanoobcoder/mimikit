@@ -229,6 +229,9 @@ is taken before the signal is set, so that only a change by the app moves the li
 A popup follows the widget that opened it and closes when that goes out of view. Its content may live a little longer
 than that widget, so it must only share signals with it.
 
+What a tooltip shows is a widget of its own that no `Root` holds. A link in a text has one too, though it is no widget:
+the `Root` asks `Widget::LinkSpotAt` on its way up from what is under the pointer, before `Widget::tooltip`.
+
 A `Swipeable` lays its actions out beside itself, out of its clip, and moves the view over them as a `Scroll` does. While
 they grow, only what is painted differs from that.
 

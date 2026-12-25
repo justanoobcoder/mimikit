@@ -203,7 +203,7 @@ void Root::OnPointer(const PointerEvent& event) {
     new_focus_.reset();
     StopGlides();  // What is pressed stays under the pointer.
     keyboard_ = false;
-    SetTooltip({.owner = TooltipOwner()});
+    SetTooltip({.spot = FindTooltip()});
     if (swipe_ && swipe_->fingers) {
       EndSwipe(SwipePhase::kCancel);
     }
@@ -280,7 +280,7 @@ void Root::OnPointer(const PointerEvent& event) {
 
 void Root::OnScroll(ScrollEvent event) {
   const Batch batch;
-  SetTooltip({.owner = TooltipOwner()});
+  SetTooltip({.spot = FindTooltip()});
   if (event.fingers && SwipeByFingers(event)) {
     return;
   }
@@ -355,7 +355,7 @@ void Root::OnKey(const KeyEvent& event) {
   }
   if (event.pressed) {
     keyboard_ = true;
-    SetTooltip({.owner = TooltipOwner()});
+    SetTooltip({.spot = FindTooltip()});
     // The key may come before the first frame of a layer or popup.
     FocusFirst(false);
   }
@@ -915,7 +915,7 @@ bool Root::IsWithinAny(const Widget* widget, std::span<const Widget* const> tops
 
 void Root::Detach(std::span<const Widget* const> tops) {
   // Before the layers go, which IsWithin follows.
-  if (IsWithinAny(tooltip_.owner, tops)) {
+  if (IsWithinAny(tooltip_.spot.owner, tops)) {
     SetTooltip({});
   }
   for (std::optional<Glide>& glide : glides_) {
@@ -1066,7 +1066,7 @@ void Root::UpdateHover() {
   for (Widget* widget = hovered_; widget != nullptr; widget = widget->parent()) {
     widget->OnPointerWithin(widget->FromWindow(*pointer_));
   }
-  if (tooltip_.owner != nullptr && TooltipOwner() != tooltip_.owner) {
+  if (tooltip_.spot.owner != nullptr && !FindTooltip().IsAt(tooltip_.spot)) {
     SetTooltip({});
   }
   // A press keeps the shape of its widget, also while the pointer is outside of it.
@@ -1094,35 +1094,57 @@ Widget* Root::Deepest(Widget* hit, Point point) {
   return hit;
 }
 
-Widget* Root::TooltipOwner() const {
-  Widget* widget = hovered_;
-  if (widget == nullptr || !pointer_) {
-    return nullptr;
+bool Root::TooltipSpot::IsAt(const TooltipSpot& other) const {
+  if (owner != other.owner || link.has_value() != other.link.has_value()) {
+    return false;
   }
-  widget = Deepest(widget, *pointer_);
-  while (widget != nullptr && widget->tooltip() == nullptr) {
-    widget = widget->parent();
-  }
-  return widget;
+  return !link || (link->link == other.link->link && link->target == other.link->target);
 }
 
-void Root::SetTooltip(const TooltipState& state) {
+Root::TooltipSpot Root::FindTooltip() const {
+  if (hovered_ == nullptr || !pointer_) {
+    return {};
+  }
+  for (Widget* widget = Deepest(hovered_, *pointer_); widget != nullptr;
+       widget = widget->parent()) {
+    if (std::optional<LinkSpot> link = widget->LinkSpotAt(widget->FromWindow(*pointer_))) {
+      return {.owner = widget, .link = std::move(link)};
+    }
+    if (widget->tooltip() != nullptr) {
+      return {.owner = widget};
+    }
+  }
+  return {};
+}
+
+void Root::SetTooltip(TooltipState state) {
   if (tooltip_.shown) {
     Invalidate();
   }
-  tooltip_ = state;
+  tooltip_ = std::move(state);
 }
 
 void Root::RestTooltip() {
-  Widget* owner = TooltipOwner();
-  if (owner == tooltip_.owner && !tooltip_.since) {
-    return;  // Shown or dismissed, or there is none.
+  TooltipSpot spot = FindTooltip();
+  if (!spot.IsAt(tooltip_.spot)) {
+    SetTooltip({.spot = std::move(spot)});
+    Widget* const owner = tooltip_.spot.owner;
+    if (owner == nullptr) {
+      return;
+    }
+    // That of a link is asked for here, as the app may do anything then but not in Paint.
+    if (tooltip_.spot.link) {
+      tooltip_.content = owner->TooltipOfLink(tooltip_.spot.link->target);
+    }
+  } else if (!tooltip_.since) {
+    // Shown or dismissed, or there is none. It goes along to another line of its link.
+    if (tooltip_.shown && spot.link && spot.link->area != tooltip_.spot.link->area) {
+      Invalidate();
+    }
+    return;
   }
-  SetTooltip({.owner = owner});
-  if (owner != nullptr) {
-    tooltip_.since = host_.Now();
-    WakeForTooltip(*tooltip_.since + kTooltipDelay);
-  }
+  tooltip_.since = host_.Now();
+  WakeForTooltip(*tooltip_.since + kTooltipDelay);
 }
 
 void Root::WakeForTooltip(std::chrono::steady_clock::time_point when) {
@@ -1144,14 +1166,29 @@ void Root::PaintTooltipLayer(Painter& painter, Size window) {
     }
   }
   if (tooltip_.shown) {
-    const Rect child =
-      SeenPart(*tooltip_.owner, std::nullopt, {.width = window.width, .height = window.height});
-    PaintTooltip(painter, shaper_, *tooltip_.owner->tooltip(), child, window);
+    // Where it is now, as a layout or the pointer may have moved it. UpdateHover ran before.
+    tooltip_.spot = FindTooltip();
+    const std::optional<LinkSpot>& link = tooltip_.spot.link;
+    Widget& owner = *tooltip_.spot.owner;
+    if (!link && !tooltip_.content) {
+      tooltip_.content = MakeTooltip(*owner.tooltip());
+    }
+    if (tooltip_.content) {
+      std::optional<Rect> area;
+      if (link) {
+        area = link->area;
+        area->x -= owner.bounds().x;
+        area->y -= owner.bounds().y;
+      }
+      const Rect seen = SeenPart(owner, area, {.width = window.width, .height = window.height});
+      PaintTooltip(painter, shaper_, *tooltip_.content, seen, window);
+    }
   }
 }
 
 void Root::TooltipChanged(const Widget& widget) {
-  if (&widget == tooltip_.owner && tooltip_.shown) {
+  if (&widget == tooltip_.spot.owner && tooltip_.shown) {
+    tooltip_.content.reset();  // Made anew from the text.
     Invalidate();
   } else {
     AccessibleChanged();

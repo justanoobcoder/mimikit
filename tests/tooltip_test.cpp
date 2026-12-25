@@ -1,3 +1,5 @@
+#include "ui/tooltip.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
@@ -282,6 +284,123 @@ TEST_CASE("a row of a list has its tooltip, also once scrolled, selectable or no
   f.window.root.OnScroll({.position = {.x = 10, .y = row * 2.5F}, .delta = {.y = 100}});
   CHECK_FALSE(TipIn(f.Paint()));
   CHECK(f.Rest(11, row * 2.5F));
+}
+
+using Parts = std::vector<TextPart>;
+
+// The middle of the first line of a text at the top.
+constexpr float kFirstLine = 8;
+
+// The height of a tooltip with so many lines.
+float TipHeight(int lines) {
+  return (LineHeight() * static_cast<float>(lines)) + (2 * style::kTooltipPaddingY);
+}
+
+TEST_CASE("a link shows where it leads, below its line") {
+  Fixture f(Column({}, RichText(Parts{{.text = "go "},
+                                      {.text = "one", .link = "https://a.example"},
+                                      {.text = " or "},
+                                      {.text = "two", .link = "b"}},
+                                {.on_link = [](const std::string&) {}})));
+  CHECK_FALSE(f.Rest(5, kFirstLine));  // Beside the links.
+  const float first = Width("go o");
+  const std::optional<Rect> tip = f.Rest(first, kFirstLine);
+  REQUIRE(tip);
+  CHECK(tip->width ==
+        doctest::Approx(Width("https://a.example") + (2 * style::kTooltipPaddingX)).epsilon(0.02));
+  CHECK(tip->y == doctest::Approx(LineHeight() + style::kTooltipGap).epsilon(0.05));
+
+  // Another link waits anew, and so does the first one after it.
+  const float second = Width("go one or t");
+  f.Move(second, kFirstLine);
+  CHECK_FALSE(TipIn(f.Paint()));
+  f.Wait(500);
+  const std::optional<Rect> other = TipIn(f.Paint());
+  REQUIRE(other);
+  CHECK(other->width < tip->width);
+  f.Move(first, kFirstLine);
+  CHECK_FALSE(TipIn(f.Paint()));
+
+  // A click hides it.
+  REQUIRE(f.Rest(second, kFirstLine));
+  Press(f.window, second, kFirstLine);
+  Release(f.window, second, kFirstLine);
+  CHECK_FALSE(f.Rest(second + 1, kFirstLine));
+}
+
+TEST_CASE("a link that cannot be clicked has no tooltip") {
+  Fixture f(
+    Column({}, RichText(Parts{{.text = "one", .link = "a"}}, {.text = {.selectable = true}})));
+  CHECK_FALSE(f.Rest(5, kFirstLine));
+}
+
+TEST_CASE("the app says what the tooltip of a link shows, once for each time") {
+  std::vector<std::string> asked;
+  Parts answer{{.text = "host\n", .weight = 700}, {.text = "all of it"}};
+  Fixture f(Column({}, Tooltip(RichText(Parts{{.text = "one", .link = "a"}, {.text = " beside"}},
+                                        {.on_link = [](const std::string&) {},
+                                         .link_tooltip =
+                                           [&](const std::string& link) {
+                                             asked.push_back(link);
+                                             return answer;
+                                           }}),
+                               "around")));
+  const std::optional<Rect> tip = f.Rest(5, kFirstLine);
+  REQUIRE(tip);
+  CHECK(tip->height == doctest::Approx(TipHeight(2)).epsilon(0.02));
+  const std::vector<GlyphRun> runs = Runs(f.Paint());
+  REQUIRE(runs.size() >= 2);
+  CHECK(runs[runs.size() - 1].font != runs[runs.size() - 2].font);
+  f.Move(6, kFirstLine);
+  f.Paint();
+  CHECK(asked == std::vector<std::string>{"a"});
+
+  // The one around the text is for the rest of it, also where that of the link is empty.
+  CHECK(f.Rest(Width("one bes"), kFirstLine));
+  answer = {{.text = ""}};
+  CHECK_FALSE(f.Rest(5, kFirstLine));
+  CHECK(asked.size() == 2);
+}
+
+TEST_CASE("the tooltip of a link that wraps is at the line under the pointer") {
+  const std::string words = "many words that need some more lines than only one of them, and more";
+  Fixture f(Column(
+    {}, RichText(Parts{{.text = words, .link = "a"}}, {.on_link = [](const std::string&) {}})));
+  const std::optional<Rect> first = f.Rest(5, kFirstLine);
+  REQUIRE(first);
+  // The same link, so it goes along at once.
+  f.Move(5, kFirstLine + LineHeight());
+  const std::optional<Rect> second = TipIn(f.Paint());
+  REQUIRE(second);
+  CHECK(second->y - first->y == doctest::Approx(LineHeight()).epsilon(0.05));
+}
+
+TEST_CASE("the tooltip of a link goes when another one takes its place") {
+  const Signal<Parts> parts(Parts{{.text = "one", .link = "a"}});
+  Fixture f(Column({}, RichText(parts, {.on_link = [](const std::string&) {}})));
+  REQUIRE(f.Rest(5, kFirstLine));
+  SUBCASE("in the same letters") { parts.set(Parts{{.text = "one", .link = "b"}}); }
+  SUBCASE("or none") { parts.set(Parts{{.text = "none"}}); }
+  CHECK_FALSE(TipIn(f.Paint()));
+}
+
+TEST_CASE("a long link is cut") {
+  const std::string link = "https://a.example/" + std::string(5000, 'x');
+  Fixture f(Column(
+    {}, RichText(Parts{{.text = "one", .link = link}}, {.on_link = [](const std::string&) {}})));
+  const std::optional<Rect> tip = f.Rest(5, kFirstLine);
+  REQUIRE(tip);
+  CHECK(tip->height == doctest::Approx(TipHeight(style::kLinkTooltipLines)).epsilon(0.02));
+}
+
+TEST_CASE("the text of a link has escapes for what could hide where it leads") {
+  CHECK(DefaultLinkTooltip("https://a.example/ti\u1EBFng?q=1") ==
+        "https://a.example/ti\u1EBFng?q=1");
+  CHECK(DefaultLinkTooltip("a\u202Eb\u200Bc\n\td\u2028") ==
+        "a%E2%80%AEb%E2%80%8Bc%0A%09d%E2%80%A8");
+  // It ends at a whole letter.
+  const std::string start(style::kLinkTooltipBytes - 1, 'x');
+  CHECK(DefaultLinkTooltip(start + "\u1EBF") == start + "\u2026");
 }
 
 TEST_CASE("a menu opens at once while a tooltip shows, and hides it") {

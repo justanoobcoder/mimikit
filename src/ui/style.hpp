@@ -111,6 +111,10 @@ inline constexpr float kTooltipMaxWidth = 280;
 inline constexpr float kTooltipPaddingX = 8;
 inline constexpr float kTooltipPaddingY = 4;
 inline constexpr float kTooltipGap = 4;
+// Of that of a link, which may come from anybody: the most lines, and the bytes of the link that
+// are shown, which fill more lines than that.
+inline constexpr int kLinkTooltipLines = 8;
+inline constexpr size_t kLinkTooltipBytes = 2000;
 
 // How much of the text color lies on the row of a ListView under the pointer. Not
 // Theme::hovered_row, which is opaque and does not show on every background that a list may have,

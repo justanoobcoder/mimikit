@@ -256,6 +256,12 @@ class Platform {
   // waiting when the platform is destroyed are dropped.
   virtual void Post(std::move_only_function<void()> task) = 0;
 
+  // The clock of `PostAt`, which everything on the UI thread goes by, so that a test can have its
+  // own.
+  virtual std::chrono::steady_clock::time_point Now() const {
+    return std::chrono::steady_clock::now();
+  }
+
   // Runs `task` on the UI thread once, at `when` or soon after. UI thread only. Cannot be undone,
   // so the task looks for what it needs by an id. Dropped like the tasks of `Post`.
   virtual void PostAt(std::chrono::steady_clock::time_point when,

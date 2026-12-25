@@ -23,7 +23,7 @@ constexpr float kMostZoom = 3;
 }  // namespace
 
 AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
-                 std::unique_ptr<FontProvider> fonts, AppOptions options)
+                 std::unique_ptr<FontProvider> fonts, AppOptions options, size_t worker_threads)
     : options_(std::move(options)),
       dark_([scheme = options_.color_scheme, system = system_dark_] {
         const ColorScheme chosen = scheme.get();
@@ -51,7 +51,7 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
         return std::isnan(chosen) ? 1 : std::clamp(chosen, kLeastZoom, kMostZoom);
       }),
       platform_(std::move(platform)),
-      workers_(*platform_),
+      workers_(*platform_, worker_threads),
       fonts_(std::move(fonts)),
       shaper_(*fonts_),
       render_thread_(std::move(render_thread)) {
@@ -346,7 +346,7 @@ Timer AppCore::PostAfter(std::chrono::milliseconds delay, std::move_only_functio
   const Timer timer(waiting);
   // A year is as good as forever, and cannot overflow.
   delay = std::min<std::chrono::milliseconds>(delay, std::chrono::years(1));
-  platform_->PostAt(std::chrono::steady_clock::now() + delay, [waiting = std::move(waiting)] {
+  platform_->PostAt(platform_->Now() + delay, [waiting = std::move(waiting)] {
     // Taken out first, as it may cancel its own timer.
     if (std::move_only_function<void()> due = std::exchange(*waiting, nullptr)) {
       const Batch batch;

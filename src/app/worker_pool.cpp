@@ -27,11 +27,27 @@ void WorkerPool::Queue(std::unique_ptr<detail::Job> job) {
     jobs_.push_back(std::move(job));
     // Also counts the threads that are still starting.
     const size_t idle = threads_.size() - busy_;
-    if (jobs_.size() > idle && threads_.size() < kMaxThreads) {
+    if (jobs_.size() > idle && threads_.size() < max_threads_) {
       threads_.emplace_back([this] { RunJobs(); });
     }
   }
   wake_.notify_one();
+}
+
+bool WorkerPool::RunNext() {
+  std::unique_ptr<detail::Job> job;
+  {
+    const std::scoped_lock lock(mutex_);
+    if (jobs_.empty()) {
+      return false;
+    }
+    job = std::move(jobs_.front());
+    jobs_.pop_front();
+  }
+  // Outside the lock, as it is code of the app.
+  job->Run();
+  PostFinish(std::move(job));
+  return true;
 }
 
 void WorkerPool::RunJobs() {
@@ -48,13 +64,16 @@ void WorkerPool::RunJobs() {
     job->Run();
     lock.lock();
     --busy_;
-    // The job goes to the UI thread, which alone may destroy it. Posted under the lock, so that
-    // this thread counts as idle when `done` spawns the next job.
-    platform_.Post([job = std::move(job)] {
-      const Batch batch;
-      job->Finish();
-    });
+    // Under the lock, so that this thread counts as idle when `done` spawns the next job.
+    PostFinish(std::move(job));
   }
+}
+
+void WorkerPool::PostFinish(std::unique_ptr<detail::Job> job) {
+  platform_.Post([job = std::move(job)] {
+    const Batch batch;
+    job->Finish();
+  });
 }
 
 }  // namespace mimikit

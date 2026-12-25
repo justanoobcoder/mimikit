@@ -21,19 +21,26 @@ class WorkerPool {
  public:
   static constexpr size_t kMaxThreads = 4;
 
-  // `platform` must outlive the pool.
-  explicit WorkerPool(Platform& platform) : platform_(platform) {}
+  // `platform` must outlive the pool. With `max_threads` 0, jobs wait for RunNext.
+  explicit WorkerPool(Platform& platform, size_t max_threads = kMaxThreads)
+      : platform_(platform), max_threads_(max_threads) {}
   WorkerPool(const WorkerPool&) = delete;
   WorkerPool& operator=(const WorkerPool&) = delete;
   // Drops the jobs that wait, then waits for those that run.
   ~WorkerPool();
 
   void Queue(std::unique_ptr<detail::Job> job);
+  // Only without threads: runs the job that waits longest on this thread, and has it finish as any
+  // other. Returns whether there was one.
+  bool RunNext();
 
  private:
   void RunJobs();
+  // Has `job`, which has run, finish and go on the UI thread, which alone may destroy it.
+  void PostFinish(std::unique_ptr<detail::Job> job);
 
   Platform& platform_;
+  const size_t max_threads_;
   std::mutex mutex_;
   std::condition_variable wake_;
   std::deque<std::unique_ptr<detail::Job>> jobs_;  // Guarded by `mutex_`.

@@ -2,6 +2,7 @@
 #define MIMIKIT_APP_APP_CORE_HPP_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -35,7 +36,8 @@ namespace mimikit {
 class AppCore {
  public:
   AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
-          std::unique_ptr<FontProvider> fonts, AppOptions options);
+          std::unique_ptr<FontProvider> fonts, AppOptions options,
+          size_t worker_threads = WorkerPool::kMaxThreads);
   AppCore(const AppCore&) = delete;
   AppCore& operator=(const AppCore&) = delete;
   ~AppCore();
@@ -56,6 +58,8 @@ class AppCore {
   // For a WindowHandle, of a window that is in the list.
   void ActivateWindow(uint64_t id, std::string token);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
+  // Without worker threads: see WorkerPool::RunNext.
+  bool RunNextJob() { return workers_.RunNext(); }
 
  private:
   // What the Root of the window with this id asks of the app.
@@ -65,9 +69,7 @@ class AppCore {
     WindowHost(AppCore& app, uint64_t id) : app_(app), id_(id) {}
 
     void Invalidate() override;
-    std::chrono::steady_clock::time_point Now() const override {
-      return std::chrono::steady_clock::now();
-    }
+    std::chrono::steady_clock::time_point Now() const override { return app_.platform_->Now(); }
     void InvalidateAt(std::chrono::steady_clock::time_point when) override;
     void SetCursor(CursorShape shape) override;
     void SetTextInput(TextInputClient* client) override;

@@ -1873,5 +1873,38 @@ TEST_CASE("the zoom of the app is followed by its windows, in a later task and w
   CHECK(f.platform->windows().back().limits.min_size == Size{60, 40});
 }
 
+TEST_CASE("without worker threads a job runs when told, and finishes as a task") {
+  EventLog events;
+  auto fake = std::make_unique<FakePlatform>(&events);
+  FakePlatform& platform = *fake;
+  DrawLog log;
+  AppCore app(std::move(fake),
+              std::make_unique<RenderThread>(
+                [&log](std::vector<Error>&) -> std::expected<std::unique_ptr<Renderer>, Error> {
+                  return std::make_unique<FakeRenderer>(&log, true);
+                }),
+              std::make_unique<CountingProvider>(), {}, 0);
+  std::vector<std::string> steps;
+  const auto spawn = [&](const std::string& name) {
+    auto work = [&steps, name] {
+      steps.push_back(name + " runs");
+      return name;
+    };
+    auto done = [&steps](const std::string& result) { steps.push_back(result + " is done"); };
+    app.Spawn(std::make_unique<detail::FunctionJob<decltype(work), decltype(done)>>(
+      std::move(work), std::move(done)));
+  };
+  spawn("first");
+  spawn("second");
+  CHECK(steps.empty());
+  CHECK(app.RunNextJob());
+  CHECK(steps == std::vector<std::string>{"first runs"});
+  CHECK(app.RunNextJob());
+  CHECK_FALSE(app.RunNextJob());
+  CHECK(platform.Run().has_value());
+  CHECK(steps ==
+        std::vector<std::string>{"first runs", "second runs", "first is done", "second is done"});
+}
+
 }  // namespace
 }  // namespace mimikit

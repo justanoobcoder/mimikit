@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <functional>
@@ -62,7 +61,7 @@ class SelectWidget : public Pressable {
   }
 
   bool OnKey(const KeyEvent& event) override {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = Now();
     // A Space that is typed does not reach Pressable, so that its release does not click either.
     if (event.pressed && type_ahead_.Takes(event.text, now)) {
       Type(event.text, now);

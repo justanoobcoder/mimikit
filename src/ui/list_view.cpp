@@ -1,7 +1,6 @@
 #include "ui/list_view.hpp"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1045,7 +1044,7 @@ class ListWidget : public Widget {
   }
 
   bool OnSelectKey(const KeyEvent& event) {
-    const auto now = std::chrono::steady_clock::now();
+    const auto now = Now();
     if (rows_->has_text() && type_ahead_.Takes(event.text, now)) {
       Type(event.text, now);
       return type_ahead_.typing();

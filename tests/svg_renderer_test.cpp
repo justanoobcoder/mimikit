@@ -856,6 +856,12 @@ TEST_CASE("Long references and dashes are counted") {
   CHECK(ErrorOf(std::format(R"x(<linearGradient id="{0}"/><g fill="url(#{0})">{1}</g>)x", id,
                             Repeat(R"x(<rect width="1" height="1"/>)x", 100)),
                 16, kWork) == "SVG: the drawing takes too long");
+  // Languages that a clip path reads again for each <use>.
+  CHECK(ErrorOf(std::format(R"x(<defs><rect id="r" systemLanguage="{}"/></defs><clipPath
+                                id="c">{}</clipPath><rect width="1" height="1"
+                                clip-path="url(#c)"/>)x",
+                            std::string(100000, ','), Repeat(R"x(<use href="#r"/>)x", 100)),
+                16, kWork) == "SVG: the drawing takes too long");
   // Dashes of no length, of which nothing is drawn.
   CHECK(ErrorOf(Repeat(R"x(<path d="M0 8H1000000" stroke="red" stroke-dasharray="0 1"/>)x", 20), 16,
                 kWork) == "SVG: the drawing takes too long");

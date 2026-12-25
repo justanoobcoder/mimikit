@@ -79,6 +79,22 @@ void AppendDecoded(std::string_view text, std::string& out) {
   }
 }
 
+// Returns whether a <style> with this `media` is for a screen.
+bool IsForScreen(std::string_view media) {
+  if (TrimSvgSpace(media).empty()) {
+    return true;
+  }
+  while (!media.empty()) {
+    const size_t end = std::min(media.find(','), media.size());
+    const std::string_view name = TrimSvgSpace(media.substr(0, end));
+    if (EqualsSvgIgnoringCase(name, "all") || EqualsSvgIgnoringCase(name, "screen")) {
+      return true;
+    }
+    media.remove_prefix(std::min(end + 1, media.size()));
+  }
+  return false;
+}
+
 // An attribute as it is written, without its prefix.
 struct RawAttribute {
   std::string_view name{};
@@ -88,7 +104,7 @@ struct RawAttribute {
 
 // The attributes that are read, besides the properties of kSvgPropertyNames: a new one has to be
 // named here.
-constexpr std::array<std::string_view, 33> kAttributeNames{"class",
+constexpr std::array<std::string_view, 34> kAttributeNames{"class",
                                                           "clipPathUnits",
                                                           "cx",
                                                           "cy",
@@ -103,6 +119,7 @@ constexpr std::array<std::string_view, 33> kAttributeNames{"class",
                                                           "id",
                                                           "maskContentUnits",
                                                           "maskUnits",
+                                                          "media",
                                                           "offset",
                                                           "pathLength",
                                                           "points",
@@ -310,7 +327,7 @@ class XmlReader {
     }
 
     attributes_.clear();
-    if (Status status = ReadAttributes(kept); !status) {
+    if (Status status = ReadAttributes(kept || style); !status) {
       return status;
     }
     const bool empty = Skip("/>");
@@ -318,6 +335,10 @@ class XmlReader {
       return Fail("SVG: a tag is not closed");
     }
 
+    if (style) {
+      const auto media = std::ranges::find(attributes_, "media", &RawAttribute::name);
+      style_applies_ = media == attributes_.end() || IsForScreen(media->value);
+    }
     Open open{.name = name, .style = style};
     if (kept) {
       open.element = AddElement(kind);
@@ -429,8 +450,10 @@ class XmlReader {
   void AddStyle() {
     std::string& css = contents_.strings.emplace_back(std::move(style_));
     style_.clear();
-    StripSvgCssComments(css);
-    contents_.sheet.Add(css);
+    if (style_applies_) {
+      StripSvgCssComments(css);
+      contents_.sheet.Add(css);
+    }
   }
 
   std::string_view text_;  // What is left to read.
@@ -438,6 +461,7 @@ class XmlReader {
   std::vector<Open> open_;
   std::vector<RawAttribute> attributes_;  // Of the tag being read.
   std::string style_;                     // The text of the <style> being read.
+  bool style_applies_ = true;             // Whether its `media` is for a screen.
   size_t count_ = 0;                      // Elements, skipped ones included.
 };
 

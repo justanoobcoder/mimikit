@@ -190,6 +190,22 @@ TEST_CASE("style sheets and attributes apply in the order of CSS") {
                  SvgProperty::kVisibility) == "hidden");
 }
 
+TEST_CASE("a style sheet for another medium does not apply") {
+  const auto fill = [](std::string_view media) {
+    return Declared(std::string("<style media=\"")
+                      .append(media)
+                      .append("\">rect{fill:red}</style><rect id=\"t\"/>"));
+  };
+  for (const std::string_view media : {"", "all", " Screen ", "print, screen"}) {
+    CAPTURE(media);
+    CHECK(fill(media) == "red");
+  }
+  for (const std::string_view media : {"print", "speech, print", "(max-width: 1px)"}) {
+    CAPTURE(media);
+    CHECK(fill(media).empty());
+  }
+}
+
 TEST_CASE("selectors are matched with their combinators") {
   const std::string_view tree =
     R"(<g id="o" class="o"><g class="m"><a><path id="t" class="x y"/></a></g></g>)";

@@ -220,6 +220,24 @@ TEST_CASE("Stroke properties") {
   CHECK(Draw16(R"x(<path transform="scale(4 1)" d="M2 0V16" stroke="red"/>)x").Coverage() == 64);
 }
 
+TEST_CASE("Paint order") {
+  // The inner half of the stroke, at 5, is over the fill or under it.
+  const auto draw = [](std::string_view order) {
+    return Draw16(std::format(R"x(<g style="paint-order:{}"><rect x="4" y="4" width="8" height="8"
+                                  fill="blue" stroke="red" stroke-width="4"/></g>)x",
+                              order));
+  };
+  for (const std::string_view order : {"normal", "fill", "fill stroke", "stroke stroke", "x"}) {
+    CAPTURE(order);
+    CHECK(draw(order).At(5, 5) == kRed);
+  }
+  for (const std::string_view order : {"stroke", "Stroke  fill"}) {
+    CAPTURE(order);
+    CHECK(draw(order).At(5, 5) == kBlue);
+    CHECK(draw(order).At(3, 3) == kRed);
+  }
+}
+
 TEST_CASE("Dashes in the units of pathLength") {
   const auto covered = [](std::string_view attributes) {
     return Draw16(

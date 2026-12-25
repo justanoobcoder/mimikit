@@ -109,6 +109,8 @@ constexpr std::array<Keyword<bool>, 24> kDisplays{{{"none", false},
                                                    {"table-column", true},
                                                    {"table-cell", true},
                                                    {"table-caption", true}}};
+constexpr std::array<Keyword<SvgPaintStep>, 2> kPaintSteps{
+  {{"fill", SvgPaintStep::kFill}, {"stroke", SvgPaintStep::kStroke}}};
 constexpr std::array<Keyword<bool>, 2> kMaskTypes{{{"luminance", false}, {"alpha", true}}};
 
 void CopyProperty(const SvgStyle& from, SvgProperty property, SvgStyle& to) {
@@ -145,6 +147,9 @@ void CopyProperty(const SvgStyle& from, SvgProperty property, SvgStyle& to) {
       break;
     case SvgProperty::kOverflow:
       to.overflow_visible = from.overflow_visible;
+      break;
+    case SvgProperty::kPaintOrder:
+      to.paint_order = from.paint_order;
       break;
     case SvgProperty::kStopColor:
       to.stop_color = from.stop_color;
@@ -211,6 +216,37 @@ bool SetReference(std::string_view value, std::optional<std::string_view>& id) {
   return url.has_value();
 }
 
+// Reads "normal", or the parts in their order, where those left out come last as usual.
+template <size_t Size>
+bool SetPaintOrder(std::string_view value, std::array<SvgPaintStep, Size>& order) {
+  std::array<SvgPaintStep, Size> steps{};
+  size_t count = 0;
+  const auto add = [&](SvgPaintStep step) {
+    const bool there = std::ranges::contains(std::span(steps).first(count), step);
+    if (!there) {
+      steps[count++] = step;
+    }
+    return !there;
+  };
+  while (!value.empty() && !Is(value, "normal")) {
+    const size_t end = std::min(value.find_first_of(kSvgSpace), value.size());
+    SvgPaintStep step{};
+    if (!SetKeyword(value.substr(0, end), kPaintSteps, step) || !add(step)) {
+      return false;
+    }
+    value.remove_prefix(end);
+    SkipSvgSpace(value);
+    if (Is(value, "normal")) {
+      return false;
+    }
+  }
+  for (const Keyword<SvgPaintStep>& step : kPaintSteps) {
+    add(step.value);
+  }
+  order = steps;
+  return true;
+}
+
 // Returns false, with nothing set, for a value that is not valid.
 bool SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) {
   switch (property) {
@@ -243,6 +279,8 @@ bool SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) 
       return SetOpacity(value, style.opacity);
     case SvgProperty::kOverflow:
       return SetKeyword(value, kOverflows, style.overflow_visible);
+    case SvgProperty::kPaintOrder:
+      return SetPaintOrder(value, style.paint_order);
     case SvgProperty::kStopColor:
       return SetPaint(value, style.stop_color);
     case SvgProperty::kStopOpacity:

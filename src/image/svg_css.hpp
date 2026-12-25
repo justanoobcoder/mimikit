@@ -77,6 +77,7 @@ enum class SvgProperty : uint8_t {
   kMaskType,
   kOpacity,
   kOverflow,
+  kPaintOrder,
   kStopColor,
   kStopOpacity,
   kStroke,
@@ -89,18 +90,15 @@ enum class SvgProperty : uint8_t {
   kStrokeWidth,
   kVisibility,
 };
-inline constexpr size_t kSvgProperties = 22;
+inline constexpr size_t kSvgProperties = 23;
 
 // The names of the properties, in the order of SvgProperty.
 inline constexpr std::array<std::string_view, kSvgProperties> kSvgPropertyNames{
-  "clip-path",         "clip-rule",      "color",
-  "display",           "fill",           "fill-opacity",
-  "fill-rule",         "mask",           "mask-type",
-  "opacity",           "overflow",       "stop-color",
-  "stop-opacity",      "stroke",         "stroke-dasharray",
-  "stroke-dashoffset", "stroke-linecap", "stroke-linejoin",
-  "stroke-miterlimit", "stroke-opacity", "stroke-width",
-  "visibility",
+  "clip-path",        "clip-rule",         "color",          "display",         "fill",
+  "fill-opacity",     "fill-rule",         "mask",           "mask-type",       "opacity",
+  "overflow",         "paint-order",       "stop-color",     "stop-opacity",    "stroke",
+  "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
+  "stroke-opacity",   "stroke-width",      "visibility",
 };
 
 // What is declared for one element, by property: a value without space around it, or an empty one.

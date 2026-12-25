@@ -622,13 +622,14 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
       return;
     }
   }
-  if (fill) {
-    MapContours(m, *contours);
-    Paint(*contours, style.fill_rule, *fill, target);
-  }
-  if (outline) {
-    MapContours(m, *outline);
-    Paint(*outline, SvgFillRule::kNonZero, *stroke, target);
+  for (const SvgPaintStep step : style.paint_order) {
+    if (step == SvgPaintStep::kFill && fill) {
+      MapContours(m, *contours);
+      Paint(*contours, style.fill_rule, *fill, target);
+    } else if (step == SvgPaintStep::kStroke && outline) {
+      MapContours(m, *outline);
+      Paint(*outline, SvgFillRule::kNonZero, *stroke, target);
+    }
   }
 }
 uint64_t CountPoints(std::span<const SvgContour> contours) {

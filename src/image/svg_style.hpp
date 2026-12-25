@@ -4,6 +4,8 @@
 // The computed style of an element of an SVG, and the readers of the values that only the renderer
 // needs.
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -25,6 +27,9 @@ struct SvgPaint {
   std::optional<std::string_view> url{};  // The id that it refers to.
 };
 
+// The parts of a shape, painted one over the other.
+enum class SvgPaintStep : uint8_t { kFill, kStroke };
+
 struct SvgStyle {
   // Inherited.
   SvgPaint fill{.kind = SvgPaint::Kind::kColor};
@@ -41,6 +46,7 @@ struct SvgStyle {
   SvgFillRule fill_rule = SvgFillRule::kNonZero;
   SvgFillRule clip_rule = SvgFillRule::kNonZero;
   bool visible = true;
+  std::array<SvgPaintStep, 2> paint_order{SvgPaintStep::kFill, SvgPaintStep::kStroke};
   // Not inherited.
   bool shown = true;  // Whether `display` is not "none".
   bool mask_alpha = false;

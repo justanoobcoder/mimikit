@@ -16,6 +16,7 @@
 - An invalid value in the CSS of an SVG no longer hides a valid attribute, and `initial` and `unset` are understood
 - A `transform` on the root `<svg>` was ignored
 - A `<switch>` in an SVG drew all it holds, not only the first that fits
+- An element of an SVG was drawn although its `systemLanguage` or `requiredExtensions` say not to
 
 ### Improved
 

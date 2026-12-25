@@ -96,7 +96,7 @@ void Renderer::AddClipShape(size_t index, const SvgStyle& parent, const Frame& f
     return;
   }
   const SvgKind kind = document_.elements()[index].kind;
-  if (!IsShape(kind) && kind != SvgKind::kUse) {
+  if ((!IsShape(kind) && kind != SvgKind::kUse) || !ConditionsHold(document_.elements()[index])) {
     return;
   }
   const SvgStyle style = Style(parent, index);

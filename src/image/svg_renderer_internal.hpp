@@ -126,6 +126,9 @@ inline SvgMatrix BoxMatrix(const SvgRect& box) {
 bool IsDrawable(const SvgMatrix& matrix);
 bool IsShape(SvgKind kind);
 bool IsContainer(SvgKind kind);
+// Returns whether an element may be drawn by its `systemLanguage` and `requiredExtensions`. No
+// extension is known, and an empty attribute holds for nothing.
+bool ConditionsHold(const SvgElement& element);
 // Returns whether a shape may have markers to draw.
 bool HasMarkers(SvgKind kind, const SvgStyle& style);
 uint64_t CountPoints(std::span<const SvgContour> contours);

@@ -87,6 +87,12 @@ SvgPixelRect PixelsOf(const SvgRect& rect, const SvgPixelRect& clip) {
           .bottom = bound(std::ceil(rect.bottom), clip.top, clip.bottom)};
 }
 
+bool ConditionsHold(const SvgElement& element) {
+  const SvgAttribute* languages = FindSvgAttribute(element.attributes, "systemLanguage");
+  return FindSvgAttribute(element.attributes, "requiredExtensions") == nullptr &&
+         (languages == nullptr || HasEnglish(languages->value));
+}
+
 uint64_t PixelCount(const SvgPixelRect& area) {
   return area.empty() ? 0
                       : static_cast<uint64_t>(area.width()) * static_cast<uint64_t>(area.height());
@@ -209,11 +215,8 @@ std::optional<size_t> Renderer::SwitchChild(size_t index) {
   const std::span<const SvgElement> elements = document_.elements();
   for (size_t child = elements[index].first_child; child != SvgElement::kNone && Read(child);
        child = elements[child].next_sibling) {
-    const SvgElement& element = elements[child];
-    const std::string_view languages = element.Attribute("systemLanguage");
-    if ((IsShape(element.kind) || IsContainer(element.kind)) &&
-        element.Attribute("requiredExtensions").empty() &&
-        (languages.empty() || HasEnglish(languages))) {
+    const SvgKind kind = elements[child].kind;
+    if ((IsShape(kind) || IsContainer(kind)) && ConditionsHold(elements[child])) {
       return child;
     }
   }
@@ -355,6 +358,9 @@ void Renderer::MeasureInto(Bounds& sum, size_t index, const SvgStyle& parent,
   if (!IsShape(kind) && !IsContainer(kind) && (kind != SvgKind::kSymbol || use_size == nullptr)) {
     return;
   }
+  if (!ConditionsHold(document_.elements()[index])) {
+    return;
+  }
   const SvgStyle style = Style(parent, index);
   if (!style.shown) {
     return;
@@ -459,6 +465,9 @@ void Renderer::Draw(size_t index, const SvgStyle& parent, const Frame& frame, Sv
   }
   const SvgKind kind = document_.elements()[index].kind;
   if (!IsShape(kind) && !IsContainer(kind) && (kind != SvgKind::kSymbol || use_size == nullptr)) {
+    return;
+  }
+  if (!ConditionsHold(document_.elements()[index])) {
     return;
   }
   const Level level(*this);

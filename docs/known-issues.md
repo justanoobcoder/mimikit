@@ -163,7 +163,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   `[name*=value]` and `[name~=value]` do not. Rules with those and with `@media` do nothing. A rule sees only elements
   and attributes that mimikit reads, so `text + path` and `[data-x]` match nothing, and `[href]` also
   matches `xlink:href`.
-- **A `<switch>` in an SVG takes the user to read English**, whatever the language of the system.
+- **The `systemLanguage` of an SVG takes the user to read English**, whatever the language of the system.
 - **`vector-effect` and the CSS `transform` property are ignored** in an SVG.
 - **A thin, too transparent line can show within one path of an SVG** where two of its parts that go around in opposite
   directions share an edge. Make both go the same way, or draw them as two elements.

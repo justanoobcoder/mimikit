@@ -498,6 +498,14 @@ TEST_CASE("A switch draws the first child that fits") {
   CHECK(green(R"x(systemLanguage="vi, en-US")x"));
   CHECK_FALSE(green(R"x(systemLanguage="vi, eng")x"));
   CHECK_FALSE(green(R"x(requiredExtensions="http://www.w3.org/1999/xhtml")x"));
+  CHECK_FALSE(green(R"x(systemLanguage="")x"));
+  CHECK_FALSE(green(R"x(requiredExtensions="")x"));
+  // The conditions count outside of a switch too.
+  CHECK(Draw16(R"x(<rect width="4" height="4" systemLanguage="fr"/><g opacity="0.5"
+                   requiredExtensions="x"><rect width="4" height="4"/></g><clipPath id="c"><rect
+                   width="16" height="16" systemLanguage="fr"/></clipPath><rect width="4" height="4"
+                   clip-path="url(#c)"/>)x")
+          .Coverage() == 0);
   // One that shows nothing is chosen all the same.
   CHECK(draw("<g/>") == kClear);
   CHECK(draw(R"x(<rect display="none"/>)x") == kClear);

@@ -133,6 +133,13 @@ class ImageWidget final : public SourceWidget {
         AccessibleChanged();
       }
     });
+    Follow(animated_effect_, std::move(options.animated), [this](bool value) {
+      if (value != animated_) {
+        animated_ = value;
+        player_.reset();
+        RequestPaint();
+      }
+    });
     Show(std::move(source));
   }
 
@@ -260,7 +267,9 @@ class ImageWidget final : public SourceWidget {
       RequestPaintAt(wake_);
     }
     const DecodeRequest request{.size = asked_, .cover = fit_ != Fit::kContain};
-    if (!Play(state, request, painter)) {
+    if (!animated_ || !Play(state, request, painter)) {
+      // Of an animated image, its first frame. The one that was played last stays until it is
+      // there.
       Request(state, request);
     }
   }
@@ -343,10 +352,12 @@ class ImageWidget final : public SourceWidget {
   std::chrono::steady_clock::time_point wake_{};      // Of the latest RequestPaintAt.
   std::optional<PreparedText> prepared_;              // Of alt_.
   std::optional<TextLayout> layout_;
+  bool animated_ = true;  // As the app says, also of a source that is not.
   // Of an animated source, from when it is first painted.
   std::shared_ptr<detail::AnimationPlayer> player_;
-  // Last, so that it stops before what it writes to is destroyed.
+  // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> alt_effect_;
+  std::optional<Effect> animated_effect_;
 };
 
 class IconWidget final : public SourceWidget {

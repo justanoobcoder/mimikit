@@ -356,6 +356,45 @@ TEST_CASE("the frames follow a new size once it is still, and no still image is 
   CHECK(window.host.jobs.size() == 1);
 }
 
+TEST_CASE("an animated image that is not to play shows its first frame until it is") {
+  const Signal<bool> animated{false};
+  TestWindow window(
+    Row({.align = Align::kStart},
+        Image(Rgb(), {.size = Size{.width = 4, .height = 4}, .animated = animated})));
+  window.Paint();
+  CHECK(window.host.RunJobs() == 1);
+  CHECK(Paint(window) == 'r');
+  window.host.now += 1000ms;
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.empty());
+
+  // It plays from the start.
+  int invalidations = window.host.invalidations;
+  animated.set(true);
+  CHECK(window.host.invalidations > invalidations);
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.RunJobs() == 1);
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.RunJobs() == 1);
+  window.host.now += 100ms;
+  CHECK(Paint(window) == 'g');
+
+  // Back to the first frame, whatever a job of the player still brings.
+  REQUIRE(window.host.jobs.size() == 1);
+  const size_t wakeups = window.host.wakeups.size();
+  invalidations = window.host.invalidations;
+  animated.set(false);
+  CHECK(window.host.invalidations > invalidations);
+  CHECK(Paint(window) == 'g');  // Until that is decoded.
+  window.host.RunJobs();
+  CHECK(Paint(window) == 'r');
+  window.host.now += 1000ms;
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.size() == wakeups);
+}
+
 TEST_CASE("an icon of an animated image stays still") {
   TestWindow window(Row({.align = Align::kStart}, Icon(Rgb())));
   window.Paint();

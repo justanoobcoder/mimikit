@@ -238,7 +238,8 @@ const ui::ImageSource plus = ui::ImageSource::Bytes(
 ui::Button({.label = "New", .icon = plus});
 ```
 
-- PNG, JPEG, GIF, WebP and SVG are supported. Animations play by themselves while they are seen.
+- PNG, JPEG, GIF, WebP and SVG are supported. Animations play by themselves while they are seen,
+  unless `animated` is false, as a setting of your app may say.
 - `size` is kept in any place. `width` and `height`, or one of them, shrink where there is less room.
 - For a picture behind other widgets, put an `Image` with `.size = ui::Size{}` first in a `Stack`: it fills it.
 - **Keep the `ImageSource`**: copies share the decoded image, while each call of `File` or `Bytes` decodes again.

@@ -514,6 +514,9 @@ struct ImageOptions {
   // shorter side. A picture that does not fill the bounds, as with kContain, gets the corners
   // itself. The alt text is not cut.
   float radius = 0;
+  // Whether an animated image plays. While this is false it shows its first frame, and keeps no
+  // others in memory; it then begins anew.
+  Prop<bool> animated{true};
 };
 
 // Shows the image of `source`: an ImageSource, or a signal, computed or function that gives one.

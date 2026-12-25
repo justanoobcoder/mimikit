@@ -19,6 +19,7 @@
 - `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`
 - `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place
 - `ImageOptions::horizontal` and `vertical` place a picture whose shape is not that of its `Image`
+- `ImageOptions::animated` keeps an animated image at its first frame
 - `TextOptions::line_height` sets how high the lines of a `Text` are
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"

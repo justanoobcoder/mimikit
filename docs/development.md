@@ -164,7 +164,7 @@ other than `docs/usage.md` changed:
 |---|---|
 | Format | `clang-format-check` and `nix fmt -- --check` |
 | API reference | `api-docs`, so that a warning of Doxygen fails |
-| clang-tidy | A build, for the generated headers, then `clang-tidy` |
+| clang-tidy | Makes only the generated headers and shaders, then `clang-tidy` |
 | Build and test | A debug and a release build with warnings as errors, and all tests |
 
 ## Releasing

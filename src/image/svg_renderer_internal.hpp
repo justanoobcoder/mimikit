@@ -39,7 +39,7 @@ constexpr uint64_t kGradientWork = 3;   // A pixel of a gradient.
 constexpr double kTolerance = 0.1;
 // The gradients that a gradient takes from through `href`, which also ends a cycle.
 constexpr int kMaxGradientLinks = kMaxSvgNesting;
-// The viewport of percentages for a document that says nothing of its size, as in lunasvg.
+// The viewport of percentages for a document that says nothing of its size.
 constexpr double kDefaultWidth = 300;
 constexpr double kDefaultHeight = 150;
 
@@ -170,6 +170,9 @@ class Renderer {
 
   // Counts a look at an element. Returns false once there was too much of anything.
   bool Visit(size_t index);
+  // Charges for the attributes of an element, without counting it: many shapes may share a gradient
+  // of many stops.
+  bool Read(size_t index);
   SvgStyle Style(const SvgStyle& parent, size_t index);
   // Returns the style that an element has where it stands in the document.
   SvgStyle StyleInPlace(size_t index);

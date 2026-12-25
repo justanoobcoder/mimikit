@@ -127,6 +127,10 @@ bool Renderer::Visit(size_t index) {
   if (++visits_ > kMaxSvgVisits) {
     SetError("SVG: the drawing has too many elements");
   }
+  return Read(index);
+}
+
+bool Renderer::Read(size_t index) {
   uint64_t bytes = 0;
   for (const SvgAttribute& attribute : document_.elements()[index].attributes) {
     bytes += attribute.value.size();

@@ -68,7 +68,7 @@ GradientSource Renderer::ReadGradient(size_t index) {
   const bool radial = elements[index].kind == SvgKind::kRadialGradient;
   GradientSource source;
   std::optional<size_t> next = index;
-  for (int link = 0; next && link < kMaxGradientLinks && Visit(*next); ++link) {
+  for (int link = 0; next && link < kMaxGradientLinks && Read(*next); ++link) {
     const SvgElement& element = elements[*next];
     ReadGradientAttributes(element, radial, source);
     for (size_t child = element.first_child; !source.stops && child != SvgElement::kNone;
@@ -92,7 +92,7 @@ std::vector<SvgStop> Renderer::ReadStops(size_t gradient) {
   const SvgStyle inherited = StyleInPlace(gradient);
   std::vector<SvgStop> stops;
   double last = 0;
-  for (size_t child = elements[gradient].first_child; child != SvgElement::kNone && Visit(child);
+  for (size_t child = elements[gradient].first_child; child != SvgElement::kNone && Read(child);
        child = elements[child].next_sibling) {
     if (elements[child].kind != SvgKind::kStop) {
       continue;

@@ -321,8 +321,20 @@ share one `ImageState`.
   the exact size.
 - A color bitmap lives as long as a widget shows it. The mask of an icon is small and stays with its source.
 - An animation keeps the frame it shows and the next one, never all of them.
-- **Files are untrusted.** Sizes are checked before memory is allocated. `GuardSvg` checks an SVG before lunasvg sees
-  it, as lunasvg opens files that an `<image>` names and can crash or hang on crafted input.
+- **Files are untrusted.** Sizes are checked before memory is allocated.
+
+An SVG is read and drawn by mimikit itself, in `src/image/svg_*`:
+
+1. `SvgDocument` reads the XML into a flat list of elements, and the style sheets into rules. It opens no file, and what
+   mimikit does not draw is left out here.
+2. `DrawSvg` walks the elements and calculates the style of each as it gets there. A `<use>` is walked again, not copied.
+3. An `SvgPath` is flattened to lines, stroked into an outline if needed, and filled into the coverage of each pixel.
+4. A color or gradient is composited through the coverage. A group with opacity or a mask gets a layer, which is never
+   larger than the picture.
+
+A small file can ask for endless work, so all of these are limited: the elements, how deep they nest, the memory of the
+layers, and the work as a whole. Whatever takes time in the renderer calls `Charge` for it, and past the limit the
+drawing is an `Error`.
 
 ## Renderers
 

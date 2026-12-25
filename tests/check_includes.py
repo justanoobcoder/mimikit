@@ -10,7 +10,7 @@ OPENGL = re.compile(r"^(EGL|GLES[23]|KHR)/|^wayland-egl")
 WAYLAND = re.compile(r"^(wayland-|xkbcommon/|linux/)|-client-protocol\.h$")
 LINUX = re.compile(r"^(fontconfig|systemd)/")
 TEXT = re.compile(r"^(hb|ft2build|freetype/|fribidi|linebreak|graphemebreak|wordbreak|unibreak)")
-IMAGE = re.compile(r"^(png|turbojpeg|jpeglib|lunasvg|plutovg|webp/)")
+IMAGE = re.compile(r"^(png|turbojpeg|jpeglib|webp/)")
 PORTABLE = ("core", "ui", "text", "reactive", "scene", "image")
 
 
@@ -81,10 +81,10 @@ def self_test():
     assert problem(p("src/scene/a.hpp"), "<", "hb.h")
     assert problem(p("src/ui/a.cpp"), "<", "png.h")
     assert problem(p("src/renderer/vulkan/a.cpp"), "<", "turbojpeg.h")
-    assert problem(p("src/scene/a.hpp"), "<", "lunasvg.h")
+    assert problem(p("src/scene/a.hpp"), "<", "png.h")
     assert problem(p("src/ui/a.cpp"), "<", "webp/decode.h")
     assert problem(p("src/image/a.cpp"), '"', "renderer/renderer.hpp")
-    assert not problem(p("src/image/a.cpp"), "<", "lunasvg.h")
+    assert not problem(p("src/image/a.cpp"), "<", "png.h")
     assert not problem(p("src/platform/linux/a.cpp"), "<", "fontconfig/fontconfig.h")
     assert not problem(p("src/text/a.cpp"), "<", "hb-ot.h")
 

@@ -2,73 +2,51 @@
 
 #include <cmath>
 #include <cstdint>
-#include <cstring>
-#include <memory>
-#include <string>
 #include <utility>
 #include <vector>
 
-#include <lunasvg.h>
-
 #include "image/fail.hpp"
-#include "image/svg_guard.hpp"
+#include "image/raster.hpp"
+#include "image/svg_document.hpp"
+#include "image/svg_renderer.hpp"
 
 namespace mimikit {
 namespace {
 
-// A side of the document in its own units, as whole pixels; 0 if it has none.
-uint32_t Side(float length) {
-  // Also false for NaN.
-  return length > 0 ? static_cast<uint32_t>(std::ceil(std::fmin(length, 1e6F))) : 0;
-}
+// A side of the document, which is positive, as whole pixels.
+uint32_t Side(double length) { return static_cast<uint32_t>(std::ceil(std::fmin(length, 1e6))); }
 
 }  // namespace
 
 std::expected<DecodedImage, Error> DecodeSvg(std::string_view svg, const DecodeRequest& request) {
-  const auto safe = GuardSvg(svg);
-  if (!safe) {
-    return std::unexpected(safe.error());
-  }
-  const std::unique_ptr<lunasvg::Document> document =
-    lunasvg::Document::loadFromData(safe->data(), safe->size());
+  const std::expected<SvgDocument, Error> document = SvgDocument::Parse(svg);
   if (!document) {
-    return Fail("SVG cannot be read");
+    return std::unexpected(document.error());
   }
-  const PixelSize natural{.width = Side(document->width()), .height = Side(document->height())};
-  if (natural.width == 0 || natural.height == 0) {
-    return Fail("SVG has no size");
+  const std::expected<SvgSize, Error> measured = MeasureSvg(*document);
+  if (!measured) {
+    return std::unexpected(measured.error());
   }
+  const PixelSize natural{.width = Side(measured->width), .height = Side(measured->height)};
   if (request.measure) {
     return DecodedImage{.natural_size = natural, .scalable = true};
   }
   const PixelSize size = DecodedSize(natural, request, true);
-  const lunasvg::Bitmap drawn =
-    document->renderToBitmap(static_cast<int>(size.width), static_cast<int>(size.height));
-  if (drawn.isNull()) {
-    return Fail("SVG cannot be drawn");
+  std::expected<std::vector<uint8_t>, Error> pixels = DrawSvg(*document, size);
+  if (!pixels) {
+    return std::unexpected(pixels.error());
   }
-
-  const size_t channels = request.mask ? 1 : 4;
-  std::vector<uint8_t> pixels(size_t{size.width} * size.height * channels);
-  uint8_t* out = pixels.data();
-  for (size_t y = 0; y < size.height; ++y) {
-    const uint8_t* row = drawn.data() + (y * static_cast<size_t>(drawn.stride()));
-    for (size_t x = 0; x < size.width; ++x) {
-      // Premultiplied ARGB in a word of the machine's byte order.
-      uint32_t argb = 0;
-      std::memcpy(&argb, row + (x * 4), sizeof(argb));
-      if (request.mask) {
-        *out++ = static_cast<uint8_t>(argb >> 24);
-        continue;
-      }
-      for (const int shift : {16, 8, 0, 24}) {
-        *out++ = static_cast<uint8_t>(argb >> shift);
-      }
+  if (request.mask) {
+    std::vector<uint8_t>& values = *pixels;
+    const size_t count = values.size() / 4;
+    for (size_t i = 0; i < count; ++i) {
+      values[i] = values[(i * 4) + 3];
     }
+    values.resize(count);
+    values.shrink_to_fit();
   }
   return DecodedImage{
-    .bitmap = std::make_shared<const Bitmap>(
-      size, request.mask ? BitmapFormat::kMask : BitmapFormat::kRgba, std::move(pixels)),
+    .bitmap = ToBitmap({.pixels = *std::move(pixels), .size = size}, request.mask),
     .natural_size = natural,
     .scalable = true};
 }

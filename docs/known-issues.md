@@ -149,37 +149,19 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 - **Limits**: 16384 pixels a side, 8192 x 8192 pixels in all, 64 MiB a file. Beyond 4096 x 4096 pixels, only the first
   frame of an animation is shown.
-- **SVG text, `<image>` and `<pattern>` are not drawn**, for safety. Convert text to paths.
+- **SVG text, `<image>` and `<pattern>` are not drawn.** Convert text to paths.
 - **A changed file is not noticed.** Make a new `ImageSource`.
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
-- **Some valid SVGs may be refused by the safety check**, which also limits what it takes to check them:
-  - More than 250,000 elements, or a nesting of more than 256, both counted as if each `<use>`, mask and marker held a
-    copy of what it points to.
-  - Copies by `<use>`, rules and inherited values that would take more than 256 MiB.
-  - More than 4 million for the elements times the stops and `href` chain of the longest gradient, such as 40,000
-    elements and a gradient with 100 stops.
-  - A style sheet whose rules, times the elements, are about 67 million, or that gives elements more than a million
-    references to masks, clip paths and markers, or whose declarations, times their selectors, pass 4 MiB.
-  - It takes a style rule for every element that the last part of its selector may match, so it can count more layers
-    and references than are drawn. A `*` rule with `clip-path` or `mask` makes every element a layer where the clip
-    path or mask needs one, so only a few groups may nest then.
-  - A style sheet with `:first-of-type` or `:last-of-type`, as lunasvg never gets through them.
-  - A mask, clip path, marker or gradient with an empty `id`, which lunasvg would apply to every element.
-- **An SVG with more than 8 elements inside one another that are transparent, masked or need their clip path as a mask
-  is refused**, as each holds up to two surfaces of the size of the picture while it is drawn. A clip path of one shape
-  does not count.
-- **A small crafted SVG can still take about 650 MB** while it is drawn, with 250,000 copied elements whose values reach
-  the limit of 256 MiB. Lower limits would refuse large plots.
-- **A crafted SVG with a very large mask or clip path can crash the app** or take gigabytes, as lunasvg allocates the
-  whole box of the element. It is fixed in lunasvg after 3.5.0, which is not released yet.
-- **A crafted SVG with extremely large numbers in a path can crash the app**, take all memory, or keep a worker busy for
-  ever and so keep the app from ending, as plutovg does not check what it calculates from them. The fault is in plutovg.
-- **A crafted SVG with huge dashed strokes can take all memory and crash the app**, or keep a worker busy for long, as
-  lunasvg and plutovg do not limit how many dashes they cut a path into. The fault is in them.
-- **A crafted SVG can also keep a worker busy** with many siblings under `:first-child`, `:last-child`, `:only-child`,
-  `+` or `~` rules, with a long `font-family` or `url()` that very many elements inherit, or with very many shapes,
-  masks or markers that each cover the whole picture.
+- **SVG markers, filters and blend modes are not drawn**, such as the arrowheads of a diagram, shadows and blurs. The
+  rest of the file is.
+- **CSS in an SVG knows only simple selectors**: by element, class and id, also inside one another (`g .a > path`).
+  Rules with others, such as `:first-child`, `+` or `[fill]`, and with `@media` do nothing.
+- **An invalid value in the CSS of an SVG hides a valid attribute** of the same element, which then inherits instead.
+- **A `<switch>` in an SVG draws all it holds**, not only the first that fits.
+- **A very large SVG may be refused**, as a file is not trusted to end: with more than 250,000 elements, counted again
+  for each `<use>`, clip path and mask, a nesting of more than 256, too much memory for its layers, or too much work.
+- **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** at the largest size before it is refused.
 
 ## Graphics
 

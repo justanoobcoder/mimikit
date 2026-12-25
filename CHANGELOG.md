@@ -7,13 +7,9 @@
 - The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a child that is
   not to fill the view, such as an `Image`, a `Clickable` or a `Box` with a `fill`, into a `Column`
 - `frame` of a `TextField` and a `TextArea` is a `FieldFrame`: use `FieldFrame::kNone` instead of `false`
-- An SVG with more than 8 transparent, masked or clipped elements inside one another is refused, as it could take
-  gigabytes
-- An SVG with a mask, clip path, marker or gradient whose `id` is empty is refused, as it would apply to every element
-- An SVG whose `<use>` copies, style rules and inherited values would make it take more than 256 MiB for values beyond
-  what its attributes take is refused, as it could take all memory
-- An SVG whose elements, times the stops and `href` chain of its longest gradient, are more than 4 million is refused,
-  as painting it could take minutes
+- SVG markers are no longer drawn, nor CSS rules with selectors other than by element, class and id. Convert markers to
+  paths
+- An SVG is refused if it nests or repeats so much that it takes several seconds or hundreds of MB to draw
 
 ### Added
 
@@ -35,11 +31,9 @@
 ### Fixed
 
 - Some ordinary SVGs with an arc that ends where it starts took all memory and kept the app from ending
-- A crafted SVG could take all memory while its references were read
-- A crafted SVG could get past all limits on its size and crash or hang the app
-- Some valid SVGs were refused, such as ones whose `fill` names a group around it
-- A crafted SVG could crash the app or take all memory through style rules or markers
-- An SVG with a marker, mask or clip path that refers back to itself was not shown
+- A crafted SVG could crash the app, take all memory or keep a worker busy for ever
+- Some SVGs were drawn wrong or in part: with `currentColor` and a `color` on the same element, numbers such as `5.` in
+  a path, names such as `svg:path`, strokes that are scaled unevenly, or dashed circles
 - Vietnamese letters typed with their marks apart could come from another font than the rest of the word
 - `FocusHandle::Focus` did nothing for a field that the same handler made appear
 - Another process on the session bus could answer a file dialog or change the color scheme
@@ -65,6 +59,7 @@
 
 ### Improved
 
+- mimikit draws SVGs itself, which is faster for icons, and no longer depends on lunasvg
 - With Vulkan, an idle app no longer keeps a second copy of its last large pictures in memory
 
 ## 0.2.0

@@ -27,7 +27,7 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Second renderer | Vulkan 1.3, where OpenGL does not run on the GPU, or on request | Fits a render thread, runs on other platforms |
 | Text | HarfBuzz, FreeType, FriBidi, libunibreak | Portable, unlike Pango, and nothing heavy to compile |
 | Fonts, keys | fontconfig and libxkbcommon, inside the Linux backends | Each platform has its own |
-| Images | libpng, libturbojpeg, libwebp, lunasvg; own GIF decoder | Small libraries. librsvg would bring GLib, Cairo and Pango |
+| Images | libpng, libturbojpeg, libwebp; own GIF decoder and SVG renderer | Small libraries. For SVG, librsvg would bring GLib, Cairo and Pango, and lunasvg can hang or crash on a file, also on an ordinary icon |
 | Color scheme, less motion, file dialogs, links | The desktop portal, over sd-bus | Shared by all desktops, works in a sandbox, no GLib |
 | Accessibility | AT-SPI written over sd-bus | `atk-bridge` would bring GLib, and AccessKit is Rust |
 | Accessible tree | The whole tree is read after a change and compared with the last one | Widgets report no changes, any platform can use it, and it costs nothing while nobody reads it |

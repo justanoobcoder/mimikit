@@ -17,13 +17,11 @@
   libwebp,
   libxkbcommon,
   linkFarm,
-  lunasvg,
   mesa,
   meson,
   ninja,
   noto-fonts-color-emoji,
   pkg-config,
-  plutovg,
   python3,
   systemdLibs,
   vulkan-headers,
@@ -72,9 +70,6 @@ stdenv.mkDerivation {
     libunibreak
     libwebp
     libxkbcommon
-    lunasvg
-    # lunasvg.pc requires it.
-    plutovg
     # For sd-bus.
     systemdLibs
     vulkan-headers

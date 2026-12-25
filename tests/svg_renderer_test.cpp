@@ -521,6 +521,13 @@ TEST_CASE("Too much work is refused") {
                 Repeat(R"x(<path d="M0 0h1"/>)x", 100) + "</g>"));
 }
 
+TEST_CASE("Many shapes may share a gradient of many stops") {
+  const std::string gradient = R"x(<linearGradient id="g">)x" +
+                               Repeat(R"x(<stop offset="0.5" stop-color="red"/>)x", 100) +
+                               "</linearGradient>";
+  CHECK(ErrorOf(gradient + Repeat(R"x(<rect width="1" height="1" fill="url(#g)"/>)x", 3000)) == "");
+}
+
 TEST_CASE("Layers are limited") {
   // Each level holds a layer of the picture, of 16 MiB.
   const auto nested = [](int depth) {

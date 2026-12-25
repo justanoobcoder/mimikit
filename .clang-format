@@ -16,7 +16,7 @@ IncludeIsMainRegex: '([_a-zA-Z0-9]+(_test|_impl)?)|$'
 
 IncludeCategories:
   # Other libraries' .h headers; without this they sort with the C system headers.
-  - Regex: '^<(wayland-|xkbcommon/|vulkan/|vk_mem_alloc|EGL/|GLES2/|GLES3/|hb|ft2build|freetype/|fribidi|fontconfig/|linebreak|graphemebreak|wordbreak|unibreak|systemd/|doctest/|png\.h|turbojpeg\.h|lunasvg|webp/)'
+  - Regex: '^<(wayland-|xkbcommon/|vulkan/|vk_mem_alloc|EGL/|GLES2/|GLES3/|hb|ft2build|freetype/|fribidi|fontconfig/|linebreak|graphemebreak|wordbreak|unibreak|systemd/|doctest/|png\.h|turbojpeg\.h|webp/)'
     Priority: 3
     SortPriority: 3
   - Regex: '^<.*\.h>'

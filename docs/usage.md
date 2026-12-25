@@ -391,7 +391,7 @@ const auto load_more = [&app, files, loading, complete] {
   above. Load the next page yourself then; a lambda cannot name itself, so make `load_more` a member function.
 - To show that a page is loading, put an `If` with a text below the list.
 
-### Rows to sort by dragging
+### Where a list is
 
 To come back to a list where the user left it, as after a visit to another folder, use a `ListHandle`. It goes by the key
 of the row at the top, so items that came meanwhile do not matter:
@@ -403,6 +403,8 @@ mails.Restore(left[next]);        // {} is the start. mails.Show(id) shows one r
 ```
 
 A `ScrollHandle` does the same for a `Scroll`, with a distance.
+
+### Rows to sort by dragging
 
 `Reorderable` is a `For` whose rows have a `DragHandle`. It does not change the list itself: `on_move` does.
 
@@ -435,6 +437,8 @@ ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_
 
 - After a short way the row goes back; further, it stays open for a click on an action.
 - **Over most of the width, letting go runs the outermost action**: here "Done" or "Trash". Let the user undo it.
+  `.full_swipe = false` in an action prevents that, such as for one that cannot be undone.
+- `.by_pointer = false` leaves swiping to the touchpad.
 - **Offer the same actions for the keyboard**, such as in a `ContextMenu` around the `Swipeable`, not in it: the keys
   would not find the menu of a selected row there.
 - **In a `ListView`, make the `Swipeable` the whole row**, with any padding inside of it. Only then does the fill of a

@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include "core/accessibility.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui_test.hpp"
 
@@ -615,6 +616,58 @@ TEST_CASE("a row that was open while it had no width comes back closed") {
   CHECK(row.AtRest() == 0);
   CHECK(Filled(row.Paint(), kOrange).empty());
   CHECK(Filled(row.Paint(), kRed).empty());
+}
+
+TEST_CASE("a swipe over the whole width does not run an action without full_swipe") {
+  std::string ran;
+  SwipeOptions options = Actions(ran);
+  options.trailing.back().full_swipe = false;
+  SwipeWindow row(Column({}, Swipeable(std::move(options), Colored(Text("mail")))));
+  bool fingers = false;
+  SUBCASE("by the pointer") { row.Drag(390, 390 - kOpen - 40); }
+  SUBCASE("by fingers") {
+    fingers = true;
+    row.Fingers({.x = kOpen + 40});
+  }
+  // Half of what it gives.
+  CHECK(row.At() == doctest::Approx(-kOpen - 20));
+  if (fingers) {
+    row.Fingers({.x = 1000});
+    row.Lift();
+  } else {
+    row.Move(0);
+    Release(row.window, 0, 30);
+  }
+  CHECK(ran.empty());
+  CHECK(row.AtRest() == -kOpen);
+}
+
+TEST_CASE("the other side of a row without full_swipe runs its action all the same") {
+  std::string ran;
+  SwipeOptions options = Actions(ran);
+  options.trailing.back().full_swipe = false;
+  SwipeWindow row(Column({}, Swipeable(std::move(options), Colored(Text("mail")))));
+  row.Drag(10, 10 + kFull);
+  Release(row.window, 10 + kFull, 30);
+  CHECK(ran == "A");
+}
+
+TEST_CASE("without by_pointer only fingers swipe") {
+  std::string ran;
+  const Signal<bool> by_pointer{false};
+  SwipeOptions options = Actions(ran);
+  options.by_pointer = by_pointer;
+  SwipeWindow row(Column({}, Swipeable(std::move(options), Colored(Text("mail")))));
+  row.Drag(300, 200);
+  CHECK(row.At() == 0);
+  Release(row.window, 200, 30);
+  row.OpenTrailing();
+  row.Fingers({.x = -kOpen});
+  row.Lift();
+  REQUIRE(row.AtRest() == 0);
+  by_pointer.set(true);
+  row.Drag(300, 200);
+  CHECK(row.At() == -100);
 }
 
 }  // namespace

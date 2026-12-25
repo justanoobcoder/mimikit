@@ -35,6 +35,8 @@
 - `Split` lets the user resize two parts of a window by the line between them
 - `SidePanelOptions::resize` lets the user resize a `SidePanel`
 - `ListHandle` and `ScrollHandle` tell and set how far a `ListView` and a `Scroll` are scrolled
+- `SwipeAction::full_swipe` can keep a swipe from running an action, and `SwipeOptions::by_pointer` leaves swiping to the
+  touchpad
 - `App::OpenPath` shows a file in the app that the user has for it
 - `WindowHandle::Activate` brings a window to the front, such as after a click on a notification
 - `WindowHandle::active` tells whether the user is in a window

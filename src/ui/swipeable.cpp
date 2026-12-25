@@ -6,12 +6,14 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "core/input.hpp"
 #include "mimikit/color.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
 #include "ui/one_child.hpp"
@@ -33,6 +35,8 @@ constexpr float kFullPart = 0.6F;
 constexpr float kFullBeyond = 40;
 // The part of the width that the actions take at most.
 constexpr float kMostOpen = 0.8F;
+// How far the content goes at most past the actions where that does nothing.
+constexpr float kGive = 40;
 // Fingers that leave the touchpad faster than this decide by their direction, in logical pixels per
 // second.
 constexpr float kFlick = 300;
@@ -144,7 +148,8 @@ class ActionWidget final : public Pressable {
 struct Side {
   std::vector<ActionWidget*> actions{};
   std::vector<std::function<void()>> on_action{};
-  float open = 0;  // How far a swipe that rests open has moved the content.
+  bool full = false;  // A swipe over most of the width runs the outermost one.
+  float open = 0;     // How far a swipe that rests open has moved the content.
 };
 
 // The content is the first child. The actions lie beside it, outside of bounds(), and a swipe moves
@@ -153,6 +158,10 @@ struct Side {
 class SwipeableWidget final : public OneChild<Widget> {
  public:
   SwipeableWidget(SwipeOptions options, Element child) : OneChild(std::move(child), Role::kGroup) {
+    leading_.full = !options.leading.empty() && options.leading.front().full_swipe;
+    trailing_.full = !options.trailing.empty() && options.trailing.back().full_swipe;
+    Follow(by_pointer_effect_, std::move(options.by_pointer),
+           [this](bool by_pointer) { by_pointer_ = by_pointer; });
     AddActions(leading_, std::move(options.leading));
     AddActions(trailing_, std::move(options.trailing));
   }
@@ -205,7 +214,10 @@ class SwipeableWidget final : public OneChild<Widget> {
     return {.x = left, .y = area.y, .width = right - left, .height = area.height};
   }
 
-  bool CanSwipe(float distance) const override {
+  bool CanSwipe(float distance, bool fingers) const override {
+    if (!fingers && !by_pointer_) {
+      return false;
+    }
     return swiped_open() || !(distance > 0 ? leading_ : trailing_).actions.empty();
   }
 
@@ -303,7 +315,19 @@ class SwipeableWidget final : public OneChild<Widget> {
   float FullAt(const Side& side) const {
     return std::min(std::max(kFullPart * bounds().width, side.open + kFullBeyond), bounds().width);
   }
-  bool IsFull(float way) const { return way != 0 && std::abs(way) >= FullAt(SideAt(way)); }
+  bool IsFull(float way) const {
+    return way != 0 && SideAt(way).full && std::abs(way) >= FullAt(SideAt(way));
+  }
+  // Returns where the content is after a swipe of `way`. It gives ever less past the open actions
+  // where going on does nothing.
+  float Held(float way) const {
+    const Side& side = SideAt(way);
+    const float beyond = std::abs(way) - side.open;
+    if (side.full || beyond <= 0) {
+      return way;
+    }
+    return std::copysign(side.open + (beyond * kGive / (beyond + kGive)), way);
+  }
 
   void Drag(float distance, bool fingers) {
     const float before = way_.At(Now());
@@ -315,10 +339,11 @@ class SwipeableWidget final : public OneChild<Widget> {
       least_ = from_ > 0 || trailing_.actions.empty() ? 0 : -width;
       most_ = from_ < 0 || leading_.actions.empty() ? 0 : width;
     }
-    const float way = std::clamp(from_ + distance, least_, most_);
+    const float swiped = std::clamp(from_ + distance, least_, most_);
     if (fingers) {
-      from_ = way - distance;
+      from_ = swiped - distance;
     }
+    const float way = Held(swiped);
     if (way == before && !starts) {
       return;
     }
@@ -396,6 +421,9 @@ class SwipeableWidget final : public OneChild<Widget> {
   float least_ = 0;
   float most_ = 0;
   bool open_ = false;  // It rests open, or is on its way there.
+  bool by_pointer_ = true;
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> by_pointer_effect_;
 };
 
 }  // namespace

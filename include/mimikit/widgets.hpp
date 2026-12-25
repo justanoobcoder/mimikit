@@ -1234,6 +1234,9 @@ struct SwipeAction {
   // Called for each click on the action, and when a swipe over the whole width runs it, on the UI
   // thread.
   std::function<void()> on_action{};
+  // For the outermost action: whether a swipe over the whole width runs it. With false, the child
+  // does not go that far, such as for an action that cannot be undone.
+  bool full_swipe = true;
 };
 
 struct SwipeOptions {
@@ -1241,6 +1244,8 @@ struct SwipeOptions {
   // `leading` and the last of `trailing`. A side without actions cannot be swiped to.
   std::vector<SwipeAction> leading{};   // At the left, for a swipe to the right.
   std::vector<SwipeAction> trailing{};  // At the right, for a swipe to the left.
+  // Whether dragging with the pointer swipes too, and not only two fingers on a touchpad.
+  Prop<bool> by_pointer{true};
 };
 
 // Shows `child` as it is, usually a row of a list. The user drags it to the side with the pointer,

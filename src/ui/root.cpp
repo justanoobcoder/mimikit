@@ -1549,7 +1549,7 @@ void Root::CancelPress() {
 Widget* Root::FindSwipeable(Point point, float distance, bool fingers) const {
   for (Widget* widget = Deepest(HitTree(point), point); widget != nullptr;
        widget = widget->parent()) {
-    if (widget->CanSwipe(distance)) {
+    if (widget->CanSwipe(distance, fingers)) {
       return widget;
     }
     // The view moves over the content, which goes the other way.

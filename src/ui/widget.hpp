@@ -288,9 +288,10 @@ class Widget {
   // Whether a press on this widget is for dragging something in it, as on a text or a scrollbar, so
   // that no widget around it is swiped. Asked during the press.
   virtual bool drags() const { return false; }
-  // Whether a swipe to the right, or to the left for a `distance` below 0, would move this widget.
+  // Whether a swipe to the right, or to the left for a `distance` below 0, would move this widget:
+  // one by `fingers` on a touchpad, or else by the pointer.
   // One that starts on it or below it then goes to OnSwipe, until it ends.
-  virtual bool CanSwipe(float /*distance*/) const { return false; }
+  virtual bool CanSwipe(float /*distance*/, bool /*fingers*/) const { return false; }
   // A swipe moves this widget or ends. As a handler of input.
   virtual void OnSwipe(const SwipeEvent& /*event*/) {}
   // Whether a swipe has left this widget open: moved aside, to show something beside it. Also while

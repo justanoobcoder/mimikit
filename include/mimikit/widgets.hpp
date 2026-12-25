@@ -1138,11 +1138,25 @@ struct DialogOptions {
 //              }));
 Element Dialog(DialogOptions options, std::function<Element()> builder);
 
+struct WrapOptions {
+  // The space between two children beside each other.
+  float gap = 0;
+  // The space between two lines. Without it, that of `gap`.
+  std::optional<float> line_gap{};
+  // The space around all children, on each side.
+  float padding = 0;
+  // Where a child goes in its line, which is as high as its highest child.
+  Align align = Align::kCenter;
+  // Where the children of a line go that they do not fill.
+  Justify justify = Justify::kStart;
+};
+
 // The same as below, for children that are only known when the app runs. For a list that changes,
 // use a For.
 Element Column(FlexOptions options, std::vector<Element> children);
 Element Row(FlexOptions options, std::vector<Element> children);
 Element Stack(StackOptions options, std::vector<Element> children);
+Element Wrap(WrapOptions options, std::vector<Element> children);
 
 // Places its children below each other. A child gets the height it needs, unless it was made to
 // grow, see Grow. Children that do not fit reach past the bottom edge.
@@ -1179,6 +1193,16 @@ Element Stack(StackOptions options, Children... children) {
   return Stack(options, detail::Collect(std::move(children)...));
 }
 
+// Places its children beside each other, and goes on in a new line below where the next one does
+// not fit, as words do in a text: for tags, or a row of pictures. A child that is wider than a line
+// is shrunk to it, as far as a Row could. Grow does nothing on a child.
+//
+//   ui::Wrap({.gap = 6}, Tag("Work"), Tag("Travel"), Tag("Invoices"))
+template <std::same_as<Element>... Children>
+Element Wrap(WrapOptions options, Children... children) {
+  return Wrap(options, detail::Collect(std::move(children)...));
+}
+
 // Lets `element` take the space that its siblings in a Column or a Row leave. Several growing
 // children share it in proportion to their factors, whatever their contents need, but in a Row none
 // is made narrower than it can be, see Row, and none larger than the sides of a Box say: what that
@@ -1186,7 +1210,7 @@ Element Stack(StackOptions options, Children... children) {
 // Returns the same element.
 Element Grow(Element element, float factor = 1);
 
-// Lets `element` be as wide as this part of the Column, Row or Stack that it is in, padding
+// Lets `element` be as wide as this part of the Column, Row, Wrap or Stack that it is in, padding
 // left out: 50 for half. In a Row the gaps are left out too, so that two halves fit, and Grow, if
 // it has that too, counts instead. It is not made narrower than it can be, see Row, nor wider than
 // the `max_width` of a Box, and is then placed like any child. What it is in takes all the width

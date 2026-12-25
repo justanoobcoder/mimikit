@@ -93,6 +93,7 @@ mimikit_sources = files(
   'ui/tooltip.cpp',
   'ui/type_ahead.cpp',
   'ui/widget.cpp',
+  'ui/wrap.cpp',
 )
 mimikit_deps = [
   dependency('fontconfig'),

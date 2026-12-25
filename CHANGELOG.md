@@ -10,8 +10,9 @@
 
 - `BoxOptions::min_width`, `max_width`, `min_height` and `max_height` limit the size of a `Box`
 - The `width` and `height` of a `Box` can follow a signal
-- `Percent` lets a widget take a part of the width of its `Column`, `Row` or `Stack`
+- `Percent` lets a widget take a part of the width of its `Column`, `Row`, `Wrap` or `Stack`
 - `Column`, `Row` and `Stack` take a `std::vector<Element>` for children that are made at run time
+- `Wrap` places its children beside each other and goes on in a new line, as words do in a text
 - `BoxOptions::borders` draws a line at some sides of a `Box`, each with its color and width
 - `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`
 - `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place

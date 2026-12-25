@@ -59,6 +59,10 @@ struct TextOptions {
   // Where the lines break. What runs over the edge is drawn, but takes no clicks. With `max_lines`
   // nothing does: each line that is too wide ends with an ellipsis.
   TextWrap wrap = TextWrap::kAnywhere;
+  // How far the first line of the whole text starts from the edge, such as beside a small picture
+  // that the text flows around. Below 0 it starts outside of the text, where it is drawn, but takes
+  // no clicks.
+  float indent = 0;
   // How high each line is, such as LineHeight::Times(1.5F). A selection and the backgrounds of a
   // RichText fill it. Without it, a line is as high as its fonts ask for.
   std::optional<LineHeight> line_height{};

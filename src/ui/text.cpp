@@ -135,6 +135,7 @@ class TextBase : public Base, public WidgetText {
         lines_{.max_lines = options.max_lines,
                .before = PartBefore(options.align),
                .wrap = options.wrap,
+               .indent = options.indent,
                .height = options.line_height},
         direction_(options.direction) {
     FollowColor(*this, color_effect_, std::move(options.color), color_);

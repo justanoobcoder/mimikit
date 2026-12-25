@@ -23,6 +23,7 @@
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"
 - `TextOptions::direction` sets which way the paragraphs of a `Text` read
+- `TextOptions::indent` moves the start of the first line of a `Text`
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
 - `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link

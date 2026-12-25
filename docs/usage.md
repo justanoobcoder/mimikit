@@ -121,8 +121,9 @@ ui::Column({.gap = 8},
 - **In a `Column`, wrap a `Scroll`, a `ListView` or a `TextArea` that fills the rest in `Grow`.**
 - A `Row` that is too narrow shrinks text, fields, sliders, lists and images, but not buttons. A `Column` shrinks
   nothing.
-- `Text` wraps. `.line_height = ui::LineHeight::Times(1.5F)` puts its lines further apart.
-  `.wrap = ui::TextWrap::kNone` keeps each on one line, and `kWords` keeps words whole. With `max_lines` it ends with an ellipsis instead. `.align = ui::TextAlign::kCenter` centers its lines.
+- `Text` wraps. With `max_lines` it ends with an ellipsis instead. `.align = ui::TextAlign::kCenter` centers its lines.
+- `.wrap = ui::TextWrap::kWords` lets a long word run over the edge rather than break it, and `kNone` keeps each line
+  whole. `.line_height = ui::LineHeight::Times(1.5F)` puts the lines further apart, and `.indent` moves the first one.
 - The content of a `Scroll` is at least as high as the view. So for a page that ends in a list, put
   `ui::Scroll(ui::Column({}, ..., ui::Grow(list)))`: the list fills a high window, and in a low one the page scrolls.
   Put a child that is not to fill the view, such as an `Image` or a `Box` with a `fill`, into a `Column`.

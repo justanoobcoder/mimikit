@@ -32,6 +32,8 @@ struct LineOptions {
   // With another than kAnywhere, a line may be wider than the text, unless there are `max_lines`:
   // then each such line ends with U+2026.
   TextWrap wrap = TextWrap::kAnywhere;
+  // How far the first line of the text starts from the edge where it would. May be below 0.
+  float indent = 0;
   // Without it, that of the fonts on the line, with their gap between two lines.
   std::optional<LineHeight> height{};
 };
@@ -187,7 +189,7 @@ class PreparedText {
                                TextWrap wrap) const;
   TextLine MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const;
   std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width,
-                              size_t max_lines, TextWrap wrap) const;
+                              float indent, size_t max_lines, TextWrap wrap) const;
   TextLine CutLine(const Paragraph& paragraph, size_t offset, std::optional<float> max_width) const;
   // Returns the U+2026 in the style with this index.
   const ShapedRun& Ellipsis(size_t style) const;
@@ -204,6 +206,9 @@ class PreparedText {
   mutable std::vector<std::optional<ShapedRun>> ellipses_;
   float natural_width_ = 0;
   float min_width_ = 0;
+  // Of the first paragraph: its width on one line, and that of its first word.
+  float first_width_ = 0;
+  float first_word_ = 0;
 };
 
 }  // namespace mimikit

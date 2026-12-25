@@ -28,13 +28,15 @@ bool IsBreakOpportunity(const ItemizedText& text, const std::vector<char>& break
          (breaks[end - 1] == LINEBREAK_ALLOWBREAK && text.grapheme_end[end - 1]);
 }
 
-// Places a line that starts `before` of its free width from the edge where it would start, with the
-// spaces that end it hanging out at its other side. One that is too wide starts at that edge.
-void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_width, float before) {
+// Places a line that starts `before` of its free width, and `indent`, from the edge where it would
+// start, with the spaces that end it hanging out at its other side. One that is too wide starts at
+// the indent.
+void AlignLine(TextLine& line, bool right_to_left, std::optional<float> max_width, float before,
+               float indent) {
   line.right_to_left = right_to_left;
-  const float free = max_width ? *max_width - line.width : 0;
+  const float free = max_width ? *max_width - indent - line.width : 0;
   const float start = std::max(free, 0.0F) * before;
-  line.x = right_to_left ? free - start : start;
+  line.x = right_to_left ? free - start : indent + start;
   line.runs_x = right_to_left ? line.x - (line.advance - line.width) : line.x;
 }
 
@@ -239,14 +241,21 @@ void PreparedText::Measure(Paragraph& paragraph) {
                          paragraph.breaks.data());
   }
 
-  natural_width_ = std::max(
-    natural_width_, static_cast<float>(paragraph.positions[paragraph.trimmed[text.size()]]));
+  const auto width = static_cast<float>(paragraph.positions[paragraph.trimmed[text.size()]]);
+  natural_width_ = std::max(natural_width_, width);
+  const bool first = paragraphs_.empty();
+  if (first) {
+    first_width_ = width;
+  }
   size_t word = 0;  // Where the text after the last break opportunity starts.
   for (size_t end = 1; end <= text.size(); ++end) {
     if (IsBreakOpportunity(paragraph.text, paragraph.breaks, end)) {
       const size_t last = std::max(paragraph.trimmed[end], word);
-      min_width_ = std::max(
-        min_width_, static_cast<float>(paragraph.positions[last] - paragraph.positions[word]));
+      const auto length = static_cast<float>(paragraph.positions[last] - paragraph.positions[word]);
+      min_width_ = std::max(min_width_, length);
+      if (first && word == 0) {
+        first_word_ = length;
+      }
       word = end;
     }
   }
@@ -334,16 +343,17 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
 
 // Returns at most `max_lines` lines, which is not 0; the rest of the paragraph is left out.
 std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
-                                          std::optional<float> max_width, size_t max_lines,
-                                          TextWrap wrap) const {
+                                          std::optional<float> max_width, float indent,
+                                          size_t max_lines, TextWrap wrap) const {
   const std::u32string& text = paragraph.text.text.code_points;
   std::vector<TextLine> lines;
   if (!max_width || text.empty() || wrap == TextWrap::kNone) {
     lines.push_back(MakeLine(paragraph, 0, text.size()));
     return lines;
   }
-  const double widest = static_cast<double>(*max_width) + kTolerance;
   for (size_t begin = 0; begin < text.size() && lines.size() < max_lines;) {
+    const double widest =
+      static_cast<double>(*max_width) + kTolerance - (lines.empty() ? indent : 0);
     std::vector<size_t> ends = LineEnds(paragraph, begin, widest, wrap);
     size_t end = 0;
     TextLine line;
@@ -383,10 +393,12 @@ const ShapedRun& PreparedText::Ellipsis(size_t style) const {
 }
 
 float PreparedText::MinWidth(const LineOptions& options) const {
+  const float natural = std::max(natural_width_, first_width_ + options.indent);
   if (options.max_lines > 0) {
-    return std::min(EllipsisWidth(), natural_width_);
+    return std::min(EllipsisWidth() + std::max(options.indent, 0.0F), natural);
   }
-  return options.wrap == TextWrap::kNone ? natural_width_ : min_width_;
+  return options.wrap == TextWrap::kNone ? natural
+                                         : std::max(min_width_, first_word_ + options.indent);
 }
 
 float PreparedText::EllipsisWidth() const {
@@ -454,24 +466,31 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, const LineOptions&
   size_t left = options.max_lines > 0 ? static_cast<size_t>(options.max_lines)
                                       : std::numeric_limits<size_t>::max();
   for (const Paragraph& paragraph : paragraphs_) {
-    std::vector<TextLine> lines = Break(paragraph, max_width, left, options.wrap);
+    // Only for the first line of the first paragraph.
+    float indent = &paragraph == &paragraphs_.front() ? options.indent : 0;
+    std::vector<TextLine> lines = Break(paragraph, max_width, indent, left, options.wrap);
+    const auto cut = [&](TextLine& line, float by) {
+      line =
+        CutLine(paragraph, line.begin, max_width ? std::optional(*max_width - by) : std::nullopt);
+    };
     left -= lines.size();
     if (left == 0 && (lines.back().end < paragraph.text.text.offsets.back() ||
                       &paragraph != &paragraphs_.back())) {
-      lines.back() = CutLine(paragraph, lines.back().begin, max_width);
+      cut(lines.back(), lines.size() == 1 ? indent : 0);
     }
     for (TextLine& line : lines) {
       if (options.max_lines > 0 && options.wrap != TextWrap::kAnywhere && max_width &&
-          line.width > *max_width + kTolerance) {
-        line = CutLine(paragraph, line.begin, max_width);
+          line.width + indent > *max_width + kTolerance) {
+        cut(line, indent);
       }
-      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, options.before);
+      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, options.before, indent);
       if (options.height) {
         SetHeight(line, *options.height, paragraph.text);
       }
       line.baseline = top + line.ascent;
       top = line.baseline + line.descent + (options.height ? 0 : LineGap(line, paragraph.text));
-      layout.size_.width = std::max(layout.size_.width, line.width);
+      layout.size_.width = std::max(layout.size_.width, indent + line.width);
+      indent = 0;
       layout.size_.height = line.baseline + line.descent;
       layout.lines_.push_back(std::move(line));
     }

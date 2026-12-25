@@ -41,6 +41,7 @@ In no order.
 
 - **The size of a `Text` cannot follow a signal.** For a setting that changes it, use a `RichText`, whose parts can, or
   build the texts again, in a `For` with the size as its one item and key. That loses what they had, such as a selection.
+- **A `TextField` and a `TextArea` have no line height, indent or direction of their own**, unlike a `Text`.
 - **Letters do not join across a change of font or size** in a `RichText`, as in the middle of an Arabic word.
 - **Every change of a `TextField` lays out the whole text**: 2 ms with 10,000 bytes, 0.2 s with 1 MiB (release build).
 - **A `TextArea` lays out the changed paragraph as a whole**, so one huge paragraph is as slow as a `TextField`.

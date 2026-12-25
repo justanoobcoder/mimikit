@@ -606,7 +606,6 @@ TEST_CASE("the ellipsis has the style of the letter before it and fits") {
   }
 }
 
-}  // namespace
 TEST_CASE("only the lines near the visible range have glyph runs") {
   std::string text;
   for (int line = 0; line < 100; ++line) {
@@ -749,6 +748,55 @@ TEST_CASE("the app may say which way all paragraphs read") {
   CHECK_FALSE(layout("", TextDirection::kAuto).lines()[0].right_to_left);
 }
 
+TEST_CASE("only the first line of the text is indented") {
+  const float word = Width("mm");
+  const float width = Width("mm mm");
+  const LineOptions indented{.indent = word / 2};
+  CHECK(Broken("mm mm mm\nmm mm", width, indented) == "mm \nmm mm\nmm mm\n");
+  const TextLayout layout = LayoutWith("mm mm mm\nmm mm", width, indented);
+  CHECK(layout.lines()[0].x == doctest::Approx(word / 2));
+  CHECK(layout.lines()[1].x == 0);
+  CHECK(layout.lines()[2].x == 0);
+  // It counts for the width, in which the text still fits.
+  const TextLayout one = LayoutWith("mm", std::nullopt, indented);
+  CHECK(one.size().width == doctest::Approx(1.5F * word));
+  CHECK(Broken("mm mm", LayoutWith("mm mm", std::nullopt, indented).size().width, indented) ==
+        "mm mm\n");
+  // Out of the text, where it makes room for more.
+  const LineOptions hanging{.indent = -word};
+  CHECK(Broken("mm mm mm mm", width, hanging) == "mm mm \nmm mm\n");
+  CHECK(LayoutWith("mm mm", width, hanging).lines()[0].x == doctest::Approx(-word));
+}
+
+TEST_CASE("the indent is at the side where a line starts, and before an alignment") {
+  const TextLayout arabic = LayoutWith("\u0633\u0644\u0627\u0645", 200, {.indent = 30});
+  CHECK(arabic.lines()[0].x + arabic.lines()[0].width == doctest::Approx(170));
+  const TextLayout centered = LayoutWith("mm", 200, {.before = 0.5F, .indent = 30});
+  CHECK(centered.lines()[0].x == doctest::Approx(30 + ((170 - Width("mm")) / 2)));
+}
+
+TEST_CASE("a line that is indented is cut in the width that is left") {
+  const float width = 100;
+  for (const TextWrap wrap : {TextWrap::kAnywhere, TextWrap::kNone}) {
+    const TextLayout layout =
+      LayoutWith("mmmm mmmm mmmm", width, {.max_lines = 1, .wrap = wrap, .indent = 40});
+    REQUIRE(layout.lines().size() == 1);
+    CHECK(layout.size().width <= width + 0.1F);
+    CHECK(layout.lines()[0].end < 14);
+  }
+}
+
+TEST_CASE("the narrowest width has room for the indent") {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, "a bcd\nef", {.size = 20});
+  REQUIRE(prepared.has_value());
+  CHECK(prepared->MinWidth({.indent = 5}) == doctest::Approx(Width("bcd")));
+  CHECK(prepared->MinWidth({.indent = 90}) == doctest::Approx(90 + Width("a")));
+  CHECK(prepared->MinWidth({.wrap = TextWrap::kNone, .indent = 5}) ==
+        doctest::Approx(5 + Width("a bcd")));
+  CHECK(prepared->MinWidth({.max_lines = 1, .indent = 5}) == doctest::Approx(5 + Width("\u2026")));
+}
+
 TEST_CASE("lines are aligned in the width, and the spaces that end them do not count") {
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, "ab  \n\u0628\u0628", {.size = 20});
@@ -775,4 +823,5 @@ TEST_CASE("lines are aligned in the width, and the spaces that end them do not c
   CHECK(prepared->Wrap(std::nullopt, {.before = 0.5F}).lines()[0].x == 0);
 }
 
+}  // namespace
 }  // namespace mimikit

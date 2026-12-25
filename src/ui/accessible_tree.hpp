@@ -14,6 +14,8 @@ namespace mimikit {
 // The part of the id of an item, see Widget::DescribeItem. The rest is the id of its child: unlike
 // the place in the list, that stays the same when other items come and go.
 inline constexpr uint32_t kItemPart = 1;
+// The part of the id of the first of Widget::DescribeParts. The next ones count on from it.
+inline constexpr uint32_t kFirstPart = 2;
 
 // Returns what `widget` says of itself, with its id, but without its place in the window.
 AccessibleNode DescribeWidget(const Widget& widget);

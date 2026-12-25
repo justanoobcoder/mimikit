@@ -1,6 +1,7 @@
 #include "ui/accessible_tree.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -130,6 +131,14 @@ void AccessibleTreeBuilder::AddInner(const Widget& widget, const std::string* to
     }
     parent = Keep(std::move(node), widget, parent);
   }
+  uint32_t part = kFirstPart;
+  for (AccessibleNode& described : widget.DescribeParts()) {
+    described.id = {.widget = widget.id(), .part = part++};
+    if (described.states.focused && &widget == focused_) {
+      tree_.nodes[parent].states.focused = false;  // Only one node has the focus.
+    }
+    Keep(std::move(described), widget, parent);
+  }
   for (size_t child = 0; child < widget.children().size(); ++child) {
     AddChild(widget, child, parent, named_by_text);
   }
@@ -157,7 +166,9 @@ size_t AccessibleTreeBuilder::Keep(AccessibleNode node, const Widget& widget, si
   node.parent = parent;
   node.bounds = widget.PlaceInWindow(node.bounds);
   node.states.visible = !IsEmpty(widget.ClipInWindow(Intersect(node.bounds, window_)));
-  node.states.focused = &widget == focused_ && node.id.part == 0;
+  // A part says for itself whether it is the one.
+  node.states.focused = &widget == focused_ &&
+                        (node.id.part == 0 || (node.id.part >= kFirstPart && node.states.focused));
   // The menu of an item may be on what it holds.
   const Widget* menu = node.id.part == kItemPart ? &Unwrapped(widget) : &widget;
   while (menu != nullptr && !menu->has_context_menu()) {

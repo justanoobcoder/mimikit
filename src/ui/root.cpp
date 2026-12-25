@@ -1475,9 +1475,17 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
     return false;
   }
   Widget* const list = id.part == kItemPart ? widget->parent() : nullptr;  // Of an item.
+  const bool of_part = id.part >= kFirstPart;
+  const size_t part = of_part ? id.part - kFirstPart : 0;
   size_t child = 0;
   AccessibleNode node;
-  if (list != nullptr) {
+  if (of_part) {
+    std::vector<AccessibleNode> parts = widget->DescribeParts();
+    if (part >= parts.size()) {
+      return false;
+    }
+    node = std::move(parts[part]);
+  } else if (list != nullptr) {
     child = static_cast<size_t>(
       std::ranges::find(list->children(), widget, &std::unique_ptr<Widget>::get) -
       list->children().begin());
@@ -1512,6 +1520,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
         return false;
       }
       TakeFocus(*widget);
+      if (of_part) {
+        widget->OnPartAction(part, action);  // After OnTabFocus, which starts at an end.
+      }
       return true;
     case Kind::kClick:
       if (!node.clickable) {
@@ -1524,6 +1535,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
       }
       break;
     case Kind::kShowMenu: {
+      if (of_part) {
+        widget->OnPartAction(part, {.kind = Kind::kFocus});
+      }
       StopGlides();
       ScrollIntoView(*widget);
       // As a press selects the row first. Only a list that several can be selected in has its own
@@ -1570,6 +1584,9 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
   // Not the text that the action is for: its offsets are from before a composition ends.
   if (focused_ != nullptr && (!edits_text || focused_ != widget)) {
     focused_->FinishEdit();  // As for a shortcut: the app may read the text now.
+  }
+  if (of_part) {
+    return widget->OnPartAction(part, action);
   }
   return list != nullptr ? list->OnItemAction(child, action) : widget->OnAction(action);
 }

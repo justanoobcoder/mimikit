@@ -700,6 +700,51 @@ TEST_CASE("text is told in characters") {
   CHECK(Numbers{begin, end} == Numbers{0, 19});
 }
 
+TEST_CASE("the links of a text are told in characters") {
+  constexpr const char* kHypertext = "org.a11y.atspi.Hypertext";
+  constexpr const char* kHyperlink = "org.a11y.atspi.Hyperlink";
+  TextApp app("Việt nam đẹp");
+  AccessibleNode& text = app.source.tree.nodes[1];
+  text.role = Role::kText;
+  text.states = {.focusable = true, .visible = true};
+  const auto link = [&](uint32_t part, TextRange range, std::string target) {
+    app.source.tree.nodes.push_back(
+      {.id = {.widget = kField, .part = part},
+       .parent = 1,
+       .role = Role::kLink,
+       .clickable = true,
+       .link = AccessibleLink{.range = range, .target = std::move(target)}});
+  };
+  link(2, {.begin = 0, .end = 6}, "https://example.org/a");
+  link(3, {.begin = 7, .end = 10}, "bad\xFF");
+  app.Change();
+  const auto hypertext = [&](const char* method, const char* types = "", auto... args) {
+    return app.Call(TextApp::kPath, kHypertext, method, types, args...);
+  };
+  CHECK(ReadNumbers(hypertext("GetNLinks"), 1) == Numbers{2});
+  CHECK(ReadReference(hypertext("GetLink", "i", 1)) == "1_40_3");
+  CHECK(ReadNumbers(hypertext("GetLinkIndex", "i", 3), 1) == Numbers{0});
+  CHECK(ReadNumbers(hypertext("GetLinkIndex", "i", 4), 1) == Numbers{-1});
+  CHECK(ReadNumbers(hypertext("GetLinkIndex", "i", 5), 1) == Numbers{1});
+  CHECK(app.ErrorOf(TextApp::kPath, kHypertext, "GetLink", "i", 2) != "none");
+  CHECK(app.ErrorOf(TextApp::kPath, kHypertext, "GetLinkIndex", "i", 99) != "none");
+
+  CHECK(app.Get<int32_t>("1_40_3", kHyperlink, "StartIndex", "i") == 5);
+  CHECK(app.Get<int32_t>("1_40_3", kHyperlink, "EndIndex", "i") == 8);
+  CHECK(app.Get<int16_t>("1_40_3", kHyperlink, "NAnchors", "n") == 1);
+  const std::string first = PathTo("1_40_2");
+  CHECK(ReadString(app.Call(first, kHyperlink, "GetURI", "i", 0)) == "https://example.org/a");
+  CHECK(ReadString(app.Call(PathTo("1_40_3"), kHyperlink, "GetURI", "i", 0)).starts_with("bad"));
+  CHECK(ReadReference(app.Call(first, kHyperlink, "GetObject", "i", 0)) == "1_40_2");
+  CHECK(ReadBool(app.Call(first, kHyperlink, "IsValid")));
+  CHECK(app.ErrorOf(first, kHyperlink, "GetURI", "i", 1) != "none");
+  // Not of the other, and a text without links has none.
+  CHECK(app.ErrorOf(TextApp::kPath, kHyperlink, "IsValid", "") != "none");
+  app.source.tree.nodes.resize(2);
+  app.Change();
+  CHECK(ReadNumbers(hypertext("GetNLinks"), 1) == Numbers{0});
+}
+
 TEST_CASE("the selection is changed in characters") {
   TextApp app("Tiếng Việt");
   CHECK(ReadNumbers(app.Text("GetNSelections"), 1) == Numbers{0});

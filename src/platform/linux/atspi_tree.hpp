@@ -24,6 +24,8 @@ inline constexpr const char* kAtspiAccessible = "org.a11y.atspi.Accessible";
 inline constexpr const char* kAtspiAction = "org.a11y.atspi.Action";
 inline constexpr const char* kAtspiComponent = "org.a11y.atspi.Component";
 inline constexpr const char* kAtspiEditableText = "org.a11y.atspi.EditableText";
+inline constexpr const char* kAtspiHyperlink = "org.a11y.atspi.Hyperlink";
+inline constexpr const char* kAtspiHypertext = "org.a11y.atspi.Hypertext";
 inline constexpr const char* kAtspiSelection = "org.a11y.atspi.Selection";
 inline constexpr const char* kAtspiText = "org.a11y.atspi.Text";
 inline constexpr const char* kAtspiValue = "org.a11y.atspi.Value";
@@ -76,6 +78,8 @@ class AtspiTree {
   // Whether it is chosen among its siblings, as a row or a radio button.
   bool selected(size_t node) const;
   std::vector<size_t> SelectedChildren(size_t node) const;
+  // The children of `node` that are links in its text, in the order of that.
+  std::vector<size_t> Links(size_t node) const;
   // Returns the topmost visible node at `point` of the window, among `node` and what is in it.
   std::optional<size_t> NodeAt(size_t node, Point point) const;
 

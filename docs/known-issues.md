@@ -73,12 +73,11 @@ In no order.
 
 ## Accessibility
 
-- **The links of a `RichText` are read as plain text.** They are no nodes of their own, so a screen reader neither lists
-  nor opens them.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **Changes of a text are only told of the node with the focus**, and what is typed within 50 ms as one piece.
 - **Assistive technology can only use the clipboard while the window has the focus**, as Wayland gives it to no other.
-- **No colors or fonts of a text are told**, and scrolling to a part of a text only shows its node.
+- **No colors or fonts of a text are told**, and scrolling to a part of a text, or
+  to a link in it, only shows its node.
 - **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
 - **Every text in a row is part of its name**, also the initials in the avatars of the demo `inbox`. Neither a row nor a
   text can say otherwise.

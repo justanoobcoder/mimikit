@@ -23,10 +23,10 @@ namespace mimikit {
 namespace {
 
 std::string NameOf(Role role) {
-  constexpr const char* kNames[] = {"group",  "text",   "button",    "field",    "list",
-                                    "row",    "dialog", "checkbox",  "switch",   "select",
-                                    "radios", "radio",  "slider",    "progress", "image",
-                                    "menu",   "item",   "separator", "scroll",   "window"};
+  constexpr const char* kNames[] = {"group",  "text",     "button", "field",  "list",   "row",
+                                    "dialog", "checkbox", "switch", "select", "radios", "radio",
+                                    "slider", "progress", "image",  "menu",   "item",   "separator",
+                                    "scroll", "link",     "window"};
   return kNames[static_cast<int>(role)];
 }
 
@@ -229,6 +229,75 @@ Rect Letters(TestWindow& window, const AccessibleNode& node, size_t begin, size_
 
 Point Center(const Rect& rect) {
   return {.x = rect.x + (rect.width / 2), .y = rect.y + (rect.height / 2)};
+}
+
+TEST_CASE("each link of a text is a node that can be focused, opened and has a menu") {
+  std::vector<std::string> opened;
+  const Signal<std::vector<TextPart>> parts(
+    std::vector<TextPart>{{.text = "đọc "},
+                          {.text = "một", .link = "first"},
+                          {.text = " or "},
+                          {.text = "two", .link = "second"}});
+  TestWindow window(Column(
+    {}, RichText(parts, {.on_link = [&](const std::string& link) { opened.push_back(link); }}),
+    Button({.label = "after"})));
+  window.root.OnFocusChange(true);
+  CHECK(Outline(window) == Log{"text đọc một or two", "  link một", "  link two", "button after"});
+  const auto nodes = [&] {
+    window.Paint(400, 300);
+    return window.root.GetAccessibleTree().nodes;
+  };
+  const std::vector<AccessibleNode> before = nodes();
+  const AccessibleNode& first = before[2];
+  const AccessibleNode& second = before[3];
+  CHECK(first.link == AccessibleLink{.range = {.begin = 7, .end = 12}, .target = "first"});
+  CHECK(first.bounds == Letters(window, before[1], 7, 12));
+  CHECK(first.states.visible);
+  CHECK(first.has_menu);
+  CHECK(first.id != second.id);
+
+  using Kind = AccessibleAction::Kind;
+  CHECK(window.root.Perform(second.id, {.kind = Kind::kClick}));
+  CHECK(opened == std::vector<std::string>{"second"});
+  CHECK(!window.root.Perform(second.id, {.kind = Kind::kSetSelection}));
+  CHECK(!window.root.Perform({.widget = second.id.widget, .part = 9}, {.kind = Kind::kClick}));
+
+  // Only the link has the focus, not the text around it.
+  const auto focused = [&] {
+    std::vector<std::string> names;
+    for (const AccessibleNode& node : nodes()) {
+      if (node.states.focused) {
+        names.push_back(node.name);
+      }
+    }
+    return names;
+  };
+  CHECK(window.root.Perform(second.id, {.kind = Kind::kFocus}));
+  CHECK(focused() == std::vector<std::string>{"two"});
+  Down(window, Key::kEnter);
+  CHECK(opened == std::vector<std::string>{"second", "second"});
+  CHECK(window.root.Perform(first.id, {.kind = Kind::kFocus}));
+  CHECK(focused() == std::vector<std::string>{"một"});
+  Down(window, Key::kTab);
+  CHECK(focused() == std::vector<std::string>{"two"});
+  Down(window, Key::kTab);
+  CHECK(focused() == std::vector<std::string>{"after"});
+
+  CHECK(window.root.Perform(first.id, {.kind = Kind::kShowMenu}));
+  CHECK(window.host.popups.size() == 1);
+  window.root.OnPopupClosed();
+  parts.set({{.text = "none"}});
+  CHECK(Outline(window) == Log{"text none", "button after"});
+  CHECK(!window.root.Perform(first.id, {.kind = Kind::kClick}));
+}
+
+TEST_CASE("the links in a row are nodes, though its texts are its name") {
+  TestWindow window(Clickable(
+    {.on_click = [] {}}, RichText(std::vector<TextPart>{{.text = "a "}, {.text = "b", .link = "x"}},
+                                  {.on_link = [](const std::string&) {}})));
+  const Log outline = Outline(window);
+  CHECK(outline.front() == "button a b");
+  CHECK(outline.back().ends_with("link b"));
 }
 
 TEST_CASE("the text of a field is told without what is being composed") {

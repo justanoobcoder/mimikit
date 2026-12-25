@@ -704,6 +704,80 @@ struct AtspiBridge::Handlers {
     return sd_bus_reply_method_return(call, "i", static_cast<int32_t>(code_point));
   }
 
+  // org.a11y.atspi.Hypertext, of a text, and Hyperlink, of a link in one.
+
+  static std::vector<size_t> LinksOf(const Target& target) {
+    return target.window->tree->Links(target.node);
+  }
+
+  static int CountLinks(sd_bus_message* call, void* data, sd_bus_error* /*error*/) {
+    return sd_bus_reply_method_return(call, "i",
+                                      static_cast<int32_t>(LinksOf(Of(data, call)).size()));
+  }
+
+  static int GetLink(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::vector<size_t> links = LinksOf(target);
+    const std::optional<size_t> index = ReadIndex(call, links.size());
+    return index ? ReplyReference(Bridge(data), call, target.window, links[*index])
+                 : Fail(error, "there is no such link");
+  }
+
+  // Replies with the index of the link that a character is in, or -1.
+  static int GetLinkIndex(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    const std::optional<size_t> offset = ReadOffset(call, TextOf(target).text);
+    if (!offset) {
+      return NoSuchText(error);
+    }
+    const std::vector<size_t> links = LinksOf(target);
+    const auto found = std::ranges::find_if(links, [&](size_t link) {
+      const TextRange range = target.window->tree->nodes()[link].link->range;
+      return range.begin <= *offset && *offset < range.end;
+    });
+    return sd_bus_reply_method_return(
+      call, "i", found == links.end() ? -1 : static_cast<int32_t>(found - links.begin()));
+  }
+
+  static AccessibleLink LinkOf(const Target& target) {
+    return target.window->tree->nodes()[target.node].link.value_or(AccessibleLink{});
+  }
+
+  static int CountAnchors(sd_bus* /*bus*/, const char* /*path*/, const char* /*interface*/,
+                          const char* /*property*/, sd_bus_message* reply, void* /*data*/,
+                          sd_bus_error* /*error*/) {
+    return sd_bus_message_append(reply, "n", 1);
+  }
+
+  static int GetLinkEnd(sd_bus* /*bus*/, const char* path, const char* /*interface*/,
+                        const char* property, sd_bus_message* reply, void* data,
+                        sd_bus_error* /*error*/) {
+    const Target target = Of(data, path);
+    const TextRange range = LinkOf(target).range;
+    const std::string text =
+      TextOf({.window = target.window, .node = target.window->tree->nodes()[target.node].parent})
+        .text;
+    const size_t offset = std::string_view(property) == "StartIndex" ? range.begin : range.end;
+    return sd_bus_message_append(reply, "i", CharacterAt(text, std::min(offset, text.size())));
+  }
+
+  // The only anchor of a link is itself.
+  static int GetAnchor(sd_bus_message* call, void* data, sd_bus_error* error) {
+    const Target target = Of(data, call);
+    return ReadIndex(call, 1) ? ReplyReference(Bridge(data), call, target.window, target.node)
+                              : Fail(error, "there is no such anchor");
+  }
+
+  static int GetUri(sd_bus_message* call, void* data, sd_bus_error* error) {
+    return ReadIndex(call, 1)
+             ? sd_bus_reply_method_return(call, "s", LinkOf(Of(data, call)).target.c_str())
+             : Fail(error, "there is no such anchor");
+  }
+
+  static int IsValid(sd_bus_message* call, void* /*data*/, sd_bus_error* /*error*/) {
+    return ReplyBool(call, true);
+  }
+
   static TextRange PieceOf(const Target& target, std::string_view text, size_t offset,
                            AtspiGranularity granularity) {
     if (granularity != AtspiGranularity::kLine) {
@@ -987,6 +1061,8 @@ struct AtspiBridge::Handlers {
   static const sd_bus_vtable kValueTable[];
   static const sd_bus_vtable kSelectionTable[];
   static const sd_bus_vtable kTextTable[];
+  static const sd_bus_vtable kHypertextTable[];
+  static const sd_bus_vtable kHyperlinkTable[];
   static const sd_bus_vtable kEditableTextTable[];
 };
 
@@ -1115,6 +1191,27 @@ const sd_bus_vtable AtspiBridge::Handlers::kTextTable[] = {
   SD_BUS_VTABLE_END,
 };
 
+const sd_bus_vtable AtspiBridge::Handlers::kHypertextTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_METHOD("GetNLinks", "", "i", &CountLinks, 0),
+  SD_BUS_METHOD("GetLink", "i", "(so)", &GetLink, 0),
+  SD_BUS_METHOD("GetLinkIndex", "i", "i", &GetLinkIndex, 0),
+  SD_BUS_VTABLE_END,
+};
+
+const sd_bus_vtable AtspiBridge::Handlers::kHyperlinkTable[] = {
+  SD_BUS_VTABLE_START(0),
+  SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
+  SD_BUS_PROPERTY("NAnchors", "n", &CountAnchors, 0, 0),
+  SD_BUS_PROPERTY("StartIndex", "i", &GetLinkEnd, 0, 0),
+  SD_BUS_PROPERTY("EndIndex", "i", &GetLinkEnd, 0, 0),
+  SD_BUS_METHOD("GetObject", "i", "(so)", &GetAnchor, 0),
+  SD_BUS_METHOD("GetURI", "i", "s", &GetUri, 0),
+  SD_BUS_METHOD("IsValid", "", "b", &IsValid, 0),
+  SD_BUS_VTABLE_END,
+};
+
 const sd_bus_vtable AtspiBridge::Handlers::kEditableTextTable[] = {
   SD_BUS_VTABLE_START(0),
   SD_BUS_PROPERTY("version", "u", &GetVersion, 0, 0),
@@ -1185,6 +1282,8 @@ void AtspiBridge::Connect(const std::string& address) {
       !offer(kAtspiAction, Handlers::kActionTable) || !offer(kAtspiValue, Handlers::kValueTable) ||
       !offer(kAtspiSelection, Handlers::kSelectionTable) ||
       !offer(kAtspiText, Handlers::kTextTable) ||
+      !offer(kAtspiHypertext, Handlers::kHypertextTable) ||
+      !offer(kAtspiHyperlink, Handlers::kHyperlinkTable) ||
       !offer(kAtspiEditableText, Handlers::kEditableTextTable) ||
       sd_bus_add_object(bus_->get(), nullptr, kCachePath, &Handlers::RefuseCache, this) < 0) {
     bus_.reset();

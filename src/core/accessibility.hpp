@@ -37,6 +37,7 @@ enum class Role : uint8_t {
   kMenuItem,
   kSeparator,
   kScrollView,
+  kLink,    // In a text, whose child it is.
   kWindow,  // The top of each tree.
 };
 
@@ -44,7 +45,7 @@ enum class Role : uint8_t {
 struct AccessibleId {
   uint64_t widget = 0;  // 0 for the window itself.
   // 0 for the widget, or 1 and up for something in it that is no widget, such as an item of a
-  // Segmented.
+  // Segmented or a link.
   uint32_t part = 0;
 
   bool operator==(const AccessibleId&) const = default;
@@ -58,6 +59,14 @@ struct AccessibleValue {
   double step = 0;  // 0 for any value.
 
   bool operator==(const AccessibleValue&) const = default;
+};
+
+// Where a link is in the text of its parent, and where it goes.
+struct AccessibleLink {
+  TextRange range{};
+  std::string target{};
+
+  bool operator==(const AccessibleLink&) const = default;
 };
 
 // States that a node either has or does not have.
@@ -102,6 +111,7 @@ struct AccessibleNode {
   bool movable = false;        // It takes AccessibleAction::kMoveUp and kMoveDown.
   bool has_text = false;       // AccessibleSource::GetText answers for it.
   uint64_t text_revision = 0;  // Changes with the text, its selection or its cursor.
+  std::optional<AccessibleLink> link{};  // Of a kLink.
   // For a row of a list, of which only some may be in the tree: its place among all, and how many
   // there are. -1 where that means nothing.
   int64_t index = -1;

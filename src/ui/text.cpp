@@ -411,7 +411,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   void OnPointer(const PointerEvent& event) override {
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary) {
-      link_ = LinkAt(event.position);
+      FocusLink(LinkAt(event.position));
       // The second click of a double click selects a word, and Shift extends the selection.
       pressed_link_ = event.clicks <= 1 && !event.modifiers.shift ? link_ : std::nullopt;
     } else if (event.action == PointerAction::kLeave) {
@@ -496,7 +496,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // The menu of the text comes before that of a ContextMenu around it, as for a TextField.
   bool OnContextMenu(ContextRequest& request) override {
     if (request.by_pointer) {
-      link_ = LinkAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
+      FocusLink(LinkAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y})));
     }
     if (!selectable_ && !link_) {
       return false;
@@ -523,6 +523,33 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       editor_.Select(action.selection);
     }
     RequestPaint();
+    return true;
+  }
+
+  std::vector<AccessibleNode> DescribeParts() const override {
+    std::vector<AccessibleNode> parts;
+    parts.reserve(links().size());
+    for (size_t i = 0; i < links().size(); ++i) {
+      const TextRange range{.begin = links()[i].begin, .end = links()[i].end};
+      parts.push_back({.role = Role::kLink,
+                       .name = text().substr(range.begin, range.end - range.begin),
+                       .states = {.focusable = true, .focused = link_ == i},
+                       .bounds = GetTextBounds(range),
+                       .clickable = true,
+                       .link = AccessibleLink{.range = range, .target = links()[i].target}});
+    }
+    return parts;
+  }
+
+  bool OnPartAction(size_t part, const AccessibleAction& action) override {
+    if (action.kind == AccessibleAction::Kind::kFocus) {
+      FocusLink(part);
+      return true;
+    }
+    if (action.kind != AccessibleAction::Kind::kClick) {
+      return false;
+    }
+    OpenLink(part);
     return true;
   }
 
@@ -620,6 +647,19 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       dragging_ = false;
     }
     Show(std::move(value));
+  }
+
+  // Makes `link` the one that the keys are for.
+  void FocusLink(std::optional<size_t> link) {
+    if (link == link_) {
+      return;
+    }
+    link_ = link;
+    if (ring_) {
+      RequestPaint();
+    } else {
+      AccessibleChanged();
+    }
   }
 
   // Returns the SelectionArea that this text is in, or null.

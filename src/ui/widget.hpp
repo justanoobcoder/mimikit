@@ -308,6 +308,10 @@ class Widget {
   // around that of the child. `node` has the bounds() of the child, whose texts will name it.
   // Returns whether there is one.
   virtual bool DescribeItem(std::size_t /*child*/, AccessibleNode& /*node*/) const { return false; }
+  // Returns a node for each thing in this widget that is no widget but can be used on its own, such
+  // as a link, with bounds in the coordinates of bounds() and without an id. `focused` says which
+  // one the keys are for while this widget has the focus.
+  virtual std::vector<AccessibleNode> DescribeParts() const { return {}; }
   // The text that can be read letter by letter. Null without one, and for a password.
   virtual const WidgetText* accessible_text() const { return nullptr; }
   // Does what assistive technology asks of this widget, or of the item with the child at `child`:
@@ -318,6 +322,11 @@ class Widget {
   // whether it was done.
   virtual bool OnAction(const AccessibleAction& /*action*/) { return false; }
   virtual bool OnItemAction(std::size_t /*child*/, const AccessibleAction& /*action*/) {
+    return false;
+  }
+  // Likewise for one of DescribeParts. With kFocus, makes it the one that the keys are for: the
+  // Root has given this widget the focus, or opens its menu next.
+  virtual bool OnPartAction(std::size_t /*part*/, const AccessibleAction& /*action*/) {
     return false;
   }
 

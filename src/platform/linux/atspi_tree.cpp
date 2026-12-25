@@ -192,6 +192,9 @@ AtspiTree::AtspiTree(AccessibleTree tree, bool popup) : tree_(std::move(tree)), 
   for (size_t i = 0; i < nodes.size(); ++i) {
     MakeValid(nodes[i].name);
     MakeValid(nodes[i].description);
+    if (nodes[i].link) {
+      MakeValid(nodes[i].link->target);
+    }
     places_.try_emplace(nodes[i].id, i);
     if (i > 0) {
       if (nodes[i].parent >= i) {
@@ -266,6 +269,8 @@ AtspiRole AtspiTree::role(size_t node) const {
       return {50, "separator"};
     case Role::kScrollView:
       return {49, "scroll pane"};
+    case Role::kLink:
+      return {88, "link"};
     case Role::kWindow:
       return popup_ ? AtspiRole{69, "window"} : AtspiRole{23, "frame"};
   }
@@ -316,7 +321,13 @@ std::vector<const char*> AtspiTree::interfaces(size_t node) const {
       names.push_back(kAtspiEditableText);
     }
   }
-  // By the role, as clients keep the interfaces of a node.
+  // By the role, as clients keep the interfaces of a node: links may come later.
+  if (what.role == Role::kText && has_text(node)) {
+    names.push_back(kAtspiHypertext);
+  }
+  if (what.role == Role::kLink) {
+    names.push_back(kAtspiHyperlink);
+  }
   if (what.role == Role::kList || what.role == Role::kRadioGroup) {
     names.push_back(kAtspiSelection);
   }
@@ -358,6 +369,16 @@ std::optional<size_t> AtspiTree::focused() const {
 bool AtspiTree::selected(size_t node) const {
   const AccessibleNode& what = nodes()[node];
   return what.states.selected || (what.role == Role::kRadioButton && what.states.checked);
+}
+
+std::vector<size_t> AtspiTree::Links(size_t node) const {
+  std::vector<size_t> links;
+  for (const size_t child : children(node)) {
+    if (nodes()[child].link) {
+      links.push_back(child);
+    }
+  }
+  return links;
 }
 
 std::vector<size_t> AtspiTree::SelectedChildren(size_t node) const {

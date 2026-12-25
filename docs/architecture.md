@@ -259,6 +259,9 @@ window and popup to the platform, and says after each paint and each change of t
   `Widget::DescribeItem` is for the items of a list, a menu, a `Segmented` or a `ChoiceGrid`, which have a node of their
   own around that of the widget they hold. Their id is that of this widget with a `part` of 1, so it stays when items
   come and go.
+- `Widget::DescribeParts` is for what can be used on its own but is no widget: the links of a `RichText`, which are nodes
+  below that of the text. Their `part` counts from 2 by their place, so it names another link after one before it went.
+  The one that Enter opens has the focus in place of the text.
 - A group without a name is left out, and so are an empty text and a picture without a name. What is in them goes to the
   next node above. What can have the focus is always there.
 - A name comes from the app (`AccessibleName`) or the widget, then from the texts and pictures in a control or an item,
@@ -266,7 +269,7 @@ window and popup to the platform, and says after each paint and each change of t
   name is the description.
 - A dialog is a node below the window. What it covers stays in the tree.
 - `Root::Perform` does what the user could do now: nothing to a disabled node, behind a dialog or, but for closing it,
-  while a popup is open. `Widget::OnAction` and `OnItemAction` do the rest, by the way a click or a key takes.
+  while a popup is open. `Widget::OnAction`, `OnItemAction` and `OnPartAction` do the rest, by the way a click or a key takes.
 - `kSetSelection` and `kReplaceText` have offsets of the document as it was read, without a preedit. They end a
   composition, which changes where those are, so the `TextEditor` does both at once. It is an edit like any other: one
   undo step, told to the app by the `value` and to the input method as made by somebody else.
@@ -440,7 +443,8 @@ The windows are read at most every 50 ms, as an animation changes one in every f
 
 Requests about a text do not use the last tree: they ask the source for the text as it is now, so that no offset is
 wrong. AT-SPI counts characters (code points), and the source bytes, so each request converts. A password field does not
-offer its text at all.
+offer its text at all. Each text has the `Hypertext` interface, as clients keep what a node offers and links may come
+later.
 
 Of the node with the focus, the bridge keeps a copy of the text. When its `text_revision` changes, `CompareTexts` finds
 the one place that differs and tells what was deleted and inserted there, and then the cursor and the selection.

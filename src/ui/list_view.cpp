@@ -1108,10 +1108,11 @@ class ListWidget : public Widget {
     return std::max(sum / static_cast<float>(std::max<size_t>(children().size(), 1)), 1.0F);
   }
 
-  // Whether the row of a child is filled with the accent color, as a selected one is. That of a
-  // sidebar has a bar instead, and so has one in a list that lies on the accent color itself.
+  // Whether the row of a child is filled with the accent color, as a selected one is. Not in the
+  // pale styles, nor in a list that lies on the accent color itself.
   bool HasAccentFill(const Painter& painter, size_t child) const {
-    return style_ != RowStyle::kSidebar && !painter.on_accent() && IsSelected(indices_[child]);
+    return style_ != RowStyle::kSidebar && style_ != RowStyle::kPale && !painter.on_accent() &&
+           IsSelected(indices_[child]);
   }
 
   // Returns where the row of a child is filled: a swipe takes the fill along, so that there is none
@@ -1154,6 +1155,9 @@ class ListWidget : public Widget {
       return;
     }
     PaintFill(painter, row, theme.selected_row);
+    if (style_ == RowStyle::kPale) {
+      return;
+    }
     painter.DrawRect({.rect = {.x = row.x + style::kSidebarBarInset,
                                .y = row.y + ((row.height - style::kSidebarBarHeight) / 2),
                                .width = style::kSidebarBarWidth,

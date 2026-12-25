@@ -47,7 +47,7 @@ struct Theme {
   Color accent_pressed{};
   Color on_accent{};     // Text and the tick on it.
   Color knob{};          // Of a switch that is on.
-  Color selected_row{};  // With RowStyle::kSidebar, which has a bar in the accent color on it.
+  Color selected_row{};  // With RowStyle::kSidebar or kPale.
   // Laid over a row of a ListView under the pointer, wherever the list is: mostly translucent, as
   // an opaque color would not show on every background. With more of it, secondary text on a light
   // sidebar gets hard to read.

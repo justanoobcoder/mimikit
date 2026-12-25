@@ -871,6 +871,8 @@ enum class RowStyle : uint8_t {
   kRounded,  // Fills it with round corners, a little apart from the rows beside it.
   kSidebar,  // As kRounded, but the selected one is pale, with a bar in the accent color at its
              // left. Give the rows 16 pixels or more of padding there.
+  kPale,     // As kSidebar, without the bar: for rows that show in some other way too which one is
+             // selected, such as by what is beside the list.
 };
 
 namespace detail {

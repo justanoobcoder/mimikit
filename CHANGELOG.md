@@ -36,6 +36,7 @@
 - `FirstThatFits` shows the first of its children that has room, such as buttons with or without labels
 - `Split` lets the user resize two parts of a window by the line between them
 - `SidePanelOptions::resize` lets the user resize a `SidePanel`
+- `RowStyle::kPale` marks the selected row of a `ListView` with a pale color only
 - `ListHandle` and `ScrollHandle` tell and set how far a `ListView` and a `Scroll` are scrolled
 - `SwipeAction::full_swipe` can keep a swipe from running an action, and `SwipeOptions::by_pointer` leaves swiping to the
   touchpad

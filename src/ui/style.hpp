@@ -116,9 +116,9 @@ inline constexpr float kTooltipGap = 4;
 inline constexpr int kLinkTooltipLines = 8;
 inline constexpr size_t kLinkTooltipBytes = 2000;
 
-// Of the selected row of a ListView with RowStyle::kRounded or kSidebar, and the one under the
-// pointer: its corners and the space between two such rows, and for kSidebar the bar at the left of
-// the selected one.
+// Of the selected row of a ListView with RowStyle::kRounded, kSidebar or kPale, and the one
+// under the pointer: its corners and the space between two such rows, and for kSidebar the bar at
+// the left of the selected one.
 inline constexpr float kRoundedRowRadius = 8;
 inline constexpr float kRoundedRowGap = 4;
 inline constexpr float kSidebarBarInset = 8;

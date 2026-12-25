@@ -171,8 +171,8 @@ struct AppOptions {
   Prop<std::optional<Color>> border{};
   // Behind the row of a ListView under the pointer.
   Prop<std::optional<Color>> hovered_row{};
-  // Behind the selected row of a ListView with RowStyle::kSidebar, and a selected Clickable. In the
-  // other row styles that has the color of `accent`.
+  // Behind the selected row of a ListView with RowStyle::kSidebar or kPale, and a selected
+  // Clickable. In the other row styles that has the color of `accent`.
   Prop<std::optional<Color>> selected_row{};
   // How large everything in the windows is shown, as a factor from 0.5 to 3: for a setting of the
   // app, as the scale of the screen comes on top by itself. Everything is laid out again at that

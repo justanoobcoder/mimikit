@@ -749,9 +749,16 @@ TEST_CASE("a sidebar marks its selected row with a round fill and a bar") {
   CHECK(without_bar[0].rect == marks[0].rect);
   CHECK(without_bar[0].radius == marks[0].radius);
   CHECK(without_bar[0].fill == kLightTheme.accent);
+
+  const std::vector<RoundedRect> pale = marks_in(RowStyle::kPale);
+  REQUIRE(pale.size() == 1);
+  CHECK(pale[0].rect == marks[0].rect);
+  CHECK(pale[0].radius == marks[0].radius);
+  CHECK(pale[0].fill == kLightTheme.selected_row);
 }
 
-TEST_CASE("what is in a selected row gets the colors that show on the accent, but for a sidebar") {
+TEST_CASE(
+  "what is in a selected row gets the colors that show on the accent, but not on a pale one") {
   const auto colors_in = [](RowStyle style) {
     TestWindow window(ListView(Ints{0, 1, 2}, std::identity(),
                                [](const Signal<int>&) {
@@ -771,8 +778,10 @@ TEST_CASE("what is in a selected row gets the colors that show on the accent, bu
   const Color on = kLightTheme.on_accent;
   CHECK(colors_in(RowStyle::kPlain) ==
         std::vector{text, secondary, kRed, on, on, kRed, text, secondary, kRed});
-  CHECK(colors_in(RowStyle::kSidebar) ==
-        std::vector{text, secondary, kRed, text, secondary, kRed, text, secondary, kRed});
+  for (const RowStyle style : {RowStyle::kSidebar, RowStyle::kPale}) {
+    CHECK(colors_in(style) ==
+          std::vector{text, secondary, kRed, text, secondary, kRed, text, secondary, kRed});
+  }
 }
 
 TEST_CASE("a list in a selected row marks its own selected row so that it can be read") {

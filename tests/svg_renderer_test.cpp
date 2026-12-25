@@ -238,6 +238,125 @@ TEST_CASE("Paint order") {
   }
 }
 
+TEST_CASE("Markers are at the vertices") {
+  // Each is a square of one pixel, right below its vertex.
+  const auto draw = [](std::string_view shape) {
+    return Draw16(std::format(R"x(<marker id="s" markerUnits="userSpaceOnUse"><rect width="1"
+      height="1" fill="red"/></marker><marker id="m" markerUnits="userSpaceOnUse"><rect width="1"
+      height="1" fill="green"/></marker><marker id="e" markerUnits="userSpaceOnUse"><rect width="1"
+      height="1" fill="blue"/></marker><g fill="none" marker-start="url(#s)" marker-mid="url(#m)"
+      marker-end="url(#e)">{}</g>)x",
+                              shape));
+  };
+  const Picture line = draw(R"x(<line x1="2" y1="2" x2="9" y2="4"/>)x");
+  CHECK(line.At(2, 2) == kRed);
+  CHECK(line.At(9, 4) == kBlue);
+  CHECK(line.Coverage() == 2);
+  const Picture polyline = draw(R"x(<polyline points="1 1 5 1 5 5"/>)x");
+  CHECK(polyline.At(1, 1) == kRed);
+  CHECK(polyline.At(5, 1) == kGreen);
+  CHECK(polyline.At(5, 5) == kBlue);
+  // The last vertex of a closed one is at its start.
+  const Picture polygon = draw(R"x(<polygon points="1 1 5 1 5 5"/>)x");
+  CHECK(polygon.At(1, 1) == kBlue);
+  CHECK(polygon.At(5, 5) == kGreen);
+  CHECK(polygon.Coverage() == 3);
+  // An arc has no vertices of its own, and each contour has some.
+  const Picture path = draw(R"x(<path d="M2 8A4 4 0 1 1 10 8M12 2v2zh3"/>)x");
+  CHECK(path.At(2, 8) == kRed);
+  CHECK(path.At(10, 8) == kGreen);
+  CHECK(path.At(12, 2) == kGreen);
+  CHECK(path.At(12, 4) == kGreen);
+  CHECK(path.At(15, 2) == kBlue);
+  CHECK(path.Coverage() == 5);
+  // Other shapes have none, and neither has what is not seen.
+  CHECK(draw(R"x(<rect width="4" height="4"/><circle r="4"/>)x").Coverage() == 0);
+  CHECK(draw(R"x(<path d="M2 2h4" visibility="hidden"/>)x").Coverage() == 0);
+  CHECK(draw(R"x(<path d="M2 2h4" style="marker:none"/>)x").Coverage() == 0);
+  CHECK(draw(R"x(<path d="M2 2h4v4" style="marker:url(#e)"/>)x").At(2, 2) == kBlue);
+}
+
+TEST_CASE("The size, place and direction of a marker") {
+  // An arrow whose tip is at the vertex: red at the back, and blue at the tip.
+  const auto draw = [](std::string_view marker, std::string_view shape) {
+    return Draw16(std::format(R"x(<defs stroke="none"><marker id="a" {}><rect width="1" height="2"
+      fill="red"/><rect x="1" width="1" height="2" fill="blue"/></marker></defs>{})x",
+                              marker, shape));
+  };
+  const std::string_view right = R"x(<path d="M2 8H10" marker-end="url(#a)"/>)x";
+  const std::string_view units = R"x(markerUnits="userSpaceOnUse" refX="2" refY="1" )x";
+  const auto oriented = [&](std::string_view orient, std::string_view shape) {
+    return draw(std::format(R"x({} orient="{}")x", units, orient), shape);
+  };
+  const Picture ahead = oriented("auto", right);
+  CHECK(ahead.At(8, 7) == kRed);
+  CHECK(ahead.At(9, 8) == kBlue);
+  CHECK(ahead.Coverage() == 4);
+  const Picture down = oriented("auto", R"x(<path d="M8 2V10" marker-end="url(#a)"/>)x");
+  CHECK(down.At(7, 9) == kBlue);
+  CHECK(down.At(8, 8) == kRed);
+  for (const std::string_view angle : {"90", "90deg", "100grad", "0.25turn", "450"}) {
+    CAPTURE(angle);
+    CHECK(oriented(angle, right).At(10, 7) == kBlue);
+    CHECK(oriented(angle, right).At(10, 6) == kRed);
+  }
+  CHECK(oriented("x", right).At(9, 8) == kBlue);
+  const std::string_view both =
+    R"x(<path d="M4 8H12" marker-start="url(#a)" marker-end="url(#a)"/>)x";
+  CHECK(oriented("auto", both).At(3, 8) == kBlue);
+  const Picture reversed = oriented("auto-start-reverse", both);
+  CHECK(reversed.At(4, 8) == kBlue);
+  CHECK(reversed.At(5, 8) == kRed);
+  CHECK(reversed.At(11, 8) == kBlue);
+  // By itself it is scaled by the width of the stroke, even without a stroke.
+  const Picture scaled = draw(R"x(refX="2" refY="1")x", R"x(<path d="M2 8H10" stroke-width="2"
+                                                            marker-end="url(#a)"/>)x");
+  CHECK(scaled.At(6, 6) == kRed);
+  CHECK(scaled.At(9, 9) == kBlue);
+  CHECK(scaled.Coverage() == 16);
+  // The viewBox is put into the size, and the reference is within it.
+  const Picture box = draw(R"x(markerUnits="userSpaceOnUse" viewBox="0 0 2 2" markerWidth="4"
+                               markerHeight="4" refX="2" refY="1")x",
+                           right);
+  CHECK(box.At(6, 6) == kRed);
+  CHECK(box.At(9, 9) == kBlue);
+  CHECK(box.Coverage() == 16);
+  // It is cut at its size, unless it says otherwise.
+  const std::string_view narrow = R"x(markerUnits="userSpaceOnUse" markerWidth="1" )x";
+  CHECK(draw(narrow, right).Coverage() == 2);
+  CHECK(draw(std::string(narrow) + R"x(overflow="visible")x", right).Coverage() == 4);
+  CHECK(draw(R"x(markerWidth="0")x", right).Coverage() == 0);
+}
+
+TEST_CASE("Markers take part in the paint of a shape") {
+  const std::string_view marker = R"x(<marker id="a" markerUnits="userSpaceOnUse" refX="1" refY="1"
+    overflow="visible"><rect width="2" height="2" fill="red"/></marker>)x";
+  const auto draw = [marker](std::string_view content) {
+    return Draw16(std::string(marker).append(content));
+  };
+  // Layers have room for them, and are drawn as one.
+  const Picture group = draw(R"x(<g opacity="0.5"><path d="M4 4h8" marker-end="url(#a)"/></g>)x");
+  CHECK(group.Coverage() == doctest::Approx(2).epsilon(0.02));
+  const Picture shape = draw(R"x(<path d="M0 4h12v8h-12z" opacity="0.5" marker-mid="url(#a)"/>)x");
+  CHECK(shape.At(11, 4)[3] == 128);
+  CHECK(shape.At(12, 3)[3] == 128);
+  // Under the fill if asked for.
+  const std::string_view square = R"x(<path d="M4 4h8v8h-8z" paint-order="{}" fill="blue"
+                                       marker-mid="url(#a)"/>)x";
+  const auto ordered = [&](std::string_view order) {
+    std::string content(square);
+    return draw(content.replace(content.find("{}"), 2, order));
+  };
+  CHECK(ordered("normal").At(11, 4) == kRed);
+  CHECK(ordered("markers").At(11, 4) == kBlue);
+  CHECK(ordered("markers").At(12, 3) == kRed);
+  CHECK(ordered("stroke markers").At(11, 4) == kBlue);
+  // The style of what is in it comes from where the marker is.
+  CHECK(Draw16(R"x(<g fill="green"><marker id="b" markerUnits="userSpaceOnUse"><rect width="2"
+                   height="2"/></marker></g><path d="M4 4h8" fill="red" marker-end="url(#b)"/>)x")
+          .At(12, 4) == kGreen);
+}
+
 TEST_CASE("Dashes in the units of pathLength") {
   const auto covered = [](std::string_view attributes) {
     return Draw16(
@@ -577,6 +696,9 @@ TEST_CASE("References that go around end") {
         R"x(<linearGradient id="a" href="#b"/><linearGradient id="b" href="#a"/>
             <rect width="8" height="8" fill="url(#a)"/>)x",
         R"x(<svg id="a"><use href="#a"/></svg>)x",
+        R"x(<marker id="a" overflow="visible"><path d="M0 0h1" marker-end="url(#b)"/></marker>
+            <marker id="b" overflow="visible"><path d="M0 0h1" marker-end="url(#a)"/></marker>
+            <g opacity="0.5"><path d="M0 0h1" marker="url(#a)" marker-end="url(#a)"/></g>)x",
         R"x(<symbol id="a"><use href="#b"/></symbol><symbol id="b"><use href="#a"/></symbol>
             <use href="#a"/>)x"}) {
     CAPTURE(content);
@@ -635,6 +757,15 @@ TEST_CASE("Too much work is refused") {
   const std::string path =
     R"x(<defs><path id="p" d="M100 100)x" + Repeat("h1v1", 10000) + R"x("/></defs>)x";
   CHECK(refused(path + uses));
+  // Markers of markers, each on a hundred vertices.
+  std::string markers = "<defs>";
+  for (int i = 0; i < 9; ++i) {
+    markers += std::format(R"x(<marker id="m{}" overflow="visible"><path d="M0 0{}"
+                               marker-mid="url(#m{})"/></marker>)x",
+                           i, Repeat("h1", 100), i + 1);
+  }
+  CHECK(
+    !ErrorOf(markers + R"x(</defs><path d="M0 0h1" marker-end="url(#m0)"/>)x", 16, kWork).empty());
   // Many selectors for many elements.
   std::string sheet = "<style>";
   for (int i = 0; i < 2000; ++i) {

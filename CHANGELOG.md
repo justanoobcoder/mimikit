@@ -7,6 +7,7 @@
 - `ShortcutFieldOptions::on_missing_modifier` tells the app about a key that was pressed without Ctrl, Alt or Super
 - `SidePanelOptions::bounce` turns off the bounce of a `SidePanel` that slides in
 - `TextOptions::italic` shows a `Text` in the italic of its font
+- SVG markers are drawn again, such as the arrowheads of a diagram
 - The `paint-order` of an SVG is followed
 - CSS in an SVG knows the selectors `[name]`, `[name=value]`, `+`, `~`, `:root`, `:first-child` and `:last-child`
 

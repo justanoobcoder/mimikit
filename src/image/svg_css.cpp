@@ -103,6 +103,13 @@ void ForEachDeclaration(std::string_view block, Found found) {
     });
     std::string_view value = TrimSvgSpace(declaration.substr(colon + 1));
     const bool important = TakeImportant(value);
+    if (EqualsSvgIgnoringCase(name, "marker") && !value.empty() &&
+        IsValidSvgValue(SvgProperty::kMarkerStart, value)) {
+      found(SvgProperty::kMarkerStart, important, value);
+      found(SvgProperty::kMarkerMid, important, value);
+      found(SvgProperty::kMarkerEnd, important, value);
+      continue;
+    }
     if (property == kSvgPropertyNames.end() || value.empty()) {
       continue;
     }

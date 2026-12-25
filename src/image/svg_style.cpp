@@ -109,8 +109,9 @@ constexpr std::array<Keyword<bool>, 24> kDisplays{{{"none", false},
                                                    {"table-column", true},
                                                    {"table-cell", true},
                                                    {"table-caption", true}}};
-constexpr std::array<Keyword<SvgPaintStep>, 2> kPaintSteps{
-  {{"fill", SvgPaintStep::kFill}, {"stroke", SvgPaintStep::kStroke}}};
+constexpr std::array<Keyword<SvgPaintStep>, 3> kPaintSteps{{{"fill", SvgPaintStep::kFill},
+                                                            {"stroke", SvgPaintStep::kStroke},
+                                                            {"markers", SvgPaintStep::kMarkers}}};
 constexpr std::array<Keyword<bool>, 2> kMaskTypes{{{"luminance", false}, {"alpha", true}}};
 
 void CopyProperty(const SvgStyle& from, SvgProperty property, SvgStyle& to) {
@@ -135,6 +136,15 @@ void CopyProperty(const SvgStyle& from, SvgProperty property, SvgStyle& to) {
       break;
     case SvgProperty::kFillRule:
       to.fill_rule = from.fill_rule;
+      break;
+    case SvgProperty::kMarkerEnd:
+      to.marker_end = from.marker_end;
+      break;
+    case SvgProperty::kMarkerMid:
+      to.marker_mid = from.marker_mid;
+      break;
+    case SvgProperty::kMarkerStart:
+      to.marker_start = from.marker_start;
       break;
     case SvgProperty::kMask:
       to.mask = from.mask;
@@ -271,6 +281,12 @@ bool SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) 
       return SetOpacity(value, style.fill_opacity);
     case SvgProperty::kFillRule:
       return SetKeyword(value, kFillRules, style.fill_rule);
+    case SvgProperty::kMarkerEnd:
+      return SetReference(value, style.marker_end);
+    case SvgProperty::kMarkerMid:
+      return SetReference(value, style.marker_mid);
+    case SvgProperty::kMarkerStart:
+      return SetReference(value, style.marker_start);
     case SvgProperty::kMask:
       return SetReference(value, style.mask);
     case SvgProperty::kMaskType:

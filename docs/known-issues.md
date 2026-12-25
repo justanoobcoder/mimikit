@@ -156,8 +156,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A changed file is not noticed.** Make a new `ImageSource`.
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
-- **SVG markers, filters and blend modes are not drawn**, such as the arrowheads of a diagram, shadows and blurs. The
-  rest of the file is.
+- **SVG filters and blend modes are not drawn**, such as shadows and blurs. The rest of the file is.
+- **An SVG marker does not take the colors of its line** by `context-fill` and `context-stroke`.
 - **CSS in an SVG lacks some selectors**: of the pseudo-classes only `:root`, `:first-child` and `:last-child` work, and
   `[name*=value]` and `[name~=value]` do not. Rules with those and with `@media` do nothing. A rule sees only elements
   and attributes that mimikit reads, so `text + path` and `[data-x]` match nothing.

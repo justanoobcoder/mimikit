@@ -323,6 +323,11 @@ std::optional<Renderer::Nested> Renderer::NestedViewport(size_t index, const Vie
     side("width", Axis::kX, use_size != nullptr ? use_size->width : std::nullopt);
   const double height =
     side("height", Axis::kY, use_size != nullptr ? use_size->height : std::nullopt);
+  return FitViewBox(index, x, y, width, height);
+}
+
+std::optional<Renderer::Nested> Renderer::FitViewBox(size_t index, double x, double y, double width,
+                                                     double height) const {
   if (!(width > 0) || !(height > 0)) {
     return std::nullopt;
   }
@@ -361,8 +366,8 @@ void Renderer::MeasureInto(Bounds& sum, size_t index, const SvgStyle& parent,
 }
 
 Bounds Renderer::MeasureChildren(size_t index, const SvgStyle& style, const Viewport& viewport) {
-  // Outside of a <use>, clip path or mask, an element has one style, and its children the same
-  // bounds in the same viewport. Keeping them spares nested groups that each need a layer from
+  // Outside of a <use>, clip path, mask or marker, an element has one style, and its children the
+  // same bounds in the same viewport. Keeping them spares nested groups that each need a layer from
   // measuring all within them again.
   const bool once = active_.empty();
   if (once) {
@@ -397,7 +402,11 @@ Bounds Renderer::Measure(size_t index, const SvgStyle& style, const Viewport& vi
   }
   const SvgKind kind = document_.elements()[index].kind;
   if (IsShape(kind)) {
-    return ShapeBounds(ShapePath(index, viewport), style, viewport);
+    Bounds bounds = ShapeBounds(ShapePath(index, viewport), style, viewport);
+    if (HasMarkers(kind, style)) {
+      MeasureMarkers(index, style, viewport, bounds);
+    }
+    return bounds;
   }
   if (kind == SvgKind::kUse) {
     Bounds sum;
@@ -468,8 +477,8 @@ void Renderer::Draw(size_t index, const SvgStyle& parent, const Frame& frame, Sv
   const std::optional<size_t> clip = Reference(style.clip_path, SvgKind::kClipPath);
   const std::optional<size_t> mask = Reference(style.mask, SvgKind::kMask);
   // A shape with one paint is as transparent as that paint, without a layer.
-  const bool one_paint =
-    IsShape(kind) && (style.stroke.kind == SvgPaint::Kind::kNone && !style.stroke.url);
+  const bool one_paint = IsShape(kind) && style.stroke.kind == SvgPaint::Kind::kNone &&
+                         !style.stroke.url && !HasMarkers(kind, style);
   if (clip || mask || (style.opacity < 1 && !one_paint)) {
     DrawWithEffects(index, style, own, target, use_size, clip, mask);
   } else {
@@ -486,8 +495,8 @@ void Renderer::DrawContent(size_t index, const SvgStyle& style, const Frame& fra
     DrawUse(index, style, frame, target);
   } else if (kind == SvgKind::kGroup || kind == SvgKind::kSwitch || index == 0) {
     DrawChildren(index, style, frame, target);
-  } else {
-    DrawNested(index, style, frame, target, use_size);
+  } else if (const std::optional<Nested> nested = NestedViewport(index, frame.viewport, use_size)) {
+    DrawNested(index, style, frame, target, *nested);
   }
 }
 
@@ -519,12 +528,8 @@ void Renderer::DrawUse(size_t index, const SvgStyle& style, const Frame& frame,
 }
 
 void Renderer::DrawNested(size_t index, const SvgStyle& style, const Frame& frame,
-                          SvgSurface& target, const UseSize* use_size) {
-  const std::optional<Nested> nested = NestedViewport(index, frame.viewport, use_size);
-  if (!nested) {
-    return;
-  }
-  const Frame inner{.matrix = frame.matrix.Times(nested->matrix), .viewport = nested->viewport};
+                          SvgSurface& target, const Nested& nested) {
+  const Frame inner{.matrix = frame.matrix.Times(nested.matrix), .viewport = nested.viewport};
   if (!IsDrawable(inner.matrix)) {
     return;
   }
@@ -533,12 +538,12 @@ void Renderer::DrawNested(size_t index, const SvgStyle& style, const Frame& fram
     return;
   }
   // A layer is only needed to cut off what reaches out of the viewport.
-  const Bounds bounds = MeasureChildren(index, style, nested->viewport);
+  const Bounds bounds = MeasureChildren(index, style, nested.viewport);
   if (!bounds.paint || error_ != nullptr) {
     return;
   }
-  const SvgRect paint = MapRect(nested->matrix, *bounds.paint);
-  const SvgRect& rect = nested->rect;
+  const SvgRect paint = MapRect(nested.matrix, *bounds.paint);
+  const SvgRect& rect = nested.rect;
   if (paint.left >= rect.left && paint.top >= rect.top && paint.right <= rect.right &&
       paint.bottom <= rect.bottom) {
     DrawChildren(index, style, inner, target);
@@ -614,16 +619,39 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
   if (!style.visible) {
     return;
   }
+  const std::span<const SvgPaintStep> steps = style.paint_order;
+  if (!HasMarkers(document_.elements()[index].kind, style)) {
+    PaintShape(index, style, frame, target, opacity, steps);
+    return;
+  }
+  // Markers can nest, so nothing large of the shape is held while they are drawn.
+  const auto markers =
+    static_cast<size_t>(std::ranges::find(steps, SvgPaintStep::kMarkers) - steps.begin());
+  PaintShape(index, style, frame, target, opacity, steps.first(markers));
+  DrawMarkers(index, style, frame, target);
+  if (markers + 1 < steps.size() && Read(index)) {
+    PaintShape(index, style, frame, target, opacity, steps.subspan(markers + 1));
+  }
+}
+
+void Renderer::PaintShape(size_t index, const SvgStyle& style, const Frame& frame,
+                          SvgSurface& target, double opacity, std::span<const SvgPaintStep> steps) {
   const SvgPath path = ShapePath(index, frame.viewport);
   const Bounds bounds = ShapeBounds(path, style, frame.viewport);
   // What is outside costs no more than its bounds.
   if (!bounds.paint || PixelsOf(MapRect(frame.matrix, *bounds.paint), target.area).empty()) {
     return;
   }
-  const std::optional<Fill> fill =
-    ResolvePaint(style.fill, style.color, style.fill_opacity * opacity, *bounds.shape, frame);
-  const std::optional<Fill> stroke =
-    ResolvePaint(style.stroke, style.color, style.stroke_opacity * opacity, *bounds.shape, frame);
+  std::optional<Fill> fill;
+  if (std::ranges::contains(steps, SvgPaintStep::kFill)) {
+    fill =
+      ResolvePaint(style.fill, style.color, style.fill_opacity * opacity, *bounds.shape, frame);
+  }
+  std::optional<Fill> stroke;
+  if (std::ranges::contains(steps, SvgPaintStep::kStroke)) {
+    stroke =
+      ResolvePaint(style.stroke, style.color, style.stroke_opacity * opacity, *bounds.shape, frame);
+  }
   if ((!fill && !stroke) || error_ != nullptr) {
     return;
   }
@@ -656,7 +684,7 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
       return;
     }
   }
-  for (const SvgPaintStep step : style.paint_order) {
+  for (const SvgPaintStep step : steps) {
     if (step == SvgPaintStep::kFill && fill) {
       MapContours(m, *contours);
       Paint(*contours, style.fill_rule, *fill, target);

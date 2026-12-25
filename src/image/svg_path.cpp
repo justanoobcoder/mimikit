@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -114,6 +115,9 @@ void AppendArc(SvgPath& path, SvgPoint from, const Arc& arc, SvgPoint to) {
     path.CubicTo(map(std::cos(a) - (handle * std::sin(a)), std::sin(a) + (handle * std::cos(a))),
                  map(std::cos(b) + (handle * std::sin(b)), std::sin(b) - (handle * std::cos(b))),
                  i + 1 == parts ? to : map(std::cos(b), std::sin(b)));
+    if (i + 1 < parts) {
+      path.HideVertex();
+    }
   }
 }
 
@@ -514,6 +518,91 @@ std::optional<SvgRect> SvgPath::Bounds() const {
     }
   }
   return any ? std::optional(bounds) : std::nullopt;
+}
+
+double SvgVertex::Angle() const {
+  const SvgPoint none;
+  if (in == none || out == none) {
+    const SvgPoint only = in == none ? out : in;
+    return std::atan2(only.y, only.x);
+  }
+  double from = std::atan2(in.y, in.x);
+  const double to = std::atan2(out.y, out.x);
+  // The smaller of the two turns between them.
+  if (std::abs(to - from) > std::numbers::pi) {
+    from += from < to ? 2 * std::numbers::pi : -2 * std::numbers::pi;
+  }
+  return (from + to) / 2;
+}
+
+std::vector<SvgVertex> SvgPathVertices(const SvgPath& path) {
+  // Returns the way from the first point to the first of the others that is not at the same place.
+  const auto direction = [](SvgPoint from, std::initializer_list<SvgPoint> others) {
+    for (const SvgPoint to : others) {
+      if (to != from) {
+        return SvgPoint{to.x - from.x, to.y - from.y};
+      }
+    }
+    return SvgPoint{};
+  };
+  const std::vector<SvgPoint>& points = path.points();
+  std::vector<SvgVertex> vertices;
+  size_t start = 0;  // The vertex where the contour began.
+  size_t next = 0;   // In `points`.
+  auto hidden = path.hidden().begin();
+  bool divided = false;  // Whether the last vertex only divides a curve, so moves on with it.
+  bool closed = false;
+  // Adds a segment that leaves the last vertex by `out`. One of no length goes on as before.
+  const auto add = [&](SvgPoint to, SvgPoint out, SvgPoint in) {
+    SvgVertex& last = vertices.back();
+    if (out == SvgPoint{}) {
+      out = in = last.in;
+    }
+    if (divided) {
+      last.point = to;
+      last.in = in;
+    } else {
+      last.out = out;
+      vertices.push_back({.point = to, .in = in});
+    }
+  };
+  for (const SvgPath::Verb verb : path.verbs()) {
+    switch (verb) {
+      case SvgPath::Verb::kMove:
+        // What goes on after a Z does so from the vertex that is there.
+        if (!closed || points[next] != vertices.back().point) {
+          vertices.push_back({.point = points[next]});
+        }
+        start = vertices.size() - 1;
+        next += 1;
+        break;
+      case SvgPath::Verb::kLine: {
+        const SvgPoint way = direction(vertices.back().point, {points[next]});
+        add(points[next], way, way);
+        next += 1;
+        break;
+      }
+      case SvgPath::Verb::kCubic: {
+        const SvgPoint from = vertices.back().point;
+        const SvgPoint end = points[next + 2];
+        const SvgPoint back = direction(end, {points[next + 1], points[next], from});
+        add(end, direction(from, {points[next], points[next + 1], end}), {-back.x, -back.y});
+        divided = hidden != path.hidden().end() && *hidden == next + 2;
+        hidden += divided ? 1 : 0;
+        next += 3;
+        break;
+      }
+      case SvgPath::Verb::kClose: {
+        const SvgPoint way = direction(vertices.back().point, {vertices[start].point});
+        add(vertices[start].point, way, way);
+        vertices.back().out = vertices[start].out;
+        vertices[start].in = vertices.back().in;
+        break;
+      }
+    }
+    closed = verb == SvgPath::Verb::kClose;
+  }
+  return vertices;
 }
 
 std::optional<std::vector<SvgContour>> FlattenSvgPath(const SvgPath& path, const SvgMatrix& matrix,

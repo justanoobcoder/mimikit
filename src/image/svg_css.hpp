@@ -21,6 +21,7 @@ enum class SvgKind : uint8_t {
   kGroup,  // Also <a>.
   kLine,
   kLinearGradient,
+  kMarker,
   kMask,
   kPath,
   kPolygon,
@@ -40,26 +41,17 @@ struct SvgElementName {
 };
 
 // Type selectors tell apart the names of one kind, so elements are known by an index in this.
-inline constexpr std::array<SvgElementName, 19> kSvgElementNames{{
-  {"a", SvgKind::kGroup},
-  {"circle", SvgKind::kCircle},
-  {"clipPath", SvgKind::kClipPath},
-  {"defs", SvgKind::kDefs},
-  {"ellipse", SvgKind::kEllipse},
-  {"g", SvgKind::kGroup},
-  {"line", SvgKind::kLine},
-  {"linearGradient", SvgKind::kLinearGradient},
-  {"mask", SvgKind::kMask},
-  {"path", SvgKind::kPath},
-  {"polygon", SvgKind::kPolygon},
-  {"polyline", SvgKind::kPolyline},
-  {"radialGradient", SvgKind::kRadialGradient},
-  {"rect", SvgKind::kRect},
-  {"stop", SvgKind::kStop},
-  {"svg", SvgKind::kSvg},
-  {"switch", SvgKind::kSwitch},
-  {"symbol", SvgKind::kSymbol},
-  {"use", SvgKind::kUse},
+inline constexpr std::array<SvgElementName, 20> kSvgElementNames{{
+  {"a", SvgKind::kGroup},           {"circle", SvgKind::kCircle},
+  {"clipPath", SvgKind::kClipPath}, {"defs", SvgKind::kDefs},
+  {"ellipse", SvgKind::kEllipse},   {"g", SvgKind::kGroup},
+  {"line", SvgKind::kLine},         {"linearGradient", SvgKind::kLinearGradient},
+  {"marker", SvgKind::kMarker},     {"mask", SvgKind::kMask},
+  {"path", SvgKind::kPath},         {"polygon", SvgKind::kPolygon},
+  {"polyline", SvgKind::kPolyline}, {"radialGradient", SvgKind::kRadialGradient},
+  {"rect", SvgKind::kRect},         {"stop", SvgKind::kStop},
+  {"svg", SvgKind::kSvg},           {"switch", SvgKind::kSwitch},
+  {"symbol", SvgKind::kSymbol},     {"use", SvgKind::kUse},
 }};
 
 // Returns the index of a name in kSvgElementNames, or its size for an unknown one.
@@ -74,6 +66,9 @@ enum class SvgProperty : uint8_t {
   kFill,
   kFillOpacity,
   kFillRule,
+  kMarkerEnd,
+  kMarkerMid,
+  kMarkerStart,
   kMask,
   kMaskType,
   kOpacity,
@@ -91,15 +86,36 @@ enum class SvgProperty : uint8_t {
   kStrokeWidth,
   kVisibility,
 };
-inline constexpr size_t kSvgProperties = 23;
+inline constexpr size_t kSvgProperties = 26;
 
 // The names of the properties, in the order of SvgProperty.
 inline constexpr std::array<std::string_view, kSvgProperties> kSvgPropertyNames{
-  "clip-path",        "clip-rule",         "color",          "display",         "fill",
-  "fill-opacity",     "fill-rule",         "mask",           "mask-type",       "opacity",
-  "overflow",         "paint-order",       "stop-color",     "stop-opacity",    "stroke",
-  "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit",
-  "stroke-opacity",   "stroke-width",      "visibility",
+  "clip-path",
+  "clip-rule",
+  "color",
+  "display",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "marker-end",
+  "marker-mid",
+  "marker-start",
+  "mask",
+  "mask-type",
+  "opacity",
+  "overflow",
+  "paint-order",
+  "stop-color",
+  "stop-opacity",
+  "stroke",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-opacity",
+  "stroke-width",
+  "visibility",
 };
 
 // What is declared for one element, by property: a value without space around it, or an empty one.

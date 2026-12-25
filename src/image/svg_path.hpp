@@ -69,10 +69,14 @@ class SvgPath {
   void LineTo(SvgPoint to);
   void CubicTo(SvgPoint control1, SvgPoint control2, SvgPoint to);
   void Close();
+  // Says that the last point only divides a curve, so is no vertex.
+  void HideVertex() { hidden_.push_back(points_.size() - 1); }
 
   bool empty() const { return verbs_.empty(); }
   const std::vector<Verb>& verbs() const { return verbs_; }
   const std::vector<SvgPoint>& points() const { return points_; }
+  // The indices of the points that HideVertex was called for, in their order.
+  const std::vector<size_t>& hidden() const { return hidden_; }
 
   // Returns the exact bounds of the curves, not of their control points; nothing for a path without
   // a line or curve.
@@ -84,8 +88,23 @@ class SvgPath {
 
   std::vector<Verb> verbs_;
   std::vector<SvgPoint> points_;
+  std::vector<size_t> hidden_;
   size_t start_ = 0;  // The point of the last move.
 };
+
+// Where a segment of a path begins or ends, which is where a marker goes.
+struct SvgVertex {
+  SvgPoint point{};
+  // Which way the path arrives and leaves, of any length; (0, 0) where it does not.
+  SvgPoint in{};
+  SvgPoint out{};
+
+  // Returns the direction halfway between the two, in radians.
+  double Angle() const;
+};
+
+// Returns the vertices of a path. Where a contour is closed there is one more, at its start.
+std::vector<SvgVertex> SvgPathVertices(const SvgPath& path);
 
 // Returns `value` within `limit` of 0, and 0 for NaN.
 inline double Bounded(double value, double limit = SvgPath::kMaxCoordinate) {

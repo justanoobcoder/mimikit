@@ -19,6 +19,7 @@ mimikit_sources = files(
   'image/svg_document.cpp',
   'image/svg_effects.cpp',
   'image/svg_gradient.cpp',
+  'image/svg_markers.cpp',
   'image/svg_paint.cpp',
   'image/svg_path.cpp',
   'image/svg_raster.cpp',

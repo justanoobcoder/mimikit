@@ -28,7 +28,7 @@ struct SvgPaint {
 };
 
 // The parts of a shape, painted one over the other.
-enum class SvgPaintStep : uint8_t { kFill, kStroke };
+enum class SvgPaintStep : uint8_t { kFill, kStroke, kMarkers };
 
 struct SvgStyle {
   // Inherited.
@@ -46,7 +46,11 @@ struct SvgStyle {
   SvgFillRule fill_rule = SvgFillRule::kNonZero;
   SvgFillRule clip_rule = SvgFillRule::kNonZero;
   bool visible = true;
-  std::array<SvgPaintStep, 2> paint_order{SvgPaintStep::kFill, SvgPaintStep::kStroke};
+  std::array<SvgPaintStep, 3> paint_order{SvgPaintStep::kFill, SvgPaintStep::kStroke,
+                                          SvgPaintStep::kMarkers};
+  std::optional<std::string_view> marker_start{};  // The id of its url().
+  std::optional<std::string_view> marker_mid{};
+  std::optional<std::string_view> marker_end{};
   // Not inherited.
   bool shown = true;  // Whether `display` is not "none".
   bool mask_alpha = false;
@@ -54,7 +58,7 @@ struct SvgStyle {
   double opacity = 1;
   double stop_opacity = 1;
   SvgPaint stop_color{.kind = SvgPaint::Kind::kColor};
-  std::optional<std::string_view> clip_path{};  // The id of its url().
+  std::optional<std::string_view> clip_path{};  // As for the markers.
   std::optional<std::string_view> mask{};
 };
 

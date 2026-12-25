@@ -2,7 +2,8 @@
 #define MIMIKIT_IMAGE_SVG_RENDERER_INTERNAL_HPP_
 
 // What the files of the SVG renderer share: svg_renderer.cpp walks the elements and draws shapes,
-// svg_effects.cpp draws layers, clip paths and masks, svg_gradient.cpp reads gradients.
+// svg_effects.cpp draws layers, clip paths and masks, svg_markers.cpp draws markers,
+// svg_gradient.cpp reads gradients.
 
 #include <algorithm>
 #include <array>
@@ -125,6 +126,8 @@ inline SvgMatrix BoxMatrix(const SvgRect& box) {
 bool IsDrawable(const SvgMatrix& matrix);
 bool IsShape(SvgKind kind);
 bool IsContainer(SvgKind kind);
+// Returns whether a shape may have markers to draw.
+bool HasMarkers(SvgKind kind, const SvgStyle& style);
 uint64_t CountPoints(std::span<const SvgContour> contours);
 // Returns the length of all the lines, with those that close a contour.
 double Length(std::span<const SvgContour> contours);
@@ -219,6 +222,9 @@ class Renderer {
   };
   std::optional<Nested> NestedViewport(size_t index, const Viewport& viewport,
                                        const UseSize* use_size) const;
+  // Returns the viewport of an element with a `viewBox` that is put into a rectangle.
+  std::optional<Nested> FitViewBox(size_t index, double x, double y, double width,
+                                   double height) const;
 
   // Returns the bounds of an element in its own user space, without its transform.
   Bounds Measure(size_t index, const SvgStyle& style, const Viewport& viewport,
@@ -241,10 +247,36 @@ class Renderer {
   void DrawChildren(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target);
   void DrawUse(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target);
   void DrawNested(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target,
-                  const UseSize* use_size);
+                  const Nested& nested);
 
   void DrawShape(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target,
                  double opacity);
+  // Draws the fill and the stroke, if they are among `steps`, in that order.
+  void PaintShape(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target,
+                  double opacity, std::span<const SvgPaintStep> steps);
+
+  // A <marker> for one shape.
+  struct Marker {
+    size_t index = 0;
+    SvgStyle style{};
+    Nested nested{};
+    SvgMatrix matrix{};             // From `nested` to the vertex as origin, but not turned.
+    std::optional<double> angle{};  // Nothing to turn as the path does.
+    bool reverse_start = false;     // Whether it looks back at the start of the path.
+  };
+  std::optional<Marker> ResolveMarker(std::optional<std::string_view> id, const SvgStyle& shape,
+                                      const Viewport& viewport);
+  // Returns the first and the last vertex of a shape, with those between if they have a marker.
+  std::vector<SvgVertex> MarkedVertices(size_t index, const SvgStyle& style,
+                                        const Viewport& viewport);
+  // Calls `use` for each marker of a shape with the matrix to the user space of the shape.
+  template <typename Use>
+  void ForEachMarker(size_t index, const SvgStyle& style, const Viewport& viewport, Use use);
+  // Grows the bounds of the paint of a shape by its markers.
+  void MeasureMarkers(size_t index, const SvgStyle& style, const Viewport& viewport,
+                      Bounds& bounds);
+  void DrawMarkers(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target);
+
   // Returns what `paint` paints a shape with, whose bounding box is `box`; nothing for none.
   std::optional<Fill> ResolvePaint(const SvgPaint& paint, const SvgColor& current, double opacity,
                                    const SvgRect& box, const Frame& frame);
@@ -301,7 +333,7 @@ class Renderer {
   size_t visits_ = 0;
   int depth_ = 0;
   const char* error_ = nullptr;
-  std::vector<size_t> active_;  // The <use>, clip paths and masks being drawn.
+  std::vector<size_t> active_;  // The <use>, clip paths, masks and markers being drawn.
 };
 
 }  // namespace mimikit::svg

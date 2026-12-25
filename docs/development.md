@@ -23,6 +23,7 @@ After a change to the dependencies in the flake, delete `build` and set it up ag
 | `vulkan_renderer`, `opengl_renderer` | The same pixels and golden images on each renderer, on Mesa's CPU drivers with validation; any validation message fails |
 | `renderer_internals` | What only one of the renderers has |
 | `testing` | The library for the tests of apps, used as an app does |
+| `inbox` | The demo `inbox`, as an example of such tests |
 | `includes` | Which headers each module may include |
 
 The tests never touch the running compositor or the session bus. The dev shell gives them fixed fonts

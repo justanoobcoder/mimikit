@@ -3,13 +3,13 @@
 // the pointer is at the left edge. "/" goes to the search. The messages are made up, and nothing is
 // sent.
 
+#include "inbox.hpp"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
-#include <cstdlib>
 #include <functional>
-#include <iostream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,9 +19,9 @@
 
 #include <mimikit/mimikit.hpp>
 
-namespace {
-
 namespace ui = mimikit;
+
+namespace {
 
 constexpr float kSidebarWidth = 236;
 constexpr float kListWidth = 452;
@@ -865,27 +865,24 @@ ui::Element Content(ui::App& app, const State& state) {
 
 }  // namespace
 
-int main() {
-  const ui::Signal<float> zoom{1};
-  auto app =
-    ui::App::Create({.id = "dev.mimikit.inbox",
-                     .color_scheme = ui::ColorScheme::kDark,
-                     .accent = ui::Color{.red = 0.45F, .green = 0.36F, .blue = 0.8F},
-                     .background = ui::Color{.red = 0.05F, .green = 0.05F, .blue = 0.07F},
-                     .sidebar = ui::Color{.red = 0.08F, .green = 0.07F, .blue = 0.13F},
-                     .sidebar_text = ui::Color{.red = 0.78F, .green = 0.76F, .blue = 0.9F},
-                     .border = ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.08F},
-                     .hovered_row = ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.045F},
-                     .zoom = zoom});
-  if (!app) {
-    std::cerr << app.error().message << '\n';
-    return EXIT_FAILURE;
-  }
+ui::AppOptions InboxOptions(const ui::Signal<float>& zoom) {
+  return {.id = "dev.mimikit.inbox",
+          .color_scheme = ui::ColorScheme::kDark,
+          .accent = ui::Color{.red = 0.45F, .green = 0.36F, .blue = 0.8F},
+          .background = ui::Color{.red = 0.05F, .green = 0.05F, .blue = 0.07F},
+          .sidebar = ui::Color{.red = 0.08F, .green = 0.07F, .blue = 0.13F},
+          .sidebar_text = ui::Color{.red = 0.78F, .green = 0.76F, .blue = 0.9F},
+          .border = ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.08F},
+          .hovered_row = ui::Color{.red = 1, .green = 1, .blue = 1, .alpha = 0.045F},
+          .zoom = zoom};
+}
+
+void OpenInbox(ui::App& app, const ui::Signal<float>& zoom) {
   const State state;
   const auto zoom_by = [zoom](float factor) {
     return [zoom, factor] { zoom.set(std::clamp(zoom.Peek() * factor, 0.5F, 3.0F)); };
   };
-  app->OpenWindow(
+  app.OpenWindow(
     {.title = "Inbox",
      .size = {1280, 800},
      .min_size = {900, 520},
@@ -896,6 +893,5 @@ int main() {
                    {.keys = {.control = true, .key = "+"}, .on_press = zoom_by(1.1F)},
                    {.keys = {.control = true, .key = "-"}, .on_press = zoom_by(1 / 1.1F)},
                    {.keys = {.control = true, .key = "0"}, .on_press = [zoom] { zoom.set(1); }}}},
-    [&app, &state] { return Content(*app, state); });
-  return app->Run();
+    [&app, &state] { return Content(app, state); });
 }

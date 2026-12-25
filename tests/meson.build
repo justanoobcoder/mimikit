@@ -111,6 +111,18 @@ testing_tests = executable(
 )
 test('testing', testing_tests, timeout: 60)
 
+# An example for the tests of an app.
+inbox_tests = executable(
+  'inbox_tests',
+  '../demo/inbox.cpp',
+  'inbox_test.cpp',
+  'test_main.cpp',
+  link_with: [mimikit_lib, mimikit_testing_lib],
+  include_directories: include_directories('../demo', '../include'),
+  dependencies: doctest_dep,
+)
+test('inbox', inbox_tests)
+
 # The fake compositor's side of the protocols.
 wayland_server_sources = []
 foreach xml : wayland_protocol_xml

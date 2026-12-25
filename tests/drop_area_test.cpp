@@ -124,5 +124,19 @@ TEST_CASE("files find a DropArea in a row of a list, and end what is being compo
   CHECK(read == "vi\u1ec7t");
 }
 
+TEST_CASE("a DropArea that a Show hides has lost its frame when it is back") {
+  const Signal<bool> shown{true};
+  TestWindow window(Column({}, Show(shown, DropArea({.on_drop = [](const Paths& /*paths*/) {}},
+                                                    Box({.height = 40}, Text("a"))))));
+  window.Paint();
+  REQUIRE(window.root.OnFilesOver(Point{10, 10}));
+  REQUIRE(Frames(window.Paint()).size() == 1);
+  shown.set(false);
+  window.Paint();
+  window.root.OnFilesOver(std::nullopt);
+  shown.set(true);
+  CHECK(Frames(window.Paint()).empty());
+}
+
 }  // namespace
 }  // namespace mimikit

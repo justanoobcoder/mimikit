@@ -1096,11 +1096,12 @@ void Root::Detach(std::span<const Widget* const> tops) {
       glide.reset();
     }
   }
+  // These are told, as a Show keeps them.
   if (IsWithinAny(swiped_, tops)) {
-    swiped_ = nullptr;
+    std::exchange(swiped_, nullptr)->OnSwipe({.phase = SwipePhase::kClose});
   }
   if (IsWithinAny(file_target_, tops)) {
-    file_target_ = nullptr;
+    std::exchange(file_target_, nullptr)->OnFilesOver(false);
   }
   std::vector<Card> cards;  // Those that stay.
   std::ranges::copy_if(cards_, std::back_inserter(cards),

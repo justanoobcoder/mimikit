@@ -128,7 +128,9 @@ TEST_CASE("FirstThatFits notices when a child that it does not show changes") {
   TestWindow window(Column({}, FirstThatFits(Text(label), std::move(narrow.element))));
   window.Paint(100);
   CHECK(narrow.probe->parent() != nullptr);
+  const int before = window.host.invalidations;
   label.set("a");
+  CHECK(window.host.invalidations > before);
   window.Paint(100);
   CHECK(narrow.probe->parent() == nullptr);
   label.set("a long label that has no room");

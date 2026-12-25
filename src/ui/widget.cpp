@@ -193,6 +193,9 @@ void Widget::RequestLayout() {
     widget->needs_layout_ = true;
     widget->measurements_.clear();
     widget->min_width_.reset();
+    if (widget->parent_ == nullptr && widget->holder_ != nullptr) {
+      widget->holder_->RequestPaint();  // This one is not in a window that could draw a frame.
+    }
   }
   RequestPaint();
 }

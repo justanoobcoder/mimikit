@@ -1,6 +1,10 @@
+#include <cstddef>
+#include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <doctest/doctest.h>
 
@@ -75,6 +79,148 @@ TEST_CASE("disabled content is grey and is not clicked") {
   Release(f.window, 5, 5);
   CHECK(f.clicks == 0);
   CHECK(Runs(f.window.Paint()).at(0).color == kLightTheme.disabled_text);
+}
+
+TEST_CASE("a click tells which keys were held") {
+  std::vector<Click> clicks;
+  const auto note = [&clicks](const Click& click) { clicks.push_back(click); };
+  Element (*make)(ClickHandler) = nullptr;
+  SUBCASE("on a Clickable") {
+    make = [](ClickHandler handler) {
+      return Clickable({.on_click = std::move(handler)}, Text("heading"));
+    };
+  }
+  SUBCASE("on a Button") {
+    make = [](ClickHandler handler) {
+      return Button({.label = "heading", .on_click = std::move(handler)});
+    };
+  }
+  TestWindow window(make(note));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto click = [&window](KeyModifiers held) {
+    Press(window, 5, 5);
+    window.root.OnPointer({.action = PointerAction::kRelease,
+                           .position = {.x = 5, .y = 5},
+                           .button = PointerButton::kPrimary,
+                           .modifiers = held});
+  };
+  click({.shift = true});
+  click({.control = true});
+  click({});
+  Down(window, Key::kEnter, {.shift = true});
+  Down(window, Key::kEnter, {.control = true});  // No click.
+  Down(window, Key::kSpace);
+  window.root.OnKey({.key = Key::kSpace, .modifiers = {.shift = true}, .pressed = false});
+  std::vector<std::pair<bool, bool>> held;
+  held.reserve(clicks.size());
+  for (const Click& each : clicks) {
+    held.emplace_back(each.shift, each.control);
+  }
+  CHECK(held == std::vector<std::pair<bool, bool>>{
+                  {true, false}, {false, true}, {false, false}, {true, false}, {true, false}});
+}
+
+void DoNothing() {}
+
+TEST_CASE("a click handler is made of any function, and is empty without one") {
+  CHECK_FALSE(ClickHandler());
+  CHECK_FALSE(ClickHandler(nullptr));
+  CHECK_FALSE(ClickHandler(std::function<void()>()));
+  CHECK_FALSE(ClickHandler(std::function<void(const Click&)>()));
+  CHECK(ClickHandler(DoNothing));
+  CHECK(ClickHandler([] { return 1; }));
+  CHECK(ClickHandler([](Click /*click*/) {}));
+  const ClickHandler copied = ClickHandler(DoNothing);
+  CHECK(ClickHandler(copied));
+}
+
+TEST_CASE("a selected Clickable has a background, which the app may choose") {
+  constexpr Color kBlue{.blue = 1};
+  const Signal<bool> selected{false};
+  ClickableOptions options{.selected = selected, .radius = 3};
+  Color shown = kLightTheme.selected_row;
+  Color hovered = kLightTheme.button_hovered;
+  SUBCASE("of the theme") {}
+  SUBCASE("of the app") {
+    options.selected_fill = kRed;
+    options.hover_fill = kBlue;
+    shown = kRed;
+    hovered = kBlue;
+  }
+  TestWindow window(
+    Column({.align = Align::kStart},
+           Clickable(std::move(options), Box({.width = 60, .height = 20}, Text("")))));
+  const auto back = [&window] {
+    const Frame frame = window.Paint();
+    const auto* rect = frame.items.empty() ? nullptr : std::get_if<RoundedRect>(frame.items.data());
+    return rect != nullptr ? *rect : RoundedRect{.fill = {.alpha = 0}};
+  };
+  CHECK(back().fill.alpha == 0);
+  selected.set(true);
+  CHECK(back().fill == shown);
+  CHECK(back().radius == 3);
+  Send(window, PointerAction::kMove, 5, 5);
+  CHECK(back().fill != shown);
+  selected.set(false);
+  CHECK(back().fill == hovered);
+}
+
+TEST_CASE("a HoverArea follows the pointer, also over a button in it") {
+  const Signal<bool> hovered{false};
+  const Signal<bool> shown{true};
+  TestWindow window(Column({.align = Align::kStart}, If(shown, [hovered] {
+                             return HoverArea(hovered,
+                                              Row({}, Box({.width = 40, .height = 20}, Text("")),
+                                                  Button({.label = "x"})));
+                           })));
+  window.Paint();
+  const auto move = [&](float x, float y) {
+    Send(window, PointerAction::kMove, x, y);
+    window.host.RunTasks();
+    return hovered.Peek();
+  };
+  CHECK(move(5, 5));
+  CHECK(move(45, 5));
+  CHECK_FALSE(move(5, 60));
+  CHECK(move(5, 5));
+  SUBCASE("the pointer leaves the window") {
+    Send(window, PointerAction::kLeave, 0, 0);
+    window.host.RunTasks();
+    CHECK_FALSE(hovered.Peek());
+  }
+  SUBCASE("it goes away") {
+    shown.set(false);
+    window.host.RunTasks();
+    CHECK_FALSE(hovered.Peek());
+  }
+}
+
+TEST_CASE("a HoverArea works in the rows of a list, which takes the pointer itself") {
+  const std::vector<Signal<bool>> hovered{Signal<bool>(false), Signal<bool>(false)};
+  const Signal<std::vector<int>> items{std::vector<int>{0, 1}};
+  const Signal<std::optional<int>> selected{std::nullopt};
+  TestWindow window(ListView(
+    items, [](int item) { return item; },
+    [&hovered](const Signal<int>& item) {
+      return HoverArea(hovered.at(static_cast<size_t>(item.Peek())), Box({.height = 30}, Text("")));
+    },
+    {.selected = selected}));
+  window.Paint();
+  const auto over = [&] {
+    window.Paint();
+    window.host.RunTasks();
+    return std::pair(hovered[0].Peek(), hovered[1].Peek());
+  };
+  Send(window, PointerAction::kMove, 20, 15);
+  CHECK(over() == std::pair(true, false));
+  Send(window, PointerAction::kMove, 20, 45);
+  CHECK(over() == std::pair(false, true));
+  Send(window, PointerAction::kMove, 20, 15);
+  items.set({1});  // The other row comes under the resting pointer.
+  CHECK(over() == std::pair(false, true));
+  items.set({});
+  CHECK(over() == std::pair(false, false));
 }
 
 }  // namespace

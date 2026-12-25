@@ -9,6 +9,7 @@
 #include "core/input.hpp"
 #include "mimikit/prop.hpp"
 #include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
 #include "ui/accessible_name.hpp"
 #include "ui/widget.hpp"
 
@@ -54,12 +55,15 @@ class Pressable : public Widget {
   // the focus ring.
   void PaintBehind(Painter& painter, State state) const;
 
+  // How the widget was clicked, for OnClick.
+  const Click& click() const { return click_; }
   // May destroy the widget through signals, though only after the handler returned.
   virtual void OnClick() = 0;
   // Whether Enter clicks too; if not, it goes to the parent.
   virtual bool clicks_on_enter() const { return false; }
 
  private:
+  void ClickWith(const KeyModifiers& held);
   Look CurrentLook() const;
   // Asks for a repaint if the widget no longer looks as it did.
   void Restyle();
@@ -71,6 +75,7 @@ class Pressable : public Widget {
   bool space_down_ = false;
   bool ring_ = false;
   Look look_;
+  Click click_;
   AccessibleName name_;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> disabled_effect_;

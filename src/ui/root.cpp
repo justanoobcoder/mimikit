@@ -968,6 +968,8 @@ void Root::Detach(std::span<const Widget* const> tops) {
   }
   if (IsWithinAny(hovered_, tops)) {
     SetHover(nullptr);
+  } else if (IsWithinAny(over_, tops)) {
+    SetOver(hovered_);
   }
 }
 
@@ -1096,7 +1098,7 @@ void Root::UpdateHover() {
     awaits_pointer_ = false;
     Invalidate();
   }
-  for (Widget* widget = hovered_; widget != nullptr; widget = widget->parent()) {
+  for (Widget* widget = over_; widget != nullptr; widget = widget->parent()) {
     widget->OnPointerWithin(widget->FromWindow(*pointer_));
   }
   if (tooltip_.spot.owner != nullptr && !FindTooltip().IsAt(tooltip_.spot)) {
@@ -1229,21 +1231,28 @@ void Root::TooltipChanged(const Widget& widget) {
 }
 
 void Root::SetHover(Widget* widget) {
+  Widget* const over = widget != nullptr ? Deepest(widget, *pointer_) : nullptr;
   if (widget == hovered_) {
+    SetOver(over);
     return;
   }
   Widget* old = std::exchange(hovered_, widget);
   if (old != nullptr) {
     old->OnHover(false);
   }
-  for (Widget* left = old; left != nullptr && !IsBelow(hovered_, *left); left = left->parent()) {
-    left->OnPointerWithin(std::nullopt);
-  }
+  SetOver(over);
   if (hovered_ != nullptr) {
     hovered_->OnHover(true);
   }
   TellUseChange(old);
   TellUseChange(hovered_);
+}
+
+void Root::SetOver(Widget* widget) {
+  Widget* const old = std::exchange(over_, widget);
+  for (Widget* left = old; left != nullptr && !IsBelow(over_, *left); left = left->parent()) {
+    left->OnPointerWithin(std::nullopt);
+  }
 }
 
 void Root::TellUseChange(Widget* widget) {

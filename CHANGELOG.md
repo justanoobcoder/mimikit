@@ -26,6 +26,9 @@
 - `Shortcuts` gives keys a meaning in a part of a window
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held
 - "Escape" can be the key of a `Shortcut`
+- `on_click` of a `Button` and a `Clickable` can take a `Click`, which tells whether Shift or Ctrl was held
+- `ClickableOptions::selected` marks a `Clickable` as chosen, and `selected_fill`, `hover_fill` and `radius` set how it looks
+- `HoverArea` tells the app whether the pointer is over something
 - `TextOptions::line_height` sets how high the lines of a `Text` are
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"

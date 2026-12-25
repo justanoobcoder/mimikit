@@ -1,7 +1,6 @@
 #ifndef MIMIKIT_UI_BUTTON_HPP_
 #define MIMIKIT_UI_BUTTON_HPP_
 
-#include <functional>
 #include <optional>
 
 #include "mimikit/color.hpp"
@@ -51,7 +50,7 @@ class ButtonWidget : public Pressable {
   std::optional<FillColors> Filled(const Theme& theme) const;
   Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;
 
-  const std::function<void()> on_click_;
+  const ClickHandler on_click_;
   const ButtonKind kind_;
   const bool selectable_;  // The app says whether it is selected.
   bool selected_ = false;

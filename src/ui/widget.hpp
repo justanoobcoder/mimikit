@@ -207,7 +207,7 @@ class Widget {
     return nullptr;
   }
   // For a widget that HitTest returns in place of what is in it: returns the deepest widget at
-  // `point` all the same, for its tooltip, or this one.
+  // `point` all the same, for its tooltip and OnPointerWithin, or this one.
   virtual Widget* Beneath(Point /*point*/) { return this; }
 
   // Input, which the Root hands to the widgets. A handler may change signals, but must not destroy

@@ -26,7 +26,7 @@ void Pressable::OnPointer(const PointerEvent& event) {
   }
   Restyle();
   if (clicked) {
-    OnClick();
+    ClickWith(event.modifiers);
   }
 }
 
@@ -43,7 +43,7 @@ bool Pressable::OnKey(const KeyEvent& event) {
   }
   if (enter) {
     if (event.pressed) {
-      OnClick();
+      ClickWith(event.modifiers);
     }
     return true;
   }
@@ -51,7 +51,7 @@ bool Pressable::OnKey(const KeyEvent& event) {
   space_down_ = event.pressed;
   Restyle();
   if (clicked) {
-    OnClick();
+    ClickWith(event.modifiers);
   }
   return true;
 }
@@ -77,7 +77,7 @@ bool Pressable::OnAction(const AccessibleAction& action) {
   if (action.kind != AccessibleAction::Kind::kClick) {
     return false;
   }
-  OnClick();
+  ClickWith({});
   return true;
 }
 
@@ -96,6 +96,11 @@ void Pressable::PaintBehind(Painter& painter, State state) const {
     rect.fill = theme.button_pressed;
   }
   painter.DrawRect(rect);
+}
+
+void Pressable::ClickWith(const KeyModifiers& held) {
+  click_ = {.shift = held.shift, .control = held.control};
+  OnClick();
 }
 
 Pressable::Look Pressable::CurrentLook() const {

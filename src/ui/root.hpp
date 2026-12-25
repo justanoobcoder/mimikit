@@ -271,6 +271,8 @@ class Root final : public AccessibleSource {
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
   static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
+  // Sets `over_`, and tells those that the pointer left.
+  void SetOver(Widget* widget);
   // Tells `widget`, which may be null, and those above it that the pointer, a press or the
   // focus came or left.
   static void TellUseChange(Widget* widget);
@@ -363,6 +365,7 @@ class Root final : public AccessibleSource {
   std::optional<uint64_t> shortcut_held_;
   bool tab_held_ = false;  // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
+  Widget* over_ = nullptr;     // The deepest widget in `hovered_` under the pointer, see Beneath.
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;
   TextInputClient* text_input_ = nullptr;       // As the host was last told, see UpdateTextInput.

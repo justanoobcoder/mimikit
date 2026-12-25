@@ -184,6 +184,7 @@ in it can color all of it, and put its child in the middle with `.vertical = ui:
 | `RichText` | A text whose parts differ in font, size or color | `Prop<std::vector<TextPart>>` |
 | `Button`, `MenuButton` | An action, a menu | |
 | `Clickable` | Any content that acts as a button | |
+| `HoverArea` | Knowing whether the pointer is over something | `Signal<bool>` |
 | `Link` | A picture or other content that is a link | `Prop<std::string>` |
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |
 | `Slider` | A number in a range | `Signal<double>` |

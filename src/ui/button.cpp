@@ -61,7 +61,7 @@ void ButtonWidget::Describe(AccessibleNode& node) const {
 
 void ButtonWidget::OnClick() {
   if (on_click_) {
-    on_click_();
+    on_click_(click());
   }
 }
 

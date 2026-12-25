@@ -159,6 +159,41 @@ enum class ButtonKind : uint8_t {
   kFlat,     // Without a background until the pointer is on it, for a toolbar.
 };
 
+// How something was clicked.
+struct Click {
+  // The keys that were held. With the keyboard only Shift, as Ctrl+Enter is no click but a
+  // shortcut.
+  bool shift = false;
+  bool control = false;
+};
+
+// What a click does: a function that takes nothing or a Click, or nothing at all.
+//
+//   ui::Clickable({.on_click = [=](const ui::Click& click) { Choose(mail, click.shift); }}, row)
+class ClickHandler {
+ public:
+  ClickHandler() = default;
+  // The constructors are implicit, so that a function can stand in the options.
+  template <typename F>
+    requires std::constructible_from<std::function<void()>, F>
+  ClickHandler(F function) {  // NOLINT(google-explicit-constructor): see above.
+    if (std::function<void()> plain(std::move(function)); plain) {
+      function_ = [plain = std::move(plain)](const Click& /*click*/) { plain(); };
+    }
+  }
+  template <typename F>
+    requires(!std::same_as<F, ClickHandler> && !std::constructible_from<std::function<void()>, F> &&
+             std::constructible_from<std::function<void(const Click&)>, F>)
+  ClickHandler(F function)  // NOLINT(google-explicit-constructor): see above.
+      : function_(std::move(function)) {}
+
+  explicit operator bool() const { return static_cast<bool>(function_); }
+  void operator()(const Click& click) const { function_(click); }
+
+ private:
+  std::function<void(const Click&)> function_;
+};
+
 struct ButtonOptions {
   // The text on the button: a string, or a signal, computed or function that gives one.
   Prop<std::string> label{};
@@ -167,7 +202,7 @@ struct ButtonOptions {
   // gives an empty source.
   Prop<ImageSource> icon{};
   // Called for each click, on the UI thread.
-  std::function<void()> on_click{};
+  ClickHandler on_click{};
   // A disabled button is greyed out, ignores input and cannot have the focus. As any control that
   // had it, it gets the focus back when it is enabled, unless that has moved meanwhile.
   Prop<bool> disabled{};
@@ -200,20 +235,37 @@ Element Button(ButtonOptions options);
 
 struct ClickableOptions {
   // As for a Button.
-  std::function<void()> on_click{};
+  ClickHandler on_click{};
   Prop<bool> disabled{};
+  // Marks it as chosen, by `selected_fill` behind the child. A click does not change that: it is up
+  // to `on_click`.
+  Prop<bool> selected{};
+  // Without it, that of a selected row in a sidebar. It gets a little lighter or darker under the
+  // pointer and when pressed.
+  std::optional<Prop<ThemedColor>> selected_fill{};
+  // The background under the pointer and when pressed, while it is not selected. Without it, that
+  // of a flat Button. Color{.alpha = 0} for none.
+  std::optional<Prop<ThemedColor>> hover_fill{};
+  // Of the corners of the background and the focus ring.
+  float radius = 6;
   // As for a Button. Without it, all text in the child and the names of the pictures there.
   Prop<std::string> accessible_name{};
 };
 
 // Makes all of `child` one thing to click, for what a Button cannot show, such as a heading that
 // folds what is below it. It is clicked like a Button, and has a background only while the pointer
-// is on it. It adds no space around the child: use a Box for that. What is in the child gets no
-// clicks of its own, so it must have no buttons or other controls.
+// is on it or it is selected. It adds no space around the child: use a Box for that. What is in the
+// child gets no clicks of its own, so it must have no buttons or other controls.
 //
 //   ui::Clickable({.on_click = [open] { open.set(!open.Peek()); }},
 //                 ui::Text("Folders", {.size = 11}))
 Element Clickable(ClickableOptions options, Element child);
+
+// Sets `hovered` to whether the pointer is over `child`, also while it is over a button in it, such
+// as to show what can be done with a row. During a press it only counts for what was pressed.
+// `hovered` changes soon after the pointer has moved, not at once. In a Clickable or a Link it does
+// not work, so put it around those. Layout cannot tell it from `child`.
+Element HoverArea(const Signal<bool>& hovered, Element child);
 
 struct LinkOptions {
   // What the link leads to. While it is empty, `child` is shown as it is.

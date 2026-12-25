@@ -116,10 +116,6 @@ inline constexpr float kTooltipGap = 4;
 inline constexpr int kLinkTooltipLines = 8;
 inline constexpr size_t kLinkTooltipBytes = 2000;
 
-// How much of the text color lies on the row of a ListView under the pointer. Not
-// Theme::hovered_row, which is opaque and does not show on every background that a list may have,
-// such as that of a sidebar. With more, secondary text on a light sidebar gets hard to read.
-inline constexpr float kHoveredRowPart = 0.05F;
 // Of the selected row of a ListView with RowStyle::kRounded or kSidebar, and the one under the
 // pointer: its corners and the space between two such rows, and for kSidebar the bar at the left of
 // the selected one.

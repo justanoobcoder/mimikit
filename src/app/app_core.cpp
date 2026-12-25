@@ -21,14 +21,22 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
         const ColorScheme chosen = scheme.get();
         return chosen == ColorScheme::kSystem ? system.get() : chosen == ColorScheme::kDark;
       }),
-      theme_([dark = dark_, accent = options_.accent, background = options_.background,
-              sidebar = options_.sidebar, text = options_.text] {
-        // The accent last, as its colors are mixed with what is behind them.
-        const Theme theme =
-          WithBase(dark.get() ? kDarkTheme : kLightTheme,
-                   {.background = background.get(), .sidebar = sidebar.get(), .text = text.get()});
-        const std::optional<Color> own = accent.get();
-        return own ? WithAccent(theme, *own) : theme;
+      themes_([dark = dark_, accent = options_.accent, background = options_.background,
+               sidebar = options_.sidebar, sidebar_text = options_.sidebar_text,
+               text = options_.text, secondary_text = options_.secondary_text,
+               error = options_.error, card = options_.card, border = options_.border,
+               hovered_row = options_.hovered_row, selected_row = options_.selected_row] {
+        return ThemesOf(dark.get(), {.base = {.background = background.get(),
+                                              .sidebar = sidebar.get(),
+                                              .text = text.get(),
+                                              .secondary_text = secondary_text.get(),
+                                              .error = error.get(),
+                                              .card = card.get(),
+                                              .border = border.get(),
+                                              .hovered_row = hovered_row.get(),
+                                              .selected_row = selected_row.get()},
+                                     .accent = accent.get(),
+                                     .sidebar_text = sidebar_text.get()});
       }),
       platform_(std::move(platform)),
       workers_(*platform_),
@@ -46,10 +54,10 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
   render_thread_->WatchWarnings(
     [this](const Error& warning) { Post([this, warning] { options_.on_warning(warning); }); });
   theme_effect_.emplace([this] {
-    const Theme chosen = theme_.get();
+    const Themes chosen = themes_.get();
     const bool reduced_motion = reduced_motion_.get();
     for (auto& [id, window] : windows_) {
-      window.root->set_theme(chosen);
+      window.root->set_themes(chosen);
       window.root->set_reduced_motion(reduced_motion);
     }
   });
@@ -114,7 +122,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     Report(window.error());
     return;
   }
-  root->set_theme(theme_.Peek());
+  root->set_themes(themes_.Peek());
   root->set_reduced_motion(reduced_motion_.Peek());
   root->set_text_menu(options_.text_menu);
   root->set_title(title);
@@ -470,7 +478,7 @@ void AppCore::OpenPopup(uint64_t parent, const PopupOptions& options, Element co
   popup_ = id;
   popup_parent_ = parent;
   popup_exists_ = true;
-  root->set_theme(theme_.Peek());
+  root->set_themes(themes_.Peek());
   root->set_reduced_motion(reduced_motion_.Peek());
   root->set_popup();
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.

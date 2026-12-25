@@ -46,7 +46,7 @@ class SegmentedWidget final : public Choices {
         painter.DrawRect(
           {.rect = segment,
            .radius = style::kSegmentRadius,
-           .fill = state == ItemState::kPressed ? theme.button_pressed : theme.hovered_row});
+           .fill = state == ItemState::kPressed ? theme.button_pressed : theme.hovered_field});
       }
       if (disabled()) {
         painter.set_text_color(theme.disabled_text);

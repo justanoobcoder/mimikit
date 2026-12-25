@@ -805,7 +805,7 @@ std::vector<RoundedRect> Hovered(const Frame& frame) {
   std::vector<RoundedRect> found;
   for (const FrameItem& item : frame.items) {
     const auto* rect = std::get_if<RoundedRect>(&item);
-    if (rect != nullptr && rect->fill == Faded(kLightTheme.text, style::kHoveredRowPart)) {
+    if (rect != nullptr && rect->fill == kLightTheme.hovered_row) {
       found.push_back(*rect);
     }
   }

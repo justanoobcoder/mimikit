@@ -91,7 +91,10 @@ class BoxWidget : public Widget {
     if (clip_) {
       PushInnerClip(painter);
     }
-    Widget::Paint(painter);
+    {
+      const OnSidebar on_sidebar(painter, fill_);
+      Widget::Paint(painter);
+    }
     if (clip_) {
       painter.PopClip();
     }

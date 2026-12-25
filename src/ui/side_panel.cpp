@@ -403,6 +403,7 @@ class SidePanelWidget final : public Widget {
                         .border_width = style::kBoxBorderWidth,
                         .border_color = theme.surface_border});
     }
+    const OnSidebar on_sidebar(painter, fill_);
     // Not PaintChild, which does not know that the panel is moved.
     panel_->Paint(painter);
   }

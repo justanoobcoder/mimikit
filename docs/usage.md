@@ -625,6 +625,8 @@ Widgets follow the light or dark scheme of the desktop. `AppOptions` can change 
 | `background` | The color of the windows. Fields, buttons and cards follow it, the text does not |
 | `sidebar` | The color of `ThemeColor::kSidebar`, instead of one that follows `background` |
 | `text` | The color of the text. Secondary, disabled and placeholder text follow it |
+| `sidebar_text` | The color of the text on a `Box` or `SidePanel` with the fill `ThemeColor::kSidebar`. All else there follows it, so a dark sidebar can be beside light content |
+| `secondary_text`, `error`, `card`, `border`, `hovered_row`, `selected_row` | Single colors, instead of those that follow the ones above |
 
 Take colors from the theme where you can, as they follow the scheme. For your own, ask `App::dark`:
 
@@ -635,7 +637,7 @@ ui::Text("warning", {.color = [dark = app->dark()] {
 }});
 ```
 
-To let the user choose between sets of colors, give each of the four a function that reads the chosen set. mimikit has no
+To let the user choose between sets of colors, give each option a function that reads the chosen set. mimikit has no
 sets of its own. `demo/themes.cpp` is a page for this to copy, with pictures of the sets: put your colors in it.
 
 ```cpp
@@ -643,7 +645,8 @@ const ui::Signal<Palette> palette{kPaper};
 auto app = ui::App::Create({.accent = [palette] { return palette.get().accent; },
                             .background = [palette] { return palette.get().background; },
                             .sidebar = [palette] { return palette.get().sidebar; },
-                            .text = [palette] { return palette.get().text; }});
+                            .text = [palette] { return palette.get().text; },
+                            .sidebar_text = [palette] { return palette.get().sidebar_text; }});
 ```
 
 In a selected row of a `ListView`, which has the accent color, each `ThemeColor` becomes one that is readable there. A

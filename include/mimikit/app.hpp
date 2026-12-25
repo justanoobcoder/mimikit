@@ -143,13 +143,33 @@ struct AppOptions {
   // Without it, the background is that of the scheme.
   Prop<std::optional<Color>> background{};
   // The background of a list of pages beside the content, ThemeColor::kSidebar, as for
-  // `background`. Without it, it keeps its distance to that. The text of the theme does not follow
-  // it: what lies on a sidebar far from the background needs colors of the app.
+  // `background`. Without it, it keeps its distance to that. The text does not follow it: give
+  // `sidebar_text` with one far from the background.
   Prop<std::optional<Color>> sidebar{};
   // The color of the text, ThemeColor::kText, as for `background`. Text that matters less, that of
   // disabled widgets and placeholders lie between it and the background. All of them are only as
   // easy to read as this one, which is taken as it is. Without it, the text is that of the scheme.
   Prop<std::optional<Color>> text{};
+  // The color of the text in a Box or a SidePanel whose fill is ThemeColor::kSidebar, as for
+  // `text`. All that lies there then takes colors that go with this text and the sidebar, such as a
+  // dark one beside light content; of those below only `selected_row` is used there as it is, and
+  // `error` as far as it can be read. Without it, a sidebar has the colors of the window.
+  Prop<std::optional<Color>> sidebar_text{};
+  // These replace single colors that otherwise follow the ones above, as for `background`. They are
+  // taken as they are, so they must suit what they are drawn on, or what is drawn on them.
+  //
+  // ThemeColor::kSecondaryText, ThemeColor::kError and ThemeColor::kCard. Their alpha is ignored.
+  Prop<std::optional<Color>> secondary_text{};
+  Prop<std::optional<Color>> error{};
+  Prop<std::optional<Color>> card{};
+  // ThemeColor::kBorder, also of the lines that widgets draw. May be translucent, as may the next
+  // two.
+  Prop<std::optional<Color>> border{};
+  // Behind the row of a ListView under the pointer.
+  Prop<std::optional<Color>> hovered_row{};
+  // Behind the selected row of a ListView with RowStyle::kSidebar, and a selected Clickable. In the
+  // other row styles that has the color of `accent`.
+  Prop<std::optional<Color>> selected_row{};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
   // Of the title bars that mimikit draws. It only draws one where the window system leaves that to

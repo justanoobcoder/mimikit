@@ -57,13 +57,13 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
     CAPTURE(theme.background.red);
     for (const Color under :
          {theme.background, theme.button, theme.button_hovered, theme.button_pressed, theme.field,
-          theme.selection, theme.selected_row, theme.hovered_row, theme.surface}) {
+          theme.selection, theme.selected_row, theme.hovered_field, theme.surface}) {
       CAPTURE(under.red);
       CAPTURE(under.blue);
       CHECK(Contrast(theme.text, under) >= 4.5F);
     }
     for (const Color under :
-         {theme.field, theme.selection, theme.selected_row, theme.hovered_row, theme.surface}) {
+         {theme.field, theme.selection, theme.selected_row, theme.hovered_field, theme.surface}) {
       CHECK(Contrast(theme.link, under) >= 4.5F);
     }
     for (const Color under : {theme.background, theme.sidebar, theme.card}) {
@@ -72,12 +72,12 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CHECK(Contrast(theme.text, under) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
       // The row of a list under the pointer.
-      const Color row = Mix(under, theme.text, style::kHoveredRowPart);
+      const Color row = Mix(under, theme.text, kHoveredRowPart);
       CHECK(Contrast(theme.text, row) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, row) >= 4.5F);
     }
     CHECK(Contrast(theme.secondary_text, theme.selected_row) >= 4.5F);
-    CHECK(Contrast(theme.secondary_text, theme.hovered_row) >= 4.5F);
+    CHECK(Contrast(theme.secondary_text, theme.hovered_field) >= 4.5F);
     for (const Color under : {theme.selection, theme.button_hovered, theme.button_pressed}) {
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
     }
@@ -104,7 +104,7 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
     }
     // In a field, and in a Select under the pointer.
     CHECK(Contrast(theme.placeholder, theme.field) >= 4.5F);
-    CHECK(Contrast(theme.placeholder, theme.hovered_row) >= 4.5F);
+    CHECK(Contrast(theme.placeholder, theme.hovered_field) >= 4.5F);
   }
 }
 
@@ -113,7 +113,7 @@ TEST_CASE("text is readable in a field without its frame, which shows on every b
     CAPTURE(theme.background.red);
     for (const Color under : {theme.background, theme.sidebar, theme.card, theme.surface}) {
       CheckBareField(theme, under);
-      CheckBareField(theme, Mix(under, theme.text, style::kHoveredRowPart));
+      CheckBareField(theme, Mix(under, theme.text, kHoveredRowPart));
     }
     CheckBareField(theme, theme.selected_row);
   }
@@ -196,7 +196,7 @@ TEST_CASE("text and marks show on a selected row, whatever the accent") {
       for (const Color under :
            {around.accent, theme.background, theme.card, theme.sidebar, theme.button,
             theme.button_hovered, theme.button_pressed, theme.field, theme.bare_field,
-            theme.bare_field_hovered, theme.hovered_row, theme.selected_row, theme.selection}) {
+            theme.bare_field_hovered, theme.hovered_field, theme.selected_row, theme.selection}) {
         CHECK(Contrast(theme.text, under) >= 4.5F);
         CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
         CHECK(Contrast(theme.error, under) >= 4.5F);
@@ -228,7 +228,7 @@ TEST_CASE("the colors on a background of the app keep their distance to it and a
     CHECK(theme.accent == base.accent);
     for (const Color under :
          {theme.background, theme.button, theme.button_hovered, theme.button_pressed, theme.field,
-          theme.selection, theme.selected_row, theme.hovered_row, theme.surface, theme.sidebar,
+          theme.selection, theme.selected_row, theme.hovered_field, theme.surface, theme.sidebar,
           theme.card}) {
       CAPTURE(under.red);
       CHECK(Contrast(theme.text, under) >= 4.5F);
@@ -273,7 +273,7 @@ TEST_CASE("a sidebar and a text of the app are taken as they are, and what goes 
     CHECK(theme.placeholder != text);
     for (const Theme& shown : {theme, WithAccent(theme, kRed)}) {
       for (const Color under : {shown.background, shown.sidebar, shown.card, shown.surface,
-                                shown.field, shown.hovered_row, shown.selected_row}) {
+                                shown.field, shown.hovered_field, shown.selected_row}) {
         CAPTURE(under.red);
         CHECK(Contrast(shown.text, under) >= 4.5F);
         CHECK(Contrast(shown.secondary_text, under) >= 4.5F);
@@ -609,6 +609,111 @@ TEST_CASE("a text in a color of the theme follows the theme, and a function can 
   off.set(true);
   CHECK(TextColors(window.Paint(200, 300)) ==
         std::vector{kDarkTheme.secondary_text, kDarkTheme.disabled_text});
+}
+
+TEST_CASE("single colors of the app are taken as they are, with and without an accent") {
+  const BaseColors colors{.background = Color{0.06F, 0.06F, 0.08F},
+                          .secondary_text = Color{0.5F, 0.5F, 0.55F, 0.3F},
+                          .error = Color{0.8F, 0.2F, 0.3F},
+                          .card = Color{0.1F, 0.1F, 0.13F},
+                          .border = Color{1, 1, 1, 0.07F},
+                          .hovered_row = Color{1, 1, 1, 0.045F},
+                          .selected_row = Color{0.55F, 0.49F, 1, 0.13F}};
+  for (const std::optional<Color> accent : {std::optional<Color>(), std::optional<Color>(kRed)}) {
+    const Theme theme = ThemesOf(true, {.base = colors, .accent = accent}).window;
+    CHECK(theme.secondary_text == Color{0.5F, 0.5F, 0.55F});
+    CHECK(theme.error == colors.error);
+    CHECK(theme.card == colors.card);
+    CHECK(theme.border == colors.border);
+    CHECK(theme.hovered_row == colors.hovered_row);
+    CHECK(theme.selected_row == colors.selected_row);
+    // The pale text does not cost the selection its color, and marks show on the row.
+    CHECK(theme.selection != theme.field);
+    const Color row = Mix(theme.background, Color{0.55F, 0.49F, 1}, 0.13F);
+    CHECK(Contrast(theme.ring, row) >= 3);
+    CHECK(Contrast(theme.link, row) >= 4.5F);
+    CheckBareField(WithBase(kDarkTheme, {.background = colors.background}), theme.card);
+  }
+}
+
+TEST_CASE("a sidebar with a text of its own has colors that show on it") {
+  const Color dark{0.09F, 0.1F, 0.15F};
+  const Color pale{0.9F, 0.91F, 0.94F};
+  const Color row{0.5F, 0.5F, 1, 0.2F};
+  for (const bool window_dark : {false, true}) {
+    for (const auto& [fill, text] : {std::pair{dark, pale}, std::pair{pale, dark}}) {
+      for (const std::optional<Color> accent :
+           {std::optional<Color>(), std::optional<Color>(kRed)}) {
+        CAPTURE(window_dark);
+        CAPTURE(fill.red);
+        const Themes themes = ThemesOf(
+          window_dark, {.base = {.sidebar = fill, .error = Color{0.7F, 0, 0}, .selected_row = row},
+                        .accent = accent,
+                        .sidebar_text = text});
+        REQUIRE(themes.sidebar.has_value());
+        const Theme& theme = *themes.sidebar;
+        CHECK(themes.window.sidebar == fill);
+        CHECK(theme.sidebar == fill);
+        CHECK(theme.text == text);
+        CHECK(theme.accent == themes.window.accent);
+        CHECK(theme.selected_row == row);
+        CHECK(theme.secondary_text != text);
+        CHECK(IsRed(theme.error));
+        for (const Color under : {fill, theme.card, theme.field, theme.button,
+                                  Mix(fill, theme.text, theme.hovered_row.alpha)}) {
+          CAPTURE(under.red);
+          CHECK(Contrast(theme.text, under) >= 4.5F);
+          CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
+        }
+        CHECK(Contrast(theme.error, fill) >= 4.5F);
+        CHECK(Contrast(theme.ring, fill) >= 3);
+        CHECK(Contrast(theme.field_border, fill) >= 3);
+      }
+    }
+  }
+  CHECK_FALSE(ThemesOf(true, {.base = {.sidebar = pale}}).sidebar.has_value());
+}
+
+TEST_CASE("what lies on a sidebar takes its text color, also in the row that is dragged") {
+  const Color pale{0.9F, 0.91F, 0.94F};
+  const Themes themes =
+    ThemesOf(false, {.base = {.sidebar = Color{0.09F, 0.1F, 0.15F}}, .sidebar_text = pale});
+  const Color window_text = themes.window.text;
+  const auto colors = [](TestWindow& window, const Themes& chosen) {
+    window.root.set_themes(chosen);
+    return TextColors(window.Paint(200, 200));
+  };
+  const auto part = [](Element child) {
+    return Box({.fill = ThemeColor::kSidebar}, std::move(child));
+  };
+
+  TestWindow boxes(
+    Column({}, Text("before"),
+           part(Column({}, Text("in"), Text("less", {.color = ThemeColor::kSecondaryText}),
+                       part(Text("nested")), Text("own", {.color = kRed}))),
+           Box({.fill = ThemeColor::kCard}, Text("after"))));
+  CHECK(colors(boxes, themes) ==
+        std::vector{window_text, pale, themes.sidebar->secondary_text, pale, kRed, window_text});
+  CHECK(colors(boxes, {.window = themes.window}) == std::vector{window_text, window_text,
+                                                                themes.window.secondary_text,
+                                                                window_text, kRed, window_text});
+
+  TestWindow panel(SidePanel({.pinned = Signal<bool>(true)}, Text("in"), Text("beside")));
+  CHECK(colors(panel, themes) == std::vector{window_text, pale});
+
+  // A selected row, and what is around it afterwards.
+  const Signal<std::vector<int>> items{std::vector{1, 2}};
+  const auto key = [](int item) { return item; };
+  TestWindow list(part(ListView(items, key, [](const Signal<int>&) { return Text("row"); },
+                                {.selected = Signal<std::optional<int>>(1)})));
+  CHECK(colors(list, themes) == std::vector{themes.window.on_accent, pale});
+
+  TestWindow dragged(
+    part(Reorderable(items, key, [](const Signal<int>&) { return DragHandle(Text("row")); }, {})));
+  colors(dragged, themes);
+  Press(dragged, 5, 5);
+  Send(dragged, PointerAction::kMove, 5, 30);
+  CHECK(colors(dragged, themes) == std::vector{pale, pale});
 }
 
 }  // namespace

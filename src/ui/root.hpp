@@ -67,7 +67,8 @@ class Root final : public AccessibleSource {
   // must have its scale.
   void Paint(Size size, Frame& frame);
   // The colors of the next Paint; light until told otherwise. Lays nothing out.
-  void set_theme(const Theme& theme);
+  void set_themes(const Themes& themes);
+  void set_theme(const Theme& theme) { set_themes({.window = theme}); }
   // Whether what the user or the app moves is at its new place at once; off until told otherwise.
   // Fading stays, and so does what the fingers push on.
   void set_reduced_motion(bool reduced) { reduced_motion_ = reduced; }
@@ -375,7 +376,7 @@ class Root final : public AccessibleSource {
 
   Shaper& shaper_;
   RootHost& host_;
-  Theme theme_ = kLightTheme;
+  Themes themes_{.window = kLightTheme};
   bool reduced_motion_ = false;
   TextMenuLabels text_menu_;
   WindowFrameState frame_;

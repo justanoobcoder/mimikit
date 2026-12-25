@@ -43,6 +43,9 @@
 - `WindowOptions::parent` keeps a window above the one it belongs to
 - `App::SetClipboard` copies a text, such as for a button
 - `App::reduced_motion` tells whether the user asked for less motion
+- `AppOptions::sidebar_text` chooses the color of the text on `ThemeColor::kSidebar`, and what else lies there goes with
+  it
+- `AppOptions::secondary_text`, `error`, `card`, `border`, `hovered_row` and `selected_row` choose single colors
 - `AppOptions::quit_with_last_window` can keep `App::Run` going without a window
 - `Shortcuts` gives keys a meaning in a part of a window
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held

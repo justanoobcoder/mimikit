@@ -22,25 +22,26 @@ namespace mimikit {
 // What widgets draw with: appends to a frame, back to front.
 class Painter {
  public:
-  // `frame` must have its scale, and it and `theme` outlive the painter. `size` is that of the
+  // `frame` must have its scale, and it and `themes` outlive the painter. `size` is that of the
   // window, and `now` the time that animations go by.
-  Painter(Frame& frame, Size size, const Theme& theme, std::chrono::steady_clock::time_point now)
+  Painter(Frame& frame, Size size, const Themes& themes, std::chrono::steady_clock::time_point now)
       : frame_(frame),
-        base_(theme),
-        theme_(&theme),
+        themes_(themes),
+        theme_(&themes.window),
         now_(now),
-        text_color_(theme.text),
+        text_color_(themes.window.text),
         states_{{.clip = {.width = size.width, .height = size.height}}} {}
 
   // It points into itself.
   Painter(const Painter&) = delete;
   Painter& operator=(const Painter&) = delete;
 
-  // The theme, or its colors on the accent, see set_on_accent. Stays valid when that changes.
+  // The theme, or its colors on a sidebar or the accent, see OnSidebar and set_on_accent. Stays
+  // valid when that changes.
   const Theme& theme() const { return *theme_; }
   // Whether what is drawn lies on a fill in the accent color: theme() and text_color() are then
   // those of OnAccent. A widget that sets it for its children sets it back, before the text color.
-  bool on_accent() const { return theme_ != &base_; }
+  bool on_accent() const { return on_accent_; }
   void set_on_accent(bool on);
   // The same for the whole frame. A widget that is not finished moving calls Widget::RequestPaint
   // while it paints, and gets the next frame once this one was shown.
@@ -102,16 +103,21 @@ class Painter {
   void DrawText(const DocumentLayout& layout, Point origin, Color color);
 
  private:
+  friend class OnSidebar;
+
   struct State {
     Rect clip{};  // In window coordinates.
     std::optional<SetClip::Round> round{};
     Point offset{};  // Of all of them together, in whole physical pixels.
   };
   struct OnTop {
+    bool on_sidebar = false;
     Point offset{};
     std::function<void(Painter&)> paint{};
   };
 
+  // Has theme() and text_color() be those of what is drawn on now.
+  void ChooseTheme();
   // Begins the clip of `inner`.
   void Push(const State& inner);
   // As DrawText, for all of its kinds.
@@ -128,13 +134,30 @@ class Painter {
   float Pixel(float length) const;
 
   Frame& frame_;
-  const Theme& base_;
-  std::optional<Theme> on_accent_;  // Made when it is first needed.
-  const Theme* theme_;              // One of the two.
+  const Themes& themes_;
+  std::optional<Theme> accent_theme_;  // Made when it is first needed.
+  const Theme* theme_;                 // One of those of `themes_`, or `accent_theme_`.
+  bool on_sidebar_ = false;            // Of a sidebar that has a theme. Also below a selected row.
+  bool on_accent_ = false;
   std::chrono::steady_clock::time_point now_;
   Color text_color_;
   std::vector<State> states_;  // The window, then one for each clip or offset.
   std::vector<OnTop> on_top_;
+};
+
+// While it exists, and if `fill` is ThemeColor::kSidebar, theme() and text_color() of `painter` are
+// those of what lies on a sidebar, for an app that gave that a text color. Not in a selected row.
+class OnSidebar {
+ public:
+  OnSidebar(Painter& painter, const std::optional<ThemedColor>& fill);
+  OnSidebar(const OnSidebar&) = delete;
+  OnSidebar& operator=(const OnSidebar&) = delete;
+  ~OnSidebar();
+
+ private:
+  Painter& painter_;
+  const Color outer_text_;
+  const bool changed_;
 };
 
 }  // namespace mimikit

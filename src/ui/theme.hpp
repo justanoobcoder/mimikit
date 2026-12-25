@@ -7,6 +7,9 @@
 
 namespace mimikit {
 
+// How much of the text color Theme::hovered_row has.
+inline constexpr float kHoveredRowPart = 0.05F;
+
 // The colors of the widgets, chosen while painting, so that another theme only repaints.
 struct Theme {
   Color background{};  // Of a window.
@@ -45,9 +48,13 @@ struct Theme {
   Color on_accent{};     // Text and the tick on it.
   Color knob{};          // Of a switch that is on.
   Color selected_row{};  // With RowStyle::kSidebar, which has a bar in the accent color on it.
+  // Laid over a row of a ListView under the pointer, wherever the list is: mostly translucent, as
+  // an opaque color would not show on every background. With more of it, secondary text on a light
+  // sidebar gets hard to read.
   Color hovered_row{};
-  Color scrim{};    // Translucent, dims what is below a dialog.
-  Color surface{};  // Background of a dialog or a popup.
+  Color hovered_field{};  // Of a Select, a ShortcutField and a segment under the pointer.
+  Color scrim{};          // Translucent, dims what is below a dialog.
+  Color surface{};        // Background of a dialog or a popup.
   Color surface_border{};
   Color shadow{};  // Translucent, below what is dragged.
 
@@ -86,7 +93,8 @@ inline constexpr Theme kLightTheme{
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .knob = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.82F, .green = 0.89F, .blue = 0.99F},
-  .hovered_row = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
+  .hovered_row = {.red = 0.11F, .green = 0.11F, .blue = 0.13F, .alpha = kHoveredRowPart},
+  .hovered_field = {.red = 0.91F, .green = 0.91F, .blue = 0.93F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.35F},
   .surface = {.red = 1, .green = 1, .blue = 1},
   .surface_border = {.red = 0.8F, .green = 0.8F, .blue = 0.83F},
@@ -123,7 +131,8 @@ inline constexpr Theme kDarkTheme{
   .on_accent = {.red = 1, .green = 1, .blue = 1},
   .knob = {.red = 1, .green = 1, .blue = 1},
   .selected_row = {.red = 0.15F, .green = 0.25F, .blue = 0.42F},
-  .hovered_row = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},
+  .hovered_row = {.red = 0.92F, .green = 0.92F, .blue = 0.93F, .alpha = kHoveredRowPart},
+  .hovered_field = {.red = 0.2F, .green = 0.2F, .blue = 0.22F},
   .scrim = {.red = 0, .green = 0, .blue = 0, .alpha = 0.55F},
   .surface = {.red = 0.18F, .green = 0.18F, .blue = 0.2F},
   .surface_border = {.red = 0.32F, .green = 0.32F, .blue = 0.35F},
@@ -150,11 +159,19 @@ inline Color FrameColor(const Theme& theme, bool ring, bool disabled) {
   return disabled ? theme.border : theme.field_border;
 }
 
-// What an app may choose in place of the colors of a theme. Their alpha is ignored.
+// What an app may choose in place of the colors of a theme.
 struct BaseColors {
+  // Their alpha is ignored.
   std::optional<Color> background{};
   std::optional<Color> sidebar{};
   std::optional<Color> text{};
+  std::optional<Color> secondary_text{};
+  std::optional<Color> error{};
+  std::optional<Color> card{};
+  // May be translucent.
+  std::optional<Color> border{};
+  std::optional<Color> hovered_row{};
+  std::optional<Color> selected_row{};
 
   bool operator==(const BaseColors&) const = default;
 };
@@ -166,8 +183,30 @@ struct BaseColors {
 Theme WithBase(Theme theme, const BaseColors& colors);
 
 // Returns `theme` with `accent` in place of its own, and the colors that go with it, which are
-// changed as far as text and marks need it. The accent itself is not.
-Theme WithAccent(Theme theme, Color accent);
+// changed as far as text and marks need it. The accent itself is not, and neither are `colors`,
+// those that WithBase gave the theme.
+Theme WithAccent(Theme theme, Color accent, const BaseColors& colors = {});
+
+// The colors of a window.
+struct Themes {
+  Theme window{};
+  // For what lies on a fill in ThemeColor::kSidebar, if the app gave that a text color of its own.
+  std::optional<Theme> sidebar{};
+
+  bool operator==(const Themes&) const = default;
+};
+
+// What an app may choose of the colors of its windows.
+struct AppColors {
+  BaseColors base{};
+  std::optional<Color> accent{};
+  std::optional<Color> sidebar_text{};  // Its alpha is ignored.
+};
+
+// Returns the colors of the scheme with those of the app in place of their own. On a sidebar with a
+// text of its own, all others go with its background and that text, and only the accent and the
+// selected row are those of the app: what suits the window may not show there.
+Themes ThemesOf(bool dark, const AppColors& colors);
 
 // Returns the colors for what lies on a fill in the accent color of `theme`, such as a selected
 // row: all that is not text or a mark is a shade of the accent, and marks have the color of the

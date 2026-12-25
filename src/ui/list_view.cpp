@@ -230,8 +230,7 @@ class ListWidget : public Widget {
       if (IsSelected(indices_[child])) {
         PaintSelected(painter, child);
       } else if (indices_[child] == hovered_row_) {
-        PaintFill(painter, RowArea(painter, child),
-                  Faded(painter.theme().text, style::kHoveredRowPart));
+        PaintFill(painter, RowArea(painter, child), painter.theme().hovered_row);
       }
     }
     PaintRows(painter);

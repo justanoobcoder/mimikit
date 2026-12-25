@@ -27,6 +27,8 @@
 namespace mimikit {
 namespace {
 
+constexpr Themes kLight{.window = kLightTheme};
+
 // Gives its child a height, whatever the parent offers.
 class Fixed : public Widget {
  public:
@@ -299,7 +301,7 @@ TEST_CASE("boxes keep their height in physical pixels while they scroll") {
     };
     for (int step = 0; step < 200; ++step) {
       Frame frame{.scale = scale};
-      Painter painter(frame, {.width = 100, .height = 1000}, kLightTheme, {});
+      Painter painter(frame, {.width = 100, .height = 1000}, kLight, {});
       const float offset = static_cast<float>(step) * 0.17F;
       painter.PushClip({.width = 100, .height = 1000}, {.y = offset});
       for (int box = 0; box < 8; ++box) {
@@ -351,7 +353,7 @@ TEST_CASE("a scroll to the side goes down to the end of a text in a part of the 
 
 TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
   Frame frame{.scale = 1.25F};
-  Painter painter(frame, {.width = 100, .height = 100}, kLightTheme, {});
+  Painter painter(frame, {.width = 100, .height = 100}, kLight, {});
   painter.PushClip({.width = 100, .height = 100}, {.y = 3});
   const Rect area{.y = 13, .width = 50, .height = 10.3F};
   painter.DrawRect({.rect = area});
@@ -364,7 +366,7 @@ TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
 
 TEST_CASE("a stroke scrolls by whole physical pixels and keeps its shape") {
   Frame frame{.scale = 1.25F};
-  Painter painter(frame, {.width = 100, .height = 100}, kLightTheme, {});
+  Painter painter(frame, {.width = 100, .height = 100}, kLight, {});
   const Stroke stroke{.from = {.x = 10.3F, .y = 20}, .to = {.x = 30, .y = 40.7F}, .width = 2};
   painter.DrawStroke(stroke);
   // 3 logical pixels are 3.75 physical ones, which are moved by as 4.

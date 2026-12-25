@@ -136,7 +136,7 @@ class AppCore {
   Signal<bool> system_dark_{false};     // What the platform last said.
   Signal<bool> reduced_motion_{false};  // Likewise.
   Computed<bool> dark_;
-  Computed<Theme> theme_;  // Of all windows.
+  Computed<Themes> themes_;  // Of all windows.
   bool failed_ = false;
   bool running_ = false;             // In the platform's Run.
   bool quit_ = false;                // Quit was called since the last Run returned.

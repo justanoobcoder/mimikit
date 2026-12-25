@@ -142,7 +142,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - `Painter` puts edges on whole physical pixels, so they stay sharp at a scale such as 1.25.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
 - `AppCore` makes the `Theme` from that of the scheme and the colors in `AppOptions`: the background, the sidebar and the
-  text first, and then the marks and the accent, which are fitted to them.
+  text first, and then the marks and the accent, which are fitted to them. For a sidebar with a text of its own it makes
+  another one (`ThemesOf`), which `Painter::theme()` returns while a `Box` or `SidePanel` with that fill paints its child.
 - In a selected row, which has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So what has
   colors of the theme stays readable there, and no widget needs to know where it is.
 - What lies outside of the clip is not painted.

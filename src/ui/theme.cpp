@@ -80,19 +80,24 @@ Color Shown(Color mark, Color text, std::initializer_list<Color> under,
   return beside.value_or(text);
 }
 
+// Returns what a selected row shows on the background of the window.
+Color SeenRow(const Theme& theme) {
+  return Covered(theme.background, theme.selected_row, theme.selected_row.alpha);
+}
+
 // Returns `ring` as it shows on all that `theme` draws it on.
 Color RingFor(const Theme& theme, Color ring) {
   return Shown(
     ring, theme.text,
-    {theme.background, theme.card, theme.surface, theme.field, theme.selected_row, theme.track},
+    {theme.background, theme.card, theme.surface, theme.field, SeenRow(theme), theme.track},
     kMarkContrast, theme.sidebar);
 }
 
 // Returns `link` as it can be read on all that text of `theme` lies on.
 Color LinkFor(const Theme& theme, Color link) {
   return Shown(link, theme.text,
-               {theme.background, theme.card, theme.surface, theme.field, theme.hovered_row,
-                theme.selected_row, theme.selection},
+               {theme.background, theme.card, theme.surface, theme.field, theme.hovered_field,
+                SeenRow(theme), theme.selection},
                kTextContrast, theme.sidebar);
 }
 
@@ -102,10 +107,13 @@ Color UnderBareField(const Theme& theme, Color under) {
   return Covered(under, theme.bare_field_hovered, theme.bare_field_hovered.alpha);
 }
 
-// Changes the colors on such a field as far as they need it to show wherever the field may be.
-void ShowOnBareField(Theme& theme) {
-  const Color on_row = UnderBareField(theme, theme.selected_row);
-  theme.error = Shown(theme.error, theme.text, {on_row});
+// Changes the colors on such a field as far as they need it to show wherever the field may be, but
+// not those of the app.
+void ShowOnBareField(Theme& theme, const BaseColors& colors) {
+  const Color on_row = UnderBareField(theme, SeenRow(theme));
+  if (!colors.error) {
+    theme.error = Shown(theme.error, theme.text, {on_row});
+  }
   theme.bare_placeholder =
     Shown(theme.secondary_text, theme.text,
           {UnderBareField(theme, theme.background), UnderBareField(theme, theme.card),
@@ -124,8 +132,8 @@ void MoveTo(Theme& theme, Color background) {
   for (Color Theme::* const member :
        {&Theme::button, &Theme::button_hovered, &Theme::button_pressed, &Theme::button_disabled,
         &Theme::field, &Theme::field_border, &Theme::track, &Theme::selection, &Theme::selected_row,
-        &Theme::hovered_row, &Theme::surface, &Theme::surface_border, &Theme::sidebar, &Theme::card,
-        &Theme::border}) {
+        &Theme::hovered_field, &Theme::surface, &Theme::surface_border, &Theme::sidebar,
+        &Theme::card, &Theme::border}) {
     Color& color = theme.*member;
     color.red = moved(color.red, old.red, background.red);
     color.green = moved(color.green, old.green, background.green);
@@ -144,12 +152,13 @@ void SetText(Theme& theme, Color text) {
   theme.text = text;
   theme.secondary_text =
     Shown(Mix(text, theme.background, kSecondaryPart), text,
-          {theme.background, theme.card, theme.surface, theme.field, theme.hovered_row,
-           theme.selected_row, theme.selection, theme.button_hovered, theme.button_pressed},
+          {theme.background, theme.card, theme.surface, theme.field, theme.hovered_field,
+           SeenRow(theme), theme.selection, theme.button_hovered, theme.button_pressed},
           kTextContrast, theme.sidebar);
   theme.placeholder = Shown(Mix(text, theme.background, kPlaceholderPart), text,
-                            {theme.field, theme.hovered_row}, kTextContrast);
+                            {theme.field, theme.hovered_field}, kTextContrast);
   theme.disabled_text = Mix(text, theme.background, kDisabledPart);
+  theme.hovered_row = Faded(text, kHoveredRowPart);
 }
 
 }  // namespace
@@ -165,13 +174,21 @@ Theme WithBase(Theme theme, const BaseColors& colors) {
   if (colors.background) {
     MoveTo(theme, *colors.background);
   }
-  if (colors.sidebar) {
-    theme.sidebar = *colors.sidebar;
-    theme.sidebar.alpha = 1;
-  }
+  const auto take = [](Color& own, const std::optional<Color>& chosen, bool opaque) {
+    if (chosen) {
+      own = *chosen;
+      own.alpha = opaque ? 1 : own.alpha;
+    }
+  };
+  take(theme.sidebar, colors.sidebar, true);
+  take(theme.card, colors.card, true);
+  take(theme.border, colors.border, false);
+  take(theme.selected_row, colors.selected_row, false);
   if (colors.text) {
     SetText(theme, *colors.text);
   }
+  take(theme.secondary_text, colors.secondary_text, true);
+  take(theme.hovered_row, colors.hovered_row, false);
   if (colors == BaseColors{}) {
     return theme;
   }
@@ -179,16 +196,19 @@ Theme WithBase(Theme theme, const BaseColors& colors) {
   theme.field_border =
     Shown(theme.field_border, theme.text,
           {theme.background, theme.card, theme.surface, theme.field}, kMarkContrast, theme.sidebar);
-  theme.error =
-    Shown(theme.error, theme.text, {theme.background, theme.card, theme.surface, theme.field},
-          kTextContrast, theme.sidebar);
+  if (!colors.error) {
+    theme.error =
+      Shown(theme.error, theme.text, {theme.background, theme.card, theme.surface, theme.field},
+            kTextContrast, theme.sidebar);
+  }
+  take(theme.error, colors.error, true);
   theme.ring = RingFor(theme, theme.ring);
   theme.link = LinkFor(theme, theme.link);
-  ShowOnBareField(theme);
+  ShowOnBareField(theme, colors);
   return theme;
 }
 
-Theme WithAccent(Theme theme, Color accent) {
+Theme WithAccent(Theme theme, Color accent, const BaseColors& colors) {
   // Below this luminance, white has a contrast of at least 3, which is enough for a shape such as a
   // knob.
   constexpr float kWhiteShows = 0.3F;
@@ -203,12 +223,44 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.accent_pressed = Mix(accent, light ? kWhite : kBlack, kPressedPart);
   theme.on_accent = ColorOn(accent);
   theme.knob = luminance > kWhiteShows ? kBlack : kWhite;
-  theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
-  theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
+  // A pale one of the app must not cost the tints their color.
+  const Color text = colors.secondary_text ? theme.text : theme.secondary_text;
+  theme.selection = Tinted(theme.field, accent, 0.3F, text);
+  if (!colors.selected_row) {
+    theme.selected_row = Tinted(theme.background, accent, 0.25F, text);
+  }
   theme.ring = RingFor(theme, accent);
   theme.link = LinkFor(theme, accent);
-  ShowOnBareField(theme);
+  ShowOnBareField(theme, colors);
   return theme;
+}
+
+Themes ThemesOf(bool dark, const AppColors& colors) {
+  Theme scheme = dark ? kDarkTheme : kLightTheme;
+  const auto finish = [](const Theme& theme, const BaseColors& base, std::optional<Color> accent) {
+    const Theme result = WithBase(theme, base);
+    // The accent last, as its colors are mixed with what is behind them.
+    return accent ? WithAccent(result, *accent, base) : result;
+  };
+  Themes themes{.window = finish(scheme, colors.base, colors.accent)};
+  if (!colors.sidebar_text) {
+    return themes;
+  }
+  // The scheme that the text is of, as a dark sidebar may be beside light content.
+  const bool dark_sidebar = ColorOn(*colors.sidebar_text) == kBlack;
+  scheme = dark_sidebar ? kDarkTheme : kLightTheme;
+  if (colors.base.error) {
+    scheme.error = *colors.base.error;
+    scheme.error.alpha = 1;
+  }
+  const BaseColors base{.background = themes.window.sidebar,
+                        .sidebar = themes.window.sidebar,
+                        .text = colors.sidebar_text,
+                        .selected_row = colors.base.selected_row};
+  themes.sidebar =
+    finish(scheme, base,
+           dark_sidebar != dark ? colors.accent.value_or(themes.window.accent) : colors.accent);
+  return themes;
 }
 
 Theme OnAccent(const Theme& theme) {
@@ -234,7 +286,8 @@ Theme OnAccent(const Theme& theme) {
     result.*member = shade(0.1F);
   }
   result.button = shade(0.2F);
-  result.hovered_row = shade(0.2F);
+  result.hovered_row = Faded(on, kHoveredRowPart);
+  result.hovered_field = shade(0.2F);
   result.bare_field = shade(0.2F);
   result.bare_field_hovered = shade(0.3F);
   result.track = shade(0.3F);

@@ -93,7 +93,7 @@ class SelectWidget : public Pressable {
     const Color fill = disabled ? theme.button_disabled : theme.field;
     painter.DrawRect({.rect = bounds(),
                       .radius = style::kFieldRadius,
-                      .fill = pointed ? theme.hovered_row : fill,
+                      .fill = pointed ? theme.hovered_field : fill,
                       .border_width = look().ring ? style::kRingWidth : style::kFieldBorderWidth,
                       .border_color = FrameColor(theme, look().ring, disabled)});
 

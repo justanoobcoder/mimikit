@@ -43,15 +43,15 @@ ui::Color Faded(ui::Color color, float alpha) {
   return color;
 }
 
-// All colors of the app. The first four go into AppOptions, and mimikit finds the others of its
+// All colors of the app. The first five go into AppOptions, and mimikit finds the others of its
 // widgets by them. What is below is for the widgets of the app.
 struct Palette {
   ui::Color background{};
   ui::Color text{};
   ui::Color sidebar{};
   ui::Color accent{};
-
   ui::Color sidebar_text{};
+
   ui::Color gradient_end{};  // Of what goes from the accent to another color.
   ui::Color alert{};
   ui::Color star{};
@@ -631,12 +631,10 @@ ui::Element PageRow(const Page& item, int place, const ui::Signal<int>& page, co
   };
   return ui::Box(
     {.fill = fill, .radius = 6},
-    ui::Clickable(
-      {.on_click = [page, place] { page.set(place); }},
-      ui::Box(
-        {.padding = {.left = 10, .top = 7, .right = 10, .bottom = 7}},
-        ui::Row({.gap = 10, .align = ui::Align::kCenter}, ui::Icon(item.icon, {.color = icon}),
-                ui::Text(item.title, {.color = From(palette, &Palette::sidebar_text)})))));
+    ui::Clickable({.on_click = [page, place] { page.set(place); }},
+                  ui::Box({.padding = {.left = 10, .top = 7, .right = 10, .bottom = 7}},
+                          ui::Row({.gap = 10, .align = ui::Align::kCenter},
+                                  ui::Icon(item.icon, {.color = icon}), ui::Text(item.title)))));
 }
 
 ui::Element Content(const Look& look, const PaletteOf& palette, const Editor& editor) {
@@ -676,7 +674,8 @@ int main() {
      .accent = [palette] { return palette.get().accent; },
      .background = [palette] { return palette.get().background; },
      .sidebar = [palette] { return palette.get().sidebar; },
-     .text = [palette] { return palette.get().text; }});
+     .text = [palette] { return palette.get().text; },
+     .sidebar_text = [palette] { return palette.get().sidebar_text; }});
   if (!app) {
     std::cerr << app.error().message << '\n';
     return EXIT_FAILURE;

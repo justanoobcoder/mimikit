@@ -52,15 +52,24 @@ void Painter::PushOffset(Point offset) {
 }
 
 void Painter::set_on_accent(bool on) {
-  if (on && !on_accent_) {
-    on_accent_ = OnAccent(base_);
+  on_accent_ = on;
+  ChooseTheme();
+}
+
+void Painter::ChooseTheme() {
+  if (on_accent_ && !accent_theme_) {
+    accent_theme_ = OnAccent(themes_.window);
   }
-  theme_ = on ? &*on_accent_ : &base_;
+  theme_ = on_sidebar_ ? &*themes_.sidebar : &themes_.window;
+  if (on_accent_) {
+    theme_ = &*accent_theme_;
+  }
   text_color_ = theme_->text;
 }
 
 void Painter::AddOnTop(std::function<void(Painter&)> paint) {
-  on_top_.push_back({.offset = states_.back().offset, .paint = std::move(paint)});
+  on_top_.push_back(
+    {.on_sidebar = on_sidebar_, .offset = states_.back().offset, .paint = std::move(paint)});
 }
 
 void Painter::PaintOnTop() {
@@ -68,10 +77,33 @@ void Painter::PaintOnTop() {
   for (size_t i = 0; i < on_top_.size(); ++i) {  // NOLINT(modernize-loop-convert)
     const OnTop item = std::move(on_top_[i]);
     states_.push_back({.clip = states_.front().clip, .offset = item.offset});
+    on_sidebar_ = item.on_sidebar;
+    ChooseTheme();
     item.paint(*this);
     states_.pop_back();
   }
   on_top_.clear();
+  on_sidebar_ = false;
+  ChooseTheme();
+}
+
+OnSidebar::OnSidebar(Painter& painter, const std::optional<ThemedColor>& fill)
+    : painter_(painter),
+      outer_text_(painter.text_color_),
+      changed_(painter.themes_.sidebar && !painter.on_accent_ && !painter.on_sidebar_ &&
+               fill == ThemedColor(ThemeColor::kSidebar)) {
+  if (changed_) {
+    painter.on_sidebar_ = true;
+    painter.ChooseTheme();
+  }
+}
+
+OnSidebar::~OnSidebar() {
+  if (changed_) {
+    painter_.on_sidebar_ = false;
+    painter_.ChooseTheme();
+    painter_.set_text_color(outer_text_);
+  }
 }
 
 bool Painter::Visible(const Rect& rect) const {

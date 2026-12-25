@@ -168,7 +168,7 @@ class ShortcutFieldWidget : public Pressable {
       case State::kNormal:
         break;
       case State::kHovered:
-        return theme.hovered_row;
+        return theme.hovered_field;
       case State::kPressed:
         return theme.button_pressed;
       case State::kDisabled:

@@ -634,8 +634,8 @@ void Root::Paint(Size size, Frame& frame) {
   if (glides_[0] || glides_[1] || edge_scroll_) {
     Invalidate();
   }
-  frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
-  Painter painter(frame, size, theme_, host_.Now());
+  frame.background = popup_ ? Color{.alpha = 0} : themes_.window.background;
+  Painter painter(frame, size, themes_, host_.Now());
   PaintTree(*content_, painter);
   for (const Layer& layer : layers_) {
     PaintTree(*layer.top, painter);
@@ -819,9 +819,9 @@ void Root::PaintTree(Widget& top, Painter& painter) {
   }
 }
 
-void Root::set_theme(const Theme& theme) {
-  if (theme != theme_) {
-    theme_ = theme;
+void Root::set_themes(const Themes& themes) {
+  if (themes != themes_) {
+    themes_ = themes;
     Invalidate();
   }
 }

@@ -47,7 +47,7 @@ class TableWidget final : public Widget {
     if (std::isfinite(constraints.max.width) &&
         std::ranges::any_of(options_.columns, [](const TableColumn& column) {
           const Kind kind = KindOf(column);
-          return kind == Kind::kPercent || kind == Kind::kGrow;
+          return kind == Kind::kPercent || kind == Kind::kGrow || kind == Kind::kExpand;
         })) {
       size.width = std::max(size.width, constraints.max.width);
     }
@@ -83,7 +83,7 @@ class TableWidget final : public Widget {
   }
 
  private:
-  enum class Kind { kContent, kFixed, kPercent, kGrow };
+  enum class Kind { kContent, kExpand, kFixed, kPercent, kGrow };
 
   // The place of a child.
   struct Cell {
@@ -98,7 +98,10 @@ class TableWidget final : public Widget {
     if (column.percent) {
       return Kind::kPercent;
     }
-    return column.grow > 0 ? Kind::kGrow : Kind::kContent;
+    if (column.grow > 0) {
+      return Kind::kGrow;
+    }
+    return column.expand ? Kind::kExpand : Kind::kContent;
   }
 
   static float Sum(const std::vector<float>& lengths) {
@@ -190,6 +193,23 @@ class TableWidget final : public Widget {
     return missing - (slack * part);
   }
 
+  // Shares `free` among the columns that expand, by their widths, or equally if they have none.
+  void Expand(std::vector<float>& widths, float free) const {
+    float sum = 0;
+    int count = 0;
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+      if (KindOf(options_.columns[i]) == Kind::kExpand) {
+        sum += widths[i];
+        ++count;
+      }
+    }
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+      if (KindOf(options_.columns[i]) == Kind::kExpand) {
+        widths[i] += sum > 0 ? free * (widths[i] / sum) : free / static_cast<float>(count);
+      }
+    }
+  }
+
   // Returns the width of each column in a table that may be `max` wide.
   std::vector<float> Widths(float max, LayoutContext& context) const {
     const std::vector<TableColumn>& columns = options_.columns;
@@ -243,11 +263,17 @@ class TableWidget final : public Widget {
     }
     float missing = used + held - room;
     if (missing > style::kFitTolerance) {
-      missing = Shrink(widths, smallest, missing,
-                       [&](std::size_t i) { return KindOf(columns[i]) == Kind::kContent; });
+      missing = Shrink(widths, smallest, missing, [&](std::size_t i) {
+        return KindOf(columns[i]) == Kind::kContent || KindOf(columns[i]) == Kind::kExpand;
+      });
       Shrink(widths, smallest, missing, [&](std::size_t i) {
         return KindOf(columns[i]) == Kind::kFixed || KindOf(columns[i]) == Kind::kPercent;
       });
+    }
+    if (missing < 0 &&
+        std::ranges::none_of(
+          columns, [](const TableColumn& column) { return KindOf(column) == Kind::kGrow; })) {
+      Expand(widths, -missing);
     }
     const std::vector<float> shares = Share(growing, std::max(room - used, 0.0F));
     for (std::size_t i = 0; i < columns.size(); ++i) {

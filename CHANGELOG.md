@@ -14,6 +14,7 @@
 - `Column`, `Row` and `Stack` take a `std::vector<Element>` for children that are made at run time
 - `Wrap` places its children beside each other and goes on in a new line, as words do in a text
 - `Table` places its cells in rows and columns, with widths that are fixed, a percentage, a share or of the content
+- `TableColumn::expand` widens a column of the content by what it holds, up to the width of the table
 - `BoxOptions::borders` draws a line at some sides of a `Box`, each with its color and width
 - `BoxOptions::clip` cuts the child of a `Box` off at its edges and round corners
 - `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`

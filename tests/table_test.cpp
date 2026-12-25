@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -106,6 +107,49 @@ TEST_CASE("columns have a width, a percentage, a share of the rest or that of th
   // No narrower than the content can be.
   CHECK(WidthsOf(Place({{.width = 5}, {.percent = 1}, {.grow = 1}})) == Widths{20, 20, 160});
   CHECK(WidthsOf(Place({{.grow = 1}, {.grow = 99}})) == Widths{20, 180});
+}
+
+// As Place, but each cell wants the width given for it, and needs 20 or that if it is less.
+std::vector<float> WidthsFor(std::vector<TableColumn> columns, const std::vector<float>& wanted) {
+  Cells cells;
+  std::vector<TableRow> rows(1);
+  for (const float width : wanted) {
+    rows[0].cells.emplace_back(cells.Make(std::min(width, 20.0F), width));
+  }
+  TestWindow window(Column({}, Table({.columns = std::move(columns)}, std::move(rows))));
+  window.Paint();
+  std::vector<float> widths;
+  widths.reserve(wanted.size());
+  for (std::size_t i = 0; i < wanted.size(); ++i) {
+    widths.push_back(cells[i].width);
+  }
+  return widths;
+}
+
+TEST_CASE("columns that expand share what is left by what they hold") {
+  using Widths = std::vector<float>;
+  CHECK(WidthsFor({{.expand = true}, {.expand = true}}, {75, 25}) == Widths{150, 50});
+  CHECK(WidthsFor({{.expand = true}, {}, {.expand = true}}, {30, 40, 10}) == Widths{120, 40, 40});
+  CHECK(WidthsFor({{.width = 40}, {.percent = 20}, {.expand = true}}, {10, 10, 30}) ==
+        Widths{40, 40, 120});
+  CHECK(WidthsFor({{.expand = true}, {.expand = true}}, {0, 50}) == Widths{0, 200});
+  CHECK(WidthsFor({{.expand = true}, {.expand = true}}, {0, 0}) == Widths{100, 100});
+  // Short of room, they shrink as the columns of their content do.
+  CHECK(WidthsFor({{.expand = true}, {}}, {120, 120}) == Widths{100, 100});
+  // One that grows takes all that is left.
+  CHECK(WidthsFor({{.expand = true}, {.grow = 1}}, {50, 50}) == Widths{50, 150});
+}
+
+TEST_CASE("a table that expands is as wide as its content where there is no limit") {
+  Cells cells;
+  Element first = cells.Make(100, 200);
+  Element second = cells.Make(100, 300);
+  TestWindow window(Scroll(Table({.columns = {{.expand = true}, {.expand = true}}},
+                                 TableRow(std::move(first), std::move(second))),
+                           {.horizontal = true}));
+  window.Paint();
+  CHECK(cells[0].width == 200);
+  CHECK(cells[1].width == 300);
 }
 
 TEST_CASE("a table that is short of room shrinks the columns of their content first") {

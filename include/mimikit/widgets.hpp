@@ -1260,6 +1260,10 @@ struct TableColumn {
   std::optional<float> percent{};
   // Above 0, the column shares what the others leave with those that grow too, as in Grow.
   float grow = 0;
+  // The column is as wide as its content needs, and shares what is then left with those that expand
+  // too: one with twice the content gets twice as much. Beside a column that grows, nothing is
+  // left.
+  bool expand = false;
 };
 
 // What a Table has at one place.
@@ -1306,8 +1310,8 @@ Element Table(TableOptions options, std::vector<TableRow> rows);
 // as a cell can color all of it, and place what is in it, such as in the middle of the height.
 //
 // A table that is short of room first shrinks the columns without a width or a percentage, and then
-// the others, each no narrower than its content can be, see Row. With a column that grows or has a
-// percentage, it takes all the width that it is offered.
+// the others, each no narrower than its content can be, see Row. With a column that grows, expands
+// or has a percentage, it takes all the width that it is offered.
 //
 //   ui::Table({.columns = {{}, {.grow = 1}}, .column_gap = 12, .row_gap = 8},
 //             ui::TableRow(ui::Text("Name"), ui::TextField({.value = name})),

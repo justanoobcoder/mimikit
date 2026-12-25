@@ -5,6 +5,10 @@ namespace mimikit::svg {
 void Renderer::DrawWithEffects(size_t index, const SvgStyle& style, const Frame& frame,
                                SvgSurface& target, const UseSize* use_size,
                                std::optional<size_t> clip, std::optional<size_t> mask) {
+  // Measuring a shape reads its path once more.
+  if (IsShape(document_.elements()[index].kind) && !Read(index)) {
+    return;
+  }
   // The root has its viewBox in the matrix already.
   const Bounds bounds = index == 0 ? MeasureChildren(index, style, frame.viewport)
                                    : Measure(index, style, frame.viewport, use_size);

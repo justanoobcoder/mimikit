@@ -91,15 +91,14 @@ class SelectionAreaWidget final : public OneChild<Widget> {
   void GoOnByLetters(const std::vector<AreaText*>& texts);
   // Moves the end to what is nearest to the pointer of the drag.
   void FollowDrag();
-  // Gives each text its part. Clears all if a text of the selection is gone or has moved past
-  // another: a copy without the rows that a ListView has dropped would have a gap that nobody sees.
-  // Asks for no frame, as it is also called for one.
+  // Gives each text its part. Clears all if the text of an end is gone, or if a ListView leaves out
+  // rows between the ends: a copy would have a gap that nobody sees. Asks for no frame, as it is
+  // also called for one.
   void Apply();
 
   // Both or neither.
   std::optional<Spot> anchor_;
   std::optional<Spot> cursor_;
-  std::vector<uint64_t> held_;  // The ids of the texts from one end to the other, in order.
   SelectionUnit unit_ = SelectionUnit::kLetters;
   std::optional<PointerDrag> drag_;
   bool shows_ = false;

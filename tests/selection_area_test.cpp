@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <memory>
 #include <optional>
@@ -172,15 +173,12 @@ TEST_CASE("texts that come and go in a selection") {
     [](const Signal<std::string>& text) { return Line(text); })));
   area.Drag(0, 0, 20, 2);
   CHECK(area.Copied() == "a\nb\nc");
-  // One between the ends joins the selection.
+  // One between the ends joins the selection, and may leave it.
   texts.set({"a", "new", "b", "c"});
   CHECK(area.Shown() == 4);
   CHECK(area.Copied() == "a\nnew\nb\nc");
-  // One that goes ends it, at an end or not.
   texts.set({"a", "c"});
-  CHECK(area.Shown() == 0);
-  area.Drag(0, 0, 20, 1);
-  CHECK(area.Copied() == "a\nc");
+  CHECK(area.Shown() == 2);
   texts.set({"a", "b"});
   CHECK(area.Shown() == 0);
 }
@@ -323,6 +321,32 @@ TEST_CASE("a selection in a ListView never has a gap") {
   CHECK(held.contains("\n1\n2"));
   CHECK(!held.contains("\n59"));
   CHECK(drag(true).empty());
+
+  // Nor with rows between that were never selected.
+  const auto wheel = [&](float delta) {
+    window.root.OnScroll({.position = {.x = 30, .y = 50}, .delta = {.y = delta}});
+    area.Paint();
+  };
+  wheel(-5000);
+  Press(window, 0, 4);
+  Release(window, 0, 4);
+  wheel(600);
+  area.Press(150, 4, 1, kShift);
+  area.Release(150, 4);
+  CHECK(area.Copied().empty());
+  // A new one works.
+  area.Press(0, 1);
+  area.Release(0, 1);
+  area.Press(150, 3, 1, kShift);
+  area.Release(150, 3);
+  CHECK(std::ranges::count(area.Copied(), '\n') == 2);
+  wheel(-5000);
+  Press(window, 0, 4);
+  wheel(600);
+  area.Move(150, 4);
+  area.Paint();
+  area.Release(150, 4);
+  CHECK(area.Copied().empty());
 }
 
 TEST_CASE("Shift with a click keeps the word that a double click has selected") {

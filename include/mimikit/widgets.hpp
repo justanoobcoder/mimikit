@@ -121,9 +121,9 @@ Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {}
 // Gives all Text and RichText in `child` that are `selectable` a single selection, which a drag,
 // Shift with a click or with Left and Right, and Ctrl+A take from one text into the next. They are
 // in the order of the containers. A copy has each text on a line of its own. Nothing is selected
-// any more once a text of the selection changes, goes or moves to another place. A ListView only
-// has the rows in view, so there a selection ends when one of its rows leaves the view. A drag has
-// to start on a text.
+// any more once a text of the selection changes, or the one goes where it starts or ends. A
+// ListView only has the rows in view, so there a selection ends when it would need another one. A
+// drag has to start on a text.
 //
 //   ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.selectable = true}),
 //                                ui::Text("Content", {.selectable = true})))

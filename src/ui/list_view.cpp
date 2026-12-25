@@ -267,6 +267,11 @@ class ListWidget : public Widget {
     return true;
   }
 
+  // The row with the focus or the pointer stays, however far away.
+  bool LeavesOutBefore(size_t child) const override {
+    return child > 0 && indices_[child] > indices_[child - 1] + 1;
+  }
+
   // Selects as the keys do. A click then also does what Enter does. Where several rows can be
   // selected, kSelect and kDeselect add and remove one.
   bool OnItemAction(size_t child, const AccessibleAction& action) override {

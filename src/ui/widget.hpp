@@ -276,6 +276,9 @@ class Widget {
 
   // Selecting over several texts, see SelectionAreaWidget.
 
+  // Whether something belongs between the child at `child` and the one before it that is no child
+  // now, as the rows of a ListView that are out of view.
+  virtual bool LeavesOutBefore(std::size_t /*child*/) const { return false; }
   // This widget as a text that can be selected; null for any other.
   virtual AreaText* area_text() { return nullptr; }
   // This widget as a SelectionArea; null for any other.

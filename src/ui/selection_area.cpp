@@ -10,13 +10,25 @@
 namespace mimikit {
 namespace {
 
-void CollectTexts(const Widget& widget, std::vector<AreaText*>& texts) {
-  for (const std::unique_ptr<Widget>& child : widget.children()) {
-    if (AreaText* const text = child->area_text()) {
-      texts.push_back(text);
+// The texts in an area, but not in one inside of it.
+struct AreaContent {
+  std::vector<AreaText*> texts;
+  std::vector<size_t> gaps;  // The places in `texts` of those before which others are missing.
+  bool gap = false;          // Some are missing before the next text.
+};
+
+void Collect(const Widget& widget, AreaContent& content) {
+  for (size_t i = 0; i < widget.children().size(); ++i) {
+    Widget& child = *widget.children()[i];
+    content.gap = content.gap || widget.LeavesOutBefore(i);
+    if (AreaText* const text = child.area_text()) {
+      if (std::exchange(content.gap, false)) {
+        content.gaps.push_back(content.texts.size());
+      }
+      content.texts.push_back(text);
     }
-    if (child->selection_area() == nullptr) {
-      CollectTexts(*child, texts);
+    if (child.selection_area() == nullptr) {
+      Collect(child, content);
     }
   }
 }
@@ -59,28 +71,16 @@ float Outside(float at, float begin, float length) {
   return std::max({begin - at, at - (begin + length), 0.0F});
 }
 
-// Whether `texts` still have all with these `ids`, in the same order.
-bool HaveAll(const std::vector<AreaText*>& texts, const std::vector<uint64_t>& ids) {
-  auto next = ids.begin();
-  for (const AreaText* const text : texts) {
-    if (next != ids.end() && text->widget().id() == *next) {
-      ++next;
-    }
-  }
-  return next == ids.end();
-}
-
 }  // namespace
 
 std::vector<AreaText*> SelectionAreaWidget::Texts() {
-  std::vector<AreaText*> texts;
-  CollectTexts(*this, texts);
-  return texts;
+  AreaContent content;
+  Collect(*this, content);
+  return std::move(content.texts);
 }
 
 void SelectionAreaWidget::Start(AreaText& text, size_t offset, SelectionUnit unit) {
   drag_.reset();
-  held_.clear();
   anchor_ = cursor_ = Spot{.text = text.widget().id(), .offset = offset};
   unit_ = unit;
   Apply();
@@ -176,7 +176,6 @@ void SelectionAreaWidget::SelectAll() {
   if (texts.empty()) {
     return;
   }
-  held_.clear();
   anchor_ = Spot{.text = texts.front()->widget().id()};
   cursor_ =
     Spot{.text = texts.back()->widget().id(), .offset = texts.back()->editor().text().size()};
@@ -192,11 +191,9 @@ void SelectionAreaWidget::Select(AreaText& text, TextSelection selection) {
   anchor_ = Spot{.text = text.widget().id(), .offset = selection.anchor};
   cursor_ = Spot{.text = text.widget().id(), .offset = selection.cursor};
   unit_ = SelectionUnit::kLetters;
-  held_ = {anchor_->text};
 }
 
 void SelectionAreaWidget::Clear() {
-  held_.clear();
   anchor_.reset();
   cursor_.reset();
   drag_.reset();
@@ -237,21 +234,24 @@ void SelectionAreaWidget::set_shows(bool shows) {
 }
 
 void SelectionAreaWidget::Apply() {
-  const std::vector<AreaText*> texts = Texts();
+  AreaContent content;
+  Collect(*this, content);
+  const std::vector<AreaText*>& texts = content.texts;
   const size_t from = IndexOf(texts, anchor_->text);
   const size_t to = IndexOf(texts, cursor_->text);
-  if (from == texts.size() || to == texts.size() || !HaveAll(texts, held_)) {
+  const bool gap = std::ranges::any_of(content.gaps, [from, to](size_t after) {
+    return after > std::min(from, to) && after <= std::max(from, to);
+  });
+  if (from == texts.size() || to == texts.size() || gap) {
     Clear();
     return;
   }
-  held_.clear();
   for (size_t i = 0; i < texts.size(); ++i) {
     TextEditor& editor = texts[i]->editor();
     if (i < std::min(from, to) || i > std::max(from, to)) {
       SelectNothing(editor);
       continue;
     }
-    held_.push_back(texts[i]->widget().id());
     // A text between the two is selected from the end that is nearer to the anchor to the other.
     const size_t size = editor.text().size();
     size_t anchor = 0;

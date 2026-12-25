@@ -65,6 +65,10 @@ bool SkipDoctype(std::string_view& text) {
 // How many bytes of CSS may be gone through to remove the comments, all of them for each comment.
 constexpr size_t kMaxCssCommentWork = size_t{256} << 20;
 
+// How long the paths may be in all whose arcs are replaced, by many times as much text. That is
+// room for some 200,000 arcs.
+constexpr size_t kMaxNewPathBytes = size_t{64} << 20;
+
 // How many comparisons it may take to apply the style rules and inherited markers to the elements,
 // and how many references that may add to them.
 constexpr size_t kMaxStyleWork = size_t{1} << 26;
@@ -214,6 +218,12 @@ bool IsShape(SvgTag tag) {
          tag == SvgTag::kEllipse;
 }
 
+// What is to stand in a document instead of `old`, a view into it.
+struct NewPath {
+  std::string_view old{};
+  std::string path{};
+};
+
 // The elements of a document, read the way lunasvg's Document::parse reads them, branch by branch.
 class Document {
  public:
@@ -272,13 +282,12 @@ class Document {
   // Where the '<' of each element is that lunasvg is not to draw.
   const std::vector<size_t>& hidden() const { return hidden_; }
 
-  // The radii that are to be 0, as FindClosedSvgArcs returns them: views into the document.
-  const std::vector<std::string_view>& flat_radii() const { return flat_radii_; }
+  // The paths that plutovg is to get instead of those in the document, in its order.
+  const std::vector<NewPath>& new_paths() const { return new_paths_; }
 
  private:
   static constexpr const char* kFormProblem = "SVG is not well formed";
   static constexpr const char* kCommentProblem = "SVG has an unterminated CSS comment, or too many";
-  static constexpr const char* kArcProblem = "SVG has an arc without length in an escaped path";
   static constexpr const char* kStyleWorkProblem =
     "SVG has style rules or inherited markers that take too long to apply";
 
@@ -394,10 +403,19 @@ class Document {
       if (!value) {
         return kFormProblem;
       }
-      if (!skipped && attribute == "d" && !FlattenArcs(*value)) {
-        return kArcProblem;
+      if (skipped) {
+        SkipSpaces(input);
+        continue;
       }
-      if (!skipped && !ReadAttribute(attribute, *value, node)) {
+      std::string_view read = *value;
+      if (attribute == "d") {
+        const std::optional<std::string_view> path = ReplaceArcs(*value);
+        if (!path) {
+          return "SVG has too many arcs";
+        }
+        read = *path;
+      }
+      if (!ReadAttribute(attribute, read, node)) {
         return kCommentProblem;
       }
       SkipSpaces(input);
@@ -421,14 +439,20 @@ class Document {
     return nullptr;
   }
 
-  // Notes the arcs of a path that plutovg must not see. Returns false if they cannot be changed in
-  // place, as the path has entities.
-  bool FlattenArcs(std::string_view raw) {
-    if (raw.contains('&')) {
-      return FindClosedSvgArcs(Decode(raw)).empty();
+  // Returns the path that plutovg is to get for `raw`, valid until the next call, or nothing if
+  // those without arcs take too much memory.
+  std::optional<std::string_view> ReplaceArcs(std::string_view raw) {
+    const size_t left = kMaxNewPathBytes - new_path_bytes_;
+    std::optional<std::string> path =
+      raw.contains('&') ? ReplaceSvgArcs(Decode(raw), left) : ReplaceSvgArcs(raw, left);
+    if (!path) {
+      return raw;
     }
-    flat_radii_.append_range(FindClosedSvgArcs(raw));
-    return true;
+    if (path->size() > left) {
+      return std::nullopt;
+    }
+    new_path_bytes_ += path->size();
+    return new_paths_.emplace_back(raw, *std::move(path)).path;
   }
 
   // Takes what matters of an attribute of the element that is being read; lunasvg has no use for
@@ -762,7 +786,8 @@ class Document {
   std::vector<size_t> open_;    // The elements around what is read, outermost first.
   size_t ignoring_ = 0;         // How deep in an element that lunasvg skips.
   std::vector<size_t> hidden_;  // As hidden() returns it.
-  std::vector<std::string_view> flat_radii_;
+  std::vector<NewPath> new_paths_;
+  size_t new_path_bytes_ = 0;
   std::unordered_map<std::string, size_t> ids_;  // The first element of each.
   std::string css_;                              // The style sheet, without its comments.
   std::vector<SvgStyleRule> rules_;
@@ -770,9 +795,10 @@ class Document {
   size_t style_work_ = kMaxStyleWork;          // What is left of it.
   size_t style_references_ = 0;                // How many were added to elements.
   size_t expansion_work_ = kMaxExpansionWork;  // What is left of it.
-  // With what the attributes of the document take. A file has at most kMaxImageBytes, and each of
-  // them counts for less than 100, so this stays below 2^33. Measure multiplies it, or less, by at
-  // most kMaxSvgElements, which is below 2^18, so no product comes near the end of int64_t.
+  // With what the attributes of the document take. A file has at most kMaxImageBytes, new paths add
+  // no more than that, and each of them counts for less than 100, so this stays below 2^34. Measure
+  // multiplies it, or less, by at most kMaxSvgElements, which is below 2^18, so no product comes
+  // near the end of int64_t.
   int64_t max_bytes_ = kMaxSvgBytes;
   int stopped_at_ = INT_MAX;  // As Measure keeps it.
 };
@@ -794,13 +820,18 @@ std::expected<std::string, Error> GuardSvg(std::string_view svg) {
   for (const size_t open : document.hidden()) {
     safe[open + 1] = '_';
   }
-  for (const std::string_view radius : document.flat_radii()) {
-    const auto start = safe.begin() + (radius.data() - svg.data());
-    // Without its sign, point or exponent, it could run into the next number.
-    std::replace_if(
-      start, start + std::ssize(radius), [](char c) { return c >= '0' && c <= '9'; }, '0');
+  if (document.new_paths().empty()) {
+    return safe;
   }
-  return safe;
+  std::string result;
+  size_t done = 0;
+  for (const auto& [old, path] : document.new_paths()) {
+    const auto start = static_cast<size_t>(old.data() - svg.data());
+    result.append(safe, done, start - done);
+    result += path;
+    done = start + old.size();
+  }
+  return result.append(safe, done);
 }
 
 }  // namespace mimikit

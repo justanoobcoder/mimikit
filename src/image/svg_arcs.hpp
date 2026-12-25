@@ -1,16 +1,18 @@
 #ifndef MIMIKIT_IMAGE_SVG_ARCS_HPP_
 #define MIMIKIT_IMAGE_SVG_ARCS_HPP_
 
+#include <cstddef>
+#include <optional>
+#include <string>
 #include <string_view>
-#include <vector>
 
 namespace mimikit {
 
-// Finds the arcs in the `d` of a path that end where they start, or so close to it that rounding
-// can make it the same point. plutovg 1.3.3 divides by the distance and then never gets through the
-// path, while it takes all memory. Returns the first radius of each, as a view into `path`: with
-// all its digits set to 0, plutovg draws a line instead.
-std::vector<std::string_view> FindClosedSvgArcs(std::string_view path);
+// Turns the arcs in the `d` of a path into cubic curves. plutovg 1.3.3 must not see any: when the
+// ends of one round to the same point, it divides by 0, never gets through the path and takes all
+// memory. Returns nothing if there is no arc, else the path up to its first mistake, where plutovg
+// stops too. Gives up once the result is longer than `max_bytes`, and returns that much.
+std::optional<std::string> ReplaceSvgArcs(std::string_view path, size_t max_bytes);
 
 }  // namespace mimikit
 

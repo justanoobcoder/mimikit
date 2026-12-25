@@ -12,6 +12,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -608,13 +609,51 @@ TEST_CASE("an SVG may have arcs that end where they start") {
     CAPTURE(d);
     CHECK(Drawn(path(d)));
   }
-  CHECK_FALSE(
-    DecodeImage(Text(path("M36&#32;36A5 5 0 0 1 41.2 36.2A5 5 0 0 1 41.2 36.2Z")), {}).has_value());
-  // One that nearly closes is a whole circle.
-  for (const char* d : {"M32 8A24 24 0 1 1 31.99 8Z", "M32 8A24 24 0 1 1 31.9999 8Z"}) {
-    CAPTURE(d);
-    const DecodedImage circle = Decode(Text(path(d)), {.mask = true});
-    CHECK(circle.bitmap->pixels()[(32 * 64) + 32] == 255);
+  CHECK(Drawn(path("M36&#32;36A5 5 0 0 1 41.2 36.2A5 5 0 0 1 41.2 36.2L50 60Z")));
+}
+
+TEST_CASE("the arcs of an SVG keep their shape") {
+  // How much of the picture a path in a square of `size` covers, in percent.
+  const auto covered = [](int size, std::string_view d) {
+    const std::string svg = std::format(
+      R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {0} {0}"><path d="{1}"/></svg>)",
+      size, d);
+    const DecodedImage image = Decode(Text(svg), {.size = PixelSize{100, 100}, .mask = true});
+    double sum = 0;
+    for (const uint8_t alpha : image.bitmap->pixels()) {
+      sum += alpha / 255.0;
+    }
+    return sum * 100 / static_cast<double>(image.bitmap->pixels().size());
+  };
+  struct Case {
+    int size;
+    const char* d;
+    double percent;
+  };
+  constexpr double kThreeQuarters = ((std::numbers::pi * 0.75) + 0.5) / 16 * 100;
+  const Case cases[] = {
+    // Whole circles that nearly close, also after another arc.
+    {1024, "M512 0A512 512 0 1 1 511.9999 0Z", 78.5},
+    {512, "M256 0a256 256 0 1 1-.0001 0Z", 78.5},
+    {24, "M12 0a12 12 0 1 1-.000001 0Z", 78.5},
+    {64, "M0 32a32 32 0 1 1 64 0M64 32a32 32 0 1 1-64 0", 78.5},
+    {64, "M0 32A32 32 0 0 1 64 32 32 32 0 0 1 0 32M0 0", 78.5},
+    // The four arcs between two points.
+    {64, "M32 0A32 32 0 0 1 64 32Z", 7.13},
+    {64, "M32 0A32 32 0 0 0 64 32Z", 7.13},
+    {64, "M16 32A16 16 0 1 1 32 48Z", kThreeQuarters},
+    {64, "M32 48A16 16 0 1 0 16 32Z", kThreeQuarters},
+    // Radii that are too small, and an ellipse on its side.
+    {64, "M0 32A1 1 0 0 1 64 32A1 1 0 0 1 0 32", 78.5},
+    {64, "M32 0A32 16 90 0 1 32 64A32 16 90 0 1 32 0", 39.3},
+    // An S after an arc does not reflect it: here it goes straight back.
+    {64, "M0 32A32 32 0 0 1 64 32S0 32 0 32", 39.3},
+    // Nor does it change what the numbers after it mean, which are another S.
+    {64, "M0 32A32 32 0 0 1 64 32S64 64 32 64 0 32 0 32", 39.3 + 40},
+  };
+  for (const auto& [size, d, percent] : cases) {
+    CAPTURE(std::string_view(d));
+    CHECK(covered(size, d) == doctest::Approx(percent).epsilon(0.01));
   }
 }
 
@@ -952,6 +991,19 @@ TEST_CASE("what lunasvg copies for each element is limited") {
   CHECK_FALSE(Refused(Svg(defs + "<defs>" + Repeat(200, R"(<use href="#p"/>)") + "</defs>")));
   CHECK_FALSE(Refused(
     Svg(std::format(R"(<defs><g font-family="{}">{}</g></defs>)", path, Repeat(3, rects)))));
+}
+
+TEST_CASE("arcs count for the curves that they become") {
+  const std::string arcs =
+    std::format(R"(<path id="p" d="M0 0A{}"/>)", Repeat(2000, "9 8 7 101 1 9 8 7 100 0 "));
+  const auto copies = [&](int count) {
+    return Svg("<defs>" + arcs + Repeat(count, R"(<use href="#p"/>)") + "</defs>");
+  };
+  CHECK_FALSE(Refused(copies(10)));
+  CHECK(Refused(copies(600)));
+  // 24 MB of them, which would become about 400 MB.
+  CHECK(Refused(
+    Svg(std::format(R"(<path d="M0 0A{}"/>)", Repeat(1000000, "9 8 7 101 1 9 8 7 100 0 ")))));
 }
 
 TEST_CASE("style sheets may have many rules for many elements") {

@@ -402,6 +402,9 @@ class Widget {
  protected:
   explicit Widget(Role role);
 
+  // Has a change in `child`, the top of a tree that this widget keeps out of its own, ask for a
+  // layout of this widget too, which measures it. Until the child is added to a tree.
+  void Hold(Widget& child);
   // Returns the children that a Column, Row or Stack places: its own, and those of transparent ones
   // in place of these.
   std::vector<Widget*> PlacedChildren() const;
@@ -492,7 +495,8 @@ class Widget {
   const uint64_t id_;
   const Role role_;
   Widget* parent_ = nullptr;
-  Root* root_ = nullptr;  // Only set on the top of a tree.
+  Root* root_ = nullptr;      // Only set on the top of a tree.
+  Widget* holder_ = nullptr;  // See Hold.
   float grow_ = 0;
   std::optional<float> part_;
   Rect bounds_{};

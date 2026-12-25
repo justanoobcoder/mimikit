@@ -122,6 +122,7 @@ ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selecta
 | `Stack` | Children on top of each other, the last one uppermost, such as a button in the corner of a picture |
 | `Grow(child)` | Takes the space that its siblings leave |
 | `Percent(child, 50)` | Takes a part of the width of its `Column`, `Row`, `Wrap` or `Stack` |
+| `FirstThatFits` | The first of its children that has room, such as a toolbar with labels or one without |
 | `Wrap` | Children beside each other that go on in a new line, such as tags |
 | `Table` | Cells in rows and columns, such as the labels and fields of a form |
 | `Box` | One child with a background, a border, round corners, padding, or a fixed, smallest or largest size |
@@ -289,6 +290,9 @@ ui::Column({.gap = 8},
            ui::For(names, [](const std::string& name) { return name; },
                    [](ui::Signal<std::string> name) { return ui::Text(name); }));
 ```
+
+`If` destroys the content when it hides it. `Show(shown, child)` keeps it, with the text, the caret and the scroll position
+in it. Use it to switch between a few views, and `If` for what is rarely seen.
 
 The second argument of `For` gives the key of an item. Rows with the same key stay when the list changes, and keep their
 state and the focus. A row reads its item through the signal it gets.

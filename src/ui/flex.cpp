@@ -268,6 +268,27 @@ class IfWidget : public Transparent {
   std::optional<Effect> effect_;
 };
 
+// Keeps its child out of the tree while that is hidden, where nothing lays it out, draws it or
+// gives it input.
+class ShowWidget : public Transparent {
+ public:
+  ShowWidget(Prop<bool> shown, Element child) : kept_(std::move(child).Take()) {
+    Follow(effect_, std::move(shown), [this](bool show) {
+      const detail::UntrackedScope untracked;
+      if (show && kept_ != nullptr) {
+        Append(std::move(kept_));
+      } else if (!show && kept_ == nullptr) {
+        kept_ = Remove(*children()[0]);
+      }
+    });
+  }
+
+ private:
+  std::unique_ptr<Widget> kept_;  // The child while it is hidden, or else null.
+  // Last, so that it stops before what it uses is destroyed.
+  std::optional<Effect> effect_;
+};
+
 class ForWidget : public Transparent {
  public:
   explicit ForWidget(std::unique_ptr<detail::KeyedRows> rows) : rows_(std::move(rows)) {
@@ -313,6 +334,10 @@ Element Row(FlexOptions options, std::vector<Element> children) {
 
 Element If(Prop<bool> condition, std::function<Element()> builder) {
   return Element(std::make_unique<IfWidget>(std::move(condition), std::move(builder)));
+}
+
+Element Show(Prop<bool> shown, Element child) {
+  return Element(std::make_unique<ShowWidget>(std::move(shown), std::move(child)));
 }
 
 Element Grow(Element element, float factor) {

@@ -189,13 +189,15 @@ void Widget::RequestLayout() {
   for (Widget* widget = this;
        widget != nullptr &&
        (!widget->needs_layout_ || !widget->measurements_.empty() || widget->min_width_.has_value());
-       widget = widget->parent_) {
+       widget = widget->parent_ != nullptr ? widget->parent_ : widget->holder_) {
     widget->needs_layout_ = true;
     widget->measurements_.clear();
     widget->min_width_.reset();
   }
   RequestPaint();
 }
+
+void Widget::Hold(Widget& child) { child.holder_ = this; }
 
 void Widget::TooltipChanged() {
   if (Root* root = FindRoot()) {
@@ -238,6 +240,7 @@ void Widget::Slide(Transition& way, float target, float overshoot) const {
 void Widget::Append(std::unique_ptr<Widget> child) {
   Widget& added = *child;
   child->parent_ = this;
+  child->holder_ = nullptr;
   children_.push_back(std::move(child));
   RequestLayout();
   if (Root* root = FindRoot()) {
@@ -294,6 +297,7 @@ std::vector<std::unique_ptr<Widget>> Widget::SetChildrenInArrange(
   for (std::unique_ptr<Widget>& child : added) {
     attached.push_back(child.get());
     child->parent_ = this;
+    child->holder_ = nullptr;
     children_.push_back(std::move(child));
   }
   std::vector<std::unique_ptr<Widget>> next;

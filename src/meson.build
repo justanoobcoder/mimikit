@@ -60,6 +60,7 @@ mimikit_sources = files(
   'ui/display_text.cpp',
   'ui/drop_area.cpp',
   'ui/element.cpp',
+  'ui/first_that_fits.cpp',
   'ui/flex.cpp',
   'ui/focus_request.cpp',
   'ui/hover_area.cpp',

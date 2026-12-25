@@ -29,6 +29,7 @@ unit_tests = executable(
   'gif_builder.cpp',
   'gif_test.cpp',
   'glyph_rasterizer_test.cpp',
+  'hiding_test.cpp',
   'image_test.cpp',
   'image_widget_test.cpp',
   'layout_test.cpp',

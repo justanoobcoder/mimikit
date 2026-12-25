@@ -129,7 +129,9 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
   table's width goes to the columns that grow, by their factors, or else to those that expand, by what they hold.
 - `Widget::limits` tells a container how small and how large the app lets a widget be, so that `Grow` gives the rest to
   the others.
-- `If`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.
+- What `Show` and `FirstThatFits` hide is out of the tree, so that nothing else needs to know of hidden widgets.
+  `FirstThatFits` measures it all the same: a change in it reaches the widget through `Widget::Hold`.
+- `If`, `Show`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.
 - A `Stack` hands the pointer to a child further down where the upper ones hold only what `Widget::only_places`, such as
   the empty room of a `Column`.
 

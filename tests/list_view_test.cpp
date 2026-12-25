@@ -1280,7 +1280,9 @@ constexpr KeyModifiers kCtrlShift{.shift = true, .control = true};
 // A window of 200 by 300 with a list of numbers, of which several can be selected, in rows of 30.
 // The multiples of 100 above 0 are headings.
 struct Many {
-  explicit Many(Ints list) : items(std::move(list)) {
+  explicit Many(Ints list) : items(std::move(list)) { Open(); }
+
+  void Open() {
     std::unique_ptr<Widget> made =
       ListView(
         items, [](int item) { return item; },
@@ -1290,7 +1292,8 @@ struct Many {
         {.selection = selection,
          .on_activate = [this](int item) { activated.push_back(item); },
          .text = [](int item) { return std::to_string(item); },
-         .selectable = [](int item) { return item == 0 || item % 100 != 0; }})
+         .selectable = [](int item) { return item == 0 || item % 100 != 0; },
+         .handle = handle})
         .Take();
     widget = made.get();
     window.emplace(Element(std::move(made)));
@@ -1324,6 +1327,7 @@ struct Many {
 
   Signal<Ints> items;
   Signal<Ints> selection{Ints{}};
+  ListHandle<int> handle;
   Ints activated;
   std::map<int, RowProbe*> rows;
   Widget* widget = nullptr;
@@ -1803,6 +1807,85 @@ TEST_CASE("a ListView with rows without height makes only a few and opens at the
   const auto first = std::ranges::find(tree.nodes, Role::kListItem, &AccessibleNode::role);
   REQUIRE(first != tree.nodes.end());
   CHECK(first->index == 0);
+}
+
+TEST_CASE("a ListHandle brings a list back to where it was") {
+  Many many(Range(100));
+  CHECK(many.handle.position() == ListPosition<int>{});
+  many.window->root.OnScroll({.position = {5, 5}, .delta = {.y = 100}});
+  many.Paint();
+  const ListPosition<int> left = many.handle.position();
+  CHECK(left == ListPosition<int>{.row = 3, .offset = 10});
+  // Another list meanwhile, from its start.
+  {
+    const Batch batch;
+    many.items.set({500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511});
+    many.handle.Restore({});
+  }
+  many.Paint();
+  CHECK(many.Y(500) == 0);
+  SUBCASE("with other rows above, and one selected") {
+    Ints next = Range(100);
+    next.insert(next.begin(), {201, 202});
+    const Batch batch;
+    many.items.set(next);
+    many.selection.set({90});
+    many.handle.Restore(left);
+  }
+  SUBCASE("asked for while the list is empty") {
+    many.items.set({});
+    many.handle.Restore(left);
+    many.Paint();
+    many.items.set(Range(100));
+  }
+  SUBCASE("asked for before the list is there") {
+    many.items.set(Range(100));
+    many.handle.Restore(left);
+    many.window.reset();
+    many.rows.clear();
+    many.Open();
+  }
+  many.Paint();
+  CHECK(many.Y(3) == -10);
+  CHECK(many.handle.position() == left);
+}
+
+TEST_CASE("a ListHandle shows the start if its row is gone, and the end at most") {
+  Many many(Range(100));
+  many.handle.Restore({.row = 99});
+  many.Paint();
+  CHECK(many.Y(99) == 270);
+  many.handle.Restore({.row = 1000, .offset = 5});
+  many.Paint();
+  CHECK(many.Y(0) == 0);
+}
+
+TEST_CASE("a ListHandle shows a row as selecting it does") {
+  Many many(Range(100));
+  many.handle.Show(50);
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  CHECK(many.Selected().empty());
+  many.handle.Show(45);
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  many.handle.Show(1000);
+  many.Paint();
+  CHECK(many.Y(50) == 270);
+  many.handle.Show(1);
+  many.Paint();
+  CHECK(many.Y(1) == 0);
+}
+
+TEST_CASE("a ListHandle stops a glide") {
+  Many many(Range(100));
+  many.window->root.OnScroll({.position = {5, 5}, .delta = {.y = 300}, .wheel = true});
+  many.Paint();
+  many.handle.Restore({.row = 50});
+  many.Paint();
+  many.window->host.now += std::chrono::seconds(1);
+  many.Paint();
+  CHECK(many.Y(50) == 0);
 }
 
 }  // namespace

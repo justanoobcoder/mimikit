@@ -63,6 +63,13 @@ class ListWidget : public Widget {
     } else {
       items_effect_.emplace([this] { Sync(); });
     }
+    request_effect_.emplace([this] {
+      rows_->FollowRequests();
+      if (Root* const root = FindRoot()) {
+        root->StopGlide(*this);
+      }
+      RequestLayout();
+    });
     if (rows_->multiple()) {
       selected_effect_.emplace([this] { TakeSelection(rows_->Selection()); });
     } else if (rows_->selectable()) {
@@ -363,6 +370,9 @@ class ListWidget : public Widget {
     if (const std::optional<double> row = std::exchange(jump_, std::nullopt)) {
       MoveAnchorTo(*row, layout);
     }
+    if (const auto request = rows_->TakeRequest()) {
+      MoveTo(*request, layout);
+    }
     if (const std::optional<size_t> index = std::exchange(reveal_, std::nullopt)) {
       const size_t shown = std::min(*index, count - 1);
       // No key goes to a heading above the first row that can be selected, so it is shown with it.
@@ -402,6 +412,7 @@ class ListWidget : public Widget {
     layout.Finish(first, last);
     PlaceRows(first, last, top, layout);
     can_scroll_ = CanScrollBy(-1) || CanScrollBy(1);
+    rows_->TellPosition(anchor_, offset_ - anchor_top_);
   }
 
  private:
@@ -704,6 +715,18 @@ class ListWidget : public Widget {
       --index;
     }
     return index == 0;
+  }
+
+  // Goes where the app asks to, and not to a row that was selected meanwhile.
+  void MoveTo(const detail::ListRows::Request& request, Layout& layout) {
+    reveal_.reset();
+    if (request.least) {
+      reveal_ = request.row;
+      return;
+    }
+    anchor_ = request.row.value_or(0);
+    anchor_top_ = offset_ - std::clamp(request.offset, 0.0F, layout.Height(anchor_));
+    bar_.OnMove();
   }
 
   // Makes the first row in view the anchor again, after the view or a height has changed. A view
@@ -1254,6 +1277,7 @@ class ListWidget : public Widget {
   AccessibleName name_;
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> items_effect_;
+  std::optional<Effect> request_effect_;
   std::optional<Effect> selected_effect_;
 };
 

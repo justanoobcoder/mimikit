@@ -1252,5 +1252,29 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("a ScrollHandle tells and sets how far a Scroll is") {
+  const ScrollHandle handle;
+  const Signal<float> height{1000};
+  handle.ScrollTo({.y = 200});  // Before it is there.
+  TestWindow window(Scroll(Box({.width = 500, .height = height}, Text("a")),
+                           {.horizontal = true, .handle = handle}));
+  window.Paint();
+  CHECK(handle.position() == Point{.y = 200});
+  window.root.OnScroll({.position = {5, 5}, .delta = {.x = 10, .y = 20}});
+  CHECK(handle.position() == Point{.x = 10, .y = 220});
+  // The same place again, after it was left.
+  handle.ScrollTo({.y = 200});
+  window.Paint();
+  CHECK(handle.position() == Point{.y = 200});
+  // Together with a content that is only now that high.
+  handle.ScrollTo({.x = 5000, .y = 1500});
+  height.set(2000);
+  window.Paint();
+  CHECK(handle.position() == Point{.x = 300, .y = 1500});
+  height.set(50);
+  window.Paint();
+  CHECK(handle.position() == Point{.x = 300});
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -34,6 +34,7 @@
 - `FirstThatFits` shows the first of its children that has room, such as buttons with or without labels
 - `Split` lets the user resize two parts of a window by the line between them
 - `SidePanelOptions::resize` lets the user resize a `SidePanel`
+- `ListHandle` and `ScrollHandle` tell and set how far a `ListView` and a `Scroll` are scrolled
 - `App::OpenPath` shows a file in the app that the user has for it
 - `WindowHandle::Activate` brings a window to the front, such as after a click on a notification
 - `WindowHandle::active` tells whether the user is in a window

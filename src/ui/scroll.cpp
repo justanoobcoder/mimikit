@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/input.hpp"
+#include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/root.hpp"
 #include "ui/scrolling.hpp"
@@ -18,8 +19,17 @@ namespace {
 class ScrollWidget : public Widget {
  public:
   ScrollWidget(Element child, ScrollOptions options)
-      : Widget(Role::kScrollView), side_(*this, options) {
+      : Widget(Role::kScrollView), handle_(options.handle), side_(*this, options) {
     Append(std::move(child).Take());
+    if (handle_) {
+      request_effect_.emplace([this] {
+        handle_->requests().get();
+        if (Root* const root = FindRoot()) {
+          root->StopGlide(*this);
+        }
+        RequestLayout();
+      });
+    }
     if (options.horizontal) {
       bottom_.emplace(*this, std::move(options), Axis::kHorizontal);
     }
@@ -156,7 +166,13 @@ class ScrollWidget : public Widget {
     content_ = ContentIn(bounds().width, context);
     content_.width = std::max(bottom_ ? content_.width : 0, bounds().width);
     content_.height = std::max(content_.height, bounds().height);
+    if (const std::optional<Point> wanted = handle_ ? handle_->TakeRequest() : std::nullopt) {
+      ScrollBy({.x = wanted->x - offset_.x, .y = wanted->y - offset_.y});
+    }
     offset_ = Limit(offset_);
+    if (handle_) {
+      handle_->SetPosition(offset_);
+    }
     children()[0]->Arrange(
       {.x = bounds().x, .y = bounds().y, .width = content_.width, .height = content_.height},
       context);
@@ -207,6 +223,9 @@ class ScrollWidget : public Widget {
       bottom_->OnMove();
     }
     offset_ = to;
+    if (handle_) {
+      handle_->SetPosition(offset_);
+    }
     RequestPaint();
     return true;
   }
@@ -227,8 +246,11 @@ class ScrollWidget : public Widget {
   Point offset_{};
   Size content_{};  // As last arranged.
   bool ring_ = false;
+  const std::optional<ScrollHandle> handle_;
   Scrollbar side_;
   std::optional<Scrollbar> bottom_;  // Only if it scrolls to the side.
+  // Last, so that it stops before what it uses is destroyed.
+  std::optional<Effect> request_effect_;
 };
 
 }  // namespace

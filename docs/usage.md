@@ -393,6 +393,17 @@ const auto load_more = [&app, files, loading, complete] {
 
 ### Rows to sort by dragging
 
+To come back to a list where the user left it, as after a visit to another folder, use a `ListHandle`. It goes by the key
+of the row at the top, so items that came meanwhile do not matter:
+
+```cpp
+const ui::ListHandle<int> mails;  // In ListOptions::handle.
+left[folder] = mails.position();
+mails.Restore(left[next]);        // {} is the start. mails.Show(id) shows one row.
+```
+
+A `ScrollHandle` does the same for a `Scroll`, with a distance.
+
 `Reorderable` is a `For` whose rows have a `DragHandle`. It does not change the list itself: `on_move` does.
 
 ```cpp

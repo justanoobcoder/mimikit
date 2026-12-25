@@ -318,6 +318,41 @@ enum class ScrollbarMode : uint8_t {
   kHidden,
 };
 
+// Reads and sets how far a Scroll is scrolled. Like a Signal it is a cheap handle whose copies are
+// the same one. Give it to one Scroll. For a ListView see ListHandle.
+//
+//   const ui::ScrollHandle page;
+//   ui::Scroll(std::move(text), {.handle = page});
+//   ui::Button({.label = "To the top", .on_click = [page] { page.ScrollTo({}); }})
+class ScrollHandle {
+ public:
+  // How far the content is moved to the left and up, as last shown. Not followed as a signal is.
+  Point position() const { return state_->position; }
+  // Shows the content from `position` on, or as near to that as it can be scrolled. At once,
+  // without gliding, together with what else the same handler changes. If the Scroll is not there
+  // yet, once it is.
+  void ScrollTo(Point position) const {
+    state_->wanted = position;
+    state_->requests.Update([](uint64_t& count) { ++count; });
+  }
+
+  // For the library.
+  void SetPosition(Point position) const { state_->position = position; }
+  // For the library: returns what ScrollTo asked for last, once.
+  std::optional<Point> TakeRequest() const { return std::exchange(state_->wanted, std::nullopt); }
+  // For the library: changes with each request.
+  const Signal<uint64_t>& requests() const { return state_->requests; }
+
+ private:
+  struct State {
+    Point position{};
+    std::optional<Point> wanted{};
+    Signal<uint64_t> requests{0};
+  };
+
+  std::shared_ptr<State> state_ = std::make_shared<State>();
+};
+
 // Moves the keyboard focus to the widget it was given to, such as from a shortcut or a menu. Like a
 // Signal it is a cheap handle whose copies are the same one.
 //
@@ -825,6 +860,8 @@ struct ScrollOptions {
   // of the Scroll, so its text does not wrap, unless a Percent or a Table gives it a part of that
   // width only.
   bool horizontal = false;
+  // To read and set how far it is scrolled.
+  std::optional<ScrollHandle> handle{};
 };
 
 // How a ListView marks the selected row and the one under the pointer.
@@ -1038,6 +1075,19 @@ class ListRows {
   // Whether the item at `index` can be selected and activated: not every row of a menu can, nor a
   // heading in a list.
   virtual bool enabled(std::size_t /*index*/) const { return true; }
+
+  // Where the app asks the list to go.
+  struct Request {
+    std::optional<std::size_t> row{};  // Without one, to the start.
+    float offset = 0;                  // How much of the row is above the view.
+    bool least = false;                // As little as needed to show the row; the offset is 0.
+  };
+  // Subscribes the running effect to the requests of the app.
+  virtual void FollowRequests() const {}
+  // Returns the latest one, once. Not while the list is empty.
+  virtual std::optional<Request> TakeRequest() { return std::nullopt; }
+  // Tells the app that the view starts `offset` below the top of the row at `index`.
+  virtual void TellPosition(std::size_t /*index*/, float /*offset*/) {}
 
   // Whether typing goes to the items, whose texts Text then returns.
   virtual bool has_text() const = 0;
@@ -1762,6 +1812,64 @@ Element LoadingLine(LoadingLineOptions options);
 //   ui::Scroll(ui::Text(log), {.horizontal = true})
 Element Scroll(Element child, ScrollOptions options = {});
 
+// What is at the top of the view of a ListView: a row by its key, and how much of it is above the
+// view. Without a row, the start of the list, whatever comes to be there.
+template <typename Key>
+struct ListPosition {
+  std::optional<Key> row{};
+  float offset = 0;
+
+  bool operator==(const ListPosition&) const = default;
+};
+
+// Reads and sets where a ListView is, such as to come back to a list where the user left it. Like a
+// Signal it is a cheap handle whose copies are the same one. Give it to one ListView.
+//
+//   const ui::ListHandle<int> mails;
+//   left[folder] = mails.position();
+//   items.set(ItemsOf(next));
+//   mails.Restore(left[next]);
+template <typename Key>
+class ListHandle {
+ public:
+  // As last shown. Not followed as a signal is.
+  const ListPosition<Key>& position() const { return state_->position; }
+  // Shows the list from `position` on, at once, together with what else the same handler changes.
+  // If the row is not in the list, from the start. If the ListView is not there yet or empty, once
+  // it is not. A selection that is set at the same time is not scrolled to.
+  void Restore(ListPosition<Key> position) const {
+    state_->wanted = {.position = std::move(position)};
+    state_->requests.Update([](uint64_t& count) { ++count; });
+  }
+  // Scrolls as little as needed to show the row with `key`, as selecting it does. Otherwise as
+  // Restore, but if the row is not in the list, nothing happens.
+  void Show(Key key) const {
+    state_->wanted = {.position = {.row = std::move(key)}, .least = true};
+    state_->requests.Update([](uint64_t& count) { ++count; });
+  }
+
+  // For the library: what was asked for last.
+  struct Request {
+    ListPosition<Key> position{};
+    bool least = false;  // Scrolls as little as needed.
+  };
+  // For the library.
+  void SetPosition(ListPosition<Key> position) const { state_->position = std::move(position); }
+  // For the library: returns the request, once.
+  std::optional<Request> TakeRequest() const { return std::exchange(state_->wanted, std::nullopt); }
+  // For the library: changes with each request.
+  const Signal<uint64_t>& requests() const { return state_->requests; }
+
+ private:
+  struct State {
+    ListPosition<Key> position{};
+    std::optional<Request> wanted{};
+    Signal<uint64_t> requests{0};
+  };
+
+  std::shared_ptr<State> state_ = std::make_shared<State>();
+};
+
 template <typename T, typename Key>
 struct ListOptions {
   // The key of the selected row, if there is one. The user selects with a click, the arrow keys,
@@ -1800,6 +1908,8 @@ struct ListOptions {
   // called while the list is not seen.
   std::function<void()> on_near_end{};
   RowStyle row_style = RowStyle::kPlain;
+  // To read and set where the list is.
+  std::optional<ListHandle<Key>> handle{};
   // As for a Scroll.
   Prop<ScrollbarMode> scrollbar{ScrollbarMode::kAlways};
   std::optional<Prop<ThemedColor>> scrollbar_color{};
@@ -1910,6 +2020,34 @@ class LazyRows final : public ListRows {
   void Activate(std::size_t index) override {
     if (options_.on_activate) {
       options_.on_activate(items_.KeyFor(list_[index]));
+    }
+  }
+
+  void FollowRequests() const override {
+    if (options_.handle) {
+      options_.handle->requests().get();
+    }
+  }
+  std::optional<Request> TakeRequest() override {
+    const auto wanted = options_.handle ? options_.handle->TakeRequest() : std::nullopt;
+    if (!wanted) {
+      return std::nullopt;
+    }
+    const std::optional<Key>& row = wanted->position.row;
+    const std::size_t place = row ? items_.Find(*row) : kNewRow;
+    if (place != kNewRow) {
+      return Request{.row = place, .offset = wanted->position.offset, .least = wanted->least};
+    }
+    return wanted->least ? std::nullopt : std::optional(Request{});
+  }
+  void TellPosition(std::size_t index, float offset) override {
+    if (!options_.handle) {
+      return;
+    }
+    if (index == 0 && offset <= 0) {
+      options_.handle->SetPosition({});
+    } else {
+      options_.handle->SetPosition({.row = items_.KeyFor(list_[index]), .offset = offset});
     }
   }
 

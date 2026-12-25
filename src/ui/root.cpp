@@ -1732,9 +1732,15 @@ bool Root::IsUnder(AccessibleId id, Point point) const {
     }
     return inner != nullptr;
   };
-  // What is around it may take the pointer for it, as a button does for its label.
   const Widget* const hit = Deepest(HitTest(point), point);
-  return hit != nullptr && (is_in(hit, widget) || is_in(widget, hit));
+  if (is_in(hit, widget)) {
+    return true;
+  }
+  // What is around it may take the pointer for it, as a button does for its label. But where a view
+  // takes it for its scrollbar, what could use it by itself does not get it.
+  const AccessibleNode node = DescribeWidget(*widget);
+  return hit != nullptr && is_in(widget, hit) && id.part != kItemPart && !node.clickable &&
+         !node.states.editable;
 }
 
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {

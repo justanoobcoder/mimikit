@@ -175,7 +175,7 @@ void Harness::Fail(std::string message, const Where& where) const {
   on_failure_({.message = std::move(message), .where = where});
 }
 
-void Harness::Settle(int most_frames, const Where& where) {
+bool Harness::Settle(int most_frames, const Where& where) {
   // Far more than any app needs at once.
   constexpr size_t kMostTasks = 100000;
   size_t tasks = 0;
@@ -189,12 +189,12 @@ void Harness::Settle(int most_frames, const Where& where) {
     } else if (!platform_->ShowFrames(most_frames)) {
       FinishRendering();
       if (!platform_->HasTasks()) {
-        return;
+        return true;
       }
     }
     if (tasks > kMostTasks) {
       Fail("the app does not settle: its tasks and jobs post new ones without end", where);
-      return;
+      return false;
     }
   }
 }
@@ -214,7 +214,9 @@ void Harness::FinishRendering() {
 }
 
 void Harness::Advance(std::chrono::milliseconds time, const Where& where) {
-  Settle(where);
+  if (!Settle(where)) {
+    return;
+  }
   const TestPlatform::TimePoint end =
     platform_->Now() + std::max(time, std::chrono::milliseconds(0));
   while (true) {
@@ -227,7 +229,9 @@ void Harness::Advance(std::chrono::milliseconds time, const Where& where) {
       break;
     }
     platform_->set_now(std::max(*next, platform_->Now()));
-    Settle(1, where);
+    if (!Settle(1, where)) {
+      return;  // What does not settle would never let the time go on.
+    }
   }
   platform_->set_now(end);
   Settle(where);
@@ -237,7 +241,9 @@ bool Harness::WaitUntil(const std::function<bool()>& done, std::chrono::millisec
                         const Where& where) {
   const auto end = std::chrono::steady_clock::now() + most;
   while (true) {
-    Settle(where);
+    if (!Settle(where)) {
+      return false;
+    }
     if (done()) {
       return true;
     }
@@ -357,24 +363,18 @@ std::string Harness::TreeOf(const TestWindow& window) const {
   return all;
 }
 
-std::optional<Harness::Found> Harness::Refresh(const Found& found) const {
-  const TestSurface* const surface = platform_->Find(found.surface);
+std::optional<Harness::Spot> Harness::SpotOn(uint64_t surface_id, AccessibleId id,
+                                             std::optional<Point> now) const {
+  const TestSurface* const surface = platform_->Find(surface_id);
   if (surface == nullptr) {
     return std::nullopt;
   }
-  AccessibleTree tree = surface->accessible()->GetAccessibleTree();
-  const auto it = std::ranges::find(tree.nodes, found.node.id, &AccessibleNode::id);
-  if (it == tree.nodes.end()) {
+  const AccessibleSource& source = *surface->accessible();
+  const AccessibleTree tree = source.GetAccessibleTree();
+  const auto node = std::ranges::find(tree.nodes, id, &AccessibleNode::id);
+  if (node == tree.nodes.end()) {
     return std::nullopt;
   }
-  return Found{.surface = found.surface, .node = std::move(*it)};
-}
-
-std::optional<Point> Harness::PointOn(const Found& found) const {
-  const TestSurface& surface = *platform_->Find(found.surface);
-  const AccessibleSource& source = *surface.accessible();
-  const AccessibleTree tree = source.GetAccessibleTree();
-  const auto node = std::ranges::find(tree.nodes, found.node.id, &AccessibleNode::id);
   Rect area = node->bounds;
   // The bounds of a link that wraps are mostly not on it. Its first letter is.
   if (node->link && node->link->range.begin < node->link->range.end) {
@@ -384,7 +384,7 @@ std::optional<Point> Harness::PointOn(const Found& found) const {
       parent,
       {.begin = node->link->range.begin, .end = std::min(range.end, node->link->range.end)});
   }
-  area = Intersect(area, {.width = surface.size().width, .height = surface.size().height});
+  area = Intersect(area, {.width = surface->size().width, .height = surface->size().height});
   if (IsEmpty(area)) {
     return std::nullopt;
   }
@@ -399,7 +399,11 @@ std::optional<Point> Harness::PointOn(const Found& found) const {
       inner.push_back(tree.nodes[i].bounds);
     }
   }
-  std::vector<Point> points{Center(area)};
+  std::vector<Point> points;
+  if (now && Contains(area, *now)) {
+    points.push_back(*now);
+  }
+  points.push_back(Center(area));
   constexpr int kSteps = 9;
   for (int row = 1; row < kSteps; ++row) {
     for (int column = 1; column < kSteps; ++column) {
@@ -407,22 +411,24 @@ std::optional<Point> Harness::PointOn(const Found& found) const {
                         .y = area.y + (area.height * static_cast<float>(row) / kSteps)});
     }
   }
-  std::optional<Point> on_inner;
+  std::optional<Spot> on_inner;
   for (const Point point : points) {
-    if (!source.IsUnder(node->id, point)) {
+    if (!source.IsUnder(id, point)) {
       continue;
     }
     if (std::ranges::none_of(inner, [point](const Rect& rect) { return Contains(rect, point); })) {
-      return point;
+      return Spot{.surface = surface_id, .point = point, .node = id};
     }
-    on_inner = on_inner.value_or(point);
+    if (!on_inner) {
+      on_inner = {.surface = surface_id, .point = point, .node = id, .on_inner = true};
+    }
   }
   return on_inner;
 }
 
 std::optional<Harness::Spot> Harness::Aim(const TestWindow& window, const Query& query, bool use,
                                           const Where& where) {
-  std::optional<Found> found = FindOne(window, query, where);
+  const std::optional<Found> found = FindOne(window, query, where);
   if (!found) {
     return std::nullopt;
   }
@@ -430,33 +436,63 @@ std::optional<Harness::Spot> Harness::Aim(const TestWindow& window, const Query&
     Fail(std::format("the {} is disabled", testing::Describe(query)), where);
     return std::nullopt;
   }
-  std::optional<Point> point = PointOn(*found);
-  if (!point) {
+  std::optional<Spot> spot = SpotOn(found->surface, found->node.id);
+  if (!spot) {
     platform_->Find(found->surface)
       ->accessible()
       ->Perform(found->node.id, {.kind = AccessibleAction::Kind::kScrollTo});
     Settle(where);
-    found = Refresh(*found);
-    point = found ? PointOn(*found) : std::nullopt;
+    spot = SpotOn(found->surface, found->node.id);
   }
-  if (!point) {
+  if (!spot) {
     Fail(
       std::format("the {} cannot be reached with the mouse: it is hidden, or behind a dialog, an "
                   "open menu or another widget. The window has:\n{}",
                   testing::Describe(query), TreeOf(window)),
       where);
-    return std::nullopt;
   }
-  return Spot{.surface = found->surface, .point = *point};
+  return spot;
 }
 
-std::optional<Harness::Spot> Harness::CenterOf(const TestWindow& window, const Query& query,
-                                               const Where& where) const {
-  const std::optional<Found> found = FindOne(window, query, where);
-  if (!found) {
+std::optional<Harness::Spot> Harness::GoTo(const TestWindow& window, const Query& query, bool use,
+                                           const KeyModifiers& modifiers, const Where& where) {
+  std::optional<Spot> spot = Aim(window, query, use, where);
+  if (!spot) {
     return std::nullopt;
   }
-  return Spot{.surface = found->surface, .point = Center(found->node.bounds)};
+  constexpr int kMostMoves = 4;
+  for (int move = 0; move < kMostMoves; ++move) {
+    MoveTo(*spot, modifiers, where);
+    const std::optional<Spot> now = SpotOn(spot->surface, spot->node, spot->point);
+    if (!now || (now->on_inner && !spot->on_inner)) {
+      break;
+    }
+    if (now->point == spot->point) {
+      return now;
+    }
+    spot = now;
+  }
+  Fail(
+    std::format("the {} goes away from under the mouse, or something covers it once the mouse is "
+                "there. The window has:\n{}",
+                testing::Describe(query), TreeOf(window)),
+    where);
+  return std::nullopt;
+}
+
+void Harness::DragTo(const TestWindow& window, const Spot& from, const Query& query,
+                     const Where& where) {
+  const std::optional<Found> to = FindOne(window, query, where);
+  if (!to) {
+    return;
+  }
+  const Size size = platform_->Find(to->surface)->size();
+  const Rect seen = Intersect(to->node.bounds, {.width = size.width, .height = size.height});
+  if (to->surface != from.surface || !to->node.states.visible || IsEmpty(seen)) {
+    Fail(std::format("the {} to drag to is out of view", testing::Describe(query)), where);
+    return;
+  }
+  Drag(from, Center(seen), where);
 }
 
 void Harness::MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Where& where) {
@@ -531,7 +567,9 @@ void Harness::SendTextInput(const TestWindow& window, const TextInputEdit& edit,
     return;
   }
   if (target->text_input() == nullptr) {
-    Fail(std::format("no text field has the focus. The window has:\n{}", TreeOf(window)), where);
+    Fail(
+      std::format("what has the focus takes no input method. The window has:\n{}", TreeOf(window)),
+      where);
     return;
   }
   target->delegate().OnTextInput(edit);

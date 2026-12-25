@@ -137,14 +137,13 @@ std::string TestWindow::Tree() const { return harness_->TreeOf(*this); }
 
 void TestWindow::Click(const Query& query, const ClickOptions& options,
                        const std::source_location& where) const {
-  const auto spot = harness_->Aim(*this, query, true, where);
+  const KeyModifiers modifiers{.shift = options.shift, .control = options.control};
+  const auto spot = harness_->GoTo(*this, query, true, modifiers, where);
   if (!spot) {
     return;
   }
-  const KeyModifiers modifiers{.shift = options.shift, .control = options.control};
   const PointerButton button = ButtonOf(options.button);
   harness_->platform().SetActive(id_);
-  harness_->MoveTo(*spot, modifiers, where);
   for (int click = 1; click <= options.count; ++click) {
     harness_->SendButton(
       *spot,
@@ -156,38 +155,37 @@ void TestWindow::Click(const Query& query, const ClickOptions& options,
 }
 
 void TestWindow::Hover(const Query& query, const std::source_location& where) const {
-  if (const auto spot = harness_->Aim(*this, query, false, where)) {
-    harness_->MoveTo(*spot, {}, where);
-  }
+  harness_->GoTo(*this, query, false, {}, where);
 }
 
 void TestWindow::Drag(const Query& from, const Query& to, const std::source_location& where) const {
-  const auto start = harness_->Aim(*this, from, true, where);
-  // After Aim, which may have scrolled.
-  const auto end = start ? harness_->CenterOf(*this, to, where) : std::nullopt;
-  if (end) {
+  if (const auto start = harness_->GoTo(*this, from, true, {}, where)) {
     harness_->platform().SetActive(id_);
-    harness_->Drag(*start, end->point, where);
+    harness_->DragTo(*this, *start, to, where);
   }
 }
 
 void TestWindow::DragBy(const Query& from, Point by, const std::source_location& where) const {
-  if (const auto start = harness_->Aim(*this, from, true, where)) {
+  if (const auto start = harness_->GoTo(*this, from, true, {}, where)) {
     harness_->platform().SetActive(id_);
     harness_->Drag(*start, {.x = start->point.x + by.x, .y = start->point.y + by.y}, where);
   }
 }
 
 void TestWindow::Scroll(const Query& over, Point by, const std::source_location& where) const {
-  const auto spot = harness_->Aim(*this, over, false, where);
+  const auto spot = harness_->GoTo(*this, over, false, {}, where);
   if (!spot) {
     return;
   }
-  harness_->MoveTo(*spot, {}, where);
-  if (const TestSurface* const surface = harness_->platform().Find(spot->surface)) {
-    surface->delegate().OnScroll({.position = spot->point, .delta = by});
+  // The fingers move, and leave the touchpad while they rest.
+  for (const ScrollEvent& event :
+       {ScrollEvent{.position = spot->point, .delta = by, .fingers = true},
+        ScrollEvent{.position = spot->point, .fingers = true, .lifted = true}}) {
+    if (const TestSurface* const surface = harness_->platform().Find(spot->surface)) {
+      surface->delegate().OnScroll(event);
+    }
+    harness_->Settle(where);
   }
-  harness_->Settle(where);
 }
 
 void TestWindow::DropFiles(const Query& on, const std::vector<std::string>& paths,
@@ -220,8 +218,10 @@ void TestWindow::Type(std::string_view text, const std::source_location& where) 
       key = "Tab";
     }
     harness_->Stroke(*this, *KeyPress({.key = key}), where);
-    if (!active()) {
-      break;  // The rest goes elsewhere.
+    if (!text.empty() && !active()) {
+      harness_->Fail(std::format("the window is no longer active, so \"{}\" was not typed", text),
+                     where);
+      return;
     }
   }
 }

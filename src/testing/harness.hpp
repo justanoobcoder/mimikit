@@ -39,6 +39,8 @@ class Harness {
   struct Spot {
     uint64_t surface = 0;
     Point point{};
+    AccessibleId node{};
+    bool on_inner = false;  // Something in the node gets the click, as it has no place of its own.
   };
 
   static std::expected<std::unique_ptr<Harness>, Error> Create(TestOptions options);
@@ -49,7 +51,8 @@ class Harness {
 
   void Fail(std::string message, const Where& where) const;
 
-  void Settle(const Where& where) { Settle(kMostFrames, where); }
+  // Returns whether it came to an end, which else is a failure.
+  bool Settle(const Where& where) { return Settle(kMostFrames, where); }
   void Advance(std::chrono::milliseconds time, const Where& where);
   bool WaitUntil(const std::function<bool()>& done, std::chrono::milliseconds most,
                  const Where& where);
@@ -68,12 +71,16 @@ class Harness {
   // does not, or if the node is disabled and `use` is set.
   std::optional<Spot> Aim(const TestWindow& window, const Query& query, bool use,
                           const Where& where);
-  // The center of the node, which something may cover.
-  std::optional<Spot> CenterOf(const TestWindow& window, const Query& query,
-                               const Where& where) const;
+  // Moves the pointer there too. As that may change what is there, looks again until it is on the
+  // node.
+  std::optional<Spot> GoTo(const TestWindow& window, const Query& query, bool use,
+                           const KeyModifiers& modifiers, const Where& where);
+  // Drags from `from`, where the pointer is, to the center of what `query` is for.
+  void DragTo(const TestWindow& window, const Spot& from, const Query& query, const Where& where);
   void MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Where& where);
   // Sends a press or a release there, unless the surface was closed meanwhile.
   void SendButton(const Spot& spot, PointerEvent event, const Where& where);
+  // Drags from `from`, where the pointer is.
   void Drag(const Spot& from, Point to, const Where& where);
 
   // Returns what gets the keys. Fails if `window` is not active.
@@ -90,15 +97,15 @@ class Harness {
 
   Harness() = default;
 
-  void Settle(int most_frames, const Where& where);
+  bool Settle(int most_frames, const Where& where);
   // Waits until the render thread has done its work, as it lets go of closed windows.
   void FinishRendering();
   // Whether `node` is in what `window` looks at.
   static bool InScope(const TestWindow& window, const AccessibleTree& tree, size_t node);
-  // Returns the point of the node where the pointer reaches it, if there is one.
-  std::optional<Point> PointOn(const Found& found) const;
-  // Returns the node as it is now, if it is still there.
-  std::optional<Found> Refresh(const Found& found) const;
+  // Returns where the pointer reaches the node as it is now, if it is still there and there is such
+  // a place: `now` if that is one.
+  std::optional<Spot> SpotOn(uint64_t surface, AccessibleId id,
+                             std::optional<Point> now = std::nullopt) const;
 
   std::function<void(const Failure&)> on_failure_;
   // In the App, which they live as long as.

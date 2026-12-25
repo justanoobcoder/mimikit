@@ -4,7 +4,6 @@
 #include <cmath>
 #include <filesystem>
 #include <iterator>
-#include <ranges>
 #include <system_error>
 #include <utility>
 
@@ -159,6 +158,10 @@ void TestPlatform::SetActive(uint64_t id) {
   if (before == id) {
     return;
   }
+  if (id != 0) {
+    std::erase(used_, id);
+    used_.push_back(id);
+  }
   // In a task, as this may come from a handler.
   Post([this, before, id] {
     for (const uint64_t changed : {before, id}) {
@@ -223,11 +226,9 @@ std::unique_ptr<PlatformWindow> TestPlatform::Add(std::unique_ptr<TestSurface> s
 
 void TestPlatform::Remove(const TestSurface& surface) {
   std::erase(surfaces_, &surface);
+  std::erase(used_, surface.id());
   if (active_ == surface.id()) {
-    // The one below comes to the front.
-    const auto windows = surfaces_ | std::views::reverse;
-    const auto next = std::ranges::find(windows, uint64_t{0}, &TestSurface::parent);
-    SetActive(next != windows.end() ? (*next)->id() : 0);
+    SetActive(used_.empty() ? 0 : used_.back());  // The one that was used before.
   }
   Post([this] { UpdateFocus(); });
 }

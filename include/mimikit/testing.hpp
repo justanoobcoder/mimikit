@@ -123,13 +123,14 @@ class TestWindow {
   // Moves the mouse there. A tooltip needs TestApp::Advance to show.
   void Hover(const Query& query,
              const std::source_location& where = std::source_location::current()) const;
-  // Presses the left button on `from` and lets go of it on `to`, or `by` further right and down.
+  // Presses the left button on `from` and lets go of it on `to`, which must be in view, or `by`
+  // further right and down.
   void Drag(const Query& from, const Query& to,
             const std::source_location& where = std::source_location::current()) const;
   void DragBy(const Query& from, Point by,
               const std::source_location& where = std::source_location::current()) const;
   // Scrolls what is under the mouse at `over`, as fingers on a touchpad do: positive shows what is
-  // further right or down.
+  // further right or down. It also swipes a Swipeable.
   void Scroll(const Query& over, Point by,
               const std::source_location& where = std::source_location::current()) const;
   // Drops files of another app on a DropArea.
@@ -138,7 +139,8 @@ class TestWindow {
 
   // The keyboard goes to what has the focus. These fail while another window is active.
 
-  // Types each character by a key of its own. '\n' is Enter and '\t' is Tab.
+  // Types each character by a key of its own. '\n' is Enter and '\t' is Tab. Fails if one of them
+  // makes another window active and there is more to type.
   void Type(std::string_view text,
             const std::source_location& where = std::source_location::current()) const;
   // Presses a key: {.key = "Enter"}, {.control = true, .key = "k"}. Its name is as in Shortcut,
@@ -146,7 +148,8 @@ class TestWindow {
   void Press(const Shortcut& keys, int times = 1,
              const std::source_location& where = std::source_location::current()) const;
   // As an input method, such as one for Vietnamese or Chinese: shows `text` as being written in the
-  // text field, in place of what it showed before, and `Commit` writes `text` instead of it.
+  // text field, in place of what it showed before, and `Commit` writes `text` instead of it. Not
+  // for a password or with `digits_only`, which take no input method.
   void Compose(const std::string& text,
                const std::source_location& where = std::source_location::current()) const;
   void Commit(const std::string& text,
@@ -190,10 +193,12 @@ struct FileDialog {
 // of the app opens its windows with app() as it always does; do not call App::Run.
 //
 //   TEST_CASE("a new item is added by Enter") {
-//     TestApp test = *TestApp::Create({.on_failure = [](const Failure& f) { FAIL_CHECK(f.message);
-//     }}); OpenMainWindow(test.app()); const TestWindow window = test.window(); window.Click({.role
-//     = Role::kTextField, .name = "New item"}); window.Type("Milk\n"); CHECK(window.Has({.role =
-//     Role::kListItem, .name = "Milk"}));
+//     auto test = TestApp::Create({.on_failure = Report});
+//     OpenMainWindow(test->app());
+//     const TestWindow window = test->window();
+//     window.Click({.role = Role::kTextField, .name = "New item"});
+//     window.Type("Milk\n");
+//     CHECK(window.Has({.role = Role::kListItem, .name = "Milk"}));
 //   }
 //
 // Belongs to one thread, which is the UI thread of the App. Must not be used from code that the App

@@ -158,7 +158,7 @@ TEST_CASE("a call that cannot be done says why, and where, and does nothing") {
   window.Press({.key = "Return"});
   CHECK(f.TakeFailure() == "there is no key \"Return\"");
   window.Compose("a");
-  CHECK(f.TakeFailure().starts_with("no text field has the focus"));
+  CHECK(f.TakeFailure().starts_with("what has the focus takes no input method"));
   const TestWindow nothing = window.Within({.name = "nothing"});
   CHECK(f.TakeFailure().starts_with("there is no widget \"nothing\""));
   CHECK_FALSE(nothing.Has({}));
@@ -259,6 +259,16 @@ TEST_CASE("an app that posts without end does not hang the test") {
   again();
   f.test.Settle();
   CHECK(f.TakeFailure().starts_with("the app does not settle"));
+  f.test.Advance(1s);
+  CHECK(f.TakeFailure().starts_with("the app does not settle"));
+  CHECK_FALSE(f.test.WaitUntil([] { return true; }));
+  CHECK(f.TakeFailure().starts_with("the app does not settle"));
+
+  Fixture timers;
+  std::function<void()> soon = [&] { timers.test.app().PostAfter(0ms, soon); };
+  soon();
+  timers.test.Advance(1ms);
+  CHECK(timers.TakeFailure().starts_with("the app does not settle"));
 }
 
 TEST_CASE("keys and shortcuts, with a popup too") {
@@ -556,6 +566,114 @@ TEST_CASE("a TestApp may be moved, and its App stays") {
   TestApp moved = std::move(f.test);
   CHECK(&moved.app() == &app);
   CHECK(window.Has({.name = "text"}));
+}
+
+TEST_CASE("what is under a scrollbar is not clicked there") {
+  Fixture f;
+  int clicks = 0;
+  for (const float width : {8.0F, 40.0F}) {
+    CAPTURE(width);
+    clicks = 0;
+    const TestWindow window = f.Open(
+      [&clicks, width] {
+        return Scroll(
+          Column({},
+                 Row({}, Grow(Text("")),
+                     Clickable({.on_click = [&clicks] { ++clicks; }, .accessible_name = "edge"},
+                               Box({.width = width, .height = 20}, Text("")))),
+                 Box({.height = 1000}, Text(""))));
+      },
+      {.size = {200, 200}});
+    window.Click({.name = "edge"});
+    if (width == 8) {
+      CHECK(clicks == 0);
+      CHECK(f.TakeFailure().contains("cannot be reached with the mouse"));
+    } else {
+      CHECK(clicks == 1);
+      CHECK(f.failures->empty());
+    }
+  }
+}
+
+TEST_CASE("what comes under the mouse when it arrives is not clicked instead") {
+  Fixture f;
+  int opened = 0;
+  int deleted = 0;
+  const Signal<bool> hovered(false);
+  const TestWindow window = f.Open([&, hovered] {
+    return Column(
+      {.align = Align::kStart},
+      HoverArea(hovered,
+                Stack({},
+                      Clickable({.on_click = [&opened] { ++opened; }, .accessible_name = "row"},
+                                Box({.width = 44, .height = 34}, Text(""))),
+                      If(hovered, [&deleted] {
+                        return Box({.width = 40, .height = 30},
+                                   Button({.label = "X", .on_click = [&deleted] { ++deleted; }}));
+                      }))));
+  });
+  window.Click({.name = "row"});
+  CHECK(opened == 1);
+  CHECK(deleted == 0);
+  window.Click({.name = "X"});
+  CHECK(deleted == 1);
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("fingers on the touchpad scroll and swipe") {
+  Fixture f;
+  int archived = 0;
+  const TestWindow window = f.Open([&archived] {
+    return Swipeable({.trailing = {{.label = "Archive", .on_action = [&archived] { ++archived; }}}},
+                     Box({.width = 400, .height = 60}, Text("mail")));
+  });
+  CHECK_FALSE(window.Get({.name = "Archive"}).visible);
+  window.Scroll({.name = "mail"}, {.x = 100});
+  f.test.Advance(1s);
+  CHECK(window.Get({.name = "Archive"}).visible);
+  window.Click({.name = "Archive"});
+  CHECK(archived == 1);
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("text that would go to another window is a failure") {
+  Fixture f;
+  const TestWindow window = f.Open([&f] {
+    return TextField({.on_submit = [&f] {
+      f.test.app().OpenWindow({.title = "other"}, [] { return Text("other"); });
+    }});
+  });
+  window.Click({.role = Role::kTextField});
+  window.Type("a\nbcd");
+  CHECK(f.TakeFailure() == "the window is no longer active, so \"bcd\" was not typed");
+  window.SetActive(true);
+  window.Type("b\n");
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("a closed window leaves the front to the one used before it") {
+  Fixture f;
+  const auto text = [] { return Text("text"); };
+  const TestWindow first = f.Open(text, {.title = "first"});
+  const TestWindow second = f.Open(text, {.title = "second"});
+  first.SetActive(true);
+  const TestWindow third = f.Open(text, {.title = "third"});
+  third.Close();
+  CHECK(first.active());
+  first.Close();
+  CHECK(second.active());
+}
+
+TEST_CASE("a drag ends where the user can see it") {
+  Fixture f;
+  const TestWindow window = f.Open(
+    [] {
+      return Scroll(
+        Column({}, Button({.label = "from"}), Box({.height = 600}, Text("")), Text("to")));
+    },
+    {.size = {200, 200}});
+  window.Drag({.name = "from"}, {.name = "to"});
+  CHECK(f.TakeFailure() == "the widget \"to\" to drag to is out of view");
 }
 
 }  // namespace

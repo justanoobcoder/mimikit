@@ -166,7 +166,8 @@ class TestPlatform final : public Platform {
   uint64_t last_id_ = 0;
   std::vector<TestSurface*> surfaces_;
   uint64_t active_ = 0;
-  uint64_t focused_ = 0;  // As the surfaces were told.
+  std::vector<uint64_t> used_;  // The open windows that were active, the latest last.
+  uint64_t focused_ = 0;        // As the surfaces were told.
   uint64_t under_pointer_ = 0;
   SystemSettings settings_;
   std::function<void(const SystemSettings&)> on_settings_;

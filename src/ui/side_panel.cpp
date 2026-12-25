@@ -62,6 +62,7 @@ class SidePanelWidget final : public Widget {
       : Widget(Role::kGroup),
         horizontal_(options.side == PanelSide::kLeft || options.side == PanelSide::kRight),
         at_end_(options.side == PanelSide::kRight || options.side == PanelSide::kBottom),
+        bounce_(options.bounce),
         pinned_(std::move(options.pinned)) {
     auto sliding = std::make_unique<SlidingPanel>(std::move(panel));
     panel_ = sliding.get();
@@ -282,7 +283,7 @@ class SidePanelWidget final : public Widget {
 
   void Open() {
     open_ = true;
-    Slide(way_, 1, kOvershoot);
+    Slide(way_, 1, bounce_ ? kOvershoot : 0);
     RequestPaint();
   }
 
@@ -377,6 +378,7 @@ class SidePanelWidget final : public Widget {
 
   const bool horizontal_;  // At the left or the right.
   const bool at_end_;      // At the right or the bottom.
+  const bool bounce_;
   const Signal<bool> pinned_;
   SlidingPanel* panel_ = nullptr;  // The two children.
   Widget* content_ = nullptr;

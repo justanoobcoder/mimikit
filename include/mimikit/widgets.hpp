@@ -993,6 +993,8 @@ struct SidePanelOptions {
   PanelSide side = PanelSide::kLeft;
   // The color behind the panel, as for a Box. A translucent one lets the content show through.
   Prop<ThemedColor> fill{ThemeColor::kSidebar};
+  // Whether the panel goes a little past its place and back as it slides in over the content.
+  bool bounce = true;
 };
 
 // Shows `panel` at a side of `content`, such as a sidebar, with a line between them. Without

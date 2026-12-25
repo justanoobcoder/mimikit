@@ -206,6 +206,22 @@ TEST_CASE("it bounces away from each side, and a large one no further than its m
   }
 }
 
+TEST_CASE("without `bounce` it stops at its place") {
+  const Signal<bool> pinned{false};
+  TestWindow window(SidePanel({.pinned = pinned, .fill = kFill, .bounce = false},
+                              Box({.width = kSize}, Text("")), Text("")));
+  window.Paint(kWidth, kHeight);
+  Send(window, PointerAction::kMove, 2, 150);
+  float most = -kWidth;
+  for (int i = 0; i < 40; ++i) {
+    for (const Rect& rect : Filled(window.Paint(kWidth, kHeight), kFill)) {
+      most = std::max(most, rect.x);
+    }
+    window.host.now += std::chrono::milliseconds(10);
+  }
+  CHECK(most == kMargin);
+}
+
 TEST_CASE("it hides from where it is while it bounces") {
   PanelWindow panel(PanelSide::kLeft);
   panel.Move(2, 150);

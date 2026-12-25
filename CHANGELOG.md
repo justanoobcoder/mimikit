@@ -4,7 +4,7 @@
 
 ### Improved
 
-- A `SidePanel` bounces lightly as it slides in over the content
+- A `SidePanel` bounces lightly as it slides in over the content; `SidePanelOptions::bounce` turns that off
 - A `SidePanel` hides sooner after the pointer left it
 
 ## 0.3.0

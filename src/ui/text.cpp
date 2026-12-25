@@ -143,6 +143,9 @@ class TextBase : public Base, public WidgetText {
     if (same_text && text.styles == shown_.styles) {
       if (text.decorations != shown_.decorations || text.links != shown_.links) {
         shown_ = std::move(text);
+        if (!outdated_) {
+          laid_links_ = shown_.links;
+        }
         this->RequestPaint();
       }
       return;
@@ -176,6 +179,18 @@ class TextBase : public Base, public WidgetText {
   }
 
   const std::vector<TextLink>& links() const { return shown_.links; }
+  // Those of the text that layout() is of, which may be an older one until the next layout.
+  const std::vector<TextLink>& laid_links() const { return laid_links_; }
+
+  // Returns how many of links() are not after what `max_lines` shows. All before the layout.
+  size_t CountShownLinks() const {
+    if (!layout_ || outdated_ || layout_->lines().back().end == shown_.text.size()) {
+      return links().size();
+    }
+    const auto hidden =
+      std::ranges::lower_bound(links(), layout_->lines().back().end, {}, &TextLink::begin);
+    return static_cast<size_t>(hidden - links().begin());
+  }
 
   // As of the last layout; null if the text cannot be shaped.
   const TextLayout* layout() const { return layout_ ? &*layout_ : nullptr; }
@@ -293,6 +308,7 @@ class TextBase : public Base, public WidgetText {
   void Prepare(LayoutContext& context) {
     if (outdated_) {
       outdated_ = false;
+      laid_links_ = shown_.links;
       prepared_.reset();
       layout_.reset();
       auto prepared = PreparedText::Create(context.shaper, shown_.text, shown_.styles);
@@ -317,6 +333,7 @@ class TextBase : public Base, public WidgetText {
   const int max_lines_;
   const float before_;  // See PreparedText::Wrap.
   StyledText shown_;
+  std::vector<TextLink> laid_links_;
   uint64_t revision_ = 0;             // Counts the texts.
   std::optional<ThemedColor> color_;  // The one of the app; without it, that of the theme.
   bool outdated_ = true;              // `prepared_` does not show `shown_`.
@@ -359,7 +376,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // For the keys that act on the selection, after a press. Tab would be of no use for these, and a
   // new dialog is not to start on its message, so it only stops at links.
   bool focusable() const override { return selectable_ || !links().empty(); }
-  bool tab_stop() const override { return !links().empty(); }
+  bool tab_stop() const override { return CountShownLinks() > 0; }
   bool drags() const override { return selectable_; }
   CursorShape cursor(Point point) const override {
     if (!(dragging_ && moved_) && LinkAt(point)) {
@@ -430,19 +447,21 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
 
   void OnTabFocus(bool backwards) override {
     link_.reset();
-    if (!links().empty()) {
-      link_ = backwards ? links().size() - 1 : 0;
+    if (const size_t count = CountShownLinks(); count > 0) {
+      link_ = backwards ? count - 1 : 0;
     }
   }
 
   // Goes on from the link with the focus, or else from the cursor that a press has left.
   bool MoveFocusWithin(bool backwards) override {
     const size_t cursor = editor_.selection().cursor;
-    const auto after = static_cast<size_t>(
-      std::ranges::lower_bound(links(), cursor, {}, &TextLink::begin) - links().begin());
+    const size_t count = CountShownLinks();
+    const auto after = std::min(
+      count, static_cast<size_t>(std::ranges::lower_bound(links(), cursor, {}, &TextLink::begin) -
+                                 links().begin()));
     const size_t next = link_ ? *link_ + 1 : after;
     const size_t before = link_.value_or(after);
-    if (backwards ? before == 0 : next >= links().size()) {
+    if (backwards ? before == 0 : next >= count) {
       return false;
     }
     link_ = backwards ? before - 1 : next;
@@ -473,6 +492,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       const CaretMotion by_letter = left ? CaretMotion::kPrevious : CaretMotion::kNext;
       const CaretMotion by_word = left ? CaretMotion::kPreviousWord : CaretMotion::kNextWord;
       const CaretMotion motion = held.control ? by_word : by_letter;
+      FocusLink(std::nullopt);  // The keys are for the selection now.
       if (SelectionAreaWidget* const area = FindArea()) {
         area->Move(*this, motion);
       } else {
@@ -554,7 +574,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   }
 
   void OnFocusChange(bool focused, bool ring) override {
-    if (ring && !link_ && !links().empty()) {
+    if (ring && !link_ && CountShownLinks() > 0) {
       link_ = 0;  // In a new dialog, which nothing but this tells.
     }
     if (focused != focused_ || ring != ring_) {
@@ -596,6 +616,13 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   }
 
  protected:
+  void OnArrange(LayoutContext& context) override {
+    TextBase::OnArrange(context);
+    if (link_ && *link_ >= CountShownLinks()) {
+      link_.reset();  // Less room has hidden it.
+    }
+  }
+
   void PaintSelection(Painter& painter) const override {
     const TextRange selected = editor_.selected_range();
     // The open menu has the focus of the window, and acts on the selection.
@@ -633,20 +660,34 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // Shows `value`, whose text is clean. A new text has nothing selected, and a drag on the old one
   // is over. New styles alone keep the selection.
   void SetText(StyledText value) {
-    // A link keeps the focus only as long as it is the same one.
-    if (link_ && (*link_ >= value.links.size() || value.links[*link_] != links()[*link_])) {
-      link_.reset();
+    // A link keeps the focus and the press only as long as it is the same one. It may move, as
+    // behind a number that counts.
+    for (std::optional<size_t>* const link : {&link_, &pressed_link_}) {
+      if (*link && !IsSameLink(**link, links(), value.links)) {
+        link->reset();
+      }
     }
-    pressed_link_.reset();
     if (selectable_ && value.text != editor_.text()) {
-      if (SelectionAreaWidget* const area = FindArea(); area != nullptr && area->Holds(*this)) {
-        area->Clear();
+      if (SelectionAreaWidget* const area = FindArea()) {
+        if (area->Holds(*this)) {
+          area->Clear();
+        }
+        if (dragging_) {
+          area->EndDrag();
+        }
       }
       editor_ = TextEditor(value.text, LineMode::kSeveral);
       editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
       dragging_ = false;
     }
     Show(std::move(value));
+  }
+
+  // Whether the link at `index` is there in both, with the same target.
+  static bool IsSameLink(size_t index, const std::vector<TextLink>& before,
+                         const std::vector<TextLink>& after) {
+    return index < before.size() && index < after.size() &&
+           before[index].target == after[index].target;
   }
 
   // Makes `link` the one that the keys are for.
@@ -717,9 +758,10 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     }
   }
 
-  // Returns the index of the link whose letters `point` is on, in the coordinates of bounds().
+  // Returns the index of the link whose letters `point` is on, in the coordinates of bounds(). None
+  // if the user sees a link there that is gone by now.
   std::optional<size_t> LinkAt(Point point) const {
-    if (links().empty() || layout() == nullptr) {
+    if (laid_links().empty() || layout() == nullptr) {
       return std::nullopt;
     }
     const size_t at = LineAt(point);
@@ -731,11 +773,12 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       return std::nullopt;
     }
     const size_t offset = layout()->ClusterAt(point.x - bounds().x, at);
-    const auto link = std::ranges::upper_bound(links(), offset, {}, &TextLink::end);
-    if (link == links().end() || link->begin > offset) {
+    const auto link = std::ranges::upper_bound(laid_links(), offset, {}, &TextLink::end);
+    if (link == laid_links().end() || link->begin > offset) {
       return std::nullopt;
     }
-    return static_cast<size_t>(link - links().begin());
+    const auto index = static_cast<size_t>(link - laid_links().begin());
+    return IsSameLink(index, laid_links(), links()) ? std::optional(index) : std::nullopt;
   }
 
   // Returns where the letters of `link` are, a rect for each stretch of a line. Needs a layout.
@@ -813,6 +856,9 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     pointer_ = ToWindow(point);
     moved_ =
       moved_ || std::hypot(pointer_.x - press_.x, pointer_.y - press_.y) >= style::kDragThreshold;
+    if (moved_) {
+      FocusLink(std::nullopt);  // This selects, so Enter is not to open a link that it began on.
+    }
     if (moved_ || by_unit_) {
       DragTo(point);
     }

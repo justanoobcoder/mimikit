@@ -60,7 +60,7 @@ In no order.
 - **The cells of a `Row` are copied on a line each**, like all texts in a `SelectionArea`.
 - **A copy is plain text**, also from a `RichText`.
 - **A link does not show where it leads** before it is opened. Its context menu copies it.
-- **It cannot be selected with the keyboard alone**, as Tab passes it over.
+- **It cannot be selected with the keyboard alone**, as Tab passes it over, unless it has links.
 - **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
 - **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click
   does not activate it, and a right press opens the menu of the text in place of that of the row.

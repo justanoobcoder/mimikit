@@ -288,6 +288,108 @@ TEST_CASE("a link that changes loses the focus of the keyboard, and one that sta
   CHECK(linked.opened.empty());
 }
 
+TEST_CASE("a link behind a text that changes keeps the focus and the press") {
+  const Signal<int> left(12);
+  std::vector<std::string> opened;
+  TestWindow window(RichText(
+    [left] {
+      return Parts{{.text = std::to_string(left.get()) + " left "},
+                   {.text = "cancel", .link = "x"}};
+    },
+    {.on_link = [&](const std::string& link) { opened.push_back(link); }}));
+  window.root.OnFocusChange(true);
+  window.Paint(200, 100);
+  Down(window, Key::kTab);
+  left.set(9);
+  window.Paint(200, 100);
+  Down(window, Key::kEnter);
+  CHECK(opened.size() == 1);
+  // Also where no frame has come in between.
+  const float x = Width("9 left can");
+  Press(window, x, LineHeight() / 2);
+  left.set(8);
+  window.Paint(200, 100);
+  left.set(7);
+  Release(window, x, LineHeight() / 2);
+  CHECK(opened.size() == 2);
+}
+
+TEST_CASE("a press on a link that is gone, but still seen, opens no other") {
+  const Signal<Parts> parts(Parts{
+    {.text = "keep", .link = "keep"}, {.text = " or "}, {.text = "delete", .link = "delete"}});
+  std::vector<std::string> opened;
+  TestWindow window(
+    RichText(parts, {.on_link = [&](const std::string& link) { opened.push_back(link); }}));
+  window.Paint(200, 100);
+  parts.set(
+    {{.text = "delete", .link = "delete"}, {.text = " or "}, {.text = "keep", .link = "keep"}});
+  Press(window, 4, LineHeight() / 2);
+  Release(window, 4, LineHeight() / 2);
+  CHECK(opened.empty());
+  window.Paint(200, 100);
+  Press(window, 4, LineHeight() / 2);
+  Release(window, 4, LineHeight() / 2);
+  CHECK(opened == std::vector<std::string>{"delete"});
+}
+
+TEST_CASE("Tab passes over links that a limit of lines hides") {
+  std::vector<std::string> opened;
+  const auto open = [&](const std::string& link) { opened.push_back(link); };
+  const Parts parts{{.text = "a", .link = "first"},
+                    {.text = " very long text that does not fit in there "},
+                    {.text = "b", .link = "second"}};
+  TestWindow window(
+    Column({}, RichText(parts, {.text = {.max_lines = 1}, .on_link = open}),
+           Button({.label = "after", .on_click = [&] { opened.emplace_back("after"); }})));
+  window.root.OnFocusChange(true);
+  window.Paint(80, 100);
+  for (int i = 0; i < 2; ++i) {
+    Down(window, Key::kTab);
+    Down(window, Key::kEnter);
+  }
+  CHECK(opened == std::vector<std::string>{"first", "after"});
+  Down(window, Key::kTab, {.shift = true});
+  Down(window, Key::kEnter);
+  CHECK(opened.back() == "first");
+  // With room it is there, and it loses the focus with that.
+  window.Paint(800, 100);
+  Down(window, Key::kTab);
+  Down(window, Key::kEnter);
+  CHECK(opened.back() == "second");
+  window.Paint(80, 100);
+  const size_t count = opened.size();
+  Down(window, Key::kEnter);
+  CHECK(opened.size() == count);
+}
+
+TEST_CASE("selecting takes the keys from a link that was pressed") {
+  Linked linked(true);
+  TestWindow& window = *linked.window;
+  Press(window, kFirst, LineHeight() / 2);
+  Send(window, PointerAction::kMove, Second() + 4, LineHeight() / 2);
+  Release(window, Second() + 4, LineHeight() / 2);
+  Down(window, Key::kEnter);
+  CHECK(linked.opened.empty());
+  linked.Click(kFirst);
+  CHECK(linked.opened.size() == 1);
+  Down(window, Key::kRight, {.shift = true});
+  Down(window, Key::kEnter);
+  CHECK(linked.opened.size() == 1);
+}
+
+TEST_CASE("a line break of two characters in two parts is one") {
+  for (const bool selectable : {false, true}) {
+    CAPTURE(selectable);
+    TestWindow window(Column({},
+                             RichText(Parts{{.text = "a\r"}, {.text = ""}, {.text = "\nb"}},
+                                      {.text = {.selectable = selectable}}),
+                             Button({.label = "after"})));
+    window.Paint(200, 200);
+    CHECK(window.root.GetAccessibleTree().nodes[1].bounds.height ==
+          doctest::Approx(2 * LineHeight()).epsilon(0.05));
+  }
+}
+
 TEST_CASE("links look like links, and like other text without a handler") {
   const Parts parts{{.text = "a "}, {.text = "link", .link = "x"}, {.text = " b", .link = "y"}};
   TestWindow with(Column({}, RichText(parts, {.on_link = [](const std::string&) {}})));

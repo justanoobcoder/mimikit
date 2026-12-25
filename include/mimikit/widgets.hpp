@@ -62,13 +62,13 @@ struct TextOptions {
   // by paragraphs with a triple one, also with Shift to extend. The selection goes to the primary
   // selection, so that the middle button pastes it. A drag held outside of a Scroll
   // around the text scrolls that, faster the further out. A press gives the text the focus,
-  // which Tab passes over. Ctrl+C copies, Ctrl+A selects all, Shift and Left or Right extend the
-  // selection, by words with Ctrl; all other keys go on to what is around the text and to the
-  // shortcuts. A context menu has Copy and Select all, with the labels of AppOptions::text_menu,
-  // and comes instead of that of a ContextMenu around the text. Tabs show as spaces and control
-  // characters are left out. What `max_lines` cuts off is not reached by the pointer, but Ctrl+A
-  // and Select all take it too. Not inside what takes the pointer as a whole, such as a Button or a
-  // Clickable.
+  // which Tab passes over, but for the links of a RichText. Ctrl+C copies, Ctrl+A selects all,
+  // Shift and Left or Right extend the selection, by words with Ctrl; all other keys go on to what
+  // is around the text and to the shortcuts. A context menu has Copy and Select all, with the
+  // labels of AppOptions::text_menu, and comes instead of that of a ContextMenu around the text.
+  // Tabs show as spaces and control characters are left out. What `max_lines` cuts off is not
+  // reached by the pointer, but Ctrl+A and Select all take it too. Not inside what takes the
+  // pointer as a whole, such as a Button or a Clickable.
   bool selectable = false;
 };
 
@@ -109,9 +109,10 @@ struct RichTextOptions {
   std::function<void(const std::string& link)> on_link{};
 };
 
-// Shows a text whose parts differ in font, size or color. It is one text: its lines break and its
-// letters join as if it had a single style. `parts` is a vector, or a signal, computed or function
-// that the widget follows. A change of nothing but colors and lines only repaints.
+// Shows a text whose parts differ in font, size or color. It is one text: its lines break as if
+// it had a single style, and its letters join wherever the font and the size stay the same. `parts`
+// is a vector, or a signal, computed or function that the widget follows. A change of nothing but
+// colors and lines only repaints.
 //
 //   ui::RichText(std::vector<ui::TextPart>{
 //     {.text = "Delete "}, {.text = name, .weight = 700}, {.text = "?"}})

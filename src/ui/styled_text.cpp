@@ -1,6 +1,7 @@
 #include "ui/styled_text.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 #include "text/text_editor.hpp"
@@ -13,8 +14,19 @@ StyledText JoinParts(std::span<const TextPart> parts, const TextStyle& base, boo
   StyledText joined;
   std::vector<size_t> ends;
   ends.reserve(parts.size());
+  bool after_return = false;
   for (const TextPart& part : parts) {
-    joined.text += clean ? TextEditor(part.text, LineMode::kSeveral).text() : part.text;
+    std::string_view text = part.text;
+    // A line break of two characters may be in two parts, which are cleaned one by one.
+    if (after_return && text.starts_with('\n')) {
+      text.remove_prefix(1);
+    }
+    if (clean) {
+      joined.text += TextEditor(text, LineMode::kSeveral).text();
+      after_return = part.text.empty() ? after_return : part.text.ends_with('\r');
+    } else {
+      joined.text += text;
+    }
     ends.push_back(joined.text.size());
   }
   const std::vector<size_t> boundaries = GraphemeBoundaries(joined.text);

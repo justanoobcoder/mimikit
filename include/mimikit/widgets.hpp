@@ -40,7 +40,9 @@ struct TextOptions {
   std::optional<float> size{};
   // 100 (thin) to 900 (black), as in OpenType and CSS.
   int weight = 400;
-  // Uses the italic of the family, or its oblique. A family that has neither stays upright.
+  // Uses the italic of the family, or its oblique, in the closest weight that it has as such. A
+  // family that has neither stays upright. The letters may lean a little past the edges of the
+  // text, so give it some padding in a Scroll or a list, which would cut them off.
   bool italic = false;
   // The name of an installed font family, or "monospace", "serif" or "sans-serif" for that of the
   // system. Empty for its default. What is not installed is replaced by the default, and so are

@@ -156,10 +156,7 @@ class ImageWidget final : public SourceWidget {
       return;
     }
     Load(*source, painter);
-    // A player has no more than two frames, and would not give the same one again.
-    if (!player_) {
-      MayLetGo();
-    }
+    MayLetGo();
     if (bitmap() && natural_) {
       painter.PushClip(bounds(), {});
       const Rect place = Place();

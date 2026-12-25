@@ -451,5 +451,40 @@ TEST_CASE("an animation that cannot be opened leaves the still image") {
   CHECK(window.host.wakeups.empty());
 }
 
+TEST_CASE("the still image of an animation that cannot be opened stays while it is in view") {
+  const std::filesystem::path path =
+    std::filesystem::temp_directory_path() / "mimikit_animated_image_in_view_test.gif";
+  const auto write = [&path](const Bytes& data) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc)
+      .write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+  };
+  write(MakeFrames("rg", {10, 10}));
+  // More of 4 MiB each than a window keeps out of view.
+  constexpr int kCount = 20;
+  constexpr float kSide = 1024;
+  std::vector<Element> images;
+  images.reserve(kCount);
+  for (int i = 0; i < kCount; ++i) {
+    images.push_back(Image(ImageSource::Bytes(R"(<svg xmlns="http://www.w3.org/2000/svg" width="1"
+                                                 height="1"><path d="M0 0H1V1H0Z"/></svg>)"),
+                           {.size = Size{.width = kSide, .height = kSide}}));
+  }
+  const ScrollHandle page;
+  TestWindow window(Column({}, Fixed(ImageSource::File(path)),
+                           Grow(Scroll(Column({}, std::move(images)), {.handle = page}))));
+  window.Paint(kSide, kSide);
+  window.host.RunJobs();
+  write(Bytes(10));  // After the job of the still, and before that of the player.
+  for (int i = 0; i < kCount; ++i) {
+    page.ScrollTo({.y = kSide * static_cast<float>(i)});
+    window.Paint(kSide, kSide);
+    window.host.RunJobs();
+    const std::vector<Picture> pictures = Pictures(window.Paint(kSide, kSide));
+    REQUIRE_FALSE(pictures.empty());
+    CHECK(Color(*pictures.front().bitmap) == 'r');
+  }
+  std::filesystem::remove(path);
+}
+
 }  // namespace
 }  // namespace mimikit

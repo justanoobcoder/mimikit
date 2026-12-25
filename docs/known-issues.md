@@ -181,6 +181,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **Limits**: 16384 pixels a side, 8192 x 8192 pixels in all, 64 MiB a file. Beyond 4096 x 4096 pixels, only the first
   frame of an animation is shown.
 - **SVG text, `<image>` and `<pattern>` are not drawn.** Convert text to paths.
+- **An animated `Image` keeps two frames in memory while it is out of view**, however many there are. Of other images a
+  window keeps 64 MiB.
 - **A changed file is not noticed.** Make a new `ImageSource`.
 - **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.

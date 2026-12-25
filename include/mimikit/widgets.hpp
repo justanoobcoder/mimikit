@@ -1086,7 +1086,8 @@ class ListRows {
   virtual void FollowRequests() const {}
   // Returns the latest one, once. Not while the list is empty.
   virtual std::optional<Request> TakeRequest() { return std::nullopt; }
-  // Tells the app that the view starts `offset` below the top of the row at `index`.
+  // Tells the app that the view starts `offset` below the top of the row at `index`: 0 and 0 for an
+  // empty list.
   virtual void TellPosition(std::size_t /*index*/, float /*offset*/) {}
 
   // Whether typing goes to the items, whose texts Text then returns.
@@ -1212,7 +1213,6 @@ Element Reorderable(Items&& items, KeyFunction key, Builder builder, ReorderOpti
 //   ui::DragHandle(ui::Box({.padding = ui::Insets::All(6)}, ui::Icon(grip)))
 Element DragHandle(Element child);
 
-// What a Swipeable offers beside its child.
 // Shows `child` while `shown` is true. Unlike an If it keeps the child while that is hidden: a text
 // has its cursor and a list its place when it comes back. Its effects go on, but it is not laid out
 // or drawn, cannot be used, and closes its dialogs until then. It loses the focus. `shown` and
@@ -1223,6 +1223,7 @@ Element DragHandle(Element child);
 //   ui::Show([open] { return !open.get(); }, ui::Grow(MailList()))
 Element Show(Prop<bool> shown, Element child);
 
+// What a Swipeable offers beside its child.
 struct SwipeAction {
   // The text on the action: a string, or a signal, computed or function that gives one. A row that
   // is too low for both shows only the icon.
@@ -1577,8 +1578,6 @@ Element Wrap(WrapOptions options, Children... children) {
   return Wrap(options, detail::Collect(std::move(children)...));
 }
 
-// A column of a Table. By default it is as wide as its content needs. Only one of these counts, the
-// first that is given.
 // Shows the first of `children` that is no wider than the room there is, with its text on one line,
 // or else the last one. For what looks different in a narrow window, such as buttons with labels
 // and the same ones without. All of them exist, but those that are not shown cannot be used, as in
@@ -1592,6 +1591,8 @@ Element FirstThatFits(Children... children) {
   return FirstThatFits(detail::Collect(std::move(children)...));
 }
 
+// A column of a Table. By default it is as wide as its content needs. Only one of these counts, the
+// first that is given.
 struct TableColumn {
   std::optional<float> width{};
   // A part of the width of the table, without the gaps: 50 for half.

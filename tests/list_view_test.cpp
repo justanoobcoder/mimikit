@@ -1888,5 +1888,30 @@ TEST_CASE("a ListHandle stops a glide") {
   CHECK(many.Y(50) == 0);
 }
 
+TEST_CASE("a ListHandle has the place within a high row, and none in an empty list") {
+  Signal<Ints> items{Range(5)};
+  const ListHandle<int> handle;
+  std::map<int, RowProbe*> rows;
+  TestWindow window(ListView(
+    items, [](int item) { return item; },
+    [&rows](const Signal<int>& item) {
+      return Element(std::make_unique<RowProbe>(&rows, item.Peek(), 1000));
+    },
+    {.handle = handle}));
+  window.Paint(200, 300);
+  // Where the rows that are there do.
+  for (const float offset : {300.0F, 600.0F}) {
+    window.root.OnScroll({.position = {5, 5}, .delta = {.y = 300}});
+    window.Paint(200, 300);
+    CHECK(handle.position() == ListPosition<int>{.row = 0, .offset = offset});
+  }
+  handle.Restore({.row = 2, .offset = std::nanf("")});
+  window.Paint(200, 300);
+  CHECK(handle.position() == ListPosition<int>{.row = 2});
+  items.set({});
+  window.Paint(200, 300);
+  CHECK(handle.position() == ListPosition<int>{});
+}
+
 }  // namespace
 }  // namespace mimikit

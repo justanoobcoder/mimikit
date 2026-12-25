@@ -167,7 +167,8 @@ class ScrollWidget : public Widget {
     content_.width = std::max(bottom_ ? content_.width : 0, bounds().width);
     content_.height = std::max(content_.height, bounds().height);
     if (const std::optional<Point> wanted = handle_ ? handle_->TakeRequest() : std::nullopt) {
-      ScrollBy({.x = wanted->x - offset_.x, .y = wanted->y - offset_.y});
+      const auto distance = [](float to, float from) { return std::isnan(to) ? 0 : to - from; };
+      ScrollBy({.x = distance(wanted->x, offset_.x), .y = distance(wanted->y, offset_.y)});
     }
     offset_ = Limit(offset_);
     if (handle_) {

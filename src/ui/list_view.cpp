@@ -364,6 +364,7 @@ class ListWidget : public Widget {
       layout.Finish(1, 0);
       can_scroll_ = false;
       jump_.reset();  // The place was one among rows that are gone.
+      rows_->TellPosition(0, 0);
       return;
     }
     anchor_ = std::min(anchor_, count - 1);
@@ -725,7 +726,9 @@ class ListWidget : public Widget {
       return;
     }
     anchor_ = request.row.value_or(0);
-    anchor_top_ = offset_ - std::clamp(request.offset, 0.0F, layout.Height(anchor_));
+    anchor_top_ =
+      offset_ -
+      (std::isnan(request.offset) ? 0 : std::clamp(request.offset, 0.0F, layout.Height(anchor_)));
     bar_.OnMove();
   }
 
@@ -967,6 +970,7 @@ class ListWidget : public Widget {
     const bool below =
       indices_[back_] + 1 == rows_->count() || offset_ + bounds().height <= Top(back_);
     if (above && below) {
+      rows_->TellPosition(anchor_, offset_ - anchor_top_);
       RequestPaint();
     } else {
       placed_ = false;

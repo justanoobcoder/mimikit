@@ -1271,6 +1271,9 @@ TEST_CASE("a ScrollHandle tells and sets how far a Scroll is") {
   height.set(2000);
   window.Paint();
   CHECK(handle.position() == Point{.x = 300, .y = 1500});
+  handle.ScrollTo({.x = std::nanf(""), .y = 1000});
+  window.Paint();
+  CHECK(handle.position() == Point{.x = 300, .y = 1000});
   height.set(50);
   window.Paint();
   CHECK(handle.position() == Point{.x = 300});

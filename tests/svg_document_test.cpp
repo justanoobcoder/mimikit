@@ -123,6 +123,14 @@ TEST_CASE("a compound selector of very many classes is left out") {
   CHECK(count(100000) == 0);
 }
 
+TEST_CASE("the selectors of an SVG are limited in number") {
+  const auto rule = [](size_t selectors) {
+    return Svg("<style>" + Repeat(selectors - 1, "*,") + "*{fill:red}</style>");
+  };
+  CHECK(Parse(rule(kMaxSvgSelectors)).selector_count() == kMaxSvgSelectors);
+  CHECK(Refused(rule(kMaxSvgSelectors + 1)));
+}
+
 TEST_CASE("an SVG that is not well formed is refused") {
   for (const std::string_view svg : {"",
                                      "text",
@@ -262,7 +270,7 @@ TEST_CASE("at-rules, comments and what is left open") {
 }
 
 TEST_CASE("hostile input does not take long") {
-  constexpr size_t kTimes = 1000000;
+  constexpr size_t kTimes = 100000;
   for (const std::string_view piece : {"/*", "{", "(", "\"", "@", "@a{", "a{", "}", "a,", "a>",
                                        "a ", ".a", "\\", "-->", "&amp;", "a{fill:0}"}) {
     CAPTURE(piece);

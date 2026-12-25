@@ -153,10 +153,13 @@ struct SvgCssSubject {
   std::vector<uint32_t> classes{};  // Sorted, without duplicates.
 };
 
+// A document with more selectors is refused, as each takes memory and is compared with every element.
+inline constexpr size_t kMaxSvgSelectors = 100000;
+
 // The rules of the style sheets of a document.
 class SvgStyleSheet {
  public:
-  // Reads a sheet without comments, which must outlive this.
+  // Reads a sheet without comments, which must outlive this. Stops at kMaxSvgSelectors.
   void Add(std::string_view css);
   // Puts the selectors in the order in which they apply. Call once, after the last Add.
   void Finish();
@@ -169,6 +172,12 @@ class SvgStyleSheet {
   void Apply(std::span<const SvgCssSubject> subjects, size_t element, SvgCascade& cascade) const;
 
   size_t selector_count() const { return selectors_.size(); }
+  // Whether there were more than kMaxSvgSelectors.
+  bool overflowed() const { return overflowed_; }
+  // The most that Apply does: the names that are compared for one element and each of its
+  // ancestors, and the declarations that are written.
+  uint64_t compare_cost() const { return compare_cost_; }
+  uint64_t declaration_cost() const { return declaration_cost_; }
 
  private:
   struct Declaration {
@@ -209,6 +218,9 @@ class SvgStyleSheet {
   std::vector<Compound> compounds_;
   std::vector<uint32_t> classes_;
   std::vector<Declaration> declarations_;
+  uint64_t compare_cost_ = 0;
+  uint64_t declaration_cost_ = 0;
+  bool overflowed_ = false;
 };
 
 }  // namespace mimikit

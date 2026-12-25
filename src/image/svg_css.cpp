@@ -178,6 +178,12 @@ void SvgStyleSheet::Add(std::string_view css) {
       const size_t first_class = classes_.size();
       uint64_t specificity = 0;
       if (ParseSelector(TrimSvgSpace(TakeCssPart(prelude, ",")), specificity)) {
+        if (selectors_.size() == kMaxSvgSelectors) {
+          overflowed_ = true;
+          return;
+        }
+        compare_cost_ += compounds_.size() - first + classes_.size() - first_class;
+        declaration_cost_ += declarations.end - declarations.begin;
         selectors_.push_back({.compounds = {first, compounds_.size()},
                               .declarations = declarations,
                               .specificity = specificity});

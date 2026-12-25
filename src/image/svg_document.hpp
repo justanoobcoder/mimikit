@@ -62,8 +62,10 @@ class SvgDocument {
   // "!important" over all. Looks through the whole style sheet.
   SvgDeclarations Declared(size_t element) const;
 
-  // How many selectors Declared compares, for a limit on the work.
   size_t selector_count() const { return sheet_.selector_count(); }
+  // The most that Declared does with the style sheet, for a limit on the work.
+  uint64_t compare_cost() const { return sheet_.compare_cost(); }
+  uint64_t declaration_cost() const { return sheet_.declaration_cost(); }
 
  private:
   SvgDocument() = default;

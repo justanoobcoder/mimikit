@@ -29,7 +29,7 @@ namespace mimikit::svg {
 // What a step costs, in the units of kMaxSvgWork.
 constexpr uint64_t kElementWork = 256;  // To find, style and set up an element.
 constexpr uint64_t kByteWork = 8;       // A byte of a value that is parsed.
-constexpr uint64_t kSelectorWork = 4;   // A selector compared, for each 4 ancestors.
+constexpr uint64_t kDeclarationWork = 1;  // A declaration of a style sheet applied.
 constexpr uint64_t kPointWork = 16;     // A point of a flattened path or outline.
 constexpr uint64_t kDashWork = 32;      // A dash or gap of a dashed line.
 constexpr uint64_t kEdgeWork = 4;       // A row or column that an edge goes through.

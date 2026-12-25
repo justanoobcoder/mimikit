@@ -511,6 +511,13 @@ TEST_CASE("Too much work is refused") {
     sheet += std::format(".c{} rect{{fill:red}}", i);
   }
   CHECK(refused(sheet + "</style>" + Repeat(R"x(<rect width="1" height="1"/>)x", 5000)));
+  // Few comparisons, but many declarations for each element.
+  std::string declarations;
+  for (const std::string_view property : kSvgPropertyNames) {
+    declarations += std::format("{0}:inherit;{0}:inherit!important;", property);
+  }
+  CHECK(refused("<style>" + Repeat("*,", 20000) + "*{" + declarations + "}</style>" +
+                Repeat(R"x(<rect width="1" height="1"/>)x", 100)));
   // Dashes, round joins and a long inherited list of dashes.
   CHECK(refused(Repeat(
     R"x(<path d="M0 8H16" stroke="red" stroke-dasharray="0.0002" stroke-width="3"/>)x", 100)));

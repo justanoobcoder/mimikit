@@ -155,6 +155,9 @@ class XmlReader {
     if (contents_.elements.empty()) {
       return Fail("SVG: there is no element");
     }
+    if (contents_.sheet.overflowed()) {
+      return Fail("SVG: there are too many selectors");
+    }
     contents_.sheet.Finish();
     return std::move(contents_);
   }

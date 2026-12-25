@@ -135,13 +135,14 @@ bool Renderer::Read(size_t index) {
 }
 
 SvgStyle Renderer::Style(const SvgStyle& parent, size_t index) {
-  if (const uint64_t selectors = document_.selector_count(); selectors > 0) {
+  if (document_.selector_count() > 0) {
     // A selector can look at every ancestor.
-    uint64_t depth = 4;
+    uint64_t depth = 0;
     for (size_t at = index; at != SvgElement::kNone; at = document_.elements()[at].parent) {
       ++depth;
     }
-    if (!Charge(selectors * depth / 4 * kSelectorWork)) {
+    if (!Charge((document_.compare_cost() * depth) +
+                (document_.declaration_cost() * kDeclarationWork))) {
       return parent;
     }
   }

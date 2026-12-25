@@ -31,6 +31,16 @@ TEST_CASE("repeated lookups give the same face") {
   CHECK(Match({.family = "no such family"}) == Match({}));
 }
 
+TEST_CASE("the first installed family of a list is taken") {
+  const auto inter = Match({.family = "Inter"});
+  CHECK(Match({.family = "no such family, Inter, DejaVu Sans"}) == inter);
+  CHECK(Match({.family = " Inter ,DejaVu Sans"}) == inter);
+  CHECK(Match({.family = "DejaVu Sans, Inter"}) == Match({}));
+  CHECK(Match({.family = "no such family, nor this"}) == Match({}));
+  CHECK(Match({.family = " , ,"}) == Match({}));
+  CHECK(IsFile(Match({.family = "no such family, Inter", .weight = 700}), "Inter.ttc"));
+}
+
 TEST_CASE("a face inside a collection keeps its index") {
   const auto face = Match({.family = "Inter", .weight = 700});
   CHECK(IsFile(face, "Inter.ttc"));

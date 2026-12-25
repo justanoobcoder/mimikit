@@ -50,8 +50,17 @@ std::vector<FontVariation> ParseVariations(std::string_view text) {
   return variations;
 }
 
-std::string Family(const FontQuery& query) {
-  return query.family.empty() ? "sans-serif" : query.family;
+// Adds the families of `list`, which has commas between them, in their order.
+void AddFamilies(FcPattern* pattern, std::string_view list) {
+  for (const auto part : std::views::split(list, ',')) {
+    std::string_view name(part);
+    const size_t begin = name.find_first_not_of(' ');
+    if (begin == std::string_view::npos) {
+      continue;
+    }
+    name = name.substr(begin, name.find_last_not_of(' ') + 1 - begin);
+    FcPatternAddString(pattern, FC_FAMILY, ToFc(std::string(name).c_str()));
+  }
 }
 
 // HarfBuzz only reads SFNT files: TrueType and OpenType, not WOFF, PCF, BDF or Type 1.
@@ -134,7 +143,7 @@ std::expected<std::shared_ptr<const FontFace>, Error> FontconfigProvider::Match(
   if (const auto found = matches_.find(query); found != matches_.end()) {
     return found->second;
   }
-  const Pattern pattern = MakePattern(Family(query), query);
+  const Pattern pattern = MakePattern(query.family, query);
   FcResult result = FcResultNoMatch;
   const Pattern font(FcFontMatch(config_.get(), pattern.get(), &result));
   std::expected<std::shared_ptr<const FontFace>, Error> face =
@@ -167,7 +176,7 @@ std::shared_ptr<const FontFace> FontconfigProvider::Fallback(const FontQuery& qu
 FontconfigProvider::Sorted& FontconfigProvider::Sort(const FontQuery& query, bool emoji) {
   Sorted& sorted = sorted_[{query, emoji}];
   if (!sorted.set) {
-    sorted.pattern = MakePattern(emoji ? "emoji" : Family(query), query);
+    sorted.pattern = MakePattern(emoji ? "emoji" : query.family, query);
     FcResult result = FcResultNoMatch;
     // Without trimming: a trimmed set drops fonts whose characters earlier ones already have, and
     // those may be the only ones with all of a cluster.
@@ -211,10 +220,10 @@ std::shared_ptr<const FontFace> FontconfigProvider::FindFallback(const FontQuery
   return nullptr;
 }
 
-FontconfigProvider::Pattern FontconfigProvider::MakePattern(const std::string& family,
+FontconfigProvider::Pattern FontconfigProvider::MakePattern(const std::string& families,
                                                             const FontQuery& query) const {
   Pattern pattern(FcPatternCreate());
-  FcPatternAddString(pattern.get(), FC_FAMILY, ToFc(family.c_str()));
+  AddFamilies(pattern.get(), families);
   // What a family nobody has falls back to; system configurations also add it.
   FcPatternAddString(pattern.get(), FC_FAMILY, ToFc("sans-serif"));
   // Otherwise a named instance close to the weight wins over the variable font that has it exactly.

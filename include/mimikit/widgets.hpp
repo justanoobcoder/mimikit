@@ -46,8 +46,9 @@ struct TextOptions {
   // text, so give it some padding in a Scroll or a list, which would cut them off.
   bool italic = false;
   // The name of an installed font family, or "monospace", "serif" or "sans-serif" for that of the
-  // system. Empty for its default. What is not installed is replaced by the default, and so are
-  // the characters that the family lacks.
+  // system. Empty for its default. Or several with commas between them, such as "Georgia, serif",
+  // of which the first installed one is taken. If none is, that is the default. Characters that
+  // the family lacks come from the next ones, and then from any font that has them.
   std::string family{};
   // A Color or a ThemeColor, or a signal, computed or function that gives one. Without it, the
   // color of the style.

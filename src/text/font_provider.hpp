@@ -14,8 +14,10 @@ namespace mimikit {
 
 // Which font an app asks for.
 struct FontQuery {
-  std::string family{};  // Empty for the default sans-serif.
-  int weight = 400;      // 100 (thin) to 900 (black), as in OpenType and CSS.
+  // Empty for the default sans-serif. Of several, with commas between them, the first installed
+  // one.
+  std::string family{};
+  int weight = 400;  // 100 (thin) to 900 (black), as in OpenType and CSS.
   bool italic = false;
 
   auto operator<=>(const FontQuery&) const = default;

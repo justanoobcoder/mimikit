@@ -61,7 +61,7 @@ class FontconfigProvider final : public FontProvider {
 
   explicit FontconfigProvider(FcConfig* config) : config_(config) {}
 
-  Pattern MakePattern(const std::string& family, const FontQuery& query) const;
+  Pattern MakePattern(const std::string& families, const FontQuery& query) const;
   // Returns the face that a matched and prepared pattern names, mapping its file if needed.
   std::expected<std::shared_ptr<const FontFace>, Error> Load(const FcPattern* font);
   Sorted& Sort(const FontQuery& query, bool emoji);

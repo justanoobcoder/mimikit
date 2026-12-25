@@ -159,9 +159,14 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   Rules with others, such as `:first-child`, `+` or `[fill]`, and with `@media` do nothing.
 - **An invalid value in the CSS of an SVG hides a valid attribute** of the same element, which then inherits instead.
 - **A `<switch>` in an SVG draws all it holds**, not only the first that fits.
+- **`vector-effect`, `paint-order`, the CSS `transform` property and a `transform` on the root `<svg>` are ignored.**
+- **A thin, too transparent line can show within one path of an SVG** where two of its parts that go around in opposite
+  directions share an edge. Make both go the same way, or draw them as two elements.
 - **A very large SVG may be refused**, as a file is not trusted to end: with more than 250,000 elements, counted again
-  for each `<use>`, clip path and mask, a nesting of more than 256, too much memory for its layers, or too much work.
-- **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** at the largest size before it is refused.
+  for each `<use>`, clip path and mask, a nesting of more than 256, more than 100,000 CSS selectors, too much memory
+  for its layers, or too much work.
+- **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** before it is refused, and 20 seconds at
+  the largest size.
 
 ## Graphics
 

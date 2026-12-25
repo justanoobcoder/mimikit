@@ -26,10 +26,12 @@
 - `TextOptions::align` centers the lines of a `Text` or puts them at the end
 - `WindowOptions::on_close` can keep a window open that the user closes, and `WindowOptions::open` closes it
 - `App::OpenUrl` opens a link in the browser or the mail app
+- The dashes of an SVG shape are in the units of its `pathLength`
 - `ShortcutLabel` gives the text of a `Shortcut`, such as "Ctrl + K"
 
 ### Fixed
 
+- A style sheet of an SVG for another medium, such as print, is no longer applied
 - Some ordinary SVGs with an arc that ends where it starts took all memory and kept the app from ending
 - A crafted SVG could crash the app, take all memory or keep a worker busy for ever
 - Some SVGs were drawn wrong or in part: with `currentColor` and a `color` on the same element, numbers such as `5.` in

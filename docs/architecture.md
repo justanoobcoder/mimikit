@@ -326,15 +326,18 @@ share one `ImageState`.
 An SVG is read and drawn by mimikit itself, in `src/image/svg_*`:
 
 1. `SvgDocument` reads the XML into a flat list of elements, and the style sheets into rules. It opens no file, and what
-   mimikit does not draw is left out here.
+   mimikit does not draw is left out here, attributes too: a new one that is read has to be named in
+   `kAttributeNames`.
 2. `DrawSvg` walks the elements and calculates the style of each as it gets there. A `<use>` is walked again, not copied.
 3. An `SvgPath` is flattened to lines, stroked into an outline if needed, and filled into the coverage of each pixel.
 4. A color or gradient is composited through the coverage. A group with opacity or a mask gets a layer, which is never
-   larger than the picture.
+   larger than the picture. The group is measured first to size it, and the bounds are kept outside of `<use>`, clip
+   paths and masks, so that nested layers do not each measure all within them.
 
-A small file can ask for endless work, so all of these are limited: the elements, how deep they nest, the memory of the
-layers, and the work as a whole. Whatever takes time in the renderer calls `Charge` for it, and past the limit the
-drawing is an `Error`.
+A small file can ask for endless work, so all of these are limited: the elements, how deep they nest, the selectors of
+the style sheets, the memory of the layers, and the work as a whole, of which a larger picture gets more. Whatever takes
+time in the renderer calls `Charge` for it, also what is done again for each element that inherits or refers to it, and
+past the limit the drawing is an `Error`.
 
 ## Renderers
 

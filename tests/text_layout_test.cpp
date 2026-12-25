@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -519,6 +520,89 @@ TEST_CASE("a cut line fits every width and is cut between grapheme clusters") {
         }
       }
     }
+  }
+}
+
+// Lays out a text of several styles.
+TextLayout LayoutStyled(std::string_view text, std::vector<TextStyleRun> styles,
+                        std::optional<float> max_width = std::nullopt, int max_lines = 0) {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, text, std::move(styles));
+  REQUIRE(prepared.has_value());
+  return prepared->Wrap(max_width, max_lines);
+}
+
+TEST_CASE("each style has its own font and size, on one baseline") {
+  const TextStyle bold{.font = {.weight = 700}, .size = 40};
+  const TextLayout layout =
+    LayoutStyled("ab cd ef", {{.style = {.size = 20}}, {3, bold}, {5, {.size = 20}}});
+  REQUIRE(layout.lines().size() == 1);
+  const TextLine& line = layout.lines()[0];
+  REQUIRE(line.runs.size() == 3);
+  CHECK(line.runs[1].size == 40);
+  CHECK(line.runs[1].font != line.runs[0].font);
+  CHECK(line.runs[1].begin == 3);
+  CHECK(line.runs[1].end == 5);
+  CHECK(line.runs[2].font == line.runs[0].font);
+  // The line is as high as its largest letters, and each part as wide as on its own.
+  CHECK(line.ascent == doctest::Approx(Layout("cd", std::nullopt, bold).lines()[0].ascent));
+  CHECK(layout.CaretX(3) == doctest::Approx(Layout("ab ").lines()[0].advance));
+  CHECK(layout.CaretX(5) - layout.CaretX(3) ==
+        doctest::Approx(Layout("cd", std::nullopt, bold).size().width));
+}
+
+TEST_CASE("a line is only as high as the styles on it") {
+  const TextLayout layout = LayoutStyled("a\nb\n\nc", {{.style = {.size = 20}}, {2, {.size = 40}}});
+  REQUIRE(layout.lines().size() == 4);
+  CHECK(layout.lines()[0].ascent == doctest::Approx(layout.lines()[1].ascent / 2));
+  // An empty line has the style of its place.
+  CHECK(layout.lines()[2].ascent == doctest::Approx(layout.lines()[1].ascent));
+}
+
+TEST_CASE("a style that begins inside a grapheme cluster leaves the marks on their letter") {
+  // The second style begins between "e" and its two marks.
+  const std::string text = "Tie\u0302\u0301ng";
+  const TextLayout layout =
+    LayoutStyled(text, {{.style = {.size = 20}}, {3, {.font = {.weight = 700}, .size = 20}}});
+  REQUIRE(layout.lines().size() == 1);
+  const TextLine& line = layout.lines()[0];
+  REQUIRE(line.runs.size() == 2);
+  CHECK(line.runs[0].end == 7);
+  CHECK(line.runs[1].begin == 7);
+  CHECK(layout.CaretX(7) == doctest::Approx(Width("Ti\u1EBF")));
+}
+
+TEST_CASE("equal styles do not cut a run") {
+  const TextLayout layout =
+    LayoutStyled("\u0628\u0628", {{.style = {.size = 20}}, {2, {.size = 20}}});
+  REQUIRE(layout.lines()[0].runs.size() == 1);
+  CHECK(layout.lines()[0].advance == doctest::Approx(Layout("\u0628\u0628").lines()[0].advance));
+}
+
+TEST_CASE("the direction and the line breaks are those of the whole paragraph") {
+  // The Latin word is large, and the paragraph still runs from right to left.
+  const std::string text = "\u0628\u0628 abc \u0628\u0628";
+  const TextLayout mixed =
+    LayoutStyled(text, {{.style = {.size = 20}}, {5, {.size = 30}}, {8, {.size = 20}}}, 500.0F);
+  CHECK(mixed.lines()[0].right_to_left);
+  CHECK(mixed.CaretX(0) > mixed.CaretX(9));
+  // A style that changes within a word gives no place to break it.
+  const TextLayout word =
+    LayoutStyled("mm mmmm", {{.style = {.size = 20}}, {5, {.font = {.weight = 700}, .size = 20}}},
+                 Width("mm mmm"));
+  REQUIRE(word.lines().size() == 2);
+  CHECK(word.lines()[1].begin == 3);
+}
+
+TEST_CASE("the ellipsis has the style of the letter before it and fits") {
+  const std::vector<TextStyleRun> styles{{.style = {.size = 20}}, {4, {.size = 40}}};
+  for (const float width : {60.0F, 100.0F, 150.0F, 200.0F}) {
+    const TextLayout layout = LayoutStyled("mmm mmmmmmmmmm", styles, width, 1);
+    REQUIRE(layout.lines().size() == 1);
+    const TextLine& line = layout.lines()[0];
+    REQUIRE(line.runs.size() >= 2);
+    CHECK(line.runs.back().size == line.runs[line.runs.size() - 2].size);
+    CHECK(line.width <= width + 0.1F);
   }
 }
 

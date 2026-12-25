@@ -1,6 +1,7 @@
 #include "text/shaper.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 #include <fribidi.h>
@@ -212,12 +213,17 @@ Shaper::Shaper(FontProvider& provider) : provider_(provider) {
 
 Shaper::~Shaper() = default;
 
-std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text, const FontQuery& query) {
-  auto primary = provider_.Match(query);
-  if (!primary) {
-    return std::unexpected(primary.error());
+std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text,
+                                                   std::span<const TextStyleRun> styles) {
+  // The last style that begins at or before the paragraph.
+  auto style =
+    std::prev(std::ranges::upper_bound(styles, text.offsets.front(), {}, &TextStyleRun::begin));
+  auto matched = provider_.Match(style->style.font);
+  if (!matched) {
+    return std::unexpected(matched.error());
   }
-  ItemizedText itemized{.text = std::move(text), .primary = *std::move(primary)};
+  std::shared_ptr<const FontFace> primary = *std::move(matched);  // Of `style`.
+  ItemizedText itemized{.text = std::move(text), .primary = primary, .size = style->style.size};
   const std::u32string_view code_points = itemized.text.code_points;
   const size_t size = code_points.size();
 
@@ -242,11 +248,28 @@ std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text, const FontQ
     while (!itemized.grapheme_end[end - 1]) {
       ++end;
     }
-    font = PickFont(itemized, query, code_points.substr(begin, end - begin), font);
+    const auto next = std::prev(
+      std::upper_bound(style, styles.end(), itemized.text.offsets[begin],
+                       [](size_t offset, const TextStyleRun& run) { return offset < run.begin; }));
+    if (next->style.font != style->style.font) {
+      matched = provider_.Match(next->style.font);
+      if (!matched) {
+        return std::unexpected(matched.error());
+      }
+      primary = *std::move(matched);
+      font.reset();
+    }
+    style = next;
+    font = PickFont(primary, style->style.font, code_points.substr(begin, end - begin), font);
     std::vector<TextItem>& items = itemized.items;
-    if (items.empty() || items.back().font != font || items.back().script != scripts[begin] ||
+    if (items.empty() || items.back().font != font || items.back().size != style->style.size ||
+        items.back().script != scripts[begin] ||
         itemized.levels[items.back().begin] != itemized.levels[begin]) {
-      items.push_back({.begin = begin, .end = end, .font = font, .script = scripts[begin]});
+      items.push_back({.begin = begin,
+                       .end = end,
+                       .font = font,
+                       .size = style->style.size,
+                       .script = scripts[begin]});
     }
     items.back().end = end;
     begin = end;
@@ -254,7 +277,8 @@ std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text, const FontQ
   return itemized;
 }
 
-std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const FontQuery& query,
+std::shared_ptr<const FontFace> Shaper::PickFont(const std::shared_ptr<const FontFace>& primary,
+                                                 const FontQuery& query,
                                                  std::u32string_view cluster,
                                                  const std::shared_ptr<const FontFace>& previous) {
   std::u32string needed;
@@ -266,18 +290,18 @@ std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const
     }
   }
   if (needed.empty()) {
-    return previous ? previous : text.primary;
+    return previous ? previous : primary;
   }
   const bool emoji = IsEmojiPresentation(cluster);
-  if (!emoji && Covers(text.primary, needed)) {
-    return text.primary;
+  if (!emoji && Covers(primary, needed)) {
+    return primary;
   }
   if (auto found = provider_.Fallback(query, needed, emoji)) {
     return found;
   }
   // No emoji font has it, so the matched font will do.
-  if (emoji && Covers(text.primary, needed)) {
-    return text.primary;
+  if (emoji && Covers(primary, needed)) {
+    return primary;
   }
   if (const std::u32string composed = Compose(needed); composed != needed) {
     if (auto found = provider_.Fallback(query, composed, emoji)) {
@@ -290,7 +314,7 @@ std::shared_ptr<const FontFace> Shaper::PickFont(const ItemizedText& text, const
       return found;
     }
   }
-  return text.primary;
+  return primary;
 }
 
 bool Shaper::Covers(const std::shared_ptr<const FontFace>& face, std::u32string_view code_points) {
@@ -335,32 +359,31 @@ FontMetrics Shaper::Metrics(const std::shared_ptr<const FontFace>& face, float s
           .line_gap = static_cast<float>(extents.line_gap) * scale};
 }
 
-ShapedItems Shaper::ShapeItems(const ItemizedText& text, float size) {
+ShapedItems Shaper::ShapeItems(const ItemizedText& text) {
   ShapedItems items;
   items.reserve(text.items.size());
   for (const TextItem& item : text.items) {
-    items.push_back(
-      ShapePart(text, item, item.begin, item.end, text.levels[item.begin] % 2 != 0, size));
+    items.push_back(ShapePart(text, item, item.begin, item.end, text.levels[item.begin] % 2 != 0));
   }
   return items;
 }
 
 std::vector<ShapedRun> Shaper::ShapeLine(const ItemizedText& text, size_t begin, size_t end,
-                                         float size, const ShapedItems* whole) {
+                                         const ShapedItems* whole) {
   std::vector<ShapedRun> runs;
   for (const Piece& piece : VisualPieces(text, begin, end)) {
     const TextItem& item = *piece.item;
     ShapedRun run{.font = item.font,
-                  .size = size,
+                  .size = item.size,
                   .right_to_left = piece.level % 2 != 0,
-                  .metrics = Metrics(item.font, size),
+                  .metrics = Metrics(item.font, item.size),
                   .begin = text.text.offsets[piece.begin],
                   .end = text.text.offsets[piece.end]};
     if (whole && piece.begin == item.begin && piece.end == item.end &&
         piece.level % 2 == text.levels[item.begin] % 2) {
       run.glyphs = (*whole)[static_cast<size_t>(piece.item - text.items.data())];
     } else {
-      run.glyphs = ShapePart(text, item, piece.begin, piece.end, run.right_to_left, size);
+      run.glyphs = ShapePart(text, item, piece.begin, piece.end, run.right_to_left);
     }
     double advance = 0;  // A float would drift over a long run.
     for (const ShapedGlyph& glyph : run.glyphs) {
@@ -373,8 +396,7 @@ std::vector<ShapedRun> Shaper::ShapeLine(const ItemizedText& text, size_t begin,
 }
 
 std::vector<ShapedGlyph> Shaper::ShapePart(const ItemizedText& text, const TextItem& item,
-                                           size_t begin, size_t end, bool right_to_left,
-                                           float size) {
+                                           size_t begin, size_t end, bool right_to_left) {
   const Font& font = GetFont(item.font);
   hb_buffer_t* buffer = hb_buffer_create();
   const std::u32string_view code_points = text.text.code_points;
@@ -417,7 +439,7 @@ std::vector<ShapedGlyph> Shaper::ShapePart(const ItemizedText& text, const TextI
   const hb_glyph_info_t* infos = hb_buffer_get_glyph_infos(buffer, &count);
   const hb_glyph_position_t* positions = hb_buffer_get_glyph_positions(buffer, &count);
   // Shaping is in font units, so nothing is rounded; only here does the size apply.
-  const float scale = size / font.units_per_em;
+  const float scale = item.size / font.units_per_em;
   std::vector<ShapedGlyph> glyphs(count);
   for (unsigned i = 0; i < count; ++i) {
     glyphs[i] = {.id = infos[i].codepoint,

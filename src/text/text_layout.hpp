@@ -16,17 +16,9 @@
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "scene/glyph_run.hpp"
-#include "text/font_provider.hpp"
 #include "text/shaper.hpp"
 
 namespace mimikit {
-
-struct TextStyle {
-  FontQuery font{};
-  float size = 14;  // Pixels per em.
-
-  bool operator==(const TextStyle&) const = default;
-};
 
 // One line of a layout. Positions are relative to the layout's top left corner.
 struct TextLine {
@@ -116,7 +108,7 @@ class TextLayout {
   float overhang_ = 0;
 };
 
-// Text analysed and measured, which only depends on the text and its style, so that wrapping it to
+// Text analysed and measured, which only depends on the text and its styles, so that wrapping it to
 // another width is cheap. A widget keeps one for as long as those stay. UI thread only.
 class PreparedText {
  public:
@@ -124,6 +116,9 @@ class PreparedText {
   // result. Fails if the style matches no font.
   static std::expected<PreparedText, Error> Create(Shaper& shaper, std::string_view text,
                                                    const TextStyle& style);
+  // The same for a text of several styles, which are as Shaper::Itemize takes them, from byte 0.
+  static std::expected<PreparedText, Error> Create(Shaper& shaper, std::string_view text,
+                                                   std::vector<TextStyleRun> styles);
 
   // The width that fits every paragraph on one line.
   float natural_width() const { return natural_width_; }
@@ -138,8 +133,8 @@ class PreparedText {
   TextLayout Wrap(std::optional<float> max_width = std::nullopt, int max_lines = 0,
                   float before = 0) const;
 
-  // Returns the width of the U+2026 that ends a cut line.
-  float EllipsisWidth() const { return Ellipsis().advance; }
+  // Returns the width of the U+2026 that ends a cut line, in the style where it is the widest.
+  float EllipsisWidth() const;
 
  private:
   // What one paragraph keeps. `text` has the byte offsets, grapheme boundaries and bidi levels.
@@ -154,7 +149,8 @@ class PreparedText {
     std::vector<char> breaks{};  // Whether UAX 14 allows a break after each code point.
   };
 
-  PreparedText(Shaper& shaper, TextStyle style) : shaper_(&shaper), style_(std::move(style)) {}
+  PreparedText(Shaper& shaper, std::vector<TextStyleRun> styles)
+      : shaper_(&shaper), styles_(std::move(styles)), ellipses_(styles_.size()) {}
 
   void Measure(Paragraph& paragraph);
   std::vector<size_t> LineEnds(const Paragraph& paragraph, size_t begin, double max_width) const;
@@ -162,13 +158,17 @@ class PreparedText {
   std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width,
                               size_t max_lines) const;
   TextLine CutLine(const Paragraph& paragraph, size_t offset, std::optional<float> max_width) const;
-  const ShapedRun& Ellipsis() const;
-  float LineGap(const TextLine& line, const std::shared_ptr<const FontFace>& primary) const;
+  // Returns the U+2026 in the style with this index.
+  const ShapedRun& Ellipsis(size_t style) const;
+  // Returns the index of the style of the byte `offset`.
+  size_t StyleAt(size_t offset) const;
+  float LineGap(const TextLine& line, const ItemizedText& paragraph) const;
 
   Shaper* shaper_;
-  TextStyle style_;
+  std::vector<TextStyleRun> styles_;  // Never empty.
   std::vector<Paragraph> paragraphs_;
-  mutable std::optional<ShapedRun> ellipsis_;  // Shaped when it is first needed.
+  // For each style, shaped when it is first needed.
+  mutable std::vector<std::optional<ShapedRun>> ellipses_;
   float natural_width_ = 0;
   float min_width_ = 0;
 };

@@ -6,6 +6,7 @@
 #include <expected>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,20 @@ struct FontMetrics {
   float ascent = 0;   // Above the baseline.
   float descent = 0;  // Below the baseline.
   float line_gap = 0;
+};
+
+// What decides about the glyphs of a text and their size.
+struct TextStyle {
+  FontQuery font{};
+  float size = 14;  // Pixels per em.
+
+  bool operator==(const TextStyle&) const = default;
+};
+
+// The style of a text from the byte `begin` on, up to where the next one begins.
+struct TextStyleRun {
+  size_t begin = 0;
+  TextStyle style{};
 };
 
 struct ShapedGlyph {
@@ -50,11 +65,12 @@ struct ShapedRun {
   size_t end = 0;
 };
 
-// Consecutive code points that are shaped together: one font, script and bidi level.
+// Consecutive code points that are shaped together: one font, size, script and bidi level.
 struct TextItem {
   size_t begin = 0;  // Indices of code points.
   size_t end = 0;
   std::shared_ptr<const FontFace> font{};
+  float size = 0;       // Pixels per em.
   uint32_t script = 0;  // An hb_script_t.
 };
 
@@ -65,7 +81,9 @@ struct ItemizedText {
   std::vector<uint8_t> levels{};     // The bidi level of each code point.
   std::vector<bool> grapheme_end{};  // Whether a grapheme cluster ends after each code point.
   uint8_t base_level = 0;            // Odd for a right-to-left paragraph.
-  std::shared_ptr<const FontFace> primary{};  // What the query matched.
+  // What the style at the start of the paragraph matched, and its size: an empty one is as high.
+  std::shared_ptr<const FontFace> primary{};
+  float size = 0;
 };
 
 // The glyphs of each item on its own, in the order of ItemizedText::items.
@@ -83,16 +101,19 @@ class Shaper {
   ~Shaper();
 
   // Splits a paragraph, which has no newlines, into items and picks a font for each grapheme
-  // cluster. Fails if the query matches no font.
-  std::expected<ItemizedText, Error> Itemize(DecodedText text, const FontQuery& query);
+  // cluster. Fails if a style matches no font. `styles` is not empty, ascends and starts at or
+  // before the paragraph; its offsets are those of `text`. A cluster has the style of its start, so
+  // a style that begins inside of one never takes a mark off its letter.
+  std::expected<ItemizedText, Error> Itemize(DecodedText text,
+                                             std::span<const TextStyleRun> styles);
 
   // Shapes every item of `text` whole, to measure it.
-  ShapedItems ShapeItems(const ItemizedText& text, float size);
+  ShapedItems ShapeItems(const ItemizedText& text);
 
   // Shapes the code points from `begin` to `end` as one line: its runs from left to right. An item
-  // that the line does not cut is taken from `whole`, which ShapeItems made at this size, instead
-  // of being shaped again.
-  std::vector<ShapedRun> ShapeLine(const ItemizedText& text, size_t begin, size_t end, float size,
+  // that the line does not cut is taken from `whole`, which ShapeItems made, instead of being
+  // shaped again.
+  std::vector<ShapedRun> ShapeLine(const ItemizedText& text, size_t begin, size_t end,
                                    const ShapedItems* whole = nullptr);
 
   // Returns the metrics of `face` at `size`.
@@ -110,12 +131,13 @@ class Shaper {
 
   const Font& GetFont(const std::shared_ptr<const FontFace>& face);
   bool Covers(const std::shared_ptr<const FontFace>& face, std::u32string_view code_points);
-  std::shared_ptr<const FontFace> PickFont(const ItemizedText& text, const FontQuery& query,
-                                           std::u32string_view cluster,
+  // `primary` is what `query` matched, and `previous` the font of the cluster before, if any.
+  std::shared_ptr<const FontFace> PickFont(const std::shared_ptr<const FontFace>& primary,
+                                           const FontQuery& query, std::u32string_view cluster,
                                            const std::shared_ptr<const FontFace>& previous);
   // Shapes part of an item. The glyphs name bytes of the text.
   std::vector<ShapedGlyph> ShapePart(const ItemizedText& text, const TextItem& item, size_t begin,
-                                     size_t end, bool right_to_left, float size);
+                                     size_t end, bool right_to_left);
 
   FontProvider& provider_;
   std::map<uint64_t, Font> fonts_;  // By face id.

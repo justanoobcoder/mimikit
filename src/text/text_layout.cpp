@@ -188,14 +188,19 @@ TextSpan BreakSpan(const TextLine& line) {
 
 std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::string_view text,
                                                         const TextStyle& style) {
+  return Create(shaper, text, std::vector<TextStyleRun>{{.style = style}});
+}
+
+std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::string_view text,
+                                                        std::vector<TextStyleRun> styles) {
   const DecodedText decoded = DecodeUtf8(text);
   const std::u32string& code_points = decoded.code_points;
-  PreparedText prepared(shaper, style);
+  PreparedText prepared(shaper, std::move(styles));
   for (size_t begin = 0; begin <= code_points.size();) {
     const auto newline = std::find_if(code_points.begin() + static_cast<ptrdiff_t>(begin),
                                       code_points.end(), IsNewline);
     const auto end = static_cast<size_t>(newline - code_points.begin());
-    auto itemized = shaper.Itemize(Slice(decoded, begin, end), style.font);
+    auto itemized = shaper.Itemize(Slice(decoded, begin, end), prepared.styles_);
     if (!itemized) {
       return std::unexpected(itemized.error());
     }
@@ -214,7 +219,7 @@ std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::str
 void PreparedText::Measure(Paragraph& paragraph) {
   const std::u32string& text = paragraph.text.text.code_points;
   const std::vector<size_t>& offsets = paragraph.text.text.offsets;
-  paragraph.items = shaper_->ShapeItems(paragraph.text, style_.size);
+  paragraph.items = shaper_->ShapeItems(paragraph.text);
   paragraph.positions.resize(text.size() + 1);
   for (const std::vector<ShapedGlyph>& glyphs : paragraph.items) {
     for (const ShapedGlyph& glyph : glyphs) {
@@ -286,10 +291,9 @@ std::vector<size_t> PreparedText::LineEnds(const Paragraph& paragraph, size_t be
 // Shapes and measures the code points from `begin` to `end`. The line is not placed yet.
 TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const {
   const std::vector<size_t>& offsets = paragraph.text.text.offsets;
-  TextLine line{
-    .begin = offsets[begin],
-    .end = offsets[end],
-    .runs = shaper_->ShapeLine(paragraph.text, begin, end, style_.size, &paragraph.items)};
+  TextLine line{.begin = offsets[begin],
+                .end = offsets[end],
+                .runs = shaper_->ShapeLine(paragraph.text, begin, end, &paragraph.items)};
   line.boundaries.resize(line.end - line.begin + 1);
   line.boundaries.front() = true;
   for (size_t i = begin; i < end; ++i) {
@@ -313,7 +317,7 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
   line.width = static_cast<float>(width);
   line.advance = static_cast<float>(advance);
   if (line.runs.empty()) {
-    const FontMetrics metrics = shaper_->Metrics(paragraph.text.primary, style_.size);
+    const FontMetrics metrics = shaper_->Metrics(paragraph.text.primary, paragraph.text.size);
     line.ascent = metrics.ascent;
     line.descent = metrics.descent;
   }
@@ -350,31 +354,50 @@ std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
   return lines;
 }
 
-const ShapedRun& PreparedText::Ellipsis() const {
-  if (!ellipsis_) {
-    ellipsis_.emplace();
-    // Cannot fail: the style matched a font for the text.
-    if (auto text = shaper_->Itemize(DecodeUtf8("\u2026"), style_.font)) {
-      *ellipsis_ = std::move(shaper_->ShapeLine(*text, 0, 1, style_.size).front());
+size_t PreparedText::StyleAt(size_t offset) const {
+  return static_cast<size_t>(std::ranges::upper_bound(styles_, offset, {}, &TextStyleRun::begin) -
+                             styles_.begin()) -
+         1;
+}
+
+const ShapedRun& PreparedText::Ellipsis(size_t style) const {
+  std::optional<ShapedRun>& ellipsis = ellipses_[style];
+  if (!ellipsis) {
+    ellipsis.emplace();
+    const TextStyleRun whole{.style = styles_[style].style};
+    // Fails only for a style that no letter has, as the others matched a font for the text.
+    if (auto text = shaper_->Itemize(DecodeUtf8("\u2026"), {&whole, 1})) {
+      *ellipsis = std::move(shaper_->ShapeLine(*text, 0, 1).front());
     }
   }
-  return *ellipsis_;
+  return *ellipsis;
+}
+
+float PreparedText::EllipsisWidth() const {
+  float width = 0;
+  for (size_t style = 0; style < styles_.size(); ++style) {
+    width = std::max(width, Ellipsis(style).advance);
+  }
+  return width;
 }
 
 // Returns the line from the byte `offset` of the paragraph that shows as much of its text as fits
-// before an ellipsis. It is not placed yet.
+// before an ellipsis, which has the style of the letter before it. It is not placed yet.
 TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
                                std::optional<float> max_width) const {
   const std::u32string& text = paragraph.text.text.code_points;
   const std::vector<size_t>& offsets = paragraph.text.text.offsets;
   const auto begin =
     static_cast<size_t>(std::ranges::lower_bound(offsets, offset) - offsets.begin());
-  ShapedRun ellipsis = Ellipsis();
+  // The ellipsis after the code points up to `end`.
+  const auto ellipsis_at = [&](size_t end) -> const ShapedRun& {
+    return Ellipsis(StyleAt(offsets[end > begin ? end - 1 : begin]));
+  };
   const double widest =
     max_width ? *max_width + kTolerance : std::numeric_limits<double>::infinity();
   size_t fits = begin;
-  while (fits < text.size() &&
-         paragraph.positions[fits + 1] - paragraph.positions[begin] <= widest - ellipsis.advance) {
+  while (fits < text.size() && paragraph.positions[fits + 1] - paragraph.positions[begin] <=
+                                 widest - ellipsis_at(fits + 1).advance) {
     ++fits;
   }
   for (;;) {
@@ -384,6 +407,7 @@ TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
       --end;
     }
     TextLine line = MakeLine(paragraph, begin, end);
+    ShapedRun ellipsis = ellipsis_at(end);
     // Shaping the part on its own can make it wider than estimated.
     if (end > begin && line.width + ellipsis.advance > widest) {
       fits = end - 1;
@@ -407,7 +431,9 @@ TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
 
 TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, float before) const {
   TextLayout layout;
-  layout.overhang_ = kOverhang * style_.size;
+  for (const TextStyleRun& run : styles_) {
+    layout.overhang_ = std::max(layout.overhang_, kOverhang * run.style.size);
+  }
   float top = 0;
   size_t left = max_lines > 0 ? static_cast<size_t>(max_lines) : std::numeric_limits<size_t>::max();
   for (const Paragraph& paragraph : paragraphs_) {
@@ -420,7 +446,7 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, flo
     for (TextLine& line : lines) {
       AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, before);
       line.baseline = top + line.ascent;
-      top = line.baseline + line.descent + LineGap(line, paragraph.text.primary);
+      top = line.baseline + line.descent + LineGap(line, paragraph.text);
       layout.size_.width = std::max(layout.size_.width, line.width);
       layout.size_.height = line.baseline + line.descent;
       layout.lines_.push_back(std::move(line));
@@ -433,13 +459,12 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, flo
   return layout;
 }
 
-float PreparedText::LineGap(const TextLine& line,
-                            const std::shared_ptr<const FontFace>& primary) const {
+float PreparedText::LineGap(const TextLine& line, const ItemizedText& paragraph) const {
   float gap = 0;
   for (const ShapedRun& run : line.runs) {
     gap = std::max(gap, run.metrics.line_gap);
   }
-  return line.runs.empty() ? shaper_->Metrics(primary, style_.size).line_gap : gap;
+  return line.runs.empty() ? shaper_->Metrics(paragraph.primary, paragraph.size).line_gap : gap;
 }
 
 std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_view text,

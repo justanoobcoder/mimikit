@@ -270,7 +270,9 @@ text -> paragraphs -> bidi levels, scripts, fonts -> HarfBuzz -> lines -> glyphs
         \______________ PreparedText _____________________/   \_ TextLayout _/
 ```
 
-- **`PreparedText`** depends on the text and its style. **`TextLayout`** wraps it to a width, so a new width is cheap.
+- **`PreparedText`** depends on the text and its styles: fonts and sizes, each from a byte on. Only those cut a text into
+  pieces to shape. Direction, line breaks and grapheme clusters are found in the whole paragraph, and a cluster has the
+  style of its start. **`TextLayout`** wraps it to a width, so a new width is cheap.
 - **Fonts** are picked per grapheme cluster, with fallbacks for characters that the first font lacks. Shaping works in
   font units without hinting, so layout does not depend on the scale.
 - **Marks may come in any order.** Where a font has a composed letter but not the marks as they were typed, such as ệ

@@ -20,9 +20,10 @@ constexpr float kSize = 20;
 
 // Shapes all of `text` as one line.
 std::vector<ShapedRun> Shape(Shaper& shaper, std::string_view text, const FontQuery& query = {}) {
-  const auto itemized = shaper.Itemize(DecodeUtf8(text), query);
+  const TextStyleRun style{.style = {.font = query, .size = kSize}};
+  const auto itemized = shaper.Itemize(DecodeUtf8(text), {&style, 1});
   REQUIRE(itemized.has_value());
-  return shaper.ShapeLine(*itemized, 0, itemized->text.code_points.size(), kSize);
+  return shaper.ShapeLine(*itemized, 0, itemized->text.code_points.size());
 }
 
 std::vector<ShapedRun> Shape(std::string_view text) {
@@ -140,7 +141,8 @@ TEST_CASE("a character no font has is the primary font's missing glyph") {
 
 TEST_CASE("brackets take the script of the text around them") {
   Shaper shaper(TestFonts());
-  const auto text = shaper.Itemize(DecodeUtf8("(a \u0431 (c) \u0434)"), {});
+  const TextStyleRun style;
+  const auto text = shaper.Itemize(DecodeUtf8("(a \u0431 (c) \u0434)"), {&style, 1});
   REQUIRE(text.has_value());
   // Latin "(a ", Cyrillic, Latin "c" in its brackets after it, Cyrillic up to the last bracket.
   CHECK(text->items.front().begin == 0);

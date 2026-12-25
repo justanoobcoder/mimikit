@@ -174,6 +174,7 @@ class Root final : public AccessibleSource {
   Rect GetAccessibleTextBounds(AccessibleId id, TextRange range) const override;
   TextRange GetAccessibleLine(AccessibleId id, size_t offset) const override;
   std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const override;
+  bool IsUnder(AccessibleId id, Point point) const override;
   bool Perform(AccessibleId id, const AccessibleAction& action) override;
 
  private:

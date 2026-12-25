@@ -78,6 +78,9 @@ class ZoomedSource final : public AccessibleSource {
   std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const override {
     return source_.GetAccessibleOffsetAt(id, Zoomed(point, 1 / zoom_));
   }
+  bool IsUnder(AccessibleId id, Point point) const override {
+    return source_.IsUnder(id, Zoomed(point, 1 / zoom_));
+  }
   bool Perform(AccessibleId id, const AccessibleAction& action) override {
     return source_.Perform(id, action);
   }

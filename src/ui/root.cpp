@@ -1717,6 +1717,26 @@ std::optional<size_t> Root::GetAccessibleOffsetAt(AccessibleId id, Point point) 
                               : node.text->FindLetter(node.widget->FromWindow(point));
 }
 
+bool Root::IsUnder(AccessibleId id, Point point) const {
+  const Widget* widget = bar_ ? bar_->FindButton(id.widget) : nullptr;
+  if (widget == nullptr) {
+    widget = Find(id.widget);
+  }
+  if (widget == nullptr || popup_owner_ != nullptr ||
+      !Contains(widget->ClipInWindow(widget->PlaceInWindow(widget->bounds())), point)) {
+    return false;
+  }
+  const auto is_in = [](const Widget* inner, const Widget* outer) {
+    while (inner != nullptr && inner != outer) {
+      inner = inner->parent();
+    }
+    return inner != nullptr;
+  };
+  // What is around it may take the pointer for it, as a button does for its label.
+  const Widget* const hit = Deepest(HitTest(point), point);
+  return hit != nullptr && (is_in(hit, widget) || is_in(widget, hit));
+}
+
 bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
   using Kind = AccessibleAction::Kind;
   const Batch batch;

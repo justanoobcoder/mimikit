@@ -243,6 +243,9 @@ class PlacedSource final : public AccessibleSource {
   std::optional<size_t> GetAccessibleOffsetAt(AccessibleId /*id*/, Point point) const override {
     return static_cast<size_t>(point.x);
   }
+  bool IsUnder(AccessibleId id, Point point) const override {
+    return id.widget == 7 && point == Point{15, 10};
+  }
   bool Perform(AccessibleId id, const AccessibleAction& /*action*/) override {
     return id.widget == 7;
   }
@@ -332,6 +335,7 @@ TEST_CASE("a window with a zoom converts everything between the widgets and the 
   CHECK(made.accessible->GetAccessibleOffsetAt({}, {30, 0}) == 15);
   CHECK(made.accessible->GetAccessibleText({})->text == "text");
   CHECK(made.accessible->GetAccessibleLine({}, 3).begin == 3);
+  CHECK(made.accessible->IsUnder({.widget = 7}, {30, 20}));
   CHECK(made.accessible->Perform({.widget = 7}, {}));
 
   const auto popup = Window::CreatePopup(

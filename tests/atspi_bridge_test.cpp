@@ -152,6 +152,7 @@ class Source final : public AccessibleSource {
   Rect GetAccessibleTextBounds(AccessibleId /*id*/, TextRange range) const override {
     return {static_cast<float>(range.begin), 50, static_cast<float>(range.end - range.begin), 10};
   }
+  bool IsUnder(AccessibleId /*id*/, Point /*point*/) const override { return true; }
   bool Perform(AccessibleId id, const AccessibleAction& action) override {
     performed.emplace_back(id, action);
     if (action.kind == AccessibleAction::Kind::kSetSelection) {

@@ -9,38 +9,13 @@
 
 #include "core/text_input.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/role.hpp"
 
 namespace mimikit {
 
 // What a window tells assistive technology, such as a screen reader, on every platform. The backend
 // asks for the whole tree after a change and compares it with the one before. It asks for nothing
 // while no assistive technology runs.
-
-// What a widget is to assistive technology.
-enum class Role : uint8_t {
-  kGroup,  // Only holds others. Left out of the tree, unless it has a name.
-  kText,
-  kButton,
-  kTextField,
-  kList,
-  kListItem,
-  kDialog,
-  kNotification,  // Told when it appears.
-  kCheckbox,
-  kSwitch,
-  kSelect,
-  kRadioGroup,
-  kRadioButton,
-  kSlider,
-  kProgressBar,
-  kImage,
-  kMenu,
-  kMenuItem,
-  kSeparator,
-  kScrollView,
-  kLink,    // In a text, whose child it is, or a widget.
-  kWindow,  // The top of each tree.
-};
 
 // Names a node for as long as it exists, among all windows of the process.
 struct AccessibleId {
@@ -183,6 +158,10 @@ class AccessibleSource {
   virtual TextRange GetAccessibleLine(AccessibleId id, size_t offset) const = 0;
   // Returns the offset of the letter at `point`, in window coordinates; none beside the text.
   virtual std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const = 0;
+  // Returns whether the pointer at `point`, in window coordinates, is on the node, or on something
+  // in it: false where the node is out of view or something else covers it, as a dialog or an open
+  // popup does with all of the window.
+  virtual bool IsUnder(AccessibleId id, Point point) const = 0;
   // Does what the user could do now: nothing to a disabled node or one behind a dialog. Returns
   // whether it was done.
   virtual bool Perform(AccessibleId id, const AccessibleAction& action) = 0;

@@ -1216,5 +1216,35 @@ TEST_CASE("the line of a Split has the size of the panel as its value") {
   CHECK(size.Peek() == 139);
 }
 
+TEST_CASE("a node is under the pointer unless it is out of view or covered") {
+  const Signal<bool> asking(false);
+  TestWindow window(
+    Column({}, Button({.label = "Send"}),
+           Grow(Scroll(Column({}, Box({.height = 20}, Text("near")), Box({.height = 500}, Text("")),
+                              Box({.height = 20}, Text("far"))))),
+           Dialog({.open = asking, .title = "Sure?"}, [] { return Button({.label = "Yes"}); })));
+  window.Paint();
+  const auto is_under = [&window](const std::string& name) {
+    for (const AccessibleNode& node : window.root.GetAccessibleTree().nodes) {
+      if (node.name == name && node.role != Role::kDialog) {
+        const Point center{.x = node.bounds.x + (node.bounds.width / 2),
+                           .y = node.bounds.y + (node.bounds.height / 2)};
+        CHECK_FALSE(window.root.IsUnder(node.id, {.x = center.x, .y = node.bounds.y - 1}));
+        return window.root.IsUnder(node.id, center);
+      }
+    }
+    FAIL("no node " << name);
+    return false;
+  };
+  CHECK(is_under("Send"));
+  CHECK(is_under("near"));
+  CHECK_FALSE(is_under("far"));
+  asking.set(true);
+  window.Paint();
+  CHECK(is_under("Yes"));
+  CHECK_FALSE(is_under("Send"));
+  CHECK_FALSE(window.root.IsUnder({.widget = 12345678}, {.x = 5, .y = 5}));
+}
+
 }  // namespace
 }  // namespace mimikit

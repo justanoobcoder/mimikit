@@ -342,6 +342,11 @@ TEST_CASE("a scroll to the side goes down to the end of a text in a part of the 
                            std::move(below.element)));
   window.Paint(200, 400);
   CHECK(after->bounds().y == TextSize(words, TextSize(words).width / 2).height);
+  // In a view that is wider than the content, the part is of the view.
+  window.Paint(500, 400);
+  CHECK(after->bounds().y == TextSize(words, 250).height);
+  window.Paint(1000, 400);
+  CHECK(after->bounds().y == LineHeight());
 }
 
 TEST_CASE("a scrolled clip is on the same pixels as what it draws") {

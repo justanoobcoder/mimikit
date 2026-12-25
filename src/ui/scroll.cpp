@@ -145,7 +145,7 @@ class ScrollWidget : public Widget {
 
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    return bottom_ ? WideContent(context) : MeasureChild(constraints.max.width, context);
+    return ContentIn(constraints.max.width, context);
   }
 
   float OnMinWidth(LayoutContext& context) override {
@@ -153,13 +153,8 @@ class ScrollWidget : public Widget {
   }
 
   void OnArrange(LayoutContext& context) override {
-    content_ = {.width = bounds().width};
-    if (bottom_) {
-      content_ = WideContent(context);
-    }
-    if (content_.width <= bounds().width) {
-      content_ = {.width = bounds().width, .height = MeasureChild(bounds().width, context).height};
-    }
+    content_ = ContentIn(bounds().width, context);
+    content_.width = std::max(bottom_ ? content_.width : 0, bounds().width);
     content_.height = std::max(content_.height, bounds().height);
     offset_ = Limit(offset_);
     children()[0]->Arrange(
@@ -168,11 +163,17 @@ class ScrollWidget : public Widget {
   }
 
  private:
-  // Returns the size of a child that may be as wide as it wants. Its height is that at this width:
-  // a Percent or a Table then gives a part of it to a text, which may wrap in that.
-  Size WideContent(LayoutContext& context) const {
-    const float width = MeasureChild(kUnbounded, context).width;
-    return {.width = width, .height = MeasureChild(width, context).height};
+  // Returns the size of the child in a view of this width.
+  Size ContentIn(float width, LayoutContext& context) const {
+    if (bottom_) {
+      const float wanted = MeasureChild(kUnbounded, context).width;
+      if (wanted > width || !std::isfinite(width)) {
+        // Not the height without a limit: a Percent or a Table gives a part of this width to a
+        // text, which may wrap in that.
+        return {.width = wanted, .height = MeasureChild(wanted, context).height};
+      }
+    }
+    return MeasureChild(width, context);
   }
 
   Size MeasureChild(float width, LayoutContext& context) const {

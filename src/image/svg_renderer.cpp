@@ -162,7 +162,7 @@ SvgStyle Renderer::StyleInPlace(size_t index) {
     path.push_back(at);
   }
   SvgStyle style;
-  for (auto at = path.rbegin(); at != path.rend() && Visit(*at); ++at) {
+  for (auto at = path.rbegin(); at != path.rend() && Read(*at); ++at) {
     style = Style(style, *at);
   }
   return style;
@@ -309,7 +309,7 @@ std::optional<Renderer::Nested> Renderer::NestedViewport(size_t index, const Vie
 
 void Renderer::MeasureInto(Bounds& sum, size_t index, const SvgStyle& parent,
                            const Viewport& viewport, const UseSize* use_size) {
-  if (!Visit(index)) {
+  if (!Read(index)) {
     return;
   }
   const SvgKind kind = document_.elements()[index].kind;
@@ -327,11 +327,24 @@ void Renderer::MeasureInto(Bounds& sum, size_t index, const SvgStyle& parent,
 }
 
 Bounds Renderer::MeasureChildren(size_t index, const SvgStyle& style, const Viewport& viewport) {
+  // Outside of a <use>, clip path or mask, an element has one style, and its children the same
+  // bounds in the same viewport. Keeping them spares nested groups that each need a layer from
+  // measuring all within them again.
+  const bool once = active_.empty();
+  if (once) {
+    const auto found = measured_.find(index);
+    if (found != measured_.end() && found->second.viewport == viewport) {
+      return found->second.bounds;
+    }
+  }
   Bounds sum;
   const std::span<const SvgElement> elements = document_.elements();
   for (size_t child = elements[index].first_child; child != SvgElement::kNone && error_ == nullptr;
        child = elements[child].next_sibling) {
     MeasureInto(sum, child, style, viewport, nullptr);
+  }
+  if (once && error_ == nullptr) {
+    measured_.insert_or_assign(index, Measured{.viewport = viewport, .bounds = sum});
   }
   return sum;
 }

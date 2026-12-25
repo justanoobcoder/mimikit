@@ -547,6 +547,22 @@ TEST_CASE("What is in a document costs once however often it is referred to") {
                 16, kWork) == "");
 }
 
+TEST_CASE("Measuring does not count elements") {
+  const std::string shapes = Repeat(R"x(<rect width="1" height="1"/>)x", 130000);
+  CHECK(ErrorOf(R"x(<g opacity="0.5">)x" + shapes + "</g>") == "");
+  // Nested layers, which would each measure all within them.
+  CHECK(ErrorOf(Repeat(R"x(<g opacity="0.9">)x", 100) + Repeat("<g/>", 100000) +
+                R"x(<rect width="1" height="1"/>)x" + Repeat("</g>", 100)) == "");
+  // A tree of uses, which is measured until there was too much work.
+  std::string uses = R"x(<defs><g id="l0"><rect width="1" height="1"/></g>)x";
+  for (int level = 1; level <= 9; ++level) {
+    uses += std::format(R"x(<g id="l{}">{}</g>)x", level,
+                        Repeat(std::format(R"x(<use href="#l{}"/>)x", level - 1), 10));
+  }
+  uses += R"x(</defs><g opacity="0.5"><use href="#l9"/></g>)x";
+  CHECK(ErrorOf(uses, 16, kMaxSvgWork / 64) == "SVG: the drawing takes too long");
+}
+
 TEST_CASE("Long references and dashes are counted") {
   constexpr uint64_t kWork = kMaxSvgWork / 64;
   // A url() that all the shapes inherit, and that is compared with a long id for each.

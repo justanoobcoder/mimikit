@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "image/svg_document.hpp"
@@ -49,6 +50,8 @@ enum class Axis : uint8_t { kX, kY, kOther };
 struct Viewport {
   double width = kDefaultWidth;
   double height = kDefaultHeight;
+
+  bool operator==(const Viewport&) const = default;
 
   double Resolve(const SvgLength& length, Axis axis) const {
     if (!length.percent) {
@@ -173,10 +176,11 @@ class Renderer {
     return error_ == nullptr;
   }
 
-  // Counts a look at an element. Returns false once there was too much of anything.
+  // Counts an element that is drawn, or whose shape cuts. Returns false once there was too much of
+  // anything.
   bool Visit(size_t index);
-  // Charges for the attributes of an element, without counting it: many shapes may share a gradient
-  // of many stops.
+  // Charges for the attributes of an element, without counting it: to measure it, or to take from a
+  // gradient that many shapes share.
   bool Read(size_t index);
   SvgStyle Style(const SvgStyle& parent, size_t index);
   // Returns the style that an element has where it stands in the document.
@@ -270,7 +274,13 @@ class Renderer {
   void ApplyMask(size_t mask, const std::optional<SvgRect>& box, const Frame& frame,
                  SvgSurface& target);
 
+  struct Measured {
+    Viewport viewport{};
+    Bounds bounds{};
+  };
+
   const SvgDocument& document_;
+  std::unordered_map<size_t, Measured> measured_;  // What MeasureChildren returned.
   uint64_t layer_bytes_left_;
   uint64_t max_work_;
   uint64_t work_ = 0;

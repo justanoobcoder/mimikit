@@ -14,6 +14,7 @@ wayland_protocol_xml = [
   wayland_protocols_dir / 'unstable/xdg-foreign/xdg-foreign-unstable-v2.xml',
   wayland_protocols_dir / 'unstable/text-input/text-input-unstable-v3.xml',
   wayland_protocols_dir / 'unstable/primary-selection/primary-selection-unstable-v1.xml',
+  wayland_protocols_dir / 'staging/xdg-activation/xdg-activation-v1.xml',
   wayland_protocols_dir / 'staging/cursor-shape/cursor-shape-v1.xml',
   # cursor-shape refers to its tools.
   wayland_protocols_dir / 'stable/tablet/tablet-v2.xml',
@@ -32,6 +33,7 @@ mimikit_sources += files(
   'scale.cpp',
   'task_queue.cpp',
   'text_input_state.cpp',
+  'wayland_activation.cpp',
   'wayland_clipboard.cpp',
   'wayland_platform.cpp',
   'wayland_seat.cpp',

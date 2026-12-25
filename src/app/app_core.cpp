@@ -71,6 +71,16 @@ AppCore::~AppCore() {
   windows_.erase(popup_);
 }
 
+void WindowHandle::Activate(std::string token) const {
+  if (link_->app != nullptr) {
+    link_->app->ActivateWindow(link_->window, std::move(token));
+  }
+}
+
+void AppCore::ActivateWindow(uint64_t id, std::string token) {
+  windows_.find(id)->second.window->Activate(std::move(token));
+}
+
 const AppCore::AppWindow* AppCore::Find(const std::optional<WindowHandle>& handle) const {
   if (!handle || handle->link_->app != this) {
     return nullptr;

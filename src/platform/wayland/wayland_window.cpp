@@ -25,6 +25,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/scale.hpp"
+#include "platform/wayland/wayland_activation.hpp"
 #include "platform/wayland/wayland_clipboard.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "renderer/renderer.hpp"
@@ -132,6 +133,18 @@ std::expected<std::unique_ptr<WaylandWindow>, Error> WaylandWindow::CreatePopup(
   window->Commit();
   return window;
 }
+
+WaylandWindow::WaylandWindow(const WindowGlobals& globals, LogicalSize size,
+                             WindowDelegate* delegate)
+    : display_(globals.display),
+      seat_(globals.seat),
+      clipboard_(globals.clipboard),
+      accessibility_(globals.accessibility),
+      gate_(globals.gate),
+      activation_(globals.activation),
+      delegate_(delegate),
+      size_(size),
+      floating_size_(size) {}
 
 WaylandWindow::~WaylandWindow() {
   accessibility_->SetSource(this, nullptr, is_popup(), {});
@@ -352,6 +365,15 @@ void WaylandWindow::ToggleMaximized() {
   } else {
     xdg_toplevel_set_maximized(toplevel_.get());
   }
+}
+
+void WaylandWindow::Activate(std::string token) {
+  if (!token.empty()) {
+    activation_->Activate(surface_.get(), token);
+    return;
+  }
+  activating_ = activation_->Request(
+    [this](const std::string& own) { activation_->Activate(surface_.get(), own); });
 }
 
 void WaylandWindow::ShowMenu(Point position) {

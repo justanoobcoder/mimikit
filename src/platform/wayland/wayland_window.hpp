@@ -23,7 +23,9 @@
 
 namespace mimikit {
 
+class ActivationRequest;
 class AtspiBridge;
+class WaylandActivation;
 class WaylandClipboard;
 class WaylandSeat;
 class WaylandWindow;
@@ -45,10 +47,11 @@ struct WindowGlobals {
   wp_viewporter* viewporter = nullptr;
   wp_fractional_scale_manager_v1* fractional_scale_manager = nullptr;
   zxdg_decoration_manager_v1* decoration_manager = nullptr;
-  WaylandSeat* seat = nullptr;            // Never null.
-  WaylandClipboard* clipboard = nullptr;  // Never null.
-  AtspiBridge* accessibility = nullptr;   // Never null.
-  ConfigureGate* gate = nullptr;          // Never null.
+  WaylandSeat* seat = nullptr;                    // Never null.
+  WaylandClipboard* clipboard = nullptr;          // Never null.
+  AtspiBridge* accessibility = nullptr;           // Never null.
+  const WaylandActivation* activation = nullptr;  // Never null.
+  ConfigureGate* gate = nullptr;                  // Never null.
 };
 
 // An xdg_toplevel window, or an xdg_popup of another window. Belongs to the UI thread; only the
@@ -90,6 +93,7 @@ class WaylandWindow final : public PlatformWindow {
   void StartResize(WindowEdge edge) override;
   void Minimize() override;
   void ToggleMaximized() override;
+  void Activate(std::string token) override;
   void ShowMenu(Point position) override;
   bool Reposition(const Rect& anchor) override;
   void SetTextInput(TextInputClient* client) override;
@@ -102,15 +106,7 @@ class WaylandWindow final : public PlatformWindow {
   std::move_only_function<void()> PrepareCommit() override;
 
  private:
-  WaylandWindow(const WindowGlobals& globals, LogicalSize size, WindowDelegate* delegate)
-      : display_(globals.display),
-        seat_(globals.seat),
-        clipboard_(globals.clipboard),
-        accessibility_(globals.accessibility),
-        gate_(globals.gate),
-        delegate_(delegate),
-        size_(size),
-        floating_size_(size) {}
+  WaylandWindow(const WindowGlobals& globals, LogicalSize size, WindowDelegate* delegate);
 
   static void HandleSurfaceConfigure(void* data, xdg_surface* surface, uint32_t serial);
   static void HandleToplevelConfigure(void* data, xdg_toplevel* toplevel, int32_t width,
@@ -151,11 +147,12 @@ class WaylandWindow final : public PlatformWindow {
   void ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size);
 
   wl_display* const display_;
-  WaylandSeat* const seat_;            // UI thread only.
-  WaylandClipboard* const clipboard_;  // UI thread only.
-  std::string title_;                  // As the compositor was told. Empty for a popup.
-  AtspiBridge* const accessibility_;   // UI thread only.
-  ConfigureGate* const gate_;          // UI thread only.
+  WaylandSeat* const seat_;                    // UI thread only.
+  WaylandClipboard* const clipboard_;          // UI thread only.
+  std::string title_;                          // As the compositor was told. Empty for a popup.
+  AtspiBridge* const accessibility_;           // UI thread only.
+  ConfigureGate* const gate_;                  // UI thread only.
+  const WaylandActivation* const activation_;  // UI thread only.
   // Set while the window is made and constant afterwards, so both threads may use them. A window
   // has a toplevel or a popup. The protocols require destruction from the last to the first.
   Proxy<wl_surface> surface_;
@@ -187,7 +184,8 @@ class WaylandWindow final : public PlatformWindow {
   CursorShape cursor_ = CursorShape::kDefault;
   TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;
-  bool dismissed_ = false;     // The compositor has closed the popup.
+  std::unique_ptr<ActivationRequest> activating_;  // The latest one of `Activate`, or null.
+  bool dismissed_ = false;                         // The compositor has closed the popup.
   int32_t pending_width_ = 0;  // From the role's configure; 0 leaves the choice to the window.
   int32_t pending_height_ = 0;
   std::optional<uint32_t> serial_;  // Of the newest xdg_surface.configure; empty before the first.

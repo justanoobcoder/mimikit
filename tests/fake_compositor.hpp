@@ -23,7 +23,8 @@ struct FakeOptions {
   bool fractional_scale = true;
   bool decoration = true;
   bool cursor_shape = true;
-  bool exporter = true;              // Of xdg-foreign.
+  bool exporter = true;  // Of xdg-foreign.
+  bool activation = true;
   uint32_t text_input_version = 1;   // 0 leaves the manager out.
   uint32_t seat_version = 8;         // 0 leaves the wl_seat out.
   uint32_t data_device_version = 3;  // Of wl_data_device_manager; 0 leaves it out.
@@ -78,10 +79,14 @@ struct FakeState {
   std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.
   std::vector<uint32_t> primary_serials;    // Of each primary selection.
   std::vector<std::string> received_types;  // Of each offer's receive, also a primary one.
-  std::vector<int> exports;                 // The surface of each export_toplevel.
-  int accepts = 0;                          // wl_data_offer.accept requests.
-  std::vector<FakePopup> popups;            // In the order made.
-  std::vector<FakePopup> repositions;       // Of each xdg_popup.reposition.
+  // Of xdg-activation, such as "token 7 0" with the serial and the surface of a request, which is
+  // answered with "token0" and so on, and "activate token0 1" with that of an activation.
+  std::vector<std::string> activations;
+  int tokens = 0;                      // Asked for so far.
+  std::vector<int> exports;            // The surface of each export_toplevel.
+  int accepts = 0;                     // wl_data_offer.accept requests.
+  std::vector<FakePopup> popups;       // In the order made.
+  std::vector<FakePopup> repositions;  // Of each xdg_popup.reposition.
 };
 
 // A Wayland server with just enough of a compositor for a window and its popups, running on its
@@ -243,7 +248,8 @@ class FakeCompositor {
   wl_resource* keyboard_ = nullptr;
   wl_resource* text_input_ = nullptr;
   wl_resource* wm_base_ = nullptr;
-  uint32_t reposition_token_ = 0;  // Of the latest xdg_popup.reposition.
+  std::string activation_request_;  // What the next commit of a token asks for.
+  uint32_t reposition_token_ = 0;   // Of the latest xdg_popup.reposition.
   std::vector<wl_resource*> frames_;
   wl_resource* data_device_ = nullptr;
   wl_resource* source_ = nullptr;  // The selection.

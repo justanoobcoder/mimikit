@@ -1765,5 +1765,23 @@ TEST_CASE("a window belongs to its parent if that is open") {
   CHECK(made[3].parent == nullptr);
 }
 
+TEST_CASE("a handle activates its window while that is open") {
+  auto f = std::make_unique<Fixture>();
+  const WindowHandle handle;
+  handle.Activate("early");
+  f->app->OpenWindow({.handle = handle}, [] { return Text("text"); });
+  handle.Activate("token");
+  CHECK(f->log.events.Take() == std::vector<std::string>{"activate token"});
+  SUBCASE("closed") {
+    f->platform->delegate(0).OnCloseRequested();
+    CHECK(f->app->Run() == EXIT_SUCCESS);
+  }
+  SUBCASE("without the app") { f.reset(); }
+  handle.Activate();
+  if (f) {
+    CHECK(!std::ranges::contains(f->log.events.Take(), "activate "));
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

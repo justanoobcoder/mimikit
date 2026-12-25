@@ -68,7 +68,7 @@ class FakePortal {
     REQUIRE(sd_bus_message_read(call, "s", &key) > 0);
     const std::string_view option = key;
     std::string value;
-    if (option == "current_name") {
+    if (option == "current_name" || option == "activation_token") {
       REQUIRE(sd_bus_message_read(call, "v", "s", &text) > 0);
       value = text;
     } else if (option == "multiple" || option == "directory") {
@@ -537,7 +537,13 @@ TEST_CASE("a link is opened for the window, and the user may choose no app for i
   SUBCASE("opened") {}
   SUBCASE("cancelled") { answer.response = 1; }
   FakePortal portal(answer);
-  const App app;
+  testing::FakeOptions options;
+  std::string token = " activation_token=token0";
+  SUBCASE("the app that opens it cannot come to the front") {
+    options.activation = false;
+    token.clear();
+  }
+  const App app(options);
   int opened = 0;
   app.platform->OpenUrl(app.window.get(), "https://example.org/?a=\u1ea3",
                         [&opened](const std::expected<void, Error>& result) {
@@ -547,7 +553,7 @@ TEST_CASE("a link is opened for the window, and the user may choose no app for i
   CHECK(opened == 0);
   app.RunUntil([&opened] { return opened > 0; });
   CHECK(portal.calls() ==
-        std::vector<std::string>{"OpenURI wayland:window0 https://example.org/?a=\u1ea3"});
+        std::vector<std::string>{"OpenURI wayland:window0 https://example.org/?a=\u1ea3" + token});
 }
 
 TEST_CASE("a link that cannot be opened is an error") {

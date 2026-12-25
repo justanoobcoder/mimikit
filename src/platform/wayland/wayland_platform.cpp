@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <functional>
 #include <iterator>
@@ -34,6 +35,7 @@
 #include "platform/platform.hpp"
 #include "platform/wayland/proxy.hpp"
 #include "platform/wayland/task_queue.hpp"
+#include "platform/wayland/wayland_activation.hpp"
 #include "platform/wayland/wayland_clipboard.hpp"
 #include "platform/wayland/wayland_seat.hpp"
 #include "platform/wayland/wayland_window.hpp"
@@ -69,6 +71,9 @@ constexpr std::chrono::milliseconds kColorSchemeWait{100};
 // The newest zwp_text_input_manager_v3 whose events are handled.
 constexpr uint32_t kTextInputVersion = 2;
 
+// The environment variable by which a program hands the one that it starts a token.
+constexpr const char* kLaunchToken = "XDG_ACTIVATION_TOKEN";
+
 // Describes why `display` stopped working. `system_error` is the errno of the failed call, for
 // failures that libwayland does not record.
 Error DisplayError(wl_display* display, int system_error) {
@@ -89,6 +94,7 @@ class WaylandPlatform final : public Platform {
  public:
   WaylandPlatform(Proxy<wl_display> display, std::unique_ptr<TaskQueue> tasks)
       : display_(std::move(display)),
+        activation_(seat_),
         clipboard_(display_.get(), seat_, *tasks),
         tasks_(std::move(tasks)) {}
 
@@ -124,21 +130,28 @@ class WaylandPlatform final : public Platform {
     uint32_t version = 0;
   };
 
-  // Makes a request for the window that the portal knows by this name, which is empty for none.
-  using MakeRequest =
-    std::move_only_function<std::unique_ptr<PortalRequest>(const std::string& parent)>;
+  // Makes a request for the window that the portal knows by this name, with the token for the app
+  // that it starts. Each is empty for none.
+  using MakeRequest = std::move_only_function<std::unique_ptr<PortalRequest>(
+    const std::string& parent, const std::string& token)>;
 
   // What the portal was asked or is about to be, such as a file dialog.
   struct Asked {
     static void HandleHandle(void* data, zxdg_exported_v2* exported, const char* handle);
+    // Makes the request once nothing is waited for any more.
+    void Advance();
 
     MakeRequest make;
+    std::optional<std::string> parent_name{};  // Empty while the compositor has not told it.
+    std::optional<std::string> token{};        // Likewise.
+    std::unique_ptr<ActivationRequest> token_request{};
     Proxy<zxdg_exported_v2> parent;            // Names the parent as long as it exists.
-    std::unique_ptr<PortalRequest> request{};  // Null until the parent has its name.
+    std::unique_ptr<PortalRequest> request{};  // Null until it is made.
   };
 
-  // Makes the request, once `parent`, which may be null, has a name.
-  void AskPortal(PlatformWindow* parent, MakeRequest make);
+  // Makes the request, once `parent`, which may be null, has a name, and for a request that
+  // `starts_app` there is a token.
+  void AskPortal(PlatformWindow* parent, bool starts_app, MakeRequest make);
 
   WindowGlobals window_globals();
 
@@ -175,9 +188,11 @@ class WaylandPlatform final : public Platform {
   // The wl_seat globals there are, in the order announced. `seat_` has the first.
   std::vector<SeatGlobal> seats_;
   WaylandSeat seat_;
-  AtspiBridge accessibility_;   // Before `tasks_`, whose windows leave it.
-  WaylandClipboard clipboard_;  // Before `tasks_`, whose windows cancel their pastes.
-  ConfigureGate gate_;          // Before `tasks_`, whose windows leave it.
+  WaylandActivation activation_;  // Before `tasks_`, whose windows use it.
+  std::string launch_token_;      // Of the start of the app, until the first window has it.
+  AtspiBridge accessibility_;     // Before `tasks_`, whose windows leave it.
+  WaylandClipboard clipboard_;    // Before `tasks_`, whose windows cancel their pastes.
+  ConfigureGate gate_;            // Before `tasks_`, whose windows leave it.
   std::unique_ptr<TaskQueue> tasks_;
   // The tasks of `PostAt`, those for the same time in the order they were added.
   std::multimap<WaylandSeat::Clock::time_point, std::move_only_function<void()>> timers_;
@@ -224,6 +239,8 @@ void WaylandPlatform::HandleGlobal(void* data, wl_registry* registry, uint32_t n
     Bind(platform->decoration_manager_, registry, name, zxdg_decoration_manager_v1_interface, 1);
   } else if (offered == zxdg_exporter_v2_interface.name) {
     Bind(platform->exporter_, registry, name, zxdg_exporter_v2_interface, 1);
+  } else if (offered == xdg_activation_v1_interface.name) {
+    platform->activation_.Bind(registry, name);
   } else if (offered == wp_cursor_shape_manager_v1_interface.name) {
     Bind(platform->cursor_shape_manager_, registry, name, wp_cursor_shape_manager_v1_interface, 1);
     platform->seat_.set_cursor_shape_manager(platform->cursor_shape_manager_.get());
@@ -283,13 +300,21 @@ std::expected<void, Error> WaylandPlatform::Connect() {
     return std::unexpected(Error{"the Wayland compositor has no xdg_wm_base"});
   }
   BindSeat();
+  if (const char* token = std::getenv(kLaunchToken)) {
+    launch_token_ = token;
+    unsetenv(kLaunchToken);  // Not for the programs that this one starts.
+  }
   return {};
 }
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreateWindow(
   const PlatformWindowOptions& options, WindowDelegate* delegate) {
   accessibility_.set_app_name(options.app_id);
-  return WaylandWindow::Create(window_globals(), options, delegate);
+  auto window = WaylandWindow::Create(window_globals(), options, delegate);
+  if (window && !launch_token_.empty()) {
+    (*window)->Activate(std::exchange(launch_token_, {}));
+  }
+  return window;
 }
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> WaylandPlatform::CreatePopup(
@@ -309,6 +334,7 @@ WindowGlobals WaylandPlatform::window_globals() {
           .seat = &seat_,
           .clipboard = &clipboard_,
           .accessibility = &accessibility_,
+          .activation = &activation_,
           .gate = &gate_};
 }
 
@@ -345,10 +371,17 @@ void WaylandPlatform::UpdateSettings() {
 void WaylandPlatform::Asked::HandleHandle(void* data, zxdg_exported_v2* /*exported*/,
                                           const char* handle) {
   auto* asked = static_cast<Asked*>(data);
-  asked->request = asked->make(std::string("wayland:") + handle);
+  asked->parent_name = std::string("wayland:") + handle;
+  asked->Advance();
 }
 
-void WaylandPlatform::AskPortal(PlatformWindow* parent, MakeRequest make) {
+void WaylandPlatform::Asked::Advance() {
+  if (parent_name && token && !request) {
+    request = make(*parent_name, *token);
+  }
+}
+
+void WaylandPlatform::AskPortal(PlatformWindow* parent, bool starts_app, MakeRequest make) {
   static constexpr zxdg_exported_v2_listener kListener = {.handle = &Asked::HandleHandle};
   auto asked = std::make_unique<Asked>(std::move(make));
   if (parent != nullptr && exporter_) {
@@ -358,22 +391,36 @@ void WaylandPlatform::AskPortal(PlatformWindow* parent, MakeRequest make) {
   if (asked->parent) {
     zxdg_exported_v2_add_listener(asked->parent.get(), &kListener, asked.get());
   } else {
-    asked->request = asked->make("");
+    asked->parent_name.emplace();
   }
+  if (starts_app) {
+    asked->token_request = activation_.Request([waiting = asked.get()](const std::string& token) {
+      waiting->token = token;
+      waiting->Advance();
+    });
+  }
+  if (!asked->token_request) {
+    asked->token.emplace();
+  }
+  asked->Advance();
   asked_.push_back(std::move(asked));
 }
 
 void WaylandPlatform::ShowFileDialog(PlatformWindow* parent, const FileDialogOptions& options,
                                      FileDialogDone done) {
-  AskPortal(parent, [options, done = std::move(done)](const std::string& name) mutable {
-    return std::make_unique<PortalFileChooser>(options, name, std::move(done));
-  });
+  AskPortal(parent, false,
+            [options, done = std::move(done)](const std::string& name,
+                                              const std::string& /*token*/) mutable {
+              return std::make_unique<PortalFileChooser>(options, name, std::move(done));
+            });
 }
 
 void WaylandPlatform::OpenUrl(PlatformWindow* parent, const std::string& url, OpenUrlDone done) {
-  AskPortal(parent, [url, done = std::move(done)](const std::string& name) mutable {
-    return std::make_unique<PortalLink>(url, name, std::move(done));
-  });
+  AskPortal(
+    parent, true,
+    [url, done = std::move(done)](const std::string& name, const std::string& token) mutable {
+      return std::make_unique<PortalLink>(url, name, token, std::move(done));
+    });
 }
 
 void WaylandPlatform::UpdateRequests(std::span<const pollfd> fds) {

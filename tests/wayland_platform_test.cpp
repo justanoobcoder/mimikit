@@ -333,6 +333,66 @@ TEST_CASE("a window that belongs to another one says so before it is shown") {
   CHECK(session.compositor.state().commits == 2);
 }
 
+TEST_CASE("a window is activated with the token that the app got") {
+  Session session;
+  session.window->Activate("given");
+  session.Sync();
+  CHECK(session.compositor.state().activations == std::vector<std::string>{"activate given 0"});
+}
+
+TEST_CASE("without a token the compositor is asked for one, for the latest input") {
+  Session session({.keymap = kKeymap});
+  Recorder recorder(*session.platform);
+  auto other = session.platform->CreateWindow({.size = {50, 50}}, &recorder);
+  REQUIRE(other);
+  std::vector<std::string> expected;
+  SUBCASE("in a window with the keyboard") {
+    session.Sync();
+    session.compositor.Target(0);
+    session.compositor.KeyboardEnter();
+    const uint32_t serial = session.compositor.Key(KEY_A, true);
+    session.Sync();
+    (*other)->Activate({});
+    expected = {"token " + std::to_string(serial) + " 0", "activate token0 1"};
+  }
+  SUBCASE("without any") {
+    (*other)->Activate({});
+    expected = {"token", "activate token0 1"};
+  }
+  SUBCASE("only the latest one counts") {
+    (*other)->Activate({});
+    (*other)->Activate({});
+    expected = {"token", "token", "activate token1 1"};
+  }
+  SUBCASE("for a window that closes before the answer") {
+    (*other)->Activate({});
+    other->reset();
+    expected = {"token"};
+  }
+  session.Sync();
+  session.Sync();
+  CHECK(session.compositor.state().activations == expected);
+}
+
+TEST_CASE("without xdg-activation nothing happens") {
+  Session session({.activation = false});
+  session.window->Activate("given");
+  session.window->Activate({});
+  session.Sync();
+  CHECK(session.compositor.state().activations.empty());
+}
+
+TEST_CASE("the first window gets the token that the app was started with, and children do not") {
+  setenv("XDG_ACTIVATION_TOKEN", "launch", 1);
+  Session session;
+  CHECK(std::getenv("XDG_ACTIVATION_TOKEN") == nullptr);
+  Recorder recorder(*session.platform);
+  const auto second = session.platform->CreateWindow({.size = {50, 50}}, &recorder);
+  REQUIRE(second);
+  session.Sync();
+  CHECK(session.compositor.state().activations == std::vector<std::string>{"activate launch 0"});
+}
+
 TEST_CASE("a configure is acked by the frame that follows it, and frame done comes back") {
   Session session;
   const uint32_t serial = session.Configure(0, 0);

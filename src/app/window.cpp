@@ -83,6 +83,8 @@ void Window::Minimize() { platform_window_->Minimize(); }
 
 void Window::ToggleMaximized() { platform_window_->ToggleMaximized(); }
 
+void Window::Activate(std::string token) { platform_window_->Activate(std::move(token)); }
+
 void Window::ShowMenu(Point position) { platform_window_->ShowMenu(position); }
 
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }

@@ -35,7 +35,7 @@ In no order.
 - **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again, unless
   `AppOptions::quit_with_last_window` is false.
 - **An open file dialog does not block the windows**, and the app cannot close it.
-- **The browser may stay behind the window** when `App::OpenUrl` opens a link, as it gets no activation token.
+- **An app is not told whether `WindowHandle::Activate` worked**, as compositors do not say.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**
 
 ## Text

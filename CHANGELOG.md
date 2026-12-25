@@ -29,6 +29,7 @@
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
+- `WindowHandle::Activate` brings a window to the front, such as after a click on a notification
 - `WindowHandle::active` tells whether the user is in a window
 - `WindowOptions::parent` keeps a window above the one it belongs to
 - `App::SetClipboard` copies a text, such as for a button
@@ -72,6 +73,7 @@
 
 ### Improved
 
+- The browser can come to the front when `App::OpenUrl` opens a link
 - A `SidePanel` bounces lightly as it slides in over the content
 - A `SidePanel` hides sooner after the pointer left it
 

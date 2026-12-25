@@ -136,6 +136,10 @@ class PlatformWindow {
   virtual void Minimize() = 0;
   // Maximizes the window, or restores it if it is maximized.
   virtual void ToggleMaximized() = 0;
+  // Brings the window to the front and gives it the focus, if the window system agrees; else it may
+  // only mark the window as wanting attention. `token` comes from the program that the user used
+  // for it. Without one, the latest input of this app counts. Not for a popup.
+  virtual void Activate(std::string token) = 0;
   // Shows the window menu of the window system at `position`, in window coordinates. Only in
   // response to a press of a button.
   virtual void ShowMenu(Point position) = 0;
@@ -181,6 +185,7 @@ struct SystemSettings {
 };
 
 // The connection to the window system and its event loop. Belongs to the UI thread, except `Post`.
+// The first window that it makes is activated with the token that the app was started with.
 class Platform {
  public:
   Platform() = default;

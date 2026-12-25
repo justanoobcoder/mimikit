@@ -25,6 +25,7 @@
 #include "primary-selection-unstable-v1-server-protocol.h"
 #include "text-input-unstable-v3-server-protocol.h"
 #include "viewporter-server-protocol.h"
+#include "xdg-activation-v1-server-protocol.h"
 #include "xdg-decoration-unstable-v1-server-protocol.h"
 #include "xdg-foreign-unstable-v2-server-protocol.h"
 #include "xdg-shell-server-protocol.h"
@@ -389,6 +390,55 @@ struct FakeCompositor::Handlers {
   static constexpr struct zxdg_exporter_v2_interface kExporter = {
     .destroy = &Destroy, .export_toplevel = &ExportToplevel};
 
+  // xdg-activation
+
+  static void SetTokenSerial(wl_client* /*client*/, wl_resource* resource, uint32_t serial,
+                             wl_resource* /*seat*/) {
+    Self(resource)->activation_request_ += " " + std::to_string(serial);
+  }
+  static void SetTokenSurface(wl_client* /*client*/, wl_resource* resource, wl_resource* surface) {
+    FakeCompositor* self = Self(resource);
+    self->activation_request_ += " " + std::to_string(self->Find(&Window::surface, surface));
+  }
+  static void CommitToken(wl_client* /*client*/, wl_resource* resource) {
+    FakeCompositor* self = Self(resource);
+    int number = 0;
+    self->Update([self, &number](FakeState& state) {
+      number = state.tokens++;
+      state.activations.push_back("token" + self->activation_request_);
+    });
+    xdg_activation_token_v1_send_done(resource, ("token" + std::to_string(number)).c_str());
+  }
+
+  static constexpr struct xdg_activation_token_v1_interface kToken = {
+    .set_serial = &SetTokenSerial,
+    .set_surface = &SetTokenSurface,
+    .commit = &CommitToken,
+    .destroy = &Destroy};
+
+  static void GetToken(wl_client* client, wl_resource* resource, uint32_t id) {
+    FakeCompositor* self = Self(resource);
+    self->activation_request_.clear();
+    Make(client, &xdg_activation_token_v1_interface, 1, id, &kToken, self);
+  }
+
+  static void Activate(wl_client* /*client*/, wl_resource* resource, const char* token,
+                       wl_resource* surface) {
+    FakeCompositor* self = Self(resource);
+    const int window = self->Find(&Window::surface, surface);
+    self->Update([token, window](FakeState& state) {
+      state.activations.push_back(std::string("activate ") + token + " " + std::to_string(window));
+    });
+  }
+
+  static constexpr struct xdg_activation_v1_interface kActivation = {
+    .destroy = &Destroy, .get_activation_token = &GetToken, .activate = &Activate};
+
+  static void BindActivation(wl_client* client, void* data, uint32_t /*version*/, uint32_t id) {
+    Make(client, &xdg_activation_v1_interface, 1, id, &kActivation,
+         static_cast<FakeCompositor*>(data));
+  }
+
   // viewporter
 
   static void SetDestination(wl_client* /*client*/, wl_resource* resource, int32_t width,
@@ -731,6 +781,7 @@ FakeCompositor::FakeCompositor(const FakeOptions& options)
   add(options.decoration, &zxdg_decoration_manager_v1_interface, 1,
       &Handlers::BindDecorationManager);
   add(options.exporter, &zxdg_exporter_v2_interface, 1, &Handlers::BindExporter);
+  add(options.activation, &xdg_activation_v1_interface, 1, &Handlers::BindActivation);
   add(options.viewporter, &wp_viewporter_interface, 1, &Handlers::BindViewporter);
   add(options.fractional_scale, &wp_fractional_scale_manager_v1_interface, 1,
       &Handlers::BindScaleManager);

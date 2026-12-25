@@ -92,6 +92,7 @@ class Window final : public WindowDelegate {
   void StartResize(WindowEdge edge);
   void Minimize();
   void ToggleMaximized();
+  void Activate(std::string token);
   void ShowMenu(Point position);
   void SetTextInput(TextInputClient* client);
   void TextInputChanged(TextChangeCause cause);

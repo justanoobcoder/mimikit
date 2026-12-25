@@ -357,6 +357,8 @@ clipboard devices, serials, popup grabs), and the next one is taken.
   word, so the source offers a type of its own, and a selection without it means that another client has it. Until
   the compositor has answered the copy (`wl_display.sync`), it may still name an older selection, so the own text is
   pasted. From then on, what it named last decides.
+- `WaylandActivation` brings windows to the front. A token that the app asks for itself names the window that has the
+  focus and the serial of the latest input, as compositors do not believe it otherwise. A link waits for one.
 - The primary selection is always pasted through the compositor, also this app's own text, as only its offer says whose
   text it is.
 

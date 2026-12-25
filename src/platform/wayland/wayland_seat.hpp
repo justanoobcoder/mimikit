@@ -59,6 +59,10 @@ class WaylandSeat {
   // that of a key: compositors start a drag only from a press that holds the pointer. 0 before the
   // first.
   uint32_t button_serial() const { return button_serial_; }
+  // The window that has the keyboard, else the one that the pointer is over, or null.
+  const WaylandWindow* focused() const {
+    return keyboard_focus_ != nullptr ? keyboard_focus_ : pointer_focus_;
+  }
   // The next press is the first of its row, whenever and wherever it comes: the last one was used
   // for something else than a click.
   void EndClicks() { last_click_ = {}; }

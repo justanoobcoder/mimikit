@@ -52,6 +52,8 @@ class AppCore {
   Timer PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task);
   void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   void OpenUrl(const std::string& url, OpenUrlDone done);
+  // For a WindowHandle, of a window that is in the list.
+  void ActivateWindow(uint64_t id, std::string token);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
 
  private:

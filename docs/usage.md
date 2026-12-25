@@ -678,6 +678,10 @@ app->OpenWindow({.title = "Mail", .handle = main}, build);
 app->OpenWindow({.title = "New message", .parent = main}, build_message);
 ```
 
+`main.Activate(token)` brings a window to the front, such as after a click on a notification, which sends the token with
+it. Without a token it works right after the user did something in another window of the app. Otherwise the desktop may
+only mark the window. mimikit takes the token that a launcher passes to a new app by itself.
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

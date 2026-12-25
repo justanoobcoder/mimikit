@@ -10,18 +10,23 @@
 
 namespace mimikit {
 
-PortalLink::PortalLink(const std::string& url, const std::string& parent, OpenUrlDone done)
+PortalLink::PortalLink(const std::string& url, const std::string& parent, const std::string& token,
+                       OpenUrlDone done)
     : done_(std::move(done)) {
-  if (Connect() && !Call(url, parent)) {
+  if (Connect() && !Call(url, parent, token)) {
     Fail("the request cannot be made");
   }
 }
 
-bool PortalLink::Call(const std::string& url, const std::string& parent) {
+bool PortalLink::Call(const std::string& url, const std::string& parent, const std::string& token) {
   const Message call = NewCall("org.freedesktop.portal.OpenURI", "OpenURI");
   // The first one fails for text that is not UTF-8. A zero byte would cut the link.
   return call != nullptr && !url.contains('\0') &&
-         sd_bus_message_append(call.get(), "ssa{sv}", parent.c_str(), url.c_str(), 0) >= 0 &&
+         sd_bus_message_append(call.get(), "ss", parent.c_str(), url.c_str()) >= 0 &&
+         // Older portals ignore the option.
+         (token.empty() ? sd_bus_message_append(call.get(), "a{sv}", 0)
+                        : sd_bus_message_append(call.get(), "a{sv}", 1, "activation_token", "s",
+                                                token.c_str())) >= 0 &&
          Send(call.get());
 }
 

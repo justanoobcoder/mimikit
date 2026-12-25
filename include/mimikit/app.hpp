@@ -170,6 +170,16 @@ class WindowHandle {
   // like a signal. False while the window is not open; once the App is gone, it stays as it was.
   bool active() const { return link_->active.get(); }
 
+  // Brings the window to the front and gives it the focus. `token` says what the user did for it,
+  // in the form of xdg-activation: a notification, a tray and a launcher send one with a click.
+  // Without one, the latest input in a window of this app counts, which is enough to go from one
+  // window to another. If the desktop does not accept that, as for something that the user did not
+  // ask for, it may only mark the window; nothing tells the app. Does nothing while the window is
+  // not open.
+  //
+  //   app.Post([main, token] { main.Activate(token); });  // From the thread that heard of a click.
+  void Activate(std::string token = {}) const;
+
  private:
   friend AppCore;
   struct Link {
@@ -306,6 +316,10 @@ class App {
  public:
   // Connects to the window system and loads the list of fonts, while the GPU driver starts on the
   // render thread. A renderer that cannot start is reported later, by each window.
+  //
+  // Takes XDG_ACTIVATION_TOKEN out of the environment, with which the program that started this one
+  // lets its first window come to the front. So call it before there are threads that use the
+  // environment.
   static std::expected<App, Error> Create(AppOptions options);
 
   App(App&& other) noexcept;
@@ -413,11 +427,11 @@ class App {
   // which the dialog usually has asked about: writing replaces it.
   void SaveFile(SaveFileOptions options, std::move_only_function<void(FileResult)> done);
 
-  // Opens a link in the app that the user has for it: "https://..." in the browser, "mailto:..." in
-  // the mail app. Not for a file. The system may ask the user first which app to take. Returns at
-  // once, and as for OpenFile, `done` is called later: with an error if the system cannot open the
-  // link, else without, also if the user chose no app. Without `done`, on_warning gets the error.
-  // The system may give up on it if the App is gone before that.
+  // Opens a link in the app that the user has for it, which may come to the front: "https://..." in
+  // the browser, "mailto:..." in the mail app. Not for a file. The system may ask the user first
+  // which app to take. Returns at once, and as for OpenFile, `done` is called later: with an error
+  // if the system cannot open the link, else without, also if the user chose no app. Without
+  // `done`, on_warning gets the error. The system may give up on it if the App is gone before that.
   //
   //   ui::Button({.label = "Website", .on_click = [&app] { app.OpenUrl("https://example.org"); }})
   void OpenUrl(const std::string& url,

@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+#include "platform/linux/system_fonts.hpp"
+
 namespace mimikit {
 namespace {
 
@@ -264,6 +266,10 @@ std::expected<std::shared_ptr<const FontFace>, Error> FontconfigProvider::Load(
                                 .variations = ParseVariations(variations),
                                 .name = path});
   return faces_.emplace(std::move(key), std::move(face)).first->second;
+}
+
+std::expected<std::unique_ptr<FontProvider>, Error> CreateSystemFonts() {
+  return FontconfigProvider::Create();
 }
 
 }  // namespace mimikit

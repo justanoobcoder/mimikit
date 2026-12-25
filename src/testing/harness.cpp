@@ -11,7 +11,7 @@
 #include <span>
 #include <utility>
 
-#include "platform/linux/fontconfig_provider.hpp"
+#include "platform/linux/system_fonts.hpp"
 #include "renderer/renderer.hpp"
 
 namespace mimikit::testing {
@@ -141,7 +141,7 @@ Point Center(const Rect& rect) {
 }  // namespace
 
 std::expected<std::unique_ptr<Harness>, Error> Harness::Create(TestOptions options) {
-  auto fonts = FontconfigProvider::Create();
+  auto fonts = CreateSystemFonts();
   if (!fonts) {
     return std::unexpected(std::move(fonts).error());
   }

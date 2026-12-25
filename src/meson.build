@@ -157,7 +157,7 @@ mimikit_testing_lib = static_library(
   'testing/harness.cpp',
   'testing/test_platform.cpp',
   'testing/testing.cpp',
-  dependencies: [mimikit_dep, dependency('fontconfig')],
+  dependencies: mimikit_dep,
   pic: true,
   install: true,
 )

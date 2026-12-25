@@ -106,6 +106,33 @@ TEST_CASE("a held shortcut is offered to the app once") {
   CHECK(asked == 1);
 }
 
+TEST_CASE("the app is told of each press that lacks a modifier, and the field waits on") {
+  const Signal<std::optional<Shortcut>> value{std::nullopt};
+  int missing = 0;
+  TestWindow window(
+    ShortcutField({.value = value, .on_missing_modifier = [&missing] { ++missing; }}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  window.root.OnKey({.symbol = "k"});
+  CHECK(missing == 0);  // Not recording.
+
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  window.root.OnKey({.symbol = "k"});
+  window.root.OnKey({.symbol = "k", .repeated = true});
+  window.root.OnKey({.pressed = false});
+  CHECK(missing == 1);
+  window.root.OnKey({.modifiers = {.shift = true}, .symbol = "k"});
+  window.root.OnKey({.key = Key::kDelete});
+  CHECK(missing == 3);
+  window.root.OnKey({});                       // A modifier alone.
+  window.root.OnKey({.modifiers = kControl});  // One that cannot be recorded.
+  CHECK(missing == 3);
+  window.root.OnKey({.modifiers = kControl, .symbol = "k"});
+  CHECK(value.Peek() == Shortcut{.control = true, .key = "k"});
+  CHECK(missing == 3);
+}
+
 TEST_CASE("a function key needs no modifier") {
   Fixture f;
   f.Click();

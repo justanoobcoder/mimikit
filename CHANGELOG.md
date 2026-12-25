@@ -4,6 +4,7 @@
 
 ### Added
 
+- `ShortcutFieldOptions::on_missing_modifier` tells the app about a key that was pressed without Ctrl, Alt or Super
 - `SidePanelOptions::bounce` turns off the bounce of a `SidePanel` that slides in
 - `TextOptions::italic` shows a `Text` in the italic of its font
 

@@ -24,7 +24,8 @@ class ShortcutFieldWidget : public Pressable {
   explicit ShortcutFieldWidget(ShortcutFieldOptions options)
       : Pressable(Role::kButton, std::move(options.disabled)),
         value_(std::move(options.value)),
-        accept_(std::move(options.accept)) {
+        accept_(std::move(options.accept)),
+        on_missing_modifier_(std::move(options.on_missing_modifier)) {
     FollowName(std::move(options.accessible_name));
     Append(Text(
              [value = value_, recording = recording_, prompt = std::move(options.prompt),
@@ -54,7 +55,10 @@ class ShortcutFieldWidget : public Pressable {
     }
     const std::string_view key = ShortcutKey(event);
     const bool function_key = event.symbol.size() > 1 && event.symbol[0] == 'F';
-    if (!key.empty() && (function_key || HasCommandModifier(event.modifiers))) {
+    if (key.empty()) {
+      return true;
+    }
+    if (function_key || HasCommandModifier(event.modifiers)) {
       Shortcut shortcut{.control = event.modifiers.control,
                         .alt = event.modifiers.alt,
                         .shift = event.modifiers.shift,
@@ -64,6 +68,8 @@ class ShortcutFieldWidget : public Pressable {
         value_.set(std::move(shortcut));
         SetRecording(false);
       }
+    } else if (on_missing_modifier_) {
+      on_missing_modifier_();
     }
     return true;
   }
@@ -173,6 +179,7 @@ class ShortcutFieldWidget : public Pressable {
 
   const Signal<std::optional<Shortcut>> value_;
   const std::function<bool(const Shortcut&)> accept_;
+  const std::function<void()> on_missing_modifier_;
   // Only set by SetRecording.
   const Signal<bool> recording_{false};
 };

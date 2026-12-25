@@ -659,11 +659,15 @@ ui::Element ShortcutSetting(const Preferences& preferences, std::size_t place) {
       value.set(standard);
     }
   };
+  const auto explain = [error = preferences.error] {
+    error.set("Phím tắt cần kèm Ctrl, Alt hoặc Super (trừ F1–F12)");
+  };
   return Setting(
     {.title = entry.title, .note = entry.note},
     ui::Row({.gap = 8},
             ui::Box({.width = kShortcutWidth}, ui::ShortcutField({.value = entry.value,
                                                                   .accept = accept,
+                                                                  .on_missing_modifier = explain,
                                                                   .prompt = "Nhấn tổ hợp phím…",
                                                                   .accessible_name = entry.title})),
             ui::Button({.label = "Mặc định", .on_click = reset})));

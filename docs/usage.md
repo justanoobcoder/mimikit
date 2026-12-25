@@ -447,8 +447,10 @@ ui::ShortcutField({.value = open, .accept = [close, problem](const ui::Shortcut&
                      const bool taken = keys == close.Peek();
                      problem.set(taken ? ui::ShortcutLabel(keys) + " is taken" : "");
                      return !taken;
-                   }})
+                   }, .on_missing_modifier = [problem] { problem.set("Needs Ctrl, Alt or Super"); }})
 ```
+
+`on_missing_modifier` is called when the user presses a key such as K alone. F1 to F12 need no modifier.
 
 ## Colors and motion
 

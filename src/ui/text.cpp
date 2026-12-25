@@ -115,7 +115,9 @@ class TextBase : public Base, public WidgetText {
  protected:
   explicit TextBase(TextOptions options)
       : Base(Role::kText),
-        style_{.font = {.family = std::move(options.family), .weight = options.weight},
+        style_{.font = {.family = std::move(options.family),
+                        .weight = options.weight,
+                        .italic = options.italic},
                .size = options.size.value_or(style::kTextSize)},
         max_lines_(options.max_lines),
         before_(PartBefore(options.align)) {

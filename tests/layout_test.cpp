@@ -9,6 +9,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "test_fonts.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
@@ -570,6 +571,21 @@ TEST_CASE("a text is shown in the family it asks for, and else in the default on
   CHECK(file("Nguyễn", "") == "DejaVuSans.ttf");
   CHECK(file("Nguyễn", "Inter") == "Inter.ttc");
   CHECK(file("Nguyễn", "no such family") == "DejaVuSans.ttf");
+}
+
+TEST_CASE("an italic text is shown in the italic of its family, if there is one") {
+  const auto font = [](const std::string& family, bool italic) {
+    TestWindow window(Text("Nguyễn", {.italic = italic, .family = family}));
+    const std::vector<GlyphRun> runs = Runs(window.Paint());
+    REQUIRE(runs.size() == 1);
+    return runs[0].font;
+  };
+  const auto italic = font("Inter", true);
+  CHECK(IsFile(italic, "Inter.ttc"));
+  CHECK(italic->options().collection_index == 3);
+  CHECK(font("Inter", false) != italic);
+  // The tests have only the upright DejaVu Sans.
+  CHECK(font("DejaVu Sans", true) == font("DejaVu Sans", false));
 }
 
 }  // namespace

@@ -5,6 +5,7 @@
 ### Added
 
 - `SidePanelOptions::bounce` turns off the bounce of a `SidePanel` that slides in
+- `TextOptions::italic` shows a `Text` in the italic of its font
 
 ### Improved
 

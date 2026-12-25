@@ -13,7 +13,7 @@ In no order.
 | Desktop | Drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
-| Text | Tab stops, synthetic bold and italic, the language of a text, COLRv1 and SVG color glyphs |
+| Text | Tab stops, synthetic bold and italic, several styles in one `Text`, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 
 ## Windows and desktop

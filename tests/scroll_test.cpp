@@ -85,7 +85,7 @@ Element Boxes(int count, float height = 30, std::vector<Probe*>* probes = nullpt
     }
     list.push_back(std::move(box.element));
   }
-  return detail::MakeColumn({.align = Align::kStart}, std::move(list));
+  return Column({.align = Align::kStart}, std::move(list));
 }
 
 void Wheel(TestWindow& window, float delta, float y = 10, float x = 10) {
@@ -111,7 +111,7 @@ Element Buttons(int count, std::string& clicked) {
     const std::string name = std::to_string(i);
     list.push_back(Button({.label = name, .on_click = [&clicked, name] { clicked += name; }}));
   }
-  return detail::MakeColumn({}, std::move(list));
+  return Column({}, std::move(list));
 }
 
 float ButtonHeight() { return TextSize("0").height + (2 * style::kButtonPaddingY); }
@@ -770,7 +770,7 @@ TEST_CASE("a notch of the wheel jumps there for a user who wants less motion") {
 
 TEST_CASE("a glide stops at the end, and the next notch goes to the view around") {
   View inner(Boxes(5));
-  View outer(detail::MakeColumn({}, [&] {
+  View outer(Column({}, [&] {
     std::vector<Element> parts;
     parts.push_back(Box({.height = 60}, std::move(inner.element)));
     parts.push_back(Boxes(10));
@@ -795,7 +795,7 @@ TEST_CASE("a press, a key and the fingers stop a glide, and so does the end of i
   const Signal<bool> dialog{false};
   View* view = nullptr;
   std::optional<View> made;
-  TestWindow window(detail::MakeColumn({}, [&] {
+  TestWindow window(Column({}, [&] {
     std::vector<Element> parts;
     parts.push_back(If(open, [&] {
       made.emplace(Boxes(20));
@@ -839,7 +839,7 @@ TEST_CASE("after a way there and back, the next notch goes to the view around") 
   for (const int notches : {1, 2, 3, 4, 5, 6, 7}) {
     CAPTURE(notches);
     View inner(Boxes(40));
-    View outer(detail::MakeColumn({}, [&] {
+    View outer(Column({}, [&] {
       std::vector<Element> parts;
       parts.push_back(Boxes(2));
       parts.push_back(Box({.height = 60}, std::move(inner.element)));
@@ -1139,7 +1139,7 @@ TEST_CASE("Tab brings a widget to the side into view, and a click finds it there
   row.push_back(Button({.label = "a", .on_click = [&clicked] { clicked += 'a'; }}));
   row.push_back(Probed(400, 10).element);
   row.push_back(Button({.label = "b", .on_click = [&clicked] { clicked += 'b'; }}));
-  View view(Scroll(detail::MakeRow({}, std::move(row)), {.horizontal = true}).Take());
+  View view(Scroll(Row({}, std::move(row)), {.horizontal = true}).Take());
   TestWindow window(std::move(view.element));
   window.root.OnFocusChange(true);
   window.Paint();

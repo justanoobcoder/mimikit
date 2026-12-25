@@ -105,7 +105,8 @@ ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selecta
 | `Column`, `Row` | Children below or beside each other, with `gap`, `padding`, `align` and `justify` |
 | `Stack` | Children on top of each other, the last one uppermost, such as a button in the corner of a picture |
 | `Grow(child)` | Takes the space that its siblings leave |
-| `Box` | One child with a background, a border, round corners, padding or a fixed size |
+| `Percent(child, 50)` | Takes a part of the width of its `Column`, `Row` or `Stack` |
+| `Box` | One child with a background, a border, round corners, padding, or a fixed, smallest or largest size |
 | `Separator`, `VerticalSeparator` | A line across a `Column`, one down a `Row` |
 | `Scroll(child)` | Content that may be larger than its place |
 
@@ -124,6 +125,10 @@ ui::Column({.gap = 8},
   Put a child that is not to fill the view, such as an `Image` or a `Box` with a `fill`, into a `Column`.
 - `Scroll` also goes to the side with `.horizontal = true`. `scrollbar` says when its scrollbar is shown. The scrollbar
   lies over the content, so leave 24 pixels at the right for what is to be clicked, or at the bottom.
+- A page that is at most 720 wide, in the middle:
+  `ui::Column({.align = ui::Align::kCenter}, ui::Percent(ui::Box({.max_width = 720}, page), 100))`.
+- `Column`, `Row` and `Stack` also take a `std::vector<Element>`, for children that are only known at run time. If they
+  change later, use a `For`.
 - Lengths are logical pixels.
 
 A card with two parts:

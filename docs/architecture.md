@@ -121,6 +121,11 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 
 - A `Column` or `Row` measures the children that do not grow, then shares what is left among those in `Grow`.
 - A `Row` that is too narrow shrinks its children towards their `MinWidth`, each by its share of what they can give up.
+- `Grow` and `Percent` set a value on the widget that the container around it reads. A widget cannot take a percentage by
+  itself, as the bounds it is given may be its own width or that of the container. A container with such a child takes
+  all the width it is offered, so that the percentage is the same when it is measured and when it is arranged.
+- `Widget::limits` tells a container how small and how large the app lets a widget be, so that `Grow` gives the rest to
+  the others.
 - `If`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.
 - A `Stack` hands the pointer to a child further down where the upper ones hold only what `Widget::only_places`, such as
   the empty room of a `Column`.

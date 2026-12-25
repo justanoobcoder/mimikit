@@ -137,6 +137,122 @@ TEST_CASE("children that cannot shrink reach past the end of their row") {
   CHECK(third->bounds() == Rect{300, 0, 150, 100});
 }
 
+TEST_CASE("containers take children that are made at run time") {
+  std::vector<Probe*> probes;
+  const auto make = [&probes] {
+    std::vector<Element> list;
+    for (int i = 0; i < 2; ++i) {
+      Probed probed(10, 20);
+      probes.push_back(probed.probe);
+      list.push_back(std::move(probed.element));
+    }
+    return list;
+  };
+  Element column = Column({}, make());
+  Element row = Row({}, make());
+  Element stack = Stack({.horizontal = Align::kStart}, make());
+  TestWindow window(
+    Column({.align = Align::kStart}, std::move(column), std::move(row), std::move(stack)));
+  window.Paint();
+  REQUIRE(probes.size() == 6);
+  CHECK(probes[1]->bounds() == Rect{0, 20, 10, 20});
+  CHECK(probes[3]->bounds() == Rect{10, 40, 10, 20});
+  CHECK(probes[5]->bounds() == Rect{0, 60, 10, 20});
+}
+
+TEST_CASE("a part of the width of a column") {
+  const auto place = [](Align align, float percent, float width = 10) {
+    Probed box(width, 20);
+    const Probe* probe = box.probe;
+    TestWindow window(
+      Column({.padding = 10, .align = align}, Percent(std::move(box.element), percent)));
+    window.Paint();
+    return probe->bounds();
+  };
+  CHECK(place(Align::kStretch, 50) == Rect{10, 10, 90, 20});
+  CHECK(place(Align::kCenter, 50) == Rect{55, 10, 90, 20});
+  CHECK(place(Align::kEnd, 50) == Rect{100, 10, 90, 20});
+  CHECK(place(Align::kCenter, 100) == Rect{10, 10, 180, 20});
+  // No narrower than it can be.
+  CHECK(place(Align::kStart, 10, 50) == Rect{10, 10, 50, 20});
+}
+
+TEST_CASE("parts of a row leave out its gaps, and give way when it is too narrow") {
+  Probed a(10, 20);
+  Probed b(10, 20);
+  Probed c(40, 20);
+  const Probe* first = a.probe;
+  const Probe* second = b.probe;
+  const Probe* third = c.probe;
+  SUBCASE("two halves fit") {
+    TestWindow window(
+      Row({.gap = 20}, Percent(std::move(a.element), 50), Percent(std::move(b.element), 50)));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 90, 100});
+    CHECK(second->bounds() == Rect{110, 0, 90, 100});
+  }
+  SUBCASE("beside one that keeps its width") {
+    TestWindow window(Row({}, Percent(std::move(a.element), 50), Percent(std::move(b.element), 50),
+                          std::move(c.element)));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 80, 100});
+    CHECK(second->bounds() == Rect{80, 0, 80, 100});
+    CHECK(third->bounds() == Rect{160, 0, 40, 100});
+  }
+  SUBCASE("a growing child gets the rest") {
+    TestWindow window(
+      Row({}, Percent(std::move(a.element), 25), Grow(std::move(b.element)), std::move(c.element)));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 50, 100});
+    CHECK(second->bounds() == Rect{50, 0, 110, 100});
+  }
+  SUBCASE("a child that grows in a row does only that") {
+    TestWindow window(Row({}, Grow(Percent(std::move(a.element), 25)), std::move(c.element)));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 160, 100});
+  }
+}
+
+TEST_CASE("a part in a stack, and in containers in each other") {
+  Probed a(10, 20);
+  const Probe* probe = a.probe;
+  SUBCASE("in a stack") {
+    TestWindow window(Stack({.vertical = Align::kEnd}, Percent(std::move(a.element), 50)));
+    window.Paint();
+    CHECK(probe->bounds() == Rect{0, 80, 100, 20});
+  }
+  SUBCASE("in a centered stack") {
+    TestWindow window(Stack({.horizontal = Align::kCenter}, Percent(std::move(a.element), 50)));
+    window.Paint();
+    CHECK(probe->bounds() == Rect{50, 0, 100, 100});
+  }
+  SUBCASE("in a column in a row, which takes the room it is offered") {
+    TestWindow window(Row({}, Column({}, Percent(std::move(a.element), 50))));
+    window.Paint();
+    CHECK(probe->bounds() == Rect{0, 0, 100, 20});
+  }
+  SUBCASE("without a width to take it of") {
+    TestWindow window(Scroll(Column({}, Percent(std::move(a.element), 50)), {.horizontal = true}));
+    window.Paint();
+    // The Scroll gives its child at least its own width.
+    CHECK(probe->bounds() == Rect{0, 0, 100, 20});
+  }
+  SUBCASE("around a widget that is no box, through a tooltip") {
+    TestWindow window(Column({}, Tooltip(Percent(std::move(a.element), 50), "tip")));
+    window.Paint();
+    CHECK(probe->bounds() == Rect{0, 0, 100, 20});
+  }
+}
+
+TEST_CASE("the height of a part is that of its text in its width") {
+  const std::string words = "one two three four five six";
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(Column({}, Percent(Text(words), 40), std::move(below.element)));
+  window.Paint();
+  CHECK(after->bounds().y == TextSize(words, 80).height);
+}
+
 TEST_CASE("nested rows and columns") {
   Probed side(20, 10);
   Probed main(10, 10);

@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <ranges>
 #include <utility>
@@ -65,6 +66,15 @@ float Widget::MinWidth(LayoutContext& context) {
     min_width_ = std::max(OnMinWidth(context), 0.0F);
   }
   return *min_width_;
+}
+
+Constraints Widget::WithPart(Constraints constraints, LayoutContext& context) {
+  if (part_ && std::isfinite(constraints.max.width)) {
+    const float width = std::min(*part_ * constraints.max.width, limits().max.width);
+    constraints.min.width = std::max(width, MinWidth(context));
+    constraints.max.width = constraints.min.width;
+  }
+  return constraints;
 }
 
 float Widget::OnMinWidth(LayoutContext& context) { return Measure({}, context).width; }

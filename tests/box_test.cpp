@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -64,6 +65,120 @@ TEST_CASE("a fixed side of a box is neither stretched nor shrunk") {
     window.Paint();
     CHECK(inner->bounds() == Rect{0, 0, 90, 30});
     CHECK(after->bounds().y == 30);
+  }
+}
+
+TEST_CASE("the sides of a box follow what gives them") {
+  const Signal<float> width{90};
+  const Signal<bool> open{false};
+  Probed child(10, 20);
+  Probed rest(5, 5);
+  const Probe* inner = child.probe;
+  const Probe* after = rest.probe;
+  TestWindow window(Column({},
+                           Box({.width = width,
+                                .height = [open] -> std::optional<float> {
+                                  return open.get() ? std::optional(50.0F) : std::nullopt;
+                                }},
+                               std::move(child.element)),
+                           std::move(rest.element)));
+  window.Paint();
+  CHECK(inner->bounds() == Rect{0, 0, 90, 20});
+  width.set(60);
+  CHECK(window.host.invalidations == 1);
+  window.Paint();
+  CHECK(inner->bounds() == Rect{0, 0, 60, 20});
+  open.set(true);
+  window.Paint();
+  CHECK(inner->bounds() == Rect{0, 0, 60, 50});
+  CHECK(after->bounds().y == 50);
+}
+
+TEST_CASE("a box stays within its smallest and largest sides") {
+  const auto place = [](BoxOptions options, Align align) {
+    Probed child(50, 20);
+    const Probe* inner = child.probe;
+    TestWindow window(Column({.align = align}, Box(std::move(options), std::move(child.element))));
+    window.Paint();
+    return inner->bounds();
+  };
+  CHECK(place({.min_width = 80, .min_height = 30}, Align::kStart) == Rect{0, 0, 80, 30});
+  CHECK(place({.min_width = 20, .min_height = 10}, Align::kStart) == Rect{0, 0, 50, 20});
+  CHECK(place({.max_width = 30, .max_height = 10}, Align::kStart) == Rect{0, 0, 30, 10});
+  CHECK(place({.max_width = 80, .max_height = 90}, Align::kStart) == Rect{0, 0, 50, 20});
+  // Stretched up to its largest side.
+  CHECK(place({.max_width = 80}, Align::kStretch) == Rect{0, 0, 80, 20});
+  CHECK(place({.max_width = 80}, Align::kCenter) == Rect{75, 0, 50, 20});
+  // The smallest side counts more, and a fixed one stays within both.
+  CHECK(place({.min_width = 80, .max_width = 60}, Align::kStart) == Rect{0, 0, 80, 20});
+  CHECK(place({.width = 300, .max_width = 60}, Align::kStart) == Rect{0, 0, 60, 20});
+  CHECK(place({.width = 10, .min_width = 60}, Align::kStart) == Rect{0, 0, 60, 20});
+}
+
+TEST_CASE("a page takes the width there is up to a largest one, in the middle") {
+  for (const float width : {500.0F, 200.0F}) {
+    Probed page(10, 20);
+    const Probe* probe = page.probe;
+    TestWindow window(Column({.align = Align::kCenter},
+                             Percent(Box({.max_width = 300}, std::move(page.element)), 100)));
+    window.Paint(width);
+    CHECK(probe->bounds() == (width > 300 ? Rect{100, 0, 300, 20} : Rect{0, 0, 200, 20}));
+  }
+}
+
+TEST_CASE("a growing box stops at its largest side, and the others get the rest") {
+  Probed a(10, 20);
+  Probed b(10, 20);
+  const Probe* first = a.probe;
+  const Probe* second = b.probe;
+  SUBCASE("beside another one") {
+    TestWindow window(
+      Row({}, Grow(Box({.max_width = 40}, std::move(a.element))), Grow(std::move(b.element))));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 40, 100});
+    CHECK(second->bounds() == Rect{40, 0, 160, 100});
+  }
+  SUBCASE("alone, where justify says") {
+    TestWindow window(
+      Row({.justify = Justify::kCenter}, Grow(Box({.max_width = 40}, std::move(a.element)))));
+    window.Paint();
+    CHECK(first->bounds() == Rect{80, 0, 40, 100});
+  }
+  SUBCASE("a smallest side frees another one from its largest") {
+    // By their factors both would get 100. The first needs 180, which leaves 20 to the second.
+    TestWindow window(Row({}, Grow(Box({.min_width = 180}, std::move(a.element))),
+                          Grow(Box({.max_width = 60}, std::move(b.element)))));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 180, 100});
+    CHECK(second->bounds() == Rect{180, 0, 20, 100});
+  }
+  SUBCASE("in a column, also at a smallest side") {
+    TestWindow window(Column({}, Grow(Box({.max_height = 30}, std::move(a.element))),
+                             Grow(Box({.min_height = 80}, std::move(b.element)))));
+    window.Paint();
+    CHECK(first->bounds() == Rect{0, 0, 200, 20});
+    CHECK(second->bounds() == Rect{0, 20, 200, 80});
+  }
+}
+
+TEST_CASE("a box in a narrow row shrinks to its smallest width") {
+  Probed rest(100, 20);
+  const Probe* after = rest.probe;
+  TestWindow window(
+    Row({}, Box({.min_width = 60}, Text("a b c d e f g h i j k l m n o p q r s t u v w")),
+        std::move(rest.element)));
+  window.Paint(130);
+  CHECK(after->bounds().x == 60);
+}
+
+TEST_CASE("a scroll in a box is as high as its content, up to the largest height") {
+  for (const float height : {20.0F, 500.0F}) {
+    Probed below(5, 5);
+    const Probe* after = below.probe;
+    TestWindow window(Column({}, Box({.max_height = 60}, Scroll(Probed(10, height).element)),
+                             std::move(below.element)));
+    window.Paint();
+    CHECK(after->bounds().y == std::min(height, 60.0F));
   }
 }
 

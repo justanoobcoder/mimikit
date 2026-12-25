@@ -113,6 +113,12 @@ class Widget {
   // The share of the free space that a Column or Row gives the widget; 0 to not grow.
   float grow() const { return grow_; }
   void set_grow(float grow) { grow_ = grow; }
+  // The part of the width of its Column, Row or Stack that the widget takes, 1 for all of it.
+  std::optional<float> part() const { return part_; }
+  void set_part(float part) { part_ = part; }
+  // The sizes that the app limits the widget to. A container that gives it more leaves the rest
+  // empty, at the right and the bottom.
+  virtual Constraints limits() const { return {}; }
   // Where Arrange put the widget, in window coordinates. Below a Scroll, which shows its children
   // moved (see scroll_offset), they are not where it appears in the window; FromWindow turns a
   // point of the window into these coordinates.
@@ -125,6 +131,9 @@ class Widget {
   // Returns the narrowest width that a Row which is short of room makes the widget. Kept until the
   // next RequestLayout.
   float MinWidth(LayoutContext& context);
+  // For the container of a widget that takes a part() of its width: returns `constraints` with that
+  // part of the largest width as the only one. Without a part or a largest width, as they are.
+  Constraints WithPart(Constraints constraints, LayoutContext& context);
   // Gives the widget its place, and arranges its children in it. Does nothing if neither the place
   // nor anything in the widget changed. A widget must arrange all of its children.
   void Arrange(const Rect& rect, LayoutContext& context);
@@ -448,6 +457,7 @@ class Widget {
   Widget* parent_ = nullptr;
   Root* root_ = nullptr;  // Only set on the top of a tree.
   float grow_ = 0;
+  std::optional<float> part_;
   Rect bounds_{};
   Rect extent_{};  // Covers bounds_ and all that is shown below the widget, after Arrange.
   bool needs_layout_ = true;

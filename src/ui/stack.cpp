@@ -1,6 +1,7 @@
 // Stack, which places its children on top of each other.
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <ranges>
 #include <utility>
@@ -56,8 +57,10 @@ class StackWidget final : public Widget {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     Size size;
     for (Widget* child : PlacedChildren()) {
-      const Size wanted = child->Measure({.max = constraints.max}, context);
-      size.width = std::max(size.width, wanted.width);
+      const Size wanted =
+        child->Measure(child->WithPart({.max = constraints.max}, context), context);
+      const bool part = child->part() && std::isfinite(constraints.max.width);
+      size.width = std::max(size.width, part ? constraints.max.width : wanted.width);
       size.height = std::max(size.height, wanted.height);
     }
     return size;
@@ -74,8 +77,11 @@ class StackWidget final : public Widget {
   void OnArrange(LayoutContext& context) override {
     const Size room{.width = bounds().width, .height = bounds().height};
     for (Widget* child : PlacedChildren()) {
-      const Size wanted = child->Measure({.max = room}, context);
-      const Span across = Place(options_.horizontal, wanted.width, room.width);
+      const Size wanted = child->Measure(child->WithPart({.max = room}, context), context);
+      Span across = Place(options_.horizontal, wanted.width, room.width);
+      if (child->part() && options_.horizontal == Align::kStretch) {
+        across.length = wanted.width;
+      }
       const Span down = Place(options_.vertical, wanted.height, room.height);
       child->Arrange({.x = bounds().x + across.start,
                       .y = bounds().y + down.start,
@@ -104,11 +110,8 @@ class StackWidget final : public Widget {
 
 }  // namespace
 
-namespace detail {
-
-Element MakeStack(StackOptions options, std::vector<Element> children) {
+Element Stack(StackOptions options, std::vector<Element> children) {
   return Element(std::make_unique<StackWidget>(options, std::move(children)));
 }
 
-}  // namespace detail
 }  // namespace mimikit

@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+### Breaking
+
+- `Grow` makes a `Box` no larger than its `width` or `height` in the direction it grows
+
 ### Added
 
+- `BoxOptions::min_width`, `max_width`, `min_height` and `max_height` limit the size of a `Box`
+- The `width` and `height` of a `Box` can follow a signal
+- `Percent` lets a widget take a part of the width of its `Column`, `Row` or `Stack`
+- `Column`, `Row` and `Stack` take a `std::vector<Element>` for children that are made at run time
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
 - `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link

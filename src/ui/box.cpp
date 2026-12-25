@@ -23,10 +23,14 @@ class BoxWidget : public Widget {
         corners_(options.corners),
         border_width_(options.border_width),
         fill_across_(options.fill_direction == GradientDirection::kRight),
-        padding_(options.padding),
-        width_(options.width),
-        height_(options.height) {
+        padding_(options.padding) {
     Append(std::move(child).Take());
+    FollowSides({.width = std::move(options.width),
+                 .height = std::move(options.height),
+                 .min_width = std::move(options.min_width),
+                 .max_width = std::move(options.max_width),
+                 .min_height = std::move(options.min_height),
+                 .max_height = std::move(options.max_height)});
     FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
     FollowColor(*this, border_effect_, std::move(options.border), border_);
     if (fill_) {
@@ -35,6 +39,7 @@ class BoxWidget : public Widget {
   }
 
   bool only_places() const override { return !fill_; }
+  Constraints limits() const override { return limits_; }
 
   // Beside a fixed side that was stretched, the box itself is not there.
   Widget* HitTest(Point point) override {
@@ -66,18 +71,24 @@ class BoxWidget : public Widget {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     const float across = padding_.left + padding_.right;
     const float along = padding_.top + padding_.bottom;
-    const Size max{.width = std::min(width_.value_or(kUnbounded), constraints.max.width),
-                   .height = std::min(height_.value_or(kUnbounded), constraints.max.height)};
+    const Size max{
+      .width = std::max(std::min(limits_.max.width, constraints.max.width), limits_.min.width),
+      .height = std::max(std::min(limits_.max.height, constraints.max.height), limits_.min.height)};
     const Size child =
       children()[0]->Measure({.max = {.width = std::max(max.width - across, 0.0F),
                                       .height = std::max(max.height - along, 0.0F)}},
                              context);
-    return {.width = width_.value_or(child.width + across),
-            .height = height_.value_or(child.height + along)};
+    return {.width = std::clamp(child.width + across, limits_.min.width, limits_.max.width),
+            .height = std::clamp(child.height + along, limits_.min.height, limits_.max.height)};
   }
 
   float OnMinWidth(LayoutContext& context) override {
-    return width_ ? *width_ : children()[0]->MinWidth(context) + padding_.left + padding_.right;
+    // The child of a fixed width is not asked.
+    if (limits_.min.width == limits_.max.width) {
+      return limits_.min.width;
+    }
+    return std::clamp(children()[0]->MinWidth(context) + padding_.left + padding_.right,
+                      limits_.min.width, limits_.max.width);
   }
 
   void OnArrange(LayoutContext& context) override {
@@ -90,12 +101,62 @@ class BoxWidget : public Widget {
   }
 
  private:
-  // The part of bounds() that the box takes: a fixed side is not stretched.
+  // Those of BoxOptions.
+  struct Sides {
+    Prop<std::optional<float>> width{};
+    Prop<std::optional<float>> height{};
+    Prop<std::optional<float>> min_width{};
+    Prop<std::optional<float>> max_width{};
+    Prop<std::optional<float>> min_height{};
+    Prop<std::optional<float>> max_height{};
+  };
+  // Of one side: the smallest length it can have, and the largest.
+  struct Range {
+    float min = 0;
+    float max = kUnbounded;
+  };
+
+  static Range RangeOf(std::optional<float> length, std::optional<float> min,
+                       std::optional<float> max) {
+    Range range{.min = std::max(min.value_or(0), 0.0F)};
+    range.max = std::max(max.value_or(kUnbounded), range.min);
+    if (length) {
+      range.min = std::clamp(*length, range.min, range.max);
+      range.max = range.min;
+    }
+    return range;
+  }
+
+  static Constraints LimitsOf(const Sides& sides) {
+    const Range width = RangeOf(sides.width.get(), sides.min_width.get(), sides.max_width.get());
+    const Range height =
+      RangeOf(sides.height.get(), sides.min_height.get(), sides.max_height.get());
+    return {.min = {.width = width.min, .height = height.min},
+            .max = {.width = width.max, .height = height.max}};
+  }
+
+  void FollowSides(Sides sides) {
+    limits_ = LimitsOf(sides);
+    if (sides.width.is_constant() && sides.height.is_constant() && sides.min_width.is_constant() &&
+        sides.max_width.is_constant() && sides.min_height.is_constant() &&
+        sides.max_height.is_constant()) {
+      return;
+    }
+    sides_effect_.emplace([this, sides = std::move(sides)] {
+      const Constraints limits = LimitsOf(sides);
+      if (limits != limits_) {
+        limits_ = limits;
+        RequestLayout();
+      }
+    });
+  }
+
+  // The part of bounds() that the box takes: one that is stretched stays within its limits.
   Rect Area() const {
     return {.x = bounds().x,
             .y = bounds().y,
-            .width = std::min(width_.value_or(kUnbounded), bounds().width),
-            .height = std::min(height_.value_or(kUnbounded), bounds().height)};
+            .width = std::min(limits_.max.width, bounds().width),
+            .height = std::min(limits_.max.height, bounds().height)};
   }
 
   const float radius_;
@@ -103,8 +164,7 @@ class BoxWidget : public Widget {
   const float border_width_;
   const bool fill_across_;
   const Insets padding_;
-  const std::optional<float> width_;
-  const std::optional<float> height_;
+  Constraints limits_;
   std::optional<ThemedColor> fill_;
   std::optional<ThemedColor> border_;
   std::optional<ThemedColor> fill_end_;
@@ -112,6 +172,7 @@ class BoxWidget : public Widget {
   std::optional<Effect> fill_effect_;
   std::optional<Effect> border_effect_;
   std::optional<Effect> fill_end_effect_;
+  std::optional<Effect> sides_effect_;
 };
 
 class SeparatorWidget : public Widget {

@@ -673,10 +673,6 @@ enum class RowStyle : uint8_t {
 
 namespace detail {
 
-Element MakeColumn(FlexOptions options, std::vector<Element> children);
-Element MakeRow(FlexOptions options, std::vector<Element> children);
-Element MakeStack(StackOptions options, std::vector<Element> children);
-
 template <typename... Children>
 std::vector<Element> Collect(Children&&... children) {
   std::vector<Element> list;
@@ -1130,11 +1126,17 @@ struct DialogOptions {
 //              }));
 Element Dialog(DialogOptions options, std::function<Element()> builder);
 
+// The same as below, for children that are only known when the app runs. For a list that changes,
+// use a For.
+Element Column(FlexOptions options, std::vector<Element> children);
+Element Row(FlexOptions options, std::vector<Element> children);
+Element Stack(StackOptions options, std::vector<Element> children);
+
 // Places its children below each other. A child gets the height it needs, unless it was made to
 // grow, see Grow. Children that do not fit reach past the bottom edge.
 template <std::same_as<Element>... Children>
 Element Column(FlexOptions options, Children... children) {
-  return detail::MakeColumn(options, detail::Collect(std::move(children)...));
+  return Column(options, detail::Collect(std::move(children)...));
 }
 
 // Places its children beside each other, from left to right. A child gets the width it needs,
@@ -1145,7 +1147,7 @@ Element Column(FlexOptions options, Children... children) {
 // buttons, keep their width. What still does not fit reaches past the right edge.
 template <std::same_as<Element>... Children>
 Element Row(FlexOptions options, Children... children) {
-  return detail::MakeRow(options, detail::Collect(std::move(children)...));
+  return Row(options, detail::Collect(std::move(children)...));
 }
 
 // Places its children on top of each other, the last one uppermost, and is as large as the largest
@@ -1162,14 +1164,26 @@ Element Row(FlexOptions options, Children... children) {
 //             ui::Image(photo), ui::Button({.label = "Remove"}))
 template <std::same_as<Element>... Children>
 Element Stack(StackOptions options, Children... children) {
-  return detail::MakeStack(options, detail::Collect(std::move(children)...));
+  return Stack(options, detail::Collect(std::move(children)...));
 }
 
 // Lets `element` take the space that its siblings in a Column or a Row leave. Several growing
 // children share it in proportion to their factors, whatever their contents need, but in a Row none
-// is made narrower than it can be, see Row. A factor of 0 or less does not grow. Returns the same
-// element.
+// is made narrower than it can be, see Row, and none larger than the sides of a Box say: what that
+// leaves goes to the others, and then to where `justify` says. A factor of 0 or less does not grow.
+// Returns the same element.
 Element Grow(Element element, float factor = 1);
+
+// Lets `element` be as wide as this part of the Column, Row or Stack that it is in, padding left
+// out: 50 for half. In a Row the gaps are left out too, so that two halves fit, and Grow, if it has
+// that too, counts instead. It is not made narrower than it can be, see Row, nor wider than the
+// `max_width` of a Box, and is then placed like any child. What it is in takes all the width that
+// it is offered. Elsewhere this does nothing. Returns the same element.
+//
+//   // At most 720 wide, in the middle:
+//   ui::Column({.align = ui::Align::kCenter},
+//              ui::Percent(ui::Box({.max_width = 720}, std::move(page)), 100))
+Element Percent(Element element, float percent);
 
 enum class GradientDirection : uint8_t {
   kDown,   // From the top to the bottom.
@@ -1195,14 +1209,22 @@ struct BoxOptions {
   std::optional<Corners> corners{};
   // The space around the child.
   Insets padding{};
-  // The size of the box, padding included. Without them it is as large as the child needs.
-  std::optional<float> width{};
-  std::optional<float> height{};
+  // The size of the box, padding included: a number, or a signal, computed or function that gives
+  // one or std::nullopt. Without them it is as large as the child needs.
+  Prop<std::optional<float>> width{};
+  Prop<std::optional<float>> height{};
+  // The box is not smaller or larger than these, whatever its size would be. A smallest side counts
+  // more than a largest one.
+  Prop<std::optional<float>> min_width{};
+  Prop<std::optional<float>> max_width{};
+  Prop<std::optional<float>> min_height{};
+  Prop<std::optional<float>> max_height{};
 };
 
 // One child with a background, a border, space around it or a fixed size; a Column or a Row in it
 // holds more. The child fills the box. A fixed side is kept: a Row that is short of room does not
-// shrink it, and a Column or a Row that stretches the box leaves the rest of its place empty.
+// shrink it, and a Column or a Row that stretches the box leaves the rest of its place empty, as it
+// does past a largest side.
 //
 //   ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 10,
 //            .padding = ui::Insets::All(16)},
@@ -1565,6 +1587,7 @@ extern template class Prop<std::string>;
 extern template class Prop<ImageSource>;
 extern template class Prop<ScrollbarMode>;
 extern template class Prop<ThemedColor>;
+extern template class Prop<std::optional<float>>;
 extern template class Prop<std::vector<TextPart>>;
 
 }  // namespace mimikit

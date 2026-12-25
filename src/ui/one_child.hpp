@@ -16,6 +16,7 @@ template <std::derived_from<Widget> Base>
 class OneChild : public Base {
  public:
   float line_height() const override { return this->children()[0]->line_height(); }
+  Constraints limits() const override { return this->children()[0]->limits(); }
 
  protected:
   // `args` are those of the constructor of Base.
@@ -23,6 +24,9 @@ class OneChild : public Base {
   explicit OneChild(Element child, Args&&... args) : Base(std::forward<Args>(args)...) {
     std::unique_ptr<Widget> shown = std::move(child).Take();
     this->set_grow(shown->grow());
+    if (shown->part()) {
+      this->set_part(*shown->part());
+    }
     this->Append(std::move(shown));
   }
 

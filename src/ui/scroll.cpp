@@ -202,8 +202,12 @@ class ScrollWidget : public Widget {
   }
 
   Point MaxOffset() const {
-    return {.x = std::max(content_.width - bounds().width, 0.0F),
-            .y = std::max(content_.height - bounds().height, 0.0F)};
+    // What rounding left over is nothing to scroll.
+    const auto beyond = [](float content, float view) {
+      return content > view + style::kFitTolerance ? content - view : 0.0F;
+    };
+    return {.x = beyond(content_.width, bounds().width),
+            .y = beyond(content_.height, bounds().height)};
   }
 
   Point Limit(Point offset) const {

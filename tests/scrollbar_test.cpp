@@ -641,5 +641,18 @@ TEST_CASE("the indicator has the color that the app chooses, and fades from it")
   CHECK(fading.alpha < 0.5F);
 }
 
+TEST_CASE("what rounding leaves over is nothing to scroll") {
+  for (const float over : {0.01F, 1.0F}) {
+    CAPTURE(over);
+    Probed content(50, 100 + over);
+    const Probe& probe = *content.probe;
+    TestWindow window(Scroll(std::move(content.element)));
+    CHECK((Indicator(window.Paint(100, 100)) != Rect{}) == (over == 1));
+    window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 50}});
+    window.Paint(100, 100);
+    CHECK((probe.PlaceInWindow(probe.bounds()).y != 0) == (over == 1));
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

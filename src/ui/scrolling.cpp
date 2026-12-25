@@ -210,7 +210,9 @@ void Scrollbar::Paint(Painter& painter, float length, float offset, bool edge) {
   if (mode_ == ScrollbarMode::kHidden) {
     return;
   }
-  const float hidden = length - Extent();
+  // What rounding left over is nothing to scroll.
+  const float left = length - Extent();
+  const float hidden = left > style::kFitTolerance ? left : 0;
   if (!drag_) {
     length_ = 0;
     if (hidden > 0) {

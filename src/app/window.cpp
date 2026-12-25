@@ -26,7 +26,7 @@ Rect Zoomed(const Rect& rect, float zoom) {
 // The same for the size of a window or popup, in whole pixels. The platform would round it, and a
 // little less than the content needs would let it scroll or change its layout.
 Size ZoomedUp(Size size, float zoom) {
-  constexpr float kError = 0.01F;  // Of a product that is a whole number, and more.
+  constexpr float kError = 0.001F;  // Of a product that is a whole number, and more.
   const Size zoomed = Zoomed(size, zoom);
   return {.width = std::ceil(zoomed.width - kError), .height = std::ceil(zoomed.height - kError)};
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.0
+
 ### Breaking
 
 - The content of a `Scroll` is at least as high as the view, so that `Grow` works in it. Put a child that is

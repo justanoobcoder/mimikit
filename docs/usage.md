@@ -447,7 +447,7 @@ ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
 
 `demo/inbox.cpp` has one.
 
-## Dialogs, menus and tooltips
+## Dialogs, popovers, menus and tooltips
 
 A `Dialog` is shown while its signal is true. It takes no room where it stands, so put it beside what opens it:
 
@@ -466,6 +466,27 @@ ui::Column({},
 It gets all input while it is open, and Escape closes it. `close_on_press_outside` has a press beside it do the same,
 and `on_close` can refuse, as that of a window does, to ask about unsaved changes first. Put content that may be higher than the window into a
 `Grow(Scroll(...))`.
+
+A `Popover` shows more than a menu can hold beside a widget, which it wraps. It has all input as a `Dialog` does, and a
+press beside it closes it:
+
+```cpp
+ui::Popover({.open = later}, ui::Button({.label = "Send later", .on_click = [later] { later.set(true); }}),
+            [later] { return Times(later); })
+```
+
+With `takes_focus = false`, the focus stays in the widget, so the user can go on typing. That is for suggestions. The
+keys that choose one are those of the `TextField`, and `disabled` gives them back to it while there are none:
+
+```cpp
+const std::function<bool()> closed = [open] { return !open.get(); };
+ui::Popover(
+  {.open = open, .align = ui::Align::kStretch, .takes_focus = false},
+  ui::TextField({.value = to,
+                 .shortcuts = {{.keys = {.key = "Down"}, .on_press = Next, .disabled = closed, .repeats = true},
+                               {.keys = {.key = "Enter"}, .on_press = Take, .disabled = closed}}}),
+  Suggestions)
+```
 
 A `ContextMenu` opens with the secondary button, the Menu key or Shift+F10. A `MenuButton` takes the same items:
 

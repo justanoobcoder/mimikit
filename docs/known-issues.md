@@ -148,7 +148,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **The open list of a `Select` keeps its height** when items are added to it. Those that do not fit are reached by
   scrolling.
 - **A removed row disappears at once**: the rows below it do not slide up.
-- **A dialog cannot be moved or be larger than its window.**
+- **A dialog cannot be moved or be larger than its window**, and a `Popover` cannot reach out of it. A menu can.
+- **Assistive technology is not told which suggestion the app marks** in a `Popover` that leaves the focus in a text
+  field, as the mark is only a color. It can find the suggestions and click them.
 - **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.
 - **A pointer that leaves the window fast may not bring out a hidden `SidePanel`**, as the last place that the compositor
   tells can be further than 10 pixels from the edge.

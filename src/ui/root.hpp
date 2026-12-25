@@ -152,6 +152,10 @@ class Root final : public AccessibleSource {
   // For a Dialog: shows the tree at `top` over everything else, until it is detached. Until then,
   // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to.
   void OpenLayer(Widget& top, const Widget& owner);
+  // For a Popover that leaves the focus where it is: shows the tree at `top` over that of `owner`,
+  // below the layers above that, until it is detached. It takes the pointer where it is, and
+  // nothing else.
+  void OpenCard(Widget& top, const Widget& owner);
 
   // For assistive technology. Of the last Paint, but for what has changed since.
   AccessibleTree GetAccessibleTree() const override;
@@ -211,15 +215,29 @@ class Root final : public AccessibleSource {
     bool focus_pending = true;  // The next Paint that has it on top focuses its first widget.
   };
 
+  struct Card {
+    Widget* top = nullptr;
+    const Widget* owner = nullptr;
+  };
+
   // The top of the tree that takes the input: that of the last layer, or else the content.
   Widget& TopTree() const { return layers_.empty() ? *content_ : *layers_.back().top; }
-  // Whether `widget`, which may be null, is `top` or below it, or in a layer that belongs to such
-  // a widget.
+  // Whether `widget`, which may be null, is `top` or below it, or in a layer or a card that belongs
+  // to such a widget.
   bool IsWithin(const Widget* widget, const Widget& top) const;
   // As IsWithin, for any of `tops`.
   bool IsWithinAny(const Widget* widget, std::span<const Widget* const> tops) const;
+  // Returns the content or the top of the layer that `widget` is in, itself or through cards.
+  const Widget* TreeOf(const Widget& widget) const;
+  // Whether `card` belongs to the tree that takes the input.
+  bool TakesInput(const Card& card) const { return TreeOf(*card.owner) == &TopTree(); }
+  // Returns the widget at `point` of the window in the top tree or a card over it, or null.
+  Widget* HitTree(Point point) const;
   void Arrange(Size size, LayoutContext& context);
-  // Returns the widget at `point` of the window, in the title bar or the top tree, or null.
+  // Arranges the tree at `top` in `area`, and the cards over it.
+  void ArrangeTree(Widget& top, const Rect& area, LayoutContext& context);
+  void PaintTree(Widget& top, Painter& painter);
+  // The same, or in the title bar.
   Widget* HitTest(Point point) const;
   // Returns the edge of the window that a press where the pointer is would resize.
   std::optional<WindowEdge> EdgeUnderPointer() const;
@@ -251,7 +269,7 @@ class Root final : public AccessibleSource {
   Place PlaceOf(const Widget& widget) const;
   // Closes the layers that `removed`, which are about to leave, take with them.
   void CloseLayers(std::span<const Widget* const> removed);
-  // Returns the widget with this id in the top tree, or null.
+  // Returns the widget with this id in the top tree or a card over it, or null.
   Widget* Find(uint64_t id) const;
   // A widget and its text, which is null if it has none that can be told.
   struct TextNode {
@@ -397,6 +415,7 @@ class Root final : public AccessibleSource {
   std::optional<uint64_t> reveal_;  // The next Paint scrolls to the widget with this id instead.
   bool window_focused_ = false;
   std::vector<Layer> layers_;  // Bottom to top. Their widgets are owned by those in the trees.
+  std::vector<Card> cards_;    // Likewise.
   TooltipState tooltip_;
   std::chrono::steady_clock::time_point tooltip_wake_{};  // Of the latest InvalidateAt for it.
   // These two are destroyed first, so that no widget outlives what it may call.

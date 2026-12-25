@@ -1298,6 +1298,51 @@ struct DialogOptions {
 //              }));
 Element Dialog(DialogOptions options, std::function<Element()> builder);
 
+// Where a Popover is shown, seen from its anchor.
+enum class PopoverSide : uint8_t { kAbove, kBelow, kLeft, kRight };
+
+struct PopoverOptions {
+  // Whether the popover is shown. Escape and a press beside it set it to false.
+  Signal<bool> open;
+  // The other side is taken if there is only room for the popover there, or more than here.
+  PopoverSide side = PopoverSide::kBelow;
+  // How it lines up with the anchor along that side. A stretched one is at least as wide as the
+  // anchor, or as high at its left or right.
+  Align align = Align::kStart;
+  // Whether the popover takes all input, as a Dialog does. Without it, the focus stays where it is,
+  // such as in a TextField whose text the popover completes; see Popover.
+  bool takes_focus = true;
+  // The space between the edge of the panel and what is in it.
+  float padding = 8;
+  // What keys do while the popover is open, as for a Dialog. Without `takes_focus`, those that come
+  // to the anchor, after what the widget with the focus does with them.
+  std::vector<WindowShortcut> shortcuts{};
+  // What assistive technology calls the popover; not shown.
+  Prop<std::string> accessible_name{};
+};
+
+// Shows `anchor` as it is, and while `open` is true, what `builder` returns on a panel beside it,
+// over everything around it. For more than a menu can hold, such as a date to pick or a small form.
+// As in a Dialog, the content is built each time the popover opens and destroyed when it closes,
+// and what `builder` reads is not followed.
+//
+// The popover follows its anchor, and stays inside the window. It is as large as its content, but
+// no larger than the room beside the anchor: wrap what may be higher in a Scroll.
+//
+// With `takes_focus`, input goes to the popover alone, as to a Dialog: its first widget gets the
+// focus, and closing it gives the focus back. A press beside it closes it and does nothing else.
+//
+//   ui::Popover({.open = later, .align = ui::Align::kEnd},
+//               ui::Button({.label = "Send later", .on_click = [later] { later.set(true); }}),
+//               [] { return ui::Column({.gap = 8}, ui::Text("When?"), Times()); })
+//
+// Without it, the popover only takes the pointer, and what is in it gets no focus: Tab passes it
+// over, and a press leaves the focus where it is. A press beside it and its anchor closes it, and
+// does what it does without a popover. It also closes when the focus leaves the anchor, and is
+// hidden while the anchor is out of sight. For the keys that choose something in it, give the
+// TextField `shortcuts`.
+Element Popover(PopoverOptions options, Element anchor, std::function<Element()> builder);
+
 struct WrapOptions {
   // The space between two children beside each other.
   float gap = 0;

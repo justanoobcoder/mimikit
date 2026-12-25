@@ -160,6 +160,13 @@ inline constexpr float kDialogMargin = 16;
 inline constexpr float kDialogMinWidth = 280;
 inline constexpr float kDialogTitleSize = 16;
 
+// Of a Popover: what is left of the window around it, the space to its anchor, its shadow, and how
+// long it stays beside an anchor that leaves less room than that, which it then covers.
+inline constexpr float kPopoverMargin = 8;
+inline constexpr float kPopoverGap = 4;
+inline constexpr float kPopoverShadowBlur = 12;
+inline constexpr float kPopoverLeastRoom = 96;
+
 // How far the pointer moves before a press is a drag.
 inline constexpr float kDragThreshold = 3;
 

@@ -220,13 +220,20 @@ Where several rows can be selected, the list keeps the places of the selected it
 the keys when the items or the signal change. So painting costs the same however many are selected. A change by the user
 is taken before the signal is set, so that only a change by the app moves the list.
 
-### Dialogs, popups and tooltips
+### Dialogs, popovers, popups and tooltips
 
 | | What it is | Can leave the window |
 |---|---|---|
 | Dialog | A second widget tree in the same `Root`, a *layer*. The top layer gets all input | No |
+| Popover | A layer too, or with `takes_focus = false` a *card*, which takes only the pointer | No |
 | Popup: menus, the list of a `Select` | A window of its own with its own `Root`. There is at most one | Yes |
 | Tooltip | Drawn by the `Root` above everything else, takes no input | No |
+
+A card belongs to the tree of its owner: it is drawn right above that tree, below the layers over it, and takes the
+pointer only while that tree has the input. The focus and the keys stay in the tree. A press on a card leaves the focus
+where it is (`Widget::keeps_focus`), and the composition ends when the button is released, so that what a click changes
+comes after it. A layer or a card that has a place beside its owner finds it in `Widget::OnOwnerArranged`, in each paint,
+as scrolling moves the owner without a layout.
 
 A popup follows the widget that opened it and closes when that goes out of view. Its content may live a little longer
 than that widget, so it must only share signals with it.

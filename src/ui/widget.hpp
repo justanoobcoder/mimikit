@@ -228,8 +228,14 @@ class Widget {
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}
-  // For the top of a layer: a press beside what it shows, where its HitTest is null.
+  // Whether a press on this widget or one below it leaves the focus where it is, as on a card that
+  // completes what is typed.
+  virtual bool keeps_focus() const { return false; }
+  // For the top of a layer or a card: a press beside what it shows, for a card also beside its
+  // owner.
   virtual void OnPressOutside() {}
+  // For the same: its owner has its place now, and this one is arranged in `area` next.
+  virtual void OnOwnerArranged(const Rect& /*area*/) {}
   // The touchpad over this widget or one below it scrolls by `delta`. Returns whether it was used,
   // or else the parent gets it. A wheel does so in steps, only for the widget that CanScroll chose,
   // so one that overrides this overrides that too. So does a drag held at an edge of this widget,

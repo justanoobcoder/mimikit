@@ -4,7 +4,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <memory>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -76,6 +78,14 @@ void CollectTree(Widget& widget, std::vector<Widget*>& list) {
 Widget* FindIn(const std::vector<Widget*>& list, uint64_t id) {
   const auto found = std::ranges::find(list, id, &Widget::id);
   return found != list.end() ? *found : nullptr;
+}
+
+// Returns whether a press on `widget`, which may be null, leaves the focus where it is.
+bool KeepsFocus(const Widget* widget) {
+  while (widget != nullptr && !widget->keeps_focus()) {
+    widget = widget->parent();
+  }
+  return widget != nullptr;
 }
 
 // Returns whether the widget with this id is `top` or below it.
@@ -248,11 +258,19 @@ void Root::OnPointer(const PointerEvent& event) {
       !layers_.empty()) {
     layers_.back().top->OnPressOutside();
   }
+  if (event.action == PointerAction::kPress && pressed_ == nullptr) {
+    for (const Card& card : cards_) {
+      if (TakesInput(card) && !IsWithin(hovered_, *card.owner)) {
+        card.top->OnPressOutside();
+      }
+    }
+  }
   // A press beside a dialog does nothing else, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
       (layers_.empty() || hovered_ != nullptr)) {
     const bool moves_focus =
-      hovered_ == nullptr || hovered_->PressMovesFocus(hovered_->FromWindow(event.position));
+      hovered_ == nullptr ||
+      (!KeepsFocus(hovered_) && hovered_->PressMovesFocus(hovered_->FromWindow(event.position)));
     if (moves_focus) {
       Widget* target = hovered_;
       bool on_lost = false;
@@ -277,6 +295,9 @@ void Root::OnPointer(const PointerEvent& event) {
          .by_pointer = true,
          .anchor = {.x = event.position.x, .y = event.position.y, .width = 1, .height = 1}});
     }
+  }
+  if (event.action == PointerAction::kRelease && focused_ != nullptr && KeepsFocus(pressed_)) {
+    focused_->FinishEdit();  // As for a shortcut: a click may read or change the text.
   }
   // The members are read again after each call, which may have removed widgets.
   if (Widget* target = pressed_ != nullptr ? pressed_ : hovered_) {
@@ -327,8 +348,7 @@ void Root::ScrollAlong(Axis axis, float delta, const ScrollEvent& event) {
     return;
   }
   // Not the hovered widget, which is none while a press is elsewhere.
-  for (Widget* widget = TopTree().HitTest(event.position); widget != nullptr;
-       widget = widget->parent()) {
+  for (Widget* widget = HitTree(event.position); widget != nullptr; widget = widget->parent()) {
     if (event.wheel &&
         (TurnsGlide(*widget, axis, delta) || widget->CanScroll(Along(axis, delta)))) {
       GlideBy(*widget, axis, delta);
@@ -347,7 +367,7 @@ void Root::Fling(Axis axis, float velocity, Point position) {
   // A Transition starts at three times its mean speed, so this one goes on at that of the fingers.
   const float distance = std::clamp(velocity, -kMostFling, kMostFling) *
                          std::chrono::duration<float>(kFlingTime).count() / 3;
-  for (Widget* widget = TopTree().HitTest(position); widget != nullptr; widget = widget->parent()) {
+  for (Widget* widget = HitTree(position); widget != nullptr; widget = widget->parent()) {
     if (widget->CanScroll(Along(axis, distance))) {
       Glide& glide = glides_[static_cast<size_t>(axis)].emplace(
         Glide{.view = widget, .target = distance, .way = Transition(kFlingTime), .fling = true});
@@ -569,11 +589,9 @@ void Root::Paint(Size size, Frame& frame) {
   }
   frame.background = popup_ ? Color{.alpha = 0} : theme_.background;
   Painter painter(frame, size, theme_, host_.Now());
-  content_->Paint(painter);
-  painter.PaintOnTop();
+  PaintTree(*content_, painter);
   for (const Layer& layer : layers_) {
-    layer.top->Paint(painter);
-    painter.PaintOnTop();
+    PaintTree(*layer.top, painter);
   }
   if (bar_) {
     bar_->Paint(painter);
@@ -724,10 +742,33 @@ void Root::Arrange(Size size, LayoutContext& context) {
     area.y = style::kTitleBarHeight;
     area.height = std::max(size.height - style::kTitleBarHeight, 0.0F);
   }
-  content_->Arrange(area, context);
   // By index: a ListView makes and destroys rows, which may open and close layers above its own.
+  ArrangeTree(*content_, area, context);
   for (size_t i = 0; i < layers_.size(); ++i) {  // NOLINT(modernize-loop-convert)
-    layers_[i].top->Arrange(area, context);
+    layers_[i].top->OnOwnerArranged(area);
+    ArrangeTree(*layers_[i].top, area, context);
+  }
+}
+
+void Root::ArrangeTree(Widget& top, const Rect& area, LayoutContext& context) {
+  top.Arrange(area, context);
+  // Likewise. The owner of a card is in the tree or in a card that was opened before it.
+  for (size_t i = 0; i < cards_.size(); ++i) {  // NOLINT(modernize-loop-convert)
+    if (TreeOf(*cards_[i].owner) == &top) {
+      cards_[i].top->OnOwnerArranged(area);
+      cards_[i].top->Arrange(area, context);
+    }
+  }
+}
+
+void Root::PaintTree(Widget& top, Painter& painter) {
+  top.Paint(painter);
+  painter.PaintOnTop();
+  for (const Card& card : cards_) {
+    if (TreeOf(*card.owner) == &top) {
+      card.top->Paint(painter);
+      painter.PaintOnTop();
+    }
   }
 }
 
@@ -784,6 +825,16 @@ void Root::ShowWindowMenu(Point position) {
 Widget* Root::HitTest(Point point) const {
   if (bar_ && Contains(bar_->bounds(), point)) {
     return bar_->HitTest(point);
+  }
+  return HitTree(point);
+}
+
+Widget* Root::HitTree(Point point) const {
+  for (const Card& card : cards_ | std::views::reverse) {
+    Widget* const hit = TakesInput(card) ? card.top->HitTest(point) : nullptr;
+    if (hit != nullptr) {
+      return hit;
+    }
   }
   return TopTree().HitTest(point);
 }
@@ -896,10 +947,28 @@ bool Root::IsWithin(const Widget* widget, const Widget& top) const {
       widget = widget->parent();
       continue;
     }
+    if (const auto card = std::ranges::find(cards_, widget, &Card::top); card != cards_.end()) {
+      widget = card->owner;
+      continue;
+    }
     const auto layer = std::ranges::find(layers_, widget, &Layer::top);
     widget = layer != layers_.end() ? layer->owner : nullptr;
   }
   return widget != nullptr;
+}
+
+const Widget* Root::TreeOf(const Widget& widget) const {
+  const Widget* top = &widget;
+  while (true) {
+    while (top->parent() != nullptr) {
+      top = top->parent();
+    }
+    const auto card = std::ranges::find(cards_, top, &Card::top);
+    if (card == cards_.end()) {
+      return top;
+    }
+    top = card->owner;
+  }
 }
 
 void Root::DropInput(const Widget& top) {
@@ -925,10 +994,12 @@ bool Root::MustShow(const Widget& top) const {
 
 bool Root::HoldsOpen(const Widget& top) const {
   return MustShow(top) || IsBelow(pressed_, top) ||
-         std::ranges::any_of(layers_, [&](const Layer& layer) {
-           return IsWithin(layer.owner, top) ||
-                  (layer.below.must_show && HasId(top, layer.below.place->id));
-         });
+         std::ranges::any_of(layers_,
+                             [&](const Layer& layer) {
+                               return IsWithin(layer.owner, top) ||
+                                      (layer.below.must_show && HasId(top, layer.below.place->id));
+                             }) ||
+         std::ranges::any_of(cards_, [&](const Card& card) { return IsWithin(card.owner, top); });
 }
 
 void Root::ReleaseInput(const Widget& top) {
@@ -969,6 +1040,9 @@ void Root::Detach(std::span<const Widget* const> tops) {
   if (IsWithinAny(swiped_, tops)) {
     swiped_ = nullptr;
   }
+  std::vector<Card> cards;  // Those that stay.
+  std::ranges::copy_if(cards_, std::back_inserter(cards),
+                       [&](const Card& card) { return !IsWithinAny(card.top, tops); });
   if (!layers_.empty()) {
     CloseLayers(tops);
   }
@@ -980,6 +1054,16 @@ void Root::Detach(std::span<const Widget* const> tops) {
   } else if (IsWithinAny(over_, tops)) {
     SetOver(hovered_);
   }
+  if (cards.size() != cards_.size()) {
+    cards_ = std::move(cards);
+    Invalidate();
+  }
+}
+
+void Root::OpenCard(Widget& top, const Widget& owner) {
+  cards_.push_back({.top = &top, .owner = &owner});
+  top.set_root(this);
+  Invalidate();
 }
 
 void Root::OpenLayer(Widget& top, const Widget& owner) {
@@ -1051,6 +1135,11 @@ void Root::CloseLayers(std::span<const Widget* const> removed) {
 Widget* Root::Find(uint64_t id) const {
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
+  for (const Card& card : cards_) {
+    if (TakesInput(card)) {
+      CollectTree(*card.top, tree);
+    }
+  }
   return FindIn(tree, id);
 }
 
@@ -1398,7 +1487,7 @@ void Root::CancelPress() {
 }
 
 Widget* Root::FindSwipeable(Point point, float distance, bool fingers) const {
-  for (Widget* widget = Deepest(TopTree().HitTest(point), point); widget != nullptr;
+  for (Widget* widget = Deepest(HitTree(point), point); widget != nullptr;
        widget = widget->parent()) {
     if (widget->CanSwipe(distance)) {
       return widget;
@@ -1512,6 +1601,9 @@ AccessibleTree Root::GetAccessibleTree() const {
   for (const Layer& layer : layers_) {
     builder.Add(*layer.top, 0);
   }
+  for (const Card& card : cards_) {
+    builder.Add(*card.top, 0);
+  }
   return tree;
 }
 
@@ -1520,6 +1612,9 @@ Root::TextNode Root::FindText(AccessibleId id) const {
   CollectTree(*content_, all);
   for (const Layer& layer : layers_) {
     CollectTree(*layer.top, all);
+  }
+  for (const Card& card : cards_) {
+    CollectTree(*card.top, all);
   }
   const Widget* const found = id.part == 0 ? FindIn(all, id.widget) : nullptr;
   if (found == nullptr) {

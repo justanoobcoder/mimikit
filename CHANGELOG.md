@@ -24,7 +24,8 @@
 - `ImageOptions::animated` keeps an animated image at its first frame
 - A tooltip shows where a link in a `RichText` leads, and `RichTextOptions::link_tooltip` replaces its text
 - `Link` makes a link of a picture or any other content
-- `Toaster` shows short messages that go away by themselves, with a button such as "Undo"
+- `Toaster` shows short messages that go away by themselves, with a button such as "Undo", which
+  `ToastHandle::Act` does for a key
 - `Popover` shows any content beside a widget, such as a small form or the suggestions for a `TextField`
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it

@@ -19,18 +19,13 @@ using std::chrono::milliseconds;
 
 using ShownToast = Signal<std::shared_ptr<const ToastOptions>>;
 
-// Returns what is in `toast`, which its button takes out of `shown`.
-Element ToastContent(const ShownToast& shown, const std::shared_ptr<const ToastOptions>& toast) {
-  if (toast->action.empty()) {
-    return Text(toast->text);
+// Returns what is in `toast`, the one that `toasts` shows.
+Element ToastContent(const ToastHandle& toasts, const ToastOptions& toast) {
+  if (toast.action.empty()) {
+    return Text(toast.text);
   }
-  return Row({.gap = style::kToastGap, .align = Align::kCenter}, Text(toast->text),
-             Button({.label = toast->action, .on_click = [shown, toast] {
-                       shown.set(nullptr);
-                       if (toast->on_action) {
-                         toast->on_action();
-                       }
-                     }}));
+  return Row({.gap = style::kToastGap, .align = Align::kCenter}, Text(toast.text),
+             Button({.label = toast.action, .on_click = [toasts] { toasts.Act(); }}));
 }
 
 // The panel of a toast, around its content.
@@ -80,7 +75,7 @@ class ToastPanel : public Widget {
 class ToasterWidget : public OneChild<Widget> {
  public:
   ToasterWidget(const ToastHandle& toasts, Element child)
-      : OneChild(std::move(child), Role::kGroup), shown_(toasts.shown()) {
+      : OneChild(std::move(child), Role::kGroup), toasts_(toasts), shown_(toasts.shown()) {
     effect_.emplace([this] {
       std::shared_ptr<const ToastOptions> toast = shown_.get();
       const detail::UntrackedScope untracked;
@@ -154,14 +149,15 @@ class ToasterWidget : public OneChild<Widget> {
     toast_ = std::move(toast);
     hide_at_.reset();
     if (toast_ != nullptr) {
-      auto panel = std::make_unique<ToastPanel>(ToastContent(shown_, toast_));
+      auto panel = std::make_unique<ToastPanel>(ToastContent(toasts_, *toast_));
       panel_ = panel.get();
       Append(std::move(panel));
     }
     RequestLayout();
   }
 
-  const ShownToast shown_;
+  const ToastHandle toasts_;
+  const ShownToast shown_;                     // Of `toasts_`.
   std::shared_ptr<const ToastOptions> toast_;  // The one in `panel_`.
   Widget* panel_ = nullptr;                    // The second child, while there is a toast.
   bool in_use_ = false;                        // As of the last Paint.
@@ -172,6 +168,18 @@ class ToasterWidget : public OneChild<Widget> {
 };
 
 }  // namespace
+
+bool ToastHandle::Act() const {
+  const std::shared_ptr<const ToastOptions> toast = shown_.Peek();
+  if (toast == nullptr || toast->action.empty()) {
+    return false;
+  }
+  shown_.set(nullptr);
+  if (toast->on_action) {
+    toast->on_action();
+  }
+  return true;
+}
 
 Element Toaster(const ToastHandle& toasts, Element child) {
   return Element(std::make_unique<ToasterWidget>(toasts, std::move(child)));

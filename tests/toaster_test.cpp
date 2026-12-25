@@ -122,6 +122,30 @@ TEST_CASE("the button of a toast closes it, runs its function and leaves the foc
   CHECK(f.clicks == 1);
 }
 
+TEST_CASE("Act does what the button of the toast does, while it is shown") {
+  Fixture f;
+  CHECK(!f.toasts.Act());
+  f.toasts.Show({.text = "Sent"});
+  CHECK(f.Paint());
+  CHECK(!f.toasts.Act());
+  CHECK(f.Paint());
+  const ToastOptions deleted{.text = "Deleted",
+                             .action = "Undo",
+                             .on_action = [&f] { ++f.undone; },
+                             .duration = milliseconds(1000)};
+  f.toasts.Show(deleted);
+  CHECK(f.Paint());
+  CHECK(f.toasts.Act());
+  CHECK(f.undone == 1);
+  CHECK(!f.Paint());
+  CHECK(!f.toasts.Act());
+  f.toasts.Show(deleted);
+  CHECK(f.Paint());
+  CHECK(!f.After(milliseconds(1000)));
+  CHECK(!f.toasts.Act());
+  CHECK(f.undone == 1);
+}
+
 TEST_CASE("a toast waits for its Toaster, and goes with it, also if it holds its own handle") {
   const auto held = std::make_shared<int>(0);
   const ToastHandle toasts;

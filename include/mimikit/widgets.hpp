@@ -1450,6 +1450,10 @@ class ToastHandle {
     shown_.set(std::make_shared<const ToastOptions>(std::move(toast)));
   }
 
+  // Does what a click on the button of the toast that is there does, such as for a key that undoes.
+  // Returns false, and does nothing, without a toast or if it has no button.
+  bool Act() const;
+
   // For the library: what is shown, or null.
   const Signal<std::shared_ptr<const ToastOptions>>& shown() const { return shown_; }
 

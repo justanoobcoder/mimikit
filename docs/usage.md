@@ -548,6 +548,8 @@ ui::Toaster(toasts, Inbox(toasts));
 toasts.Show({.text = "Message deleted", .action = "Undo", .on_action = Restore});
 ```
 
+`toasts.Act()` does what the button of the toast does, such as for a key that undoes as long as the toast is there.
+
 A `Tooltip` appears when the pointer rests on a widget. Give one to each button that only has an icon:
 
 ```cpp

@@ -81,6 +81,16 @@ ui::RichText(std::vector<ui::TextPart>{{.text = "Delete "}, {.text = name.get(),
 
 The vector can also come from a signal, a computed or a function.
 
+A part with a `link` can be clicked, or reached with Tab and opened with Enter. The app decides what that does:
+
+```cpp
+ui::RichText(std::vector<ui::TextPart>{{.text = "Read "}, {.text = "the guide", .link = "https://example.org"}},
+             {.on_link = [&app](const std::string& link) { app.OpenUrl(link); }});
+```
+
+Check a link that is from somebody else, as in a mail, before opening it: it can have any scheme, and its text can
+name another address.
+
 ## Layout
 
 | | |

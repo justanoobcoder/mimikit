@@ -88,8 +88,12 @@ struct TextPart {
   std::optional<ThemedColor> color{};
   // Behind the letters, as high as the line.
   std::optional<ThemedColor> background{};
-  bool underline = false;
+  // Without it, only a link has one.
+  std::optional<bool> underline{};
   bool strikethrough = false;
+  // Makes the part a link to this, which RichTextOptions::on_link gets. Parts beside each other
+  // with the same one are a single link. Without a color, it has ThemeColor::kLink.
+  std::string link{};
 
   bool operator==(const TextPart&) const = default;
 };
@@ -97,6 +101,12 @@ struct TextPart {
 struct RichTextOptions {
   // For the text as a whole, and for what its parts leave open.
   TextOptions text{};
+  // Told the `link` of a part that was clicked, or that has the focus when Enter is pressed. It
+  // opens nothing by itself: see App::OpenUrl, and check first a link that is from somebody else.
+  // Tab stops at each link, and a context menu copies it, with TextMenuLabels::copy_link. Without
+  // this, a link is shown as any other part. Not inside what takes the pointer as a whole, such as
+  // a Button or a Clickable.
+  std::function<void(const std::string& link)> on_link{};
 };
 
 // Shows a text whose parts differ in font, size or color. It is one text: its lines break and its

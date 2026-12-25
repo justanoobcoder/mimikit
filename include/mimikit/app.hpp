@@ -104,6 +104,7 @@ struct TextMenuLabels {
   std::string copy{"Copy"};
   std::string paste{"Paste"};
   std::string select_all{"Select all"};
+  std::string copy_link{"Copy link"};
 };
 
 // The names of the buttons of a title bar that mimikit draws, for an app in another language.

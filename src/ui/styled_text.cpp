@@ -8,7 +8,8 @@
 
 namespace mimikit {
 
-StyledText JoinParts(std::span<const TextPart> parts, const TextStyle& base, bool clean) {
+StyledText JoinParts(std::span<const TextPart> parts, const TextStyle& base, bool clean,
+                     bool links) {
   StyledText joined;
   std::vector<size_t> ends;
   ends.reserve(parts.size());
@@ -31,13 +32,25 @@ StyledText JoinParts(std::span<const TextPart> parts, const TextStyle& base, boo
     if (joined.styles.empty() || joined.styles.back().style != style) {
       joined.styles.push_back({.begin = begin, .style = style});
     }
-    if (part.color || part.background || part.underline || part.strikethrough) {
+    const bool is_link = links && !part.link.empty();
+    if (is_link) {
+      if (!joined.links.empty() && joined.links.back().end == begin &&
+          joined.links.back().target == part.link) {
+        joined.links.back().end = end;
+      } else {
+        joined.links.push_back({.begin = begin, .end = end, .target = part.link});
+      }
+    }
+    const std::optional<ThemedColor> color =
+      is_link && !part.color ? ThemedColor(ThemeColor::kLink) : part.color;
+    const bool underline = part.underline.value_or(is_link);
+    if (color || part.background || underline || part.strikethrough) {
       joined.decorations.push_back({.begin = begin,
                                     .end = end,
                                     .size = style.size,
-                                    .color = part.color,
+                                    .color = color,
                                     .background = part.background,
-                                    .underline = part.underline,
+                                    .underline = underline,
                                     .strikethrough = part.strikethrough});
     }
     begin = end;

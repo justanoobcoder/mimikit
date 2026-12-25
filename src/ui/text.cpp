@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -139,8 +140,8 @@ class TextBase : public Base, public WidgetText {
   void Show(StyledText text) {
     const bool same_text = text.text == shown_.text;
     if (same_text && text.styles == shown_.styles) {
-      if (text.decorations != shown_.decorations) {
-        shown_.decorations = std::move(text.decorations);
+      if (text.decorations != shown_.decorations || text.links != shown_.links) {
+        shown_ = std::move(text);
         this->RequestPaint();
       }
       return;
@@ -153,13 +154,13 @@ class TextBase : public Base, public WidgetText {
     this->RequestLayout();
   }
 
-  // What the app gives as a StyledText. With `clean`, see JoinParts.
-  StyledText Styled(const std::string& text, bool clean) const {
+  // What the app gives as a StyledText. For `clean` and `links` see JoinParts.
+  StyledText Styled(const std::string& text, bool clean, bool /*links*/) const {
     return {.text = clean ? TextEditor(text, LineMode::kSeveral).text() : text,
             .styles = {{.style = style_}}};
   }
-  StyledText Styled(const std::vector<TextPart>& parts, bool clean) const {
-    return JoinParts(parts, style_, clean);
+  StyledText Styled(const std::vector<TextPart>& parts, bool clean, bool links) const {
+    return JoinParts(parts, style_, clean, links);
   }
 
   // Draws what is selected, over the backgrounds and below the letters.
@@ -172,6 +173,8 @@ class TextBase : public Base, public WidgetText {
             .width = this->bounds().width,
             .height = line.ascent + line.descent};
   }
+
+  const std::vector<TextLink>& links() const { return shown_.links; }
 
   // As of the last layout; null if the text cannot be shaped.
   const TextLayout* layout() const { return layout_ ? &*layout_ : nullptr; }
@@ -328,7 +331,8 @@ class TextWidget final : public TextBase<Widget> {
   // `T` is a string or the parts of a RichText.
   template <typename T>
   TextWidget(Prop<T> text, TextOptions options) : TextBase(std::move(options)) {
-    Follow(text_effect_, std::move(text), [this](const T& value) { Show(Styled(value, false)); });
+    Follow(text_effect_, std::move(text),
+           [this](const T& value) { Show(Styled(value, false, false)); });
   }
 
  private:
@@ -336,22 +340,37 @@ class TextWidget final : public TextBase<Widget> {
   std::optional<Effect> text_effect_;
 };
 
-// A Text whose letters can be selected. A TextEditor, of which nothing is edited, has the document
-// and the selection; what is shown is its text, so that offsets are the same in both.
-class SelectableText final : public TextBase<MenuOwner> {
+// A Text whose letters can be selected, or that has links, or both. For the selection, a
+// TextEditor, of which nothing is edited, has the document; what is shown is its text, so that
+// offsets are the same in both. Without `selectable` it stays empty.
+class InteractiveText final : public TextBase<MenuOwner> {
  public:
   // `T` is a string or the parts of a RichText.
   template <typename T>
-  SelectableText(Prop<T> text, TextOptions options) : TextBase(std::move(options)) {
-    Follow(text_effect_, std::move(text), [this](const T& value) { SetText(Styled(value, true)); });
+  InteractiveText(Prop<T> text, const TextOptions& options,
+                  std::function<void(const std::string&)> on_link = {})
+      : TextBase(options), selectable_(options.selectable), on_link_(std::move(on_link)) {
+    Follow(text_effect_, std::move(text),
+           [this](const T& value) { SetText(Styled(value, selectable_, on_link_ != nullptr)); });
   }
 
-  // For the keys that act on the selection, after a press. Tab would be of no use here, and a new
-  // dialog is not to start on its message.
-  bool focusable() const override { return true; }
-  bool tab_stop() const override { return false; }
-  bool drags() const override { return true; }
-  CursorShape cursor(Point /*point*/) const override { return CursorShape::kText; }
+  // For the keys that act on the selection, after a press. Tab would be of no use for these, and a
+  // new dialog is not to start on its message, so it only stops at links.
+  bool focusable() const override { return selectable_ || !links().empty(); }
+  bool tab_stop() const override { return !links().empty(); }
+  bool drags() const override { return selectable_; }
+  CursorShape cursor(Point point) const override {
+    if (!scrolls_at_edges() && LinkAt(point)) {
+      return CursorShape::kPointer;
+    }
+    return selectable_ ? CursorShape::kText : CursorShape::kDefault;
+  }
+
+  // Beside its links, a text that cannot be selected leaves the pointer to what is around it, as
+  // the row of a list, like one without links.
+  Widget* HitTest(Point point) override {
+    return selectable_ || LinkAt(point) ? TextBase::HitTest(point) : nullptr;
+  }
 
   TextSelection selection() const override { return editor_.selection(); }
   // Compares with the selection when it was last asked for, as much here moves that.
@@ -363,11 +382,15 @@ class SelectableText final : public TextBase<MenuOwner> {
     return TextBase::text_revision() + selections_;
   }
 
-  // Where the cursor of the selection is, as high as its line. The text may be far higher than the
-  // view it is in.
+  // The start of the link with the focus, or else where the cursor of the selection is, as high as
+  // its line. The text may be far higher than the view it is in.
   Rect FocusArea() const override {
     if (layout() == nullptr) {
       return bounds();
+    }
+    if (link_) {
+      const std::vector<Rect> areas = LinkAreas(links()[*link_]);
+      return areas.empty() ? bounds() : areas.front();
     }
     const std::span<const TextLine> lines = layout()->lines();
     const size_t cursor = editor_.selection().cursor;
@@ -386,25 +409,42 @@ class SelectableText final : public TextBase<MenuOwner> {
   void OnPointer(const PointerEvent& event) override {
     const bool primary = event.button == PointerButton::kPrimary;
     if (event.action == PointerAction::kPress && primary) {
-      StartDrag(event);
-    } else if (event.action == PointerAction::kMove && dragging_) {
-      const TextSelection before = editor_.selection();
-      DragOn(event.position);
-      // A frame also has the views around scroll, if the pointer is at their edge.
-      if (moved_ || editor_.selection() != before) {
-        RequestPaint();
-      }
-    } else if (event.action == PointerAction::kRelease && primary && dragging_) {
-      // The pointer may have gone on since its last move.
-      const TextSelection before = editor_.selection();
-      DragOn(event.position);
-      if (editor_.selection() != before) {
-        RequestPaint();
-      }
-      EndDrag();
+      link_ = LinkAt(event.position);
+      // The second click of a double click selects a word, and Shift extends the selection.
+      pressed_link_ = event.clicks <= 1 && !event.modifiers.shift ? link_ : std::nullopt;
     } else if (event.action == PointerAction::kLeave) {
-      EndDrag();
+      pressed_link_.reset();
     }
+    if (selectable_) {
+      Drag(event);
+    }
+    if (event.action == PointerAction::kRelease && primary) {
+      const std::optional<size_t> pressed = std::exchange(pressed_link_, std::nullopt);
+      if (pressed && !moved_ && LinkAt(event.position) == pressed) {
+        OpenLink(*pressed);
+      }
+    }
+  }
+
+  void OnTabFocus(bool backwards) override {
+    link_.reset();
+    if (!links().empty()) {
+      link_ = backwards ? links().size() - 1 : 0;
+    }
+  }
+
+  // Goes on from the link with the focus, or else from the cursor that a press has left.
+  bool MoveFocusWithin(bool backwards) override {
+    const size_t cursor = editor_.selection().cursor;
+    const auto after = static_cast<size_t>(
+      std::ranges::lower_bound(links(), cursor, {}, &TextLink::begin) - links().begin());
+    const size_t next = link_ ? *link_ + 1 : after;
+    const size_t before = link_.value_or(after);
+    if (backwards ? before == 0 : next >= links().size()) {
+      return false;
+    }
+    link_ = backwards ? before - 1 : next;
+    return true;
   }
 
   // Only the keys that act on the selection are taken, so that shortcuts, Escape and scrolling
@@ -412,6 +452,15 @@ class SelectableText final : public TextBase<MenuOwner> {
   bool OnKey(const KeyEvent& event) override {
     const KeyModifiers& held = event.modifiers;
     if (!event.pressed || held.alt || held.super) {
+      return false;
+    }
+    if (event.key == Key::kEnter && link_ && !held.control && !held.shift) {
+      if (!event.repeated) {
+        OpenLink(*link_);
+      }
+      return true;
+    }
+    if (!selectable_) {
       return false;
     }
     if (event.key == Key::kLeft || event.key == Key::kRight) {
@@ -440,6 +489,12 @@ class SelectableText final : public TextBase<MenuOwner> {
   // The menu of the text comes before that of a ContextMenu around it, as for a TextField.
   bool OnContextMenu(ContextRequest& request) override {
     if (request.by_pointer) {
+      link_ = LinkAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
+    }
+    if (!selectable_ && !link_) {
+      return false;
+    }
+    if (request.by_pointer && selectable_) {
       const size_t offset = OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
       if (!editor_.SelectionHolds(offset)) {
         editor_.MoveTo(offset, false);
@@ -449,10 +504,10 @@ class SelectableText final : public TextBase<MenuOwner> {
     OpenMenu(MenuItems(), request.anchor);
     return true;
   }
-  bool has_context_menu() const override { return true; }
+  bool has_context_menu() const override { return selectable_ || !links().empty(); }
 
   bool OnAction(const AccessibleAction& action) override {
-    if (action.kind != AccessibleAction::Kind::kSetSelection) {
+    if (!selectable_ || action.kind != AccessibleAction::Kind::kSetSelection) {
       return false;
     }
     editor_.Select(action.selection);
@@ -460,9 +515,13 @@ class SelectableText final : public TextBase<MenuOwner> {
     return true;
   }
 
-  void OnFocusChange(bool focused, bool /*ring*/) override {
-    if (focused != focused_) {
+  void OnFocusChange(bool focused, bool ring) override {
+    if (ring && !link_ && !links().empty()) {
+      link_ = 0;  // In a new dialog, which nothing but this tells.
+    }
+    if (focused != focused_ || ring != ring_) {
       focused_ = focused;
+      ring_ = ring;
       RequestPaint();
     }
   }
@@ -477,6 +536,13 @@ class SelectableText final : public TextBase<MenuOwner> {
       DragTo(FromWindow(pointer_));
     }
     TextBase::Paint(painter);
+    if (ring_ && link_ && layout() != nullptr) {
+      for (const Rect& area : LinkAreas(links()[*link_])) {
+        if (painter.Visible(area)) {
+          painter.DrawRingAround(area, style::kLinkRingRadius);
+        }
+      }
+    }
   }
 
  protected:
@@ -515,12 +581,87 @@ class SelectableText final : public TextBase<MenuOwner> {
   // Shows `value`, whose text is clean. A new text has nothing selected, and a drag on the old one
   // is over. New styles alone keep the selection.
   void SetText(StyledText value) {
-    if (value.text != editor_.text()) {
+    // A link keeps the focus only as long as it is the same one.
+    if (link_ && (*link_ >= value.links.size() || value.links[*link_] != links()[*link_])) {
+      link_.reset();
+    }
+    pressed_link_.reset();
+    if (selectable_ && value.text != editor_.text()) {
       editor_ = TextEditor(value.text, LineMode::kSeveral);
       editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
       dragging_ = false;
     }
     Show(std::move(value));
+  }
+
+  // Selects by a drag, whose events these are.
+  void Drag(const PointerEvent& event) {
+    const bool primary = event.button == PointerButton::kPrimary;
+    if (event.action == PointerAction::kPress && primary) {
+      StartDrag(event);
+    } else if (event.action == PointerAction::kMove && dragging_) {
+      const TextSelection before = editor_.selection();
+      DragOn(event.position);
+      // A frame also has the views around scroll, if the pointer is at their edge.
+      if (moved_ || editor_.selection() != before) {
+        RequestPaint();
+      }
+    } else if (event.action == PointerAction::kRelease && primary && dragging_) {
+      // The pointer may have gone on since its last move.
+      const TextSelection before = editor_.selection();
+      DragOn(event.position);
+      if (editor_.selection() != before) {
+        RequestPaint();
+      }
+      EndDrag();
+    } else if (event.action == PointerAction::kLeave) {
+      EndDrag();
+    }
+  }
+
+  // Returns the index of the link whose letters `point` is on, in the coordinates of bounds().
+  std::optional<size_t> LinkAt(Point point) const {
+    if (links().empty() || layout() == nullptr) {
+      return std::nullopt;
+    }
+    const size_t at = LineAt(point);
+    const TextLine& line = layout()->lines()[at];
+    Rect letters = Strip(line);
+    letters.x += line.x;
+    letters.width = line.width;
+    if (!Contains(letters, point)) {
+      return std::nullopt;
+    }
+    const size_t offset = layout()->ClusterAt(point.x - bounds().x, at);
+    const auto link = std::ranges::upper_bound(links(), offset, {}, &TextLink::end);
+    if (link == links().end() || link->begin > offset) {
+      return std::nullopt;
+    }
+    return static_cast<size_t>(link - links().begin());
+  }
+
+  // Returns where the letters of `link` are, a rect for each stretch of a line. Needs a layout.
+  std::vector<Rect> LinkAreas(const TextLink& link) const {
+    std::vector<Rect> areas;
+    const std::span<const TextLine> lines = layout()->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      if (link.begin >= lines[i].end || link.end <= lines[i].begin) {
+        continue;
+      }
+      for (const TextSpan& span : layout()->SelectionSpans(link.begin, link.end, i)) {
+        Rect area = Strip(lines[i]);
+        area.x += span.left;
+        area.width = span.right - span.left;
+        areas.push_back(area);
+      }
+    }
+    return areas;
+  }
+
+  void OpenLink(size_t link) const {
+    // The handler may change the text.
+    const std::string target = links()[link].target;
+    on_link_(target);
   }
 
   // Returns the index of the line at the height of `point`, in the coordinates of bounds(), or of
@@ -603,13 +744,23 @@ class SelectableText final : public TextBase<MenuOwner> {
 
   std::vector<MenuItem> MenuItems() {
     const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
-    return {{.label = labels.copy,
-             .on_click = [this] { Copy(); },
-             .disabled = editor_.selected_text().empty()},
-            {.label = labels.select_all,
-             .on_click = [this] { SelectAll(); },
-             .disabled = editor_.selected_text().size() == editor_.text().size(),
-             .separator_before = true}};
+    std::vector<MenuItem> items;
+    if (link_) {
+      items.push_back(
+        {.label = labels.copy_link, .on_click = [this, link = links()[*link_].target] {
+           SetClipboard(ClipboardKind::kClipboard, link);
+         }});
+    }
+    if (selectable_) {
+      items.push_back({.label = labels.copy,
+                       .on_click = [this] { Copy(); },
+                       .disabled = editor_.selected_text().empty()});
+      items.push_back({.label = labels.select_all,
+                       .on_click = [this] { SelectAll(); },
+                       .disabled = editor_.selected_text().size() == editor_.text().size(),
+                       .separator_before = true});
+    }
+    return items;
   }
 
   // Draws the part of `span`, relative to the left of the text, that is within `strip`, a line of
@@ -624,6 +775,11 @@ class SelectableText final : public TextBase<MenuOwner> {
     }
   }
 
+  const bool selectable_;
+  const std::function<void(const std::string&)> on_link_;  // Null for a text without links.
+  std::optional<size_t> link_;                             // The one of links() that Enter opens.
+  std::optional<size_t> pressed_link_;                     // The one that the button went down on.
+  bool ring_ = false;                                      // Shows which one `link_` is.
   TextEditor editor_{LineMode::kSeveral};
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
   bool dragging_ = false;
@@ -641,14 +797,15 @@ class SelectableText final : public TextBase<MenuOwner> {
 
 Element Text(Prop<std::string> text, TextOptions options) {
   if (options.selectable) {
-    return Element(std::make_unique<SelectableText>(std::move(text), std::move(options)));
+    return Element(std::make_unique<InteractiveText>(std::move(text), options));
   }
   return Element(std::make_unique<TextWidget>(std::move(text), std::move(options)));
 }
 
 Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options) {
-  if (options.text.selectable) {
-    return Element(std::make_unique<SelectableText>(std::move(parts), std::move(options.text)));
+  if (options.text.selectable || options.on_link) {
+    return Element(std::make_unique<InteractiveText>(std::move(parts), options.text,
+                                                     std::move(options.on_link)));
   }
   return Element(std::make_unique<TextWidget>(std::move(parts), std::move(options.text)));
 }

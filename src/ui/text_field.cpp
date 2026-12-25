@@ -103,7 +103,7 @@ class TextFieldWidget : public TextEditBase {
     }
   }
 
-  void OnTabFocus() override { SelectAll(); }
+  void OnTabFocus(bool /*backwards*/) override { SelectAll(); }
 
   const std::string& placeholder() const override { return placeholder_.text(); }
 

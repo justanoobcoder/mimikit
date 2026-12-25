@@ -174,12 +174,17 @@ the handler.
 decoration repaints and lays out nothing. The lines and backgrounds are plain rectangles, so the renderers know nothing
 of them.
 
+A text with links is an `InteractiveText`, like one that can be selected. Tab goes from link to link in the one widget:
+`Root::MoveFocus` asks `Widget::MoveFocusWithin` first, and `FocusArea` is where the current link starts. A text that has
+links but cannot be selected leaves the pointer to what is around it, except over a link, so that a press beside one
+still selects the row of a list.
+
 ### Selectable text
 
-A selectable `Text` is its own widget class, so that a plain one carries nothing for it. It keeps a `TextEditor` as the
+A `Text` that is selectable or has links is an `InteractiveText`, so that a plain one carries nothing for it. It keeps a `TextEditor` as the
 model of its selection, edits nothing with it, and lays out the editor's text, whose tabs are spaces and which has no
 control characters, so that byte offsets are the same in both. A new text makes a new editor. The widget is
-`focusable()` but no tab stop, and has no `text_input()`, so no input method turns on. It opens its own menu, and takes
+`focusable()` but no tab stop without links, and has no `text_input()`, so no input method turns on. It opens its own menu, and takes
 only the keys that act on the selection, so that the others reach what is around it. During a drag the views around it
 scroll while the pointer is past their edges, as a `TextArea` does (`scrolls_at_edges()` and
 `scrolls_only_past_edges()`; a `Reorderable` scrolls near the edges too); it keeps the pointer in window coordinates and

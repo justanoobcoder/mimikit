@@ -34,6 +34,7 @@ struct Theme {
   // Around the widget that has the keyboard focus, and for marks in the accent color with nothing
   // on them. In the dark theme the accent itself is too dark for that, as white text goes on it.
   Color ring{};
+  Color link{};       // Of the text of one.
   Color scrollbar{};  // Translucent.
 
   // Fill of a checked checkbox, a switch that is on, a primary or selected button and a selected
@@ -77,6 +78,7 @@ inline constexpr Theme kLightTheme{
   .placeholder = {.red = 0.4F, .green = 0.4F, .blue = 0.44F},
   .selection = {.red = 0.72F, .green = 0.83F, .blue = 0.98F},
   .ring = {.red = 0.2F, .green = 0.44F, .blue = 0.89F},
+  .link = {.red = 0.17F, .green = 0.34F, .blue = 0.66F},
   .scrollbar = {.red = 0.1F, .green = 0.1F, .blue = 0.12F, .alpha = 0.5F},
   .accent = {.red = 0.2F, .green = 0.44F, .blue = 0.89F},
   .accent_hovered = {.red = 0.18F, .green = 0.39F, .blue = 0.78F},
@@ -113,6 +115,7 @@ inline constexpr Theme kDarkTheme{
   .placeholder = {.red = 0.65F, .green = 0.65F, .blue = 0.68F},
   .selection = {.red = 0.17F, .green = 0.31F, .blue = 0.53F},
   .ring = {.red = 0.4F, .green = 0.62F, .blue = 1},
+  .link = {.red = 0.69F, .green = 0.77F, .blue = 0.9F},
   .scrollbar = {.red = 0.9F, .green = 0.9F, .blue = 0.92F, .alpha = 0.42F},
   .accent = {.red = 0.22F, .green = 0.456F, .blue = 0.845F},
   .accent_hovered = {.red = 0.19F, .green = 0.4F, .blue = 0.74F},

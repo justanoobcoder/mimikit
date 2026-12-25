@@ -82,7 +82,7 @@ class ShortcutFieldWidget : public Pressable {
   }
 
   // Tab came back to the only widget that can have the focus.
-  void OnTabFocus() override { SetRecording(false); }
+  void OnTabFocus(bool /*backwards*/) override { SetRecording(false); }
 
   // A name from the app hides what is shown, which else is the name.
   void Describe(AccessibleNode& node) const override {

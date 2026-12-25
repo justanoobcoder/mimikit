@@ -24,6 +24,7 @@ enum class ThemeColor : uint8_t {
   kError,          // For text that says what is wrong.
   kAccent,         // For marks and large text: small text needs more contrast. As the color of
                    // text, an icon or a scrollbar it is a little lighter in the dark theme.
+  kLink,           // For the text of a link. Close to kAccent, and easy to read.
   kOnAccent,       // For what is drawn on kAccent.
   kBackground,     // Of a window.
   kSidebar,        // The background of a list of pages beside the content.

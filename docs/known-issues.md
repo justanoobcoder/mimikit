@@ -57,6 +57,7 @@ In no order.
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
 - **One selection does not span several `Text` or `RichText`.**
 - **A copy is plain text**, also from a `RichText`.
+- **A link does not show where it leads** before it is opened. Its context menu copies it.
 - **It cannot be selected with the keyboard alone**, as Tab passes it over.
 - **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
 - **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click
@@ -70,6 +71,8 @@ In no order.
 
 ## Accessibility
 
+- **The links of a `RichText` are read as plain text.** They are no nodes of their own, so a screen reader neither lists
+  nor opens them.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **Changes of a text are only told of the node with the focus**, and what is typed within 50 ms as one piece.
 - **Assistive technology can only use the clipboard while the window has the focus**, as Wayland gives it to no other.

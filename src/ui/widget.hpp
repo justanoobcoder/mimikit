@@ -262,9 +262,13 @@ class Widget {
   // The pointer, a press or the focus came to this widget or one below it, or left one: IsInUse may
   // have changed. May ask for a repaint, but not for a layout.
   virtual void OnUseChange() {}
-  // Tab, Shift+Tab or TakeFocus moved the focus here, after OnFocusChange. Not called when the
-  // focus of the window comes back.
-  virtual void OnTabFocus() {}
+  // Tab, Shift+Tab (`backwards`) or TakeFocus moved the focus here, after OnFocusChange. Not called
+  // when the focus of the window comes back.
+  virtual void OnTabFocus(bool /*backwards*/) {}
+  // Tab, or with `backwards` Shift+Tab, was pressed while this tab stop has the focus. Returns
+  // whether it went on to another place in this widget, such as the next link of a text, which
+  // FocusArea() is then around. Else the focus goes on to the next widget.
+  virtual bool MoveFocusWithin(bool /*backwards*/) { return false; }
 
   // Text input, for a focused widget that takes text.
 

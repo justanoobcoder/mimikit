@@ -1237,6 +1237,13 @@ void Root::MoveFocus(bool backwards) {
   if (focused_ != nullptr && !focused_->focusable()) {
     LoseFocus();
   }
+  if (focused_ != nullptr && focused_->tab_stop() && focused_->MoveFocusWithin(backwards)) {
+    new_focus_.reset();
+    SetFocus(focused_, true);
+    reveal_focus_ = true;
+    Invalidate();
+    return;
+  }
   std::vector<Widget*> tree;
   CollectTree(TopTree(), tree);
   // Where to go on from if the focus is not on a tab stop: the place where it was lost, or that of
@@ -1270,14 +1277,14 @@ void Root::MoveFocus(bool backwards) {
       next = (next + step) % count;
     }
   }
-  FocusByTab(*list[next], true);
+  FocusByTab(*list[next], true, backwards);
 }
 
-void Root::FocusByTab(Widget& widget, bool ring) {
+void Root::FocusByTab(Widget& widget, bool ring, bool backwards) {
   lost_.reset();
   new_focus_.reset();
   SetFocus(&widget, ring);
-  widget.OnTabFocus();
+  widget.OnTabFocus(backwards);
   reveal_focus_ = true;
   // Also when the focus stayed where it was, out of sight.
   Invalidate();

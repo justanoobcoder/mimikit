@@ -286,7 +286,7 @@ class Root final : public AccessibleSource {
   // without a layer of the window.
   void RunShortcut(const KeyEvent& event);
   // Gives `widget` the focus as Tab does.
-  void FocusByTab(Widget& widget, bool ring);
+  void FocusByTab(Widget& widget, bool ring, bool backwards = false);
   // Ends a press without a click, and a swipe without an action.
   void CancelPress();
 

@@ -36,6 +36,7 @@ inline constexpr float kUnderlineWidth = 1;  // Of a preedit.
 inline constexpr float kTextLineWidth = 1.0F / 14;
 inline constexpr float kUnderlineDrop = 0.1F;
 inline constexpr float kStrikethroughRise = 0.3F;
+inline constexpr float kLinkRingRadius = 2;
 
 // Of the focus ring, which is inside the bounds of its widget.
 inline constexpr float kRingWidth = 2;

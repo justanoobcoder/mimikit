@@ -62,7 +62,12 @@ TEST_CASE("text is readable on everything it is drawn on, in both themes") {
       CAPTURE(under.blue);
       CHECK(Contrast(theme.text, under) >= 4.5F);
     }
+    for (const Color under :
+         {theme.field, theme.selection, theme.selected_row, theme.hovered_row, theme.surface}) {
+      CHECK(Contrast(theme.link, under) >= 4.5F);
+    }
     for (const Color under : {theme.background, theme.sidebar, theme.card}) {
+      CHECK(Contrast(theme.link, under) >= 4.5F);
       CAPTURE(under.red);
       CHECK(Contrast(theme.text, under) >= 4.5F);
       CHECK(Contrast(theme.secondary_text, under) >= 4.5F);
@@ -129,6 +134,9 @@ TEST_CASE("text is readable on what an accent of the app colors") {
     for (const Theme& base : {kLightTheme, kDarkTheme}) {
       const Theme theme = WithAccent(base, accent);
       CHECK(theme.accent == accent);
+      for (const Color under : {theme.background, theme.sidebar, theme.card, theme.selected_row}) {
+        CHECK(Contrast(theme.link, under) >= 4.5F);
+      }
       for (const Color fill : {theme.accent, theme.accent_hovered, theme.accent_pressed}) {
         CHECK(Contrast(theme.on_accent, fill) >= 4.5F);
       }

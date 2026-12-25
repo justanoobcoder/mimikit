@@ -170,7 +170,7 @@ class TextAreaWidget : public TextEditBase {
   }
 
   // The caret and the selection stay as they were.
-  void OnTabFocus() override {
+  void OnTabFocus(bool /*backwards*/) override {
     goal_x_.reset();
     ShowCaret();
   }

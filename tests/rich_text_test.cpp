@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -56,17 +57,19 @@ TEST_CASE("a color does not move the letters") {
 }
 
 TEST_CASE("a mark that starts a part stays with its letter") {
-  TestWindow window(Column(
-    {}, RichText(Parts{{.text = "Tie"}, {.text = "\u0302\u0301ng", .color = kRed, .underline = true}})));
+  TestWindow window(
+    Column({}, RichText(Parts{{.text = "Tie"},
+                              {.text = "\u0302\u0301ng", .color = kRed, .underline = true}})));
   const std::vector<Rect> lines = Filled(window.Paint(), kRed);
   REQUIRE(lines.size() == 1);
   CHECK(lines[0].x == doctest::Approx(Width("Ti\u1EBF")).epsilon(0.05));
 }
 
 TEST_CASE("lines and backgrounds follow a part over its lines without the spaces at the end") {
-  TestWindow window(Column({}, RichText(Parts{{.text = "aa "},
-                                              {.text = "bb cc", .background = kBlue, .underline = true},
-                                              {.text = " dd", .color = kRed, .strikethrough = true}})));
+  TestWindow window(
+    Column({}, RichText(Parts{{.text = "aa "},
+                              {.text = "bb cc", .background = kBlue, .underline = true},
+                              {.text = " dd", .color = kRed, .strikethrough = true}})));
   // Wraps after "bb ".
   const Frame frame = window.Paint(Width("aa bb c"), 100);
   const std::vector<Rect> backgrounds = Filled(frame, kBlue);
@@ -106,7 +109,10 @@ TEST_CASE("a change of nothing but colors lays out nothing") {
 }
 
 TEST_CASE("a selection goes over the parts and stays when only their looks change") {
-  const Signal<Parts> parts(Parts{{.text = "a\tb"}, {.text = "\x01" "cd", .color = kRed}});
+  const Signal<Parts> parts(Parts{{.text = "a\tb"},
+                                  {.text = "\x01"
+                                           "cd",
+                                   .color = kRed}});
   TestWindow window(Column({}, RichText(parts, {.text = {.selectable = true}})));
   window.root.OnFocusChange(true);
   window.Paint();
@@ -135,12 +141,217 @@ TEST_CASE("a rich text without letters is as high as a line") {
 }
 
 TEST_CASE("the ellipsis has the color of the letter before it") {
-  TestWindow window(Column({}, RichText(Parts{{.text = "a "}, {.text = "long red text", .color = kRed}},
-                                        {.text = {.max_lines = 1}})));
+  TestWindow window(
+    Column({}, RichText(Parts{{.text = "a "}, {.text = "long red text", .color = kRed}},
+                        {.text = {.max_lines = 1}})));
   const std::vector<GlyphRun> runs = Runs(window.Paint(Width("a long r"), 40));
   REQUIRE(runs.size() == 3);
   CHECK(ColorsOf(runs)[1] == kRed);
   CHECK(ColorsOf(runs)[2] == kRed);
+}
+
+// A window with the focus that shows "go one or two" with two links, and what they were opened
+// with.
+struct Linked {
+  explicit Linked(bool selectable = false)
+      : parts(Parts{{.text = "go "},
+                    {.text = "o", .link = "first"},
+                    {.text = "ne", .weight = 700, .link = "first"},
+                    {.text = " or "},
+                    {.text = "two", .link = "second"}}) {
+    window.emplace(Column(
+      {},
+      RichText(parts, {.text = {.selectable = selectable},
+                       .on_link = [this](const std::string& link) { opened.push_back(link); }}),
+      Button({.label = "after"})));
+    window->root.OnFocusChange(true);
+    Paint();
+  }
+
+  Frame Paint() { return window->Paint(300, 100); }
+  // Clicks in the middle of the first line, `x` from the left.
+  void Click(float x) {
+    Press(*window, x, LineHeight() / 2);
+    Release(*window, x, LineHeight() / 2);
+  }
+  // Where the focus ring is, from the left.
+  std::vector<float> Rings() {
+    std::vector<float> rings;
+    for (const FrameItem& item : Paint().items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->border_width > 0 && rect->border_color == kLightTheme.ring &&
+          rect->rect.y < LineHeight() / 2) {
+        rings.push_back(rect->rect.x);
+      }
+    }
+    return rings;
+  }
+
+  Signal<Parts> parts;
+  std::vector<std::string> opened;
+  std::optional<TestWindow> window;
+};
+
+// Where the two links are.
+const float kFirst = 24;
+float Second() { return Width("go one or t"); }
+
+TEST_CASE("a click on a link tells the app, and one beside it does not") {
+  for (const bool selectable : {false, true}) {
+    CAPTURE(selectable);
+    Linked linked(selectable);
+    linked.Click(4);
+    linked.Click(280);
+    CHECK(linked.opened.empty());
+    linked.Click(kFirst);
+    linked.Click(Second() + 4);
+    CHECK(linked.opened == std::vector<std::string>{"first", "second"});
+    CHECK(linked.window->host.cursors.back() == CursorShape::kPointer);
+    // Let go beside it.
+    Press(*linked.window, kFirst, LineHeight() / 2);
+    Release(*linked.window, 4, LineHeight() / 2);
+    CHECK(linked.opened.size() == 2);
+  }
+}
+
+TEST_CASE("a drag over a link selects it instead of opening it") {
+  Linked linked(true);
+  Press(*linked.window, Width("go"), LineHeight() / 2);
+  Send(*linked.window, PointerAction::kMove, kFirst + 8, LineHeight() / 2);
+  Release(*linked.window, kFirst + 8, LineHeight() / 2);
+  Press(*linked.window, kFirst, LineHeight() / 2);
+  Send(*linked.window, PointerAction::kMove, kFirst + 8, LineHeight() / 2);
+  Release(*linked.window, kFirst + 8, LineHeight() / 2);
+  CHECK(linked.opened.empty());
+  CHECK(!linked.window->host.primary.empty());
+}
+
+TEST_CASE("Tab stops at each link, and Enter opens it") {
+  for (const bool selectable : {false, true}) {
+    CAPTURE(selectable);
+    Linked linked(selectable);
+    TestWindow& window = *linked.window;
+    Down(window, Key::kEnter);
+    CHECK(linked.opened.empty());
+    Down(window, Key::kTab);
+    const std::vector<float> first = linked.Rings();
+    // One link of two weights, on one line.
+    REQUIRE(first.size() == 1);
+    Down(window, Key::kEnter);
+    Down(window, Key::kTab);
+    REQUIRE(linked.Rings().size() == 1);
+    CHECK(linked.Rings()[0] > first[0]);
+    Down(window, Key::kEnter);
+    CHECK(linked.opened == std::vector<std::string>{"first", "second"});
+    // The button, and back to the last link.
+    Down(window, Key::kTab);
+    CHECK(linked.Rings().empty());
+    Down(window, Key::kTab, {.shift = true});
+    Down(window, Key::kEnter);
+    CHECK(linked.opened.back() == "second");
+    Down(window, Key::kTab, {.shift = true});
+    CHECK(linked.Rings() == first);
+    // Around the ends of the window.
+    Down(window, Key::kTab, {.shift = true});
+    CHECK(linked.Rings().empty());
+    Down(window, Key::kTab);
+    CHECK(linked.Rings() == first);
+  }
+}
+
+TEST_CASE("Tab goes on from where a press left the text") {
+  Linked linked(true);
+  linked.Click(Width("go one o"));
+  Down(*linked.window, Key::kTab);
+  Down(*linked.window, Key::kEnter);
+  CHECK(linked.opened == std::vector<std::string>{"second"});
+  linked.Click(Width("go one o"));
+  Down(*linked.window, Key::kTab, {.shift = true});
+  Down(*linked.window, Key::kEnter);
+  CHECK(linked.opened.back() == "first");
+}
+
+TEST_CASE("a link that changes loses the focus of the keyboard, and one that stays keeps it") {
+  Linked linked;
+  Down(*linked.window, Key::kTab);
+  REQUIRE(linked.Rings().size() == 1);
+  Parts parts = linked.parts.get();
+  parts.back().link = "third";
+  linked.parts.set(parts);
+  CHECK(linked.Rings().size() == 1);
+  parts[1].link = parts[2].link = "other";
+  linked.parts.set(parts);
+  CHECK(linked.Rings().empty());
+  linked.parts.set(Parts{{.text = "no links"}});
+  linked.Paint();
+  Down(*linked.window, Key::kEnter);
+  CHECK(linked.opened.empty());
+}
+
+TEST_CASE("links look like links, and like other text without a handler") {
+  const Parts parts{{.text = "a "}, {.text = "link", .link = "x"}, {.text = " b", .link = "y"}};
+  TestWindow with(Column({}, RichText(parts, {.on_link = [](const std::string&) {}})));
+  Frame frame = with.Paint();
+  CHECK(ColorsOf(Runs(frame)).back() == kLightTheme.link);
+  CHECK(Filled(frame, kLightTheme.link).size() == 2);
+  TestWindow without(Column({}, RichText(parts)));
+  frame = without.Paint();
+  CHECK(Runs(frame).size() == 1);
+  CHECK(Filled(frame, kLightTheme.link).empty());
+  // The app may say otherwise.
+  TestWindow bare(
+    Column({}, RichText(Parts{{.text = "l", .color = kRed, .underline = false, .link = "x"}},
+                        {.on_link = [](const std::string&) {}})));
+  frame = bare.Paint();
+  CHECK(ColorsOf(Runs(frame)) == std::vector{kRed});
+  CHECK(Filled(frame, kRed).empty());
+}
+
+TEST_CASE("the context menu of a link copies it") {
+  for (const bool selectable : {false, true}) {
+    CAPTURE(selectable);
+    Linked linked(selectable);
+    TestWindow& window = *linked.window;
+    // Beside the links, only a text that can be selected has a menu.
+    Send(window, PointerAction::kPress, 4, LineHeight() / 2, PointerButton::kSecondary);
+    CHECK(window.host.popups.size() == (selectable ? 1 : 0));
+    if (selectable) {
+      window.root.OnPopupClosed();
+    }
+    Send(window, PointerAction::kPress, kFirst, LineHeight() / 2, PointerButton::kSecondary);
+    REQUIRE(window.host.popups.size() == (selectable ? 2 : 1));
+    // Its first item.
+    TestPopup& opened = window.host.popups.back();
+    TestWindow menu(std::move(opened.content));
+    menu.root.set_popup();
+    menu.root.OnFocusChange(true);
+    menu.Paint(opened.size.width, opened.size.height);
+    Down(menu, Key::kDown);
+    Down(menu, Key::kEnter);
+    CHECK(window.host.clipboard == "first");
+    CHECK(linked.opened.empty());
+  }
+}
+
+TEST_CASE("a text with links leaves the presses beside them to its row") {
+  const Signal<std::optional<int>> selected{std::optional<int>()};
+  std::vector<std::string> opened;
+  TestWindow window(ListView(
+    std::vector<int>{0, 1}, [](int item) { return item; },
+    [&opened](const Signal<int>& /*item*/) {
+      return RichText(Parts{{.text = "go "}, {.text = "one", .link = "first"}},
+                      {.on_link = [&opened](const std::string& link) { opened.push_back(link); }});
+    },
+    ListOptions<int, int>{.selected = selected}));
+  window.Paint();
+  Press(window, 4, 1.5F * LineHeight());
+  Release(window, 4, 1.5F * LineHeight());
+  CHECK(selected.get() == 1);
+  CHECK(opened.empty());
+  Press(window, kFirst, LineHeight() / 2);
+  Release(window, kFirst, LineHeight() / 2);
+  CHECK(opened == std::vector<std::string>{"first"});
+  CHECK(selected.get() == 1);
 }
 
 }  // namespace

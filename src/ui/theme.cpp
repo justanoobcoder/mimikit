@@ -88,6 +88,14 @@ Color RingFor(const Theme& theme, Color ring) {
     kMarkContrast, theme.sidebar);
 }
 
+// Returns `link` as it can be read on all that text of `theme` lies on.
+Color LinkFor(const Theme& theme, Color link) {
+  return Shown(link, theme.text,
+               {theme.background, theme.card, theme.surface, theme.field, theme.hovered_row,
+                theme.selected_row, theme.selection},
+               kTextContrast, theme.sidebar);
+}
+
 // Returns what a field with FieldFrame::kOnFocus under the pointer shows on `under`. Without the
 // pointer, its text is easier to read.
 Color UnderBareField(const Theme& theme, Color under) {
@@ -175,6 +183,7 @@ Theme WithBase(Theme theme, const BaseColors& colors) {
     Shown(theme.error, theme.text, {theme.background, theme.card, theme.surface, theme.field},
           kTextContrast, theme.sidebar);
   theme.ring = RingFor(theme, theme.ring);
+  theme.link = LinkFor(theme, theme.link);
   ShowOnBareField(theme);
   return theme;
 }
@@ -197,6 +206,7 @@ Theme WithAccent(Theme theme, Color accent) {
   theme.selection = Tinted(theme.field, accent, 0.3F, theme.secondary_text);
   theme.selected_row = Tinted(theme.background, accent, 0.25F, theme.secondary_text);
   theme.ring = RingFor(theme, accent);
+  theme.link = LinkFor(theme, accent);
   ShowOnBareField(theme);
   return theme;
 }
@@ -206,9 +216,9 @@ Theme OnAccent(const Theme& theme) {
   // Away from the text, so that it only gets easier to read.
   const auto shade = [&](float part) { return Mix(theme.accent, ColorOn(on), part); };
   Theme result = theme;
-  for (Color Theme::* const member :
-       {&Theme::text, &Theme::secondary_text, &Theme::error, &Theme::placeholder,
-        &Theme::bare_placeholder, &Theme::ring, &Theme::accent, &Theme::field_border}) {
+  for (Color Theme::* const member : {&Theme::text, &Theme::secondary_text, &Theme::error,
+                                      &Theme::placeholder, &Theme::bare_placeholder, &Theme::ring,
+                                      &Theme::link, &Theme::accent, &Theme::field_border}) {
     result.*member = on;
   }
   result.accent_hovered = Mix(on, theme.accent, kHoveredPart);
@@ -279,6 +289,8 @@ Color Resolve(const Theme& theme, const ThemedColor& color) {
       return theme.error;
     case ThemeColor::kAccent:
       return theme.accent;
+    case ThemeColor::kLink:
+      return theme.link;
     case ThemeColor::kOnAccent:
       return theme.on_accent;
     case ThemeColor::kBackground:

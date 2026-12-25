@@ -72,6 +72,7 @@ unit_tests = executable(
   'toggle_test.cpp',
   'tooltip_test.cpp',
   'type_ahead_test.cpp',
+  'table_test.cpp',
   'unicode_test.cpp',
   'wrap_test.cpp',
   'webp_builder.cpp',

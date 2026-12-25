@@ -124,6 +124,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - `Grow` and `Percent` set a value on the widget that the container around it reads. A widget cannot take a percentage by
   itself, as the bounds it is given may be its own width or that of the container. A container with such a child takes
   all the width it is offered, so that the percentage is the same when it is measured and when it is arranged.
+- A `Table` finds the widths of its columns from the smallest width of each cell and the one it would like without a
+  limit. Neither depends on the width of the table, so tables in each other stay cheap to measure.
 - `Widget::limits` tells a container how small and how large the app lets a widget be, so that `Grow` gives the rest to
   the others.
 - `If`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.

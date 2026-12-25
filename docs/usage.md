@@ -107,6 +107,7 @@ ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selecta
 | `Grow(child)` | Takes the space that its siblings leave |
 | `Percent(child, 50)` | Takes a part of the width of its `Column`, `Row`, `Wrap` or `Stack` |
 | `Wrap` | Children beside each other that go on in a new line, such as tags |
+| `Table` | Cells in rows and columns, such as the labels and fields of a form |
 | `Box` | One child with a background, a border, round corners, padding, or a fixed, smallest or largest size |
 | `Separator`, `VerticalSeparator` | A line across a `Column`, one down a `Row` |
 | `Scroll(child)` | Content that may be larger than its place |
@@ -128,8 +129,8 @@ ui::Column({.gap = 8},
   lies over the content, so leave 24 pixels at the right for what is to be clicked, or at the bottom.
 - A page that is at most 720 wide, in the middle:
   `ui::Column({.align = ui::Align::kCenter}, ui::Percent(ui::Box({.max_width = 720}, page), 100))`.
-- `Column`, `Row`, `Wrap` and `Stack` also take a `std::vector<Element>`, for children that are only known at run time.
-  For children that change later, use a `For`.
+- `Column`, `Row`, `Wrap` and `Stack` also take a `std::vector<Element>`, for children that are only known at run time,
+  and `Table` a `std::vector<TableRow>`. For children that change later, use a `For`.
 - Lengths are logical pixels.
 
 A card with two parts:
@@ -141,6 +142,18 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
                    ui::Separator(),
                    ui::Box({.padding = ui::Insets::All(12)}, ui::Text("Second"))));
 ```
+
+A form whose labels line up:
+
+```cpp
+ui::Table({.columns = {{}, {.grow = 1}}, .column_gap = 12, .row_gap = 8},
+          ui::TableRow(ui::Text("Name"), ui::TextField({.value = name})),
+          ui::TableRow(ui::Text("City"), ui::TextField({.value = city})),
+          ui::TableRow(ui::TableCell(ui::Button({.label = "Save"}), 2)));  // Covers 2 columns.
+```
+
+A column is as wide as its content, unless it has a `width`, a `percent` or a `grow`. A cell fills its place, so a `Box`
+in it can color all of it, and put its child in the middle with `.vertical = ui::Align::kCenter`.
 
 ## Widgets
 

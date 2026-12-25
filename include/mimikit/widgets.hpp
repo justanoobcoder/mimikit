@@ -1203,6 +1203,75 @@ Element Wrap(WrapOptions options, Children... children) {
   return Wrap(options, detail::Collect(std::move(children)...));
 }
 
+// A column of a Table. By default it is as wide as its content needs. Only one of these counts, the
+// first that is given.
+struct TableColumn {
+  std::optional<float> width{};
+  // A part of the width of the table, without the gaps: 50 for half.
+  std::optional<float> percent{};
+  // Above 0, the column shares what the others leave with those that grow too, as in Grow.
+  float grow = 0;
+};
+
+// What a Table has at one place.
+struct TableCell {
+  // Implicit, so that an Element can be given for a cell of one column.
+  TableCell(Element content, int columns = 1)  // NOLINT(google-explicit-constructor)
+      : content(std::move(content)), columns(columns) {}
+
+  Element content;
+  // How many columns it covers, from the next one that is free in its row.
+  int columns;
+};
+
+// The cells of a row of a Table, from the left to the right: Elements or TableCells. For cells that
+// are only known when the app runs, add to `cells`.
+struct TableRow {
+  TableRow() = default;
+  template <typename... Cells>
+    requires(sizeof...(Cells) > 0 && (std::convertible_to<Cells, TableCell> && ...))
+  explicit TableRow(Cells... list) {
+    cells.reserve(sizeof...(list));
+    (cells.push_back(std::move(list)), ...);
+  }
+
+  std::vector<TableCell> cells{};
+};
+
+struct TableOptions {
+  // From the left to the right. Columns that a row has beyond these are as wide as they need.
+  std::vector<TableColumn> columns{};
+  // The space between two columns, and between two rows.
+  float column_gap = 0;
+  float row_gap = 0;
+};
+
+// The same as below, for rows that are only known when the app runs.
+Element Table(TableOptions options, std::vector<TableRow> rows);
+
+// Places its cells in rows and in columns that are as wide in each row, for what is read across and
+// down, or a form whose labels line up. For many items that are all alike, use a ListView. The rows
+// stay as they are made; what is in a cell can change.
+//
+// A cell fills its columns and the height of its row, which is that of the highest cell. So a Box
+// as a cell can color all of it, and place what is in it, such as in the middle of the height.
+//
+// A table that is short of room first shrinks the columns without a width or a percentage, and then
+// the others, each no narrower than its content can be, see Row. With a column that grows or has a
+// percentage, it takes all the width that it is offered.
+//
+//   ui::Table({.columns = {{}, {.grow = 1}}, .column_gap = 12, .row_gap = 8},
+//             ui::TableRow(ui::Text("Name"), ui::TextField({.value = name})),
+//             ui::TableRow(ui::Text("City"), ui::TextField({.value = city})),
+//             ui::TableRow(ui::TableCell(ui::Button({.label = "Save"}), 2)))
+template <std::same_as<TableRow>... Rows>
+Element Table(TableOptions options, Rows... rows) {
+  std::vector<TableRow> list;
+  list.reserve(sizeof...(rows));
+  (list.push_back(std::move(rows)), ...);
+  return Table(std::move(options), std::move(list));
+}
+
 // Lets `element` take the space that its siblings in a Column or a Row leave. Several growing
 // children share it in proportion to their factors, whatever their contents need, but in a Row none
 // is made narrower than it can be, see Row, and none larger than the sides of a Box say: what that

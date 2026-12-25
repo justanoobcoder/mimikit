@@ -79,6 +79,7 @@ In no order.
 - **A `Text` beside a control does not name it.** Give the control an `accessible_name`.
 - **Changes of a text are only told of the node with the focus**, and what is typed within 50 ms as one piece.
 - **Assistive technology can only use the clipboard while the window has the focus**, as Wayland gives it to no other.
+- **A `Table` is not told as a table**: its cells are read one after another, without their row and column.
 - **No colors or fonts of a text are told**, and scrolling to a part of a text, or
   to a link in it, only shows its node.
 - **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
@@ -116,6 +117,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 ## Layout and drawing
 
 - **A `Scroll` in a `Column` must be wrapped in `Grow`**, or it is as high as its content.
+- **A cell of a `Table` cannot cover several rows**, and its rows cannot come and go.
 - **A long word makes a `Row` too wide**, such as a path. Use `max_lines` to cut it with an ellipsis.
 - **Rows that shrink inside each other are slow to measure**: each level doubles the work. 2 or 3 levels are fine, 12
   are not.

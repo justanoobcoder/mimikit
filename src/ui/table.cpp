@@ -1,0 +1,277 @@
+// Table, whose cells share the widths of their columns.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <memory>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+#include "mimikit/widgets.hpp"
+#include "ui/share.hpp"
+#include "ui/style.hpp"
+#include "ui/widget.hpp"
+
+namespace mimikit {
+namespace {
+
+class TableWidget final : public Widget {
+ public:
+  TableWidget(TableOptions options, std::vector<TableRow> rows)
+      : Widget(Role::kGroup), options_(std::move(options)) {
+    std::size_t columns = options_.columns.size();
+    for (TableRow& row : rows) {
+      std::size_t column = 0;
+      for (TableCell& cell : row.cells) {
+        const auto covered = static_cast<std::size_t>(std::max(cell.columns, 1));
+        cells_.push_back({.column = column, .columns = covered});
+        column += covered;
+        Append(std::move(cell.content).Take());
+      }
+      columns = std::max(columns, column);
+      row_ends_.push_back(cells_.size());
+    }
+    options_.columns.resize(columns);
+  }
+
+  bool only_places() const override { return true; }
+
+ protected:
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    const std::vector<float> widths = Widths(constraints.max.width, context);
+    const std::vector<float> heights = Heights(widths, context);
+    Size size{.width = Sum(widths) + Gaps(widths.size(), options_.column_gap),
+              .height = Sum(heights) + Gaps(heights.size(), options_.row_gap)};
+    // Else the columns that depend on the width would get less once the table is arranged.
+    if (std::isfinite(constraints.max.width) &&
+        std::ranges::any_of(options_.columns, [](const TableColumn& column) {
+          const Kind kind = KindOf(column);
+          return kind == Kind::kPercent || kind == Kind::kGrow;
+        })) {
+      size.width = std::max(size.width, constraints.max.width);
+    }
+    return size;
+  }
+
+  float OnMinWidth(LayoutContext& context) override {
+    const std::vector<float> smallest = Smallest(context);
+    return Sum(smallest) + Gaps(smallest.size(), options_.column_gap);
+  }
+
+  void OnArrange(LayoutContext& context) override {
+    const std::vector<float> widths = Widths(bounds().width, context);
+    const std::vector<float> heights = Heights(widths, context);
+    std::vector<float> lefts;
+    float x = bounds().x;
+    for (const float width : widths) {
+      lefts.push_back(x);
+      x += width + options_.column_gap;
+    }
+    float y = bounds().y;
+    std::size_t cell = 0;
+    for (std::size_t row = 0; row < heights.size(); ++row) {
+      for (; cell < row_ends_[row]; ++cell) {
+        children()[cell]->Arrange({.x = lefts[cells_[cell].column],
+                                   .y = y,
+                                   .width = WidthOf(cells_[cell], widths),
+                                   .height = heights[row]},
+                                  context);
+      }
+      y += heights[row] + options_.row_gap;
+    }
+  }
+
+ private:
+  enum class Kind { kContent, kFixed, kPercent, kGrow };
+
+  // The place of a child.
+  struct Cell {
+    std::size_t column = 0;
+    std::size_t columns = 1;
+  };
+
+  static Kind KindOf(const TableColumn& column) {
+    if (column.width) {
+      return Kind::kFixed;
+    }
+    if (column.percent) {
+      return Kind::kPercent;
+    }
+    return column.grow > 0 ? Kind::kGrow : Kind::kContent;
+  }
+
+  static float Sum(const std::vector<float>& lengths) {
+    return std::accumulate(lengths.begin(), lengths.end(), 0.0F);
+  }
+
+  static float Gaps(std::size_t count, float gap) {
+    return count > 1 ? gap * static_cast<float>(count - 1) : 0;
+  }
+
+  // Returns the width of a cell with the gaps that it covers.
+  float WidthOf(const Cell& cell, const std::vector<float>& widths) const {
+    const auto first = widths.begin() + static_cast<std::ptrdiff_t>(cell.column);
+    return std::accumulate(first, first + static_cast<std::ptrdiff_t>(cell.columns), 0.0F) +
+           Gaps(cell.columns, options_.column_gap);
+  }
+
+  // Returns those of the columns of `cell` whose kind `takes` accepts.
+  template <typename Takes>
+  std::vector<std::size_t> ColumnsOf(const Cell& cell, Takes takes) const {
+    std::vector<std::size_t> columns;
+    for (std::size_t column = cell.column; column < cell.column + cell.columns; ++column) {
+      if (takes(KindOf(options_.columns[column]))) {
+        columns.push_back(column);
+      }
+    }
+    return columns;
+  }
+
+  // Makes the columns of `widths` at least as wide as `needed` says of each cell. What a cell over
+  // several columns needs beyond them goes to those of its columns that grow, or else to those
+  // without a width of their own, or else, with `all`, to each of them.
+  template <typename Needed>
+  void Widen(std::vector<float>& widths, bool all, Needed needed) const {
+    for (std::size_t i = 0; i < cells_.size(); ++i) {
+      if (cells_[i].columns == 1) {
+        float& width = widths[cells_[i].column];
+        width = std::max(width, needed(i));
+      }
+    }
+    for (std::size_t i = 0; i < cells_.size(); ++i) {
+      const Cell& cell = cells_[i];
+      if (cell.columns == 1) {
+        continue;
+      }
+      const float missing = needed(i) - WidthOf(cell, widths);
+      if (missing <= 0) {
+        continue;
+      }
+      std::vector<std::size_t> takers =
+        ColumnsOf(cell, [](Kind kind) { return kind == Kind::kGrow; });
+      if (takers.empty()) {
+        takers = ColumnsOf(cell, [](Kind kind) { return kind != Kind::kFixed; });
+      }
+      if (takers.empty() && all) {
+        takers = ColumnsOf(cell, [](Kind /*kind*/) { return true; });
+      }
+      for (const std::size_t column : takers) {
+        widths[column] += missing / static_cast<float>(takers.size());
+      }
+    }
+  }
+
+  // Returns the narrowest width of each column.
+  std::vector<float> Smallest(LayoutContext& context) const {
+    std::vector<float> widths(options_.columns.size());
+    Widen(widths, true, [&](std::size_t i) { return children()[i]->MinWidth(context); });
+    return widths;
+  }
+
+  // Takes `missing` from the columns that `shrinks` says, each in proportion to how far it is above
+  // its smallest width. Returns what is still missing.
+  template <typename Shrinks>
+  static float Shrink(std::vector<float>& widths, const std::vector<float>& smallest, float missing,
+                      Shrinks shrinks) {
+    float slack = 0;
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+      slack += shrinks(i) ? widths[i] - smallest[i] : 0;
+    }
+    if (missing <= 0 || slack <= 0) {
+      return missing;
+    }
+    const float part = std::min(missing / slack, 1.0F);
+    for (std::size_t i = 0; i < widths.size(); ++i) {
+      if (shrinks(i)) {
+        widths[i] -= (widths[i] - smallest[i]) * part;
+      }
+    }
+    return missing - (slack * part);
+  }
+
+  // Returns the width of each column in a table that may be `max` wide.
+  std::vector<float> Widths(float max, LayoutContext& context) const {
+    const std::vector<TableColumn>& columns = options_.columns;
+    const std::vector<float> smallest = Smallest(context);
+    const bool bounded = std::isfinite(max);
+    // Without the gaps. Infinite without a bound.
+    const float room = std::max(max - Gaps(columns.size(), options_.column_gap), 0.0F);
+
+    std::vector<float> widths = smallest;
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      if (KindOf(columns[i]) == Kind::kFixed) {
+        widths[i] = std::max(widths[i], *columns[i].width);
+      }
+    }
+    // What the content would like. No limit is given, so that this is the same however wide the
+    // table is: a table in a table in a table is then not measured anew for each of them.
+    Widen(widths, false, [&](std::size_t i) {
+      const Cell& cell = cells_[i];
+      const bool fixed = cell.columns == 1 && KindOf(columns[cell.column]) == Kind::kFixed;
+      return fixed ? 0 : children()[i]->Measure({}, context).width;
+    });
+    if (!bounded) {
+      return widths;
+    }
+
+    std::vector<Growing> growing(columns.size());
+    float held = 0;  // The smallest widths of the columns that grow.
+    float used = 0;  // The widths of the others.
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      if (KindOf(columns[i]) == Kind::kGrow) {
+        growing[i] = {.factor = columns[i].grow, .min = smallest[i]};
+        held += smallest[i];
+        continue;
+      }
+      if (KindOf(columns[i]) == Kind::kPercent) {
+        widths[i] = std::max(room * *columns[i].percent / 100, smallest[i]);
+      }
+      used += widths[i];
+    }
+    float missing = used + held - room;
+    if (missing > style::kFitTolerance) {
+      missing = Shrink(widths, smallest, missing,
+                       [&](std::size_t i) { return KindOf(columns[i]) == Kind::kContent; });
+      Shrink(widths, smallest, missing, [&](std::size_t i) {
+        return KindOf(columns[i]) == Kind::kFixed || KindOf(columns[i]) == Kind::kPercent;
+      });
+    }
+    const std::vector<float> shares = Share(growing, std::max(room - used, 0.0F));
+    for (std::size_t i = 0; i < columns.size(); ++i) {
+      if (KindOf(columns[i]) == Kind::kGrow) {
+        widths[i] = shares[i];
+      }
+    }
+    return widths;
+  }
+
+  // Returns the height of each row.
+  std::vector<float> Heights(const std::vector<float>& widths, LayoutContext& context) const {
+    std::vector<float> heights;
+    std::size_t cell = 0;
+    for (const std::size_t end : row_ends_) {
+      float height = 0;
+      for (; cell < end; ++cell) {
+        const float width = WidthOf(cells_[cell], widths);
+        const Constraints constraints{.min = {.width = width},
+                                      .max = {.width = width, .height = kUnbounded}};
+        height = std::max(height, children()[cell]->Measure(constraints, context).height);
+      }
+      heights.push_back(height);
+    }
+    return heights;
+  }
+
+  TableOptions options_;               // With an entry for each column.
+  std::vector<Cell> cells_;            // Of each child, row by row.
+  std::vector<std::size_t> row_ends_;  // The place after the last cell of each row.
+};
+
+}  // namespace
+
+Element Table(TableOptions options, std::vector<TableRow> rows) {
+  return Element(std::make_unique<TableWidget>(std::move(options), std::move(rows)));
+}
+
+}  // namespace mimikit

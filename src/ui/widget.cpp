@@ -53,7 +53,10 @@ Size Widget::Measure(const Constraints& constraints, LayoutContext& context) {
     .width = std::clamp(wanted.width, constraints.min.width, constraints.max.width),
     .height = std::clamp(wanted.height, constraints.min.height, constraints.max.height)};
   if (measurements_.size() == kMaxMeasurements) {
-    measurements_.erase(measurements_.begin());
+    // Not the one without limits, if the oldest: a Table asks for it at every width that it is
+    // measured with, and tables in each other would find it anew each time.
+    const bool keep = measurements_.front().constraints == Constraints{};
+    measurements_.erase(measurements_.begin() + (keep ? 1 : 0));
   }
   measurements_.push_back({.constraints = constraints, .size = size});
   // What the widget keeps, such as wrapped lines, now fits these constraints and not bounds().

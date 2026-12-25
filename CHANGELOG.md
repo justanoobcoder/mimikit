@@ -13,6 +13,7 @@
 - `Percent` lets a widget take a part of the width of its `Column`, `Row`, `Wrap` or `Stack`
 - `Column`, `Row` and `Stack` take a `std::vector<Element>` for children that are made at run time
 - `Wrap` places its children beside each other and goes on in a new line, as words do in a text
+- `Table` places its cells in rows and columns, with widths that are fixed, a percentage, a share or of the content
 - `BoxOptions::borders` draws a line at some sides of a `Box`, each with its color and width
 - `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`
 - `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place

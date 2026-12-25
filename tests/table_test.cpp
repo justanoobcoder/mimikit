@@ -1,0 +1,245 @@
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+// Something with a smallest width, a wanted one and a height, in place of a text.
+class Stretchy final : public Widget {
+ public:
+  Stretchy(float smallest, float wanted, float height)
+      : Widget(Role::kGroup), smallest_(smallest), wanted_(wanted), height_(height) {}
+
+  int measures = 0;
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    ++measures;
+    return {.width = wanted_, .height = height_};
+  }
+  float OnMinWidth(LayoutContext& /*context*/) override { return smallest_; }
+
+ private:
+  float smallest_;
+  float wanted_;
+  float height_;
+};
+
+// Makes such widgets, and shows where they are.
+class Cells {
+ public:
+  Element Make(float smallest, float wanted, float height = 10) {
+    auto widget = std::make_unique<Stretchy>(smallest, wanted, height);
+    list_.push_back(widget.get());
+    return Element(std::move(widget));
+  }
+  const Rect& operator[](std::size_t i) const { return list_[i]->bounds(); }
+
+ private:
+  std::vector<const Stretchy*> list_;
+};
+
+TEST_CASE("the cells of a table line up in columns and rows") {
+  Cells cells;
+  std::vector<TableRow> rows;
+  for (const Size size : {Size{30, 10}, Size{50, 20}}) {
+    TableRow row;
+    row.cells.emplace_back(cells.Make(10, size.width, size.height));
+    row.cells.emplace_back(cells.Make(10, 80 - size.width, 15));
+    rows.push_back(std::move(row));
+  }
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(
+    Column({}, Table({.column_gap = 4, .row_gap = 6}, std::move(rows)), std::move(below.element)));
+  window.Paint();
+  CHECK(cells[0] == Rect{0, 0, 50, 15});
+  CHECK(cells[1] == Rect{54, 0, 50, 15});
+  CHECK(cells[2] == Rect{0, 21, 50, 20});
+  CHECK(cells[3] == Rect{54, 21, 50, 20});
+  CHECK(after->bounds().y == 41);
+}
+
+// Where the only row of a table with a cell for each of `columns` has them, in a width of 200.
+// Each cell needs 20 and wants 50.
+std::vector<Rect> Place(std::vector<TableColumn> columns, float gap = 0) {
+  Cells cells;
+  std::vector<TableRow> rows(1);
+  for (std::size_t i = 0; i < columns.size(); ++i) {
+    rows[0].cells.emplace_back(cells.Make(20, 50));
+  }
+  const std::size_t count = columns.size();
+  TestWindow window(
+    Column({}, Table({.columns = std::move(columns), .column_gap = gap}, std::move(rows))));
+  window.Paint();
+  std::vector<Rect> places;
+  places.reserve(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    places.push_back(cells[i]);
+  }
+  return places;
+}
+
+std::vector<float> WidthsOf(const std::vector<Rect>& places) {
+  std::vector<float> widths;
+  widths.reserve(places.size());
+  for (const Rect& place : places) {
+    widths.push_back(place.width);
+  }
+  return widths;
+}
+
+TEST_CASE("columns have a width, a percentage, a share of the rest or that of their content") {
+  using Widths = std::vector<float>;
+  CHECK(WidthsOf(Place({{.width = 30}, {}, {.grow = 1}})) == Widths{30, 50, 120});
+  CHECK(WidthsOf(Place({{.percent = 25}, {}})) == Widths{50, 50});
+  CHECK(WidthsOf(Place({{.percent = 50}, {.percent = 50}}, 20)) == Widths{90, 90});
+  CHECK(WidthsOf(Place({{.grow = 1}, {.grow = 3}})) == Widths{50, 150});
+  // No narrower than the content can be.
+  CHECK(WidthsOf(Place({{.width = 5}, {.percent = 1}, {.grow = 1}})) == Widths{20, 20, 160});
+  CHECK(WidthsOf(Place({{.grow = 1}, {.grow = 99}})) == Widths{20, 180});
+}
+
+TEST_CASE("a table that is short of room shrinks the columns of their content first") {
+  using Widths = std::vector<float>;
+  // 30 is missing, and the last two can give 30 each.
+  CHECK(WidthsOf(Place({{.width = 130}, {}, {}})) == Widths{130, 35, 35});
+  // 160 is missing: 30 from the last one, and the rest from the others by what they can give.
+  const Widths widths = WidthsOf(Place({{.width = 210}, {.percent = 50}, {}}));
+  CHECK(widths[0] == doctest::Approx(210 - (130 * 190.0F / 270)));
+  CHECK(widths[1] == doctest::Approx(100 - (130 * 80.0F / 270)));
+  CHECK(widths[2] == 20);
+  // One that grows has its smallest width.
+  CHECK(WidthsOf(Place({{.width = 180}, {}, {.grow = 1}})) == Widths{160, 20, 20});
+}
+
+TEST_CASE("a table reaches past its place where its content cannot be narrower") {
+  Cells cells;
+  TestWindow window(Column({}, Table({}, TableRow(cells.Make(150, 150), cells.Make(150, 180)))));
+  window.Paint();
+  CHECK(cells[0].width + cells[1].width == 300);
+}
+
+TEST_CASE("a cell may cover several columns, with the gaps between them") {
+  SUBCASE("which have room for it") {
+    Cells cells;
+    std::vector<TableRow> rows;
+    TableRow first;
+    for (int i = 0; i < 3; ++i) {
+      first.cells.emplace_back(cells.Make(10, 40));
+    }
+    rows.push_back(std::move(first));
+    TableRow second;
+    second.cells.emplace_back(cells.Make(10, 30), 2);
+    second.cells.emplace_back(cells.Make(10, 10));
+    rows.push_back(std::move(second));
+    TestWindow window(Column({}, Table({.column_gap = 5}, std::move(rows))));
+    window.Paint();
+    CHECK(cells[3] == Rect{0, 10, 85, 10});
+    CHECK(cells[4] == Rect{90, 10, 40, 10});
+  }
+  // Returns the widths of two columns whose cells want 30, below a cell over both that wants 100.
+  const auto widths = [](std::vector<TableColumn> columns) {
+    Cells cells;
+    std::vector<TableRow> rows(2);
+    rows[0].cells.emplace_back(cells.Make(80, 100), 2);
+    rows[1].cells.emplace_back(cells.Make(10, 30));
+    rows[1].cells.emplace_back(cells.Make(10, 30));
+    TestWindow window(Column({}, Table({.columns = std::move(columns)}, std::move(rows))));
+    window.Paint();
+    return std::vector<float>{cells[1].width, cells[2].width};
+  };
+  CHECK(widths({}) == std::vector<float>{50, 50});
+  CHECK(widths({{.width = 30}, {}}) == std::vector<float>{30, 70});
+  CHECK(widths({{}, {.grow = 1}}) == std::vector<float>{30, 170});
+  // Two fixed ones only give it what it cannot do without.
+  CHECK(widths({{.width = 30}, {.width = 30}}) == std::vector<float>{40, 40});
+}
+
+TEST_CASE("rows of a table may have fewer or more cells than there are columns") {
+  Cells cells;
+  std::vector<TableRow> rows(3);
+  rows[0].cells.emplace_back(cells.Make(10, 20));
+  rows[2].cells.emplace_back(cells.Make(10, 20));
+  rows[2].cells.emplace_back(cells.Make(10, 30));
+  TestWindow window(Column({}, Table({.columns = {{.width = 40}}, .row_gap = 2}, std::move(rows))));
+  window.Paint();
+  CHECK(cells[0] == Rect{0, 0, 40, 10});
+  CHECK(cells[1] == Rect{0, 14, 40, 10});
+  CHECK(cells[2] == Rect{40, 14, 30, 10});
+}
+
+TEST_CASE("an empty table takes nothing") {
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(Column({}, Table({.column_gap = 5, .row_gap = 5}), std::move(below.element)));
+  window.Paint();
+  CHECK(after->bounds().y == 0);
+}
+
+TEST_CASE("a box as a cell fills it, and places what is in it") {
+  Probed low(20, 10);
+  const Probe* probe = low.probe;
+  TestWindow window(Column(
+    {}, Table({.columns = {{.width = 50}}},
+              TableRow(Box({.fill = kRed, .vertical = Align::kCenter}, std::move(low.element)),
+                       Probed(20, 40).element))));
+  const Frame frame = window.Paint();
+  CHECK(probe->bounds() == Rect{0, 15, 50, 10});
+  CHECK(Filled(frame, kRed) == std::vector<Rect>{{0, 0, 50, 40}});
+}
+
+TEST_CASE("the text of a cell wraps in its column, and a new text lays the table out again") {
+  const Signal<std::string> text{"one two three four five six seven"};
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(
+    Column({}, Table({.columns = {{.width = 80}, {.grow = 1}}}, TableRow(Text(text), Text("a"))),
+           std::move(below.element)));
+  window.Paint();
+  CHECK(after->bounds().y == TextSize(text.get(), 80).height);
+  text.set("one");
+  window.Paint();
+  CHECK(after->bounds().y == LineHeight());
+}
+
+TEST_CASE("a table in a row shrinks to what its content needs") {
+  Cells cells;
+  Element first = cells.Make(15, 60);
+  Element second = cells.Make(15, 60);
+  Probed rest(150, 10);
+  const Probe* after = rest.probe;
+  TestWindow window(Row({},
+                        Table({.column_gap = 10}, TableRow(std::move(first), std::move(second))),
+                        std::move(rest.element)));
+  window.Paint();
+  CHECK(after->bounds().x == 50);
+  CHECK(cells[1] == Rect{30, 0, 20, 10});
+}
+
+TEST_CASE("tables in each other are not measured more often the deeper they are") {
+  const auto measures = [](int depth) {
+    auto widget = std::make_unique<Stretchy>(20, 400, 10);
+    const Stretchy* inner = widget.get();
+    Element element(std::move(widget));
+    for (int i = 0; i < depth; ++i) {
+      element = Table({.columns = {{.percent = 90}, {.width = 5}}},
+                      TableRow(Box({.padding = Insets::All(1)}, std::move(element)), Text("a")));
+    }
+    TestWindow window(Column({}, std::move(element)));
+    window.Paint(800);
+    return inner->measures;
+  };
+  CHECK(measures(12) <= measures(2) + 10);
+}
+
+}  // namespace
+}  // namespace mimikit

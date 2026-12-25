@@ -16,6 +16,7 @@
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
 #include "ui/keyed_rows.hpp"
+#include "ui/share.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -154,45 +155,6 @@ class Flex : public Widget {
     return used;
   }
 
-  // Divides `free` among the growing children by their factors, but gives none less than its
-  // entry in `smallest` or more than its limit. Returns the length of each child, 0 for those that
-  // do not grow.
-  std::vector<float> Share(const std::vector<Widget*>& list, const std::vector<float>& smallest,
-                           float free) const {
-    std::vector<float> shares(list.size());
-    std::vector<size_t> open;  // Those whose share is not settled yet.
-    float factors = 0;
-    for (size_t i = 0; i < list.size(); ++i) {
-      if (list[i]->grow() > 0) {
-        open.push_back(i);
-        factors += list[i]->grow();
-      }
-    }
-    // One that is held at a limit leaves less or more to the others, which may hold another one.
-    // Only those are settled in a round that the sum of all changes speaks for, as what these take
-    // or leave can free the others from their limits.
-    while (!open.empty()) {
-      float change = 0;
-      for (const size_t i : open) {
-        const float share = std::max(free, 0.0F) * list[i]->grow() / factors;
-        shares[i] = std::max(std::min(share, Main(list[i]->limits().max)), smallest[i]);
-        change += shares[i] - share;
-      }
-      const float round = free;
-      const float all = factors;
-      std::erase_if(open, [&](size_t i) {
-        const float held = shares[i] - (std::max(round, 0.0F) * list[i]->grow() / all);
-        if (change > 0 ? held <= 0 : change < 0 && held >= 0) {
-          return false;
-        }
-        free -= shares[i];
-        factors -= list[i]->grow();
-        return true;
-      });
-    }
-    return shares;
-  }
-
   // Measures `child`, which has the width of its part() if there is a width to take that of.
   Size MeasureChild(Widget& child, Constraints constraints, LayoutContext& context) const {
     const bool grows = axis_ == Axis::kHorizontal && child.grow() > 0;
@@ -228,14 +190,17 @@ class Flex : public Widget {
       fixed += Main(solution.sizes[i]);
     }
 
-    // The smallest lengths of the growing children, which they are not made shorter than.
-    std::vector<float> smallest(list.size());
-    float held = 0;  // Their sum.
+    // The growing children, with the smallest widths in a Row: they are not made narrower.
+    std::vector<Growing> growing(list.size());
+    float held = 0;  // The smallest lengths of all of them.
     if (bounded) {
       for (size_t i = 0; i < list.size(); ++i) {
         if (list[i]->grow() > 0) {
-          smallest[i] = row ? list[i]->MinWidth(context) : list[i]->limits().min.height;
-          held += smallest[i];
+          const Constraints limits = list[i]->limits();
+          growing[i] = {.factor = list[i]->grow(),
+                        .min = row ? list[i]->MinWidth(context) : limits.min.height,
+                        .max = Main(limits.max)};
+          held += growing[i].min;
         }
       }
       if (row && fixed + held > room + style::kFitTolerance) {
@@ -244,7 +209,7 @@ class Flex : public Widget {
     }
 
     const float free = std::max(room - fixed, 0.0F);
-    const std::vector<float> shares = Share(list, smallest, free);
+    const std::vector<float> shares = Share(growing, free);
     float unit = 0;  // Without a bound: the length for a factor of 1 that fits every child.
     for (size_t i = 0; i < list.size(); ++i) {
       const float grow = list[i]->grow();

@@ -239,5 +239,103 @@ TEST_CASE(
   CHECK(window.host.primary.ends_with("\n28\n29"));
 }
 
+TEST_CASE("a drag scrolls a view in the area, and then the one around it") {
+  std::vector<int> items(30);
+  for (int i = 0; i < 30; ++i) {
+    items[static_cast<size_t>(i)] = i;
+  }
+  const auto lines = [&] {
+    return For(
+      items, [](int item) { return item; },
+      [](const Signal<int>& item) { return Line(std::to_string(item.get())); });
+  };
+  std::unique_ptr<Widget> made = Scroll(lines()).Take();
+  const Widget* const inner = made.get();
+  std::unique_ptr<Widget> outer_made =
+    Scroll(SelectionArea(Column({}, Box({.height = 60}, Element(std::move(made))), lines())))
+      .Take();
+  const Widget* const outer = outer_made.get();
+  Area area(Element(std::move(outer_made)));
+  TestWindow& window = *area.window;
+  area.Press(0, 0);
+  Send(window, PointerAction::kMove, 20, 130);
+  area.Paint();
+  window.host.now += std::chrono::milliseconds(50);
+  area.Paint();
+  CHECK(inner->scroll_offset().y > 0);
+  CHECK(outer->scroll_offset().y == 0);
+  for (int i = 0; i < 200; ++i) {
+    window.host.now += std::chrono::milliseconds(50);
+    area.Paint();
+  }
+  CHECK(outer->scroll_offset().y > 200);
+  Release(window, 20, 130);
+  CHECK(window.host.primary.ends_with("\n28\n29"));
+}
+
+TEST_CASE("Shift with a click keeps the word that a double click has selected") {
+  Area area(SelectionArea(Column({}, Line("alpha one two"), Line("next"))));
+  const float in_one = Width("alpha on");
+  area.Press(in_one, 0, 2);
+  area.Release(in_one, 0);
+  area.Press(190, 0, 1, kShift);
+  area.Release(190, 0);
+  CHECK(area.Copied() == "one two");
+}
+
+TEST_CASE("a pressed text that changes ends the drag for the next selection too") {
+  const Signal<std::string> pressed("two");
+  Area area(SelectionArea(Column({}, Line("zero"), Line("one"), Line(pressed), Line("three"))));
+  area.Press(4, 1);
+  area.Release(4, 1);
+  area.Press(4, 2, 1, kShift);
+  area.Move(0, 0);
+  pressed.set("changed");
+  area.Paint();
+  area.Release(0, 0);
+  area.Press(4, 3);
+  area.Paint();
+  area.Release(4, 3);
+  CHECK(area.Shown() == 0);
+}
+
+TEST_CASE("a selection that is gone during a drag no longer scrolls") {
+  const Signal<std::string> first("0");
+  std::vector<int> items(30);
+  for (int i = 0; i < 30; ++i) {
+    items[static_cast<size_t>(i)] = i;
+  }
+  std::unique_ptr<Widget> made =
+    Scroll(SelectionArea(For(
+             items, [](int item) { return item; },
+             [first](const Signal<int>& item) {
+               return item.Peek() == 0 ? Line(first) : Line(std::to_string(item.Peek()));
+             })))
+      .Take();
+  const Widget* const view = made.get();
+  Area area(Element(std::move(made)));
+  area.Press(0, 1);
+  area.Move(0, 0);
+  first.set("new");
+  Send(*area.window, PointerAction::kMove, 20, 130);
+  for (int i = 0; i < 10; ++i) {
+    area.window->host.now += std::chrono::milliseconds(50);
+    area.Paint();
+  }
+  CHECK(view->scroll_offset().y == 0);
+}
+
+TEST_CASE("a point on the edge between two texts belongs to the second") {
+  Area area(Lines());
+  const float edge = LineHeight();
+  for (const PointerAction action : {PointerAction::kPress, PointerAction::kRelease}) {
+    area.window->root.OnPointer({.action = action,
+                                 .position = {.x = 4, .y = edge},
+                                 .button = PointerButton::kPrimary,
+                                 .clicks = 2});
+  }
+  CHECK(area.Copied() == "beta");
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -601,7 +601,11 @@ std::optional<Root::EdgeScroll> Root::FindEdgeScroll(const Widget& dragged, Axis
   const Rect all = dragged.PlaceInWindow(dragged.bounds());
   const float pointer = axis == Axis::kHorizontal ? pointer_->x : pointer_->y;
   const bool past_only = dragged.scrolls_only_past_edges();
-  for (Widget* view = dragged.parent(); view != nullptr; view = view->parent()) {
+  // A selection also goes on in the views between what was pressed and what all of it is in.
+  bool within = past_only && pressed_ != &dragged;
+  Widget* const first = within ? pressed_->parent() : dragged.parent();
+  for (Widget* view = first; view != nullptr; view = view->parent()) {
+    within = within && view != &dragged;
     if (!view->clips_children()) {
       continue;
     }
@@ -615,8 +619,11 @@ std::optional<Root::EdgeScroll> Root::FindEdgeScroll(const Widget& dragged, Axis
     const float zone = std::min(kEdgeZone, length(seen) / 4);
     const float before = past_only ? PastEdge(-pointer, -begin, 0) : begin + zone - pointer;
     const float after = past_only ? PastEdge(pointer, end, length(window)) : pointer - end + zone;
-    // How much of the dragged widget is still hidden there.
-    const float hidden = after > 0 ? start(all) + length(all) - end : begin - start(all);
+    // How much of the dragged widget is still hidden there. A view in it says so by CanScroll.
+    float hidden = after > 0 ? start(all) + length(all) - end : begin - start(all);
+    if (within) {
+      hidden = length(seen);
+    }
     const float way = after > 0 ? hidden : -hidden;
     const float past = std::max(before, after);
     if (past > 0 && hidden > kLeastScroll && view->CanScroll(Along(axis, way))) {

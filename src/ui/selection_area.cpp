@@ -30,6 +30,10 @@ size_t IndexOf(const std::vector<AreaText*>& texts, uint64_t id) {
 
 // Selects in `editor` from `anchor` to `cursor`, which are offsets of it.
 void SelectBetween(TextEditor& editor, size_t anchor, size_t cursor, SelectionUnit unit) {
+  const TextSelection selection{.cursor = cursor, .anchor = anchor};
+  if (unit == SelectionUnit::kLetters && editor.selection() == selection) {
+    return;  // As most texts of a long selection at each move. Finding the letters costs.
+  }
   switch (unit) {
     case SelectionUnit::kWords:
       editor.SelectWords(anchor, cursor);
@@ -38,12 +42,17 @@ void SelectBetween(TextEditor& editor, size_t anchor, size_t cursor, SelectionUn
       editor.SelectParagraphs(anchor, cursor);
       break;
     default:
-      editor.Select({.cursor = cursor, .anchor = anchor});
+      editor.Select(selection);
       break;
   }
 }
 
-void SelectNothing(TextEditor& editor) { editor.MoveTo(editor.selection().cursor, false); }
+void SelectNothing(TextEditor& editor) {
+  const TextSelection selection = editor.selection();
+  if (selection.cursor != selection.anchor) {
+    editor.MoveTo(selection.cursor, false);
+  }
+}
 
 // How far `at` is outside of the range from `begin` on.
 float Outside(float at, float begin, float length) {
@@ -59,6 +68,7 @@ std::vector<AreaText*> SelectionAreaWidget::Texts() {
 }
 
 void SelectionAreaWidget::Start(AreaText& text, size_t offset, SelectionUnit unit) {
+  drag_.reset();
   anchor_ = cursor_ = Spot{.text = text.widget().id(), .offset = offset};
   unit_ = unit;
   Apply();
@@ -66,16 +76,29 @@ void SelectionAreaWidget::Start(AreaText& text, size_t offset, SelectionUnit uni
 }
 
 void SelectionAreaWidget::Extend(AreaText& text, size_t offset) {
-  cursor_ = Spot{.text = text.widget().id(), .offset = offset};
-  if (!anchor_) {
-    anchor_ = Spot{.text = cursor_->text};
+  drag_.reset();
+  if (anchor_) {
+    GoOnByLetters(Texts());
+  } else {
+    anchor_ = Spot{.text = text.widget().id()};
+    unit_ = SelectionUnit::kLetters;
   }
-  unit_ = SelectionUnit::kLetters;
+  cursor_ = Spot{.text = text.widget().id(), .offset = offset};
   Apply();
   RequestPaint();
 }
 
+void SelectionAreaWidget::GoOnByLetters(const std::vector<AreaText*>& texts) {
+  if (const size_t from = IndexOf(texts, anchor_->text); from < texts.size()) {
+    anchor_->offset = texts[from]->editor().selection().anchor;
+  }
+  unit_ = SelectionUnit::kLetters;
+}
+
 void SelectionAreaWidget::Drag(const AreaText& pressed, Point point) {
+  if (!anchor_) {
+    return;
+  }
   drag_ = PointerDrag{.pressed = pressed.widget().id(), .point = point};
   FollowDrag();
   RequestPaint();
@@ -87,7 +110,8 @@ void SelectionAreaWidget::FollowDrag() {
   // The line decides before the place along it, as for a point beside a short paragraph.
   const auto distance = [point](const AreaText* text) {
     const Rect place = text->widget().PlaceInWindow(text->widget().bounds());
-    return std::tuple(Outside(point.y, place.y, place.height),
+    // One that only touches the point is as near as the one that has it.
+    return std::tuple(!Contains(place, point), Outside(point.y, place.y, place.height),
                       Outside(point.x, place.x, place.width));
   };
   const auto nearest = std::ranges::min_element(texts, {}, distance);
@@ -109,9 +133,7 @@ void SelectionAreaWidget::Move(AreaText& focused, CaretMotion motion) {
     Clear();
     return;
   }
-  // Where whole words have moved the ends to.
-  anchor_->offset = texts[from]->editor().selection().anchor;
-  unit_ = SelectionUnit::kLetters;
+  GoOnByLetters(texts);
   TextEditor& editor = texts[at]->editor();
   const size_t before = editor.selection().cursor;
   editor.Move(motion, true);

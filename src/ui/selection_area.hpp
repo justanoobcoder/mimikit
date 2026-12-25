@@ -47,7 +47,8 @@ class SelectionAreaWidget final : public OneChild<Widget> {
   // Moves the end of the selection to `offset` in `text`, by letters from now on.
   void Extend(AreaText& text, size_t offset);
   // Moves the end to what is nearest to `point`, in the window. Until EndDrag it stays there while
-  // the views around the texts scroll. `pressed` is the text that has the pointer.
+  // the views around the texts scroll. `pressed` is the text that has the pointer. Does nothing
+  // once the selection is gone, as when one of its texts has changed.
   void Drag(const AreaText& pressed, Point point);
   void EndDrag() { drag_.reset(); }
   // Moves the end as a key does, into the next text at the end of one. `focused` has the focus.
@@ -66,7 +67,7 @@ class SelectionAreaWidget final : public OneChild<Widget> {
   void set_shows(bool shows);
 
   SelectionAreaWidget* selection_area() override { return this; }
-  bool scrolls_at_edges() const override { return drag_.has_value(); }
+  bool scrolls_at_edges() const override { return drag_ && anchor_; }
   bool scrolls_only_past_edges() const override { return true; }
   void Paint(Painter& painter) override;
 
@@ -85,6 +86,9 @@ class SelectionAreaWidget final : public OneChild<Widget> {
 
   // The texts in the area, but not in one inside of it.
   std::vector<AreaText*> Texts();
+  // Makes the start of the selection that of the whole word or paragraph there, and goes on by
+  // letters. For a selection that is there.
+  void GoOnByLetters(const std::vector<AreaText*>& texts);
   // Moves the end to what is nearest to the pointer of the drag.
   void FollowDrag();
   // Gives each text its part. Clears all if the text of an end is gone. Asks for no frame, as it is

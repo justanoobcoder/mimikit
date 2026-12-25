@@ -29,6 +29,9 @@
 - `DialogOptions::on_close` can keep a `Dialog` open that the user closes
 - `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
+- `App::SetClipboard` copies a text, such as for a button
+- `App::reduced_motion` tells whether the user asked for less motion
+- `AppOptions::quit_with_last_window` can keep `App::Run` going without a window
 - `Shortcuts` gives keys a meaning in a part of a window
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held
 - "Escape" can be the key of a `Shortcut`

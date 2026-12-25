@@ -68,6 +68,10 @@ void App::OpenWindow(WindowOptions options, const std::function<Element()>& buil
 
 Computed<bool> App::dark() const { return core_->dark(); }
 
+Computed<bool> App::reduced_motion() const { return core_->reduced_motion(); }
+
+void App::SetClipboard(std::string text) { core_->SetClipboard(std::move(text)); }
+
 int App::Run() { return core_->Run(); }
 
 void App::Quit() { core_->Quit(); }

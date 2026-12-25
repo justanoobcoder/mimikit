@@ -156,6 +156,9 @@ struct AppOptions {
   TitleBarLabels title_bar{};
   // One that does not start is replaced by the other one, which on_warning is told.
   RendererKind renderer{RendererKind::kAuto};
+  // Whether Run returns once no window is open. With false it goes on, also from the start, until
+  // Quit: for an app that has work to finish after its window closed, or opens windows on demand.
+  bool quit_with_last_window{true};
 };
 
 struct WindowOptions {
@@ -295,8 +298,9 @@ class App {
 
   // Handles events until no window is open or Quit is called, and returns the exit code
   // for main: EXIT_FAILURE if anything was reported to on_error. Returns at once if no window is
-  // open, without running the tasks that wait. Losing the connection to the window system is an
-  // error. Must not be called from a handler, task or effect that the App runs.
+  // open, without running the tasks that wait; for both see AppOptions::quit_with_last_window.
+  // Losing the connection to the window system is an error. Must not be called from a handler, task
+  // or effect that the App runs.
   int Run();
 
   // Whether the windows are dark now, by AppOptions::color_scheme: for an app that chooses colors
@@ -305,6 +309,18 @@ class App {
   //
   //   {.color = [dark = app.dark()] { return dark.get() ? kPale : kDeep; }}
   Computed<bool> dark() const;
+
+  // Whether the user asked the system for less motion, for an app that moves things of its own.
+  // The widgets follow it by themselves. Otherwise as `dark`.
+  Computed<bool> reduced_motion() const;
+
+  // Puts `text` on the clipboard, in place of what is there. For a handler of the user's input: the
+  // window system may refuse it at other times, and without a window that was used nothing happens.
+  // Neither is reported.
+  //
+  //   ui::Button({.label = "Copy all", .on_click = [&app, text] { app.SetClipboard(text.Peek());
+  //   }})
+  void SetClipboard(std::string text);
 
   // Makes Run return, leaving the windows open. Called before Run, the next Run returns at once.
   void Quit();

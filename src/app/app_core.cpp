@@ -225,7 +225,7 @@ void AppCore::WindowHost::ShowWindowMenu(Point position) {
 void AppCore::WindowHost::OnError(const Error& error) { app_.Report(error); }
 
 int AppCore::Run() {
-  while (!quit_ && !windows_.empty()) {
+  while (!quit_ && (!windows_.empty() || !options_.quit_with_last_window)) {
     last_window_closed_ = false;
     running_ = true;
     const auto run = platform_->Run();
@@ -249,6 +249,12 @@ void AppCore::Quit() {
   // Told outside of its Run, the platform would end a later one.
   if (running_) {
     platform_->Quit();
+  }
+}
+
+void AppCore::SetClipboard(std::string text) {
+  if (const auto it = windows_.find(used_); it != windows_.end()) {
+    it->second.window->SetClipboard(ClipboardKind::kClipboard, std::move(text));
   }
 }
 
@@ -469,7 +475,7 @@ void AppCore::Close(uint64_t id) {
   }
   closed = {};  // Its widgets let go of their bitmaps.
   render_thread_->ReleaseUnused();
-  if (windows_.empty()) {
+  if (windows_.empty() && options_.quit_with_last_window) {
     last_window_closed_ = true;
     platform_->Quit();
   }

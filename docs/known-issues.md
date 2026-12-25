@@ -32,7 +32,8 @@ In no order.
   its window gets the focus again, not while the window keeps it.
 - **Destroying the `App` waits for running jobs** while its windows stay on screen, frozen. A long job needs a flag that
   ends it.
-- **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again.
+- **A window that was closed last stays on screen** until the `App` is destroyed or `Run` runs again, unless
+  `AppOptions::quit_with_last_window` is false.
 - **An open file dialog does not block the windows**, and the app cannot close it.
 - **The browser may stay behind the window** when `App::OpenUrl` opens a link, as it gets no activation token.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**

@@ -41,7 +41,8 @@ struct Fixture {
                    Prop<ColorScheme> scheme = ColorScheme::kSystem,
                    Prop<std::optional<Color>> accent = {},
                    Prop<std::optional<Color>> background = {}, TitleBarLabels title_bar = {},
-                   Prop<std::optional<Color>> sidebar = {}, Prop<std::optional<Color>> text = {}) {
+                   Prop<std::optional<Color>> sidebar = {}, Prop<std::optional<Color>> text = {},
+                   bool quit_with_last_window = true) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken](std::vector<Error>& late) -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -73,7 +74,8 @@ struct Fixture {
                  .background = std::move(background),
                  .sidebar = std::move(sidebar),
                  .text = std::move(text),
-                 .title_bar = std::move(title_bar)});
+                 .title_bar = std::move(title_bar),
+                 .quit_with_last_window = quit_with_last_window});
   }
 
   void Open(const std::function<Element()>& build = [] { return Text("text"); }) const {
@@ -671,6 +673,38 @@ TEST_CASE("text without a font is reported, and the window stays") {
   CHECK(f.platform->quits == 0);
 }
 
+TEST_CASE("Run can go on without a window until Quit") {
+  Fixture f(Broken::kNothing, ColorScheme::kSystem, {}, {}, {}, {}, {}, false);
+  bool ran = false;
+  f.app->Post([&ran] { ran = true; });
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(ran);
+  f.Open();
+  f.platform->delegate().OnCloseRequested();
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  Finish(*f.render_thread);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  // Gone while the app is still there, and nothing has ended the platform's Run.
+  CHECK(std::ranges::contains(f.log.events.Take(), "window"));
+  CHECK(f.platform->quits == 0);
+  f.app->Quit();
+  const int runs = f.platform->runs;
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  CHECK(f.platform->runs == runs);
+}
+
+TEST_CASE("an app copies through the window that was used last") {
+  Fixture f;
+  f.app->SetClipboard("nowhere");
+  f.Open();
+  f.Open();
+  f.Show(0);
+  f.platform->delegate(0).OnFocusChange(true);
+  f.log.events.Take();
+  f.app->SetClipboard("text");
+  CHECK(f.log.events.Take() == std::vector<std::string>{"copy text"});
+}
+
 TEST_CASE("Quit ends Run and leaves the windows open") {
   Fixture f;
   f.Open();
@@ -775,14 +809,16 @@ TEST_CASE("the windows and App::dark follow the system's color scheme") {
   CHECK(seen == std::vector{false, true});
 }
 
-TEST_CASE("the windows are told of a choice for less motion") {
+TEST_CASE("the windows and App::reduced_motion are told of a choice for less motion") {
   for (const bool reduced : {false, true}) {
     CAPTURE(reduced);
     const Fixture f;
+    const Computed<bool> asked = f.app->reduced_motion();
     const Signal<bool> on(false);
     f.Open([on] { return Switch({.on = on}); });
     f.Show(0);
     f.platform->settings({.reduced_motion = reduced});
+    CHECK(asked.Peek() == reduced);
     const size_t frames = f.Frames();
     on.set(true);
     CHECK(f.app->Run() == EXIT_SUCCESS);

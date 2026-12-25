@@ -42,6 +42,10 @@ class AppCore {
 
   void OpenWindow(WindowOptions options, const std::function<Element()>& build);
   Computed<bool> dark() const { return dark_; }
+  Computed<bool> reduced_motion() const {
+    return Computed<bool>([chosen = reduced_motion_] { return chosen.get(); });
+  }
+  void SetClipboard(std::string text);
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);

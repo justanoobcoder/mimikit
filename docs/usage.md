@@ -579,8 +579,8 @@ modifier.
 
 ## Colors and motion
 
-For a user who asked the desktop for less motion, widgets and the wheel jump instead of sliding. The app has nothing to
-do for it.
+For a user who asked the desktop for less motion, widgets and the wheel jump instead of sliding. Only an app that moves
+things of its own has to ask `App::reduced_motion`.
 
 Widgets follow the light or dark scheme of the desktop. `AppOptions` can change this for the whole app:
 
@@ -630,6 +630,17 @@ ui::Button({.label = "Delete", .on_click = Delete, .kind = ui::ButtonKind::kFlat
 
 `OpenWindow` works before `Run` and from handlers. `Run` returns when the last window has closed, or after `Quit`. Open
 a window before `Run`, or it returns at once. `WindowOptions::min_size` keeps a window from getting too small.
+
+With `AppOptions::quit_with_last_window` set to false, `Run` goes on until `Quit`, such as to finish sending after the
+window has closed:
+
+```cpp
+const ui::Effect quit([&app, open, sending] {
+  if (!open.get() && sending.get() == 0) {
+    app.Quit();
+  }
+});
+```
 
 Where the compositor draws no title bar, such as on GNOME, mimikit draws one. `AppOptions::title_bar` translates the
 names of its buttons.
@@ -682,6 +693,11 @@ opened = app.PostAfter(std::chrono::seconds(2), [seen] { seen.set(true); });
 // When the user moves on before that:
 opened.Cancel();
 ```
+
+### Copying
+
+Text fields and selected texts copy by themselves. `app.SetClipboard(text)` does it for a button such as "Copy all". Call
+it from the handler, as the compositor may refuse a copy without input from the user.
 
 ### Choosing files
 

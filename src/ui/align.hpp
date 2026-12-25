@@ -8,11 +8,12 @@
 namespace mimikit {
 
 // Returns how far from the start something goes that leaves `space`, which may be negative.
-inline float AlignOffset(Align align, float space) {
-  if (align == Align::kCenter) {
+template <typename Place>  // Align or Justify.
+float OffsetOf(Place place, float space) {
+  if (place == Place::kCenter) {
     return space / 2;
   }
-  return align == Align::kEnd ? space : 0;
+  return place == Place::kEnd ? space : 0;
 }
 
 // The part of a side of a container that a child takes.
@@ -27,7 +28,7 @@ inline Span PlaceIn(Align align, float wanted, float room) {
     return {.length = room};
   }
   const float length = std::min(wanted, room);
-  return {.start = AlignOffset(align, room - length), .length = length};
+  return {.start = OffsetOf(align, room - length), .length = length};
 }
 
 }  // namespace mimikit

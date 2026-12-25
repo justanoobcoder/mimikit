@@ -9,17 +9,20 @@ namespace mimikit {
 std::vector<float> Share(std::span<const Growing> list, float free) {
   std::vector<float> shares(list.size());
   std::vector<std::size_t> open;  // Those whose share is not settled yet.
-  float factors = 0;
   for (std::size_t i = 0; i < list.size(); ++i) {
     if (list[i].factor > 0) {
       open.push_back(i);
-      factors += list[i].factor;
     }
   }
   // One that is held at a limit leaves less or more to the others, which may hold another one. Only
   // those are settled in a round that the sum of all changes speaks for, as what these take or
   // leave can free the others from their limits.
   while (!open.empty()) {
+    // Added up anew, as a small factor would be lost beside a large one that is taken off again.
+    float factors = 0;
+    for (const std::size_t i : open) {
+      factors += list[i].factor;
+    }
     const float unit = std::max(free, 0.0F) / factors;
     float change = 0;
     for (const std::size_t i : open) {
@@ -33,7 +36,6 @@ std::vector<float> Share(std::span<const Growing> list, float free) {
         return false;
       }
       free -= shares[i];
-      factors -= list[i].factor;
       return true;
     });
   }

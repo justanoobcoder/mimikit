@@ -16,13 +16,6 @@
 namespace mimikit {
 namespace {
 
-float JustifyOffset(Justify justify, float space) {
-  if (justify == Justify::kCenter) {
-    return space / 2;
-  }
-  return justify == Justify::kEnd ? space : 0;
-}
-
 class WrapWidget final : public Widget {
  public:
   WrapWidget(WrapOptions options, std::vector<Element> children)
@@ -68,7 +61,7 @@ class WrapWidget final : public Widget {
     std::size_t next = 0;
     for (const Line& line : Break(list, room, context)) {
       float x = bounds().x + options_.padding +
-                JustifyOffset(options_.justify, std::max(room - line.width, 0.0F));
+                OffsetOf(options_.justify, std::max(room - line.width, 0.0F));
       for (const Size size : line.sizes) {
         const Span down = PlaceIn(options_.align, size.height, line.height);
         list[next]->Arrange({.x = x,

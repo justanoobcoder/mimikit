@@ -14,6 +14,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/align.hpp"
 #include "ui/follow.hpp"
 #include "ui/keyed_rows.hpp"
 #include "ui/share.hpp"
@@ -70,7 +71,7 @@ class Flex : public Widget {
     const float padding = 2 * options_.padding;
     const float inner_cross = std::max(Cross(size) - padding, 0.0F);
     float main = options_.padding +
-                 Offset(options_.justify, std::max(Main(size) - padding - solution.main, 0.0F));
+                 OffsetOf(options_.justify, std::max(Main(size) - padding - solution.main, 0.0F));
     for (size_t i = 0; i < solution.children.size(); ++i) {
       const float length = Main(solution.sizes[i]);
       float breadth = inner_cross;
@@ -78,7 +79,7 @@ class Flex : public Widget {
       if (options_.align != Align::kStretch ||
           (axis_ == Axis::kVertical && solution.children[i]->part())) {
         breadth = std::min(Cross(solution.sizes[i]), inner_cross);
-        cross += Offset(options_.align, inner_cross - breadth);
+        cross += OffsetOf(options_.align, inner_cross - breadth);
       }
       const bool row = axis_ == Axis::kHorizontal;
       const Size child = MakeSize(length, breadth);
@@ -101,15 +102,6 @@ class Flex : public Widget {
     float main = 0;             // Of all children and the gaps.
     float cross = 0;            // Of the largest child.
   };
-
-  // Returns how far to move something from the start when there is `space` to spare.
-  template <typename Place>  // Align or Justify.
-  static float Offset(Place place, float space) {
-    if (place == Place::kCenter) {
-      return space / 2;
-    }
-    return place == Place::kEnd ? space : 0;
-  }
 
   float Main(Size size) const { return axis_ == Axis::kHorizontal ? size.width : size.height; }
   float Cross(Size size) const { return axis_ == Axis::kHorizontal ? size.height : size.width; }

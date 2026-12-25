@@ -10,6 +10,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "test_fonts.hpp"
+#include "ui/share.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 #include "ui_test.hpp"
@@ -702,6 +703,11 @@ TEST_CASE("an italic text is shown in the italic of its family, if there is one"
   CHECK(font("Inter", false) != italic);
   // The tests have only the upright DejaVu Sans.
   CHECK(font("DejaVu Sans", true) == font("DejaVu Sans", false));
+}
+
+TEST_CASE("a small share is not lost beside a very large one that is held") {
+  const Growing list[] = {{.factor = 1e8F, .max = 100}, {.factor = 1}};
+  CHECK(Share(list, 500) == std::vector<float>{100, 400});
 }
 
 }  // namespace

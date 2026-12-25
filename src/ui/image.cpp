@@ -205,7 +205,8 @@ class ImageWidget final : public SourceWidget {
     const std::optional<PixelSize> natural =
       state != nullptr ? state->natural_size() : std::nullopt;
     const bool failed = state != nullptr && state->failed();
-    if ((natural != natural_ && !size_) || failed != failed_) {
+    const bool by_picture = !size_ && !(width_ && height_);
+    if ((natural != natural_ && by_picture) || failed != failed_) {
       RequestLayout();
     } else {
       RequestPaint();
@@ -303,8 +304,8 @@ class ImageWidget final : public SourceWidget {
     const float factor = fit_ == Fit::kContain ? std::min(across, down) : std::max(across, down);
     const Size size{.width = static_cast<float>(natural_->width) * factor,
                     .height = static_cast<float>(natural_->height) * factor};
-    return {.x = bounds().x + AlignOffset(horizontal_, bounds().width - size.width),
-            .y = bounds().y + AlignOffset(vertical_, bounds().height - size.height),
+    return {.x = bounds().x + OffsetOf(horizontal_, bounds().width - size.width),
+            .y = bounds().y + OffsetOf(vertical_, bounds().height - size.height),
             .width = size.width,
             .height = size.height};
   }

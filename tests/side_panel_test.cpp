@@ -123,6 +123,55 @@ TEST_CASE("it slides, and then rests without a frame") {
   CHECK(panel.window.host.invalidations == before);
 }
 
+TEST_CASE("it bounces as it comes out, but not where it is docked or hides") {
+  PanelWindow panel(PanelSide::kLeft);
+  // The furthest place of the panel to the right while it slides.
+  const auto furthest = [&panel] {
+    float most = -kWidth;
+    for (int i = 0; i < 40; ++i) {
+      for (const Rect& rect : Filled(panel.Paint(), kFill)) {
+        most = std::max(most, rect.x);
+      }
+      panel.window.host.now += std::chrono::milliseconds(10);
+    }
+    return most;
+  };
+  SUBCASE("it comes out, and hides") {
+    panel.Move(2, 150);
+    const float most = furthest();
+    CHECK(most > kMargin + 1);
+    CHECK(most < 2 * kMargin);
+    CHECK(panel.Panel().x == kMargin);
+    panel.Move(200, 150);
+    CHECK(furthest() == kMargin);
+    CHECK_FALSE(panel.Shown());
+  }
+  SUBCASE("it is docked") {
+    panel.pinned.set(true);
+    CHECK(furthest() == 0);
+  }
+  SUBCASE("it is docked while it bounces") {
+    panel.Move(2, 150);
+    panel.Paint();
+    panel.window.host.now += std::chrono::milliseconds(170);
+    REQUIRE(Filled(panel.Paint(), kFill).at(0).x > kMargin);
+    panel.pinned.set(true);
+    CHECK(furthest() == 0);
+  }
+}
+
+TEST_CASE("it hides soon after the pointer left it") {
+  PanelWindow panel(PanelSide::kLeft);
+  panel.Move(2, 150);
+  panel.AtRest();
+  panel.Move(200, 150);
+  panel.Paint();
+  panel.window.host.now += std::chrono::milliseconds(100);
+  panel.Paint();
+  panel.window.host.now += std::chrono::milliseconds(50);
+  CHECK(Filled(panel.Paint(), kFill).at(0).x < kMargin);
+}
+
 TEST_CASE("with less motion it is there at once") {
   PanelWindow panel(PanelSide::kLeft);
   panel.window.root.set_reduced_motion(true);
@@ -137,7 +186,7 @@ TEST_CASE("it stays while the pointer is on it, and when that only strays from i
   CHECK(panel.Shown());
   panel.Move(200, 150);
   panel.Paint();
-  panel.window.host.now += std::chrono::milliseconds(100);
+  panel.window.host.now += std::chrono::milliseconds(50);
   panel.Paint();
   panel.Move(50, 150);
   CHECK(panel.Shown());

@@ -213,12 +213,12 @@ std::chrono::steady_clock::time_point Widget::Now() const {
   return root != nullptr ? root->Now() : std::chrono::steady_clock::time_point{};
 }
 
-void Widget::Slide(Transition& way, float target) const {
+void Widget::Slide(Transition& way, float target, float overshoot) const {
   const Root* root = FindRoot();
   if (root != nullptr && root->reduced_motion()) {
     way.Jump(target);
   } else {
-    way.MoveTo(target, Now());
+    way.MoveTo(target, Now(), overshoot);
   }
 }
 

@@ -18,19 +18,21 @@ class Transition {
   // Is at `target` at once.
   void Jump(float target) { from_ = target_ = target; }
 
-  // Heads for `target`, from where it is at `now`. Does nothing if it already does.
-  void MoveTo(float target, TimePoint now) {
+  // Heads for `target`, from where it is at `now`. Does nothing if it already does. With an
+  // `overshoot` it goes past the target and comes back: by 2% of the way at 0.8, by 10% at 1.7.
+  void MoveTo(float target, TimePoint now, float overshoot = 0) {
     if (target != target_) {
       from_ = At(now);
       target_ = target;
       start_ = now;
+      overshoot_ = overshoot;
     }
   }
 
   float At(TimePoint now) const {
     const float left = 1 - std::clamp(Seconds(now - start_) / Seconds(duration_), 0.0F, 1.0F);
     // A cubic ease-out, exact at both ends.
-    return target_ - ((target_ - from_) * left * left * left);
+    return target_ - ((target_ - from_) * left * left * (left - (overshoot_ * (1 - left))));
   }
 
   bool IsMoving(TimePoint now) const { return from_ != target_ && now - start_ < duration_; }
@@ -44,6 +46,7 @@ class Transition {
   TimePoint start_{};
   float from_ = 0;
   float target_ = 0;
+  float overshoot_ = 0;
 };
 
 }  // namespace mimikit

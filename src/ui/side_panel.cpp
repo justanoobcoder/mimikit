@@ -22,9 +22,11 @@
 namespace mimikit {
 namespace {
 
-constexpr std::chrono::milliseconds kSlideTime{200};
+constexpr std::chrono::milliseconds kSlideTime{250};
+// How far a floating panel bounces past its place as it comes out, for Transition::MoveTo.
+constexpr float kOvershoot = 0.8F;
 // How long the pointer may be away before the panel hides, as when it only strays from it.
-constexpr std::chrono::milliseconds kHideDelay{300};
+constexpr std::chrono::milliseconds kHideDelay{100};
 // How near to the edge the pointer brings out the panel. More than style::kResizeZone, which is
 // lost to resizing the window where mimikit draws its title bar.
 constexpr float kRevealZone = 10;
@@ -277,7 +279,7 @@ class SidePanelWidget final : public Widget {
 
   void Open() {
     open_ = true;
-    Slide(way_, 1);
+    Slide(way_, 1, kOvershoot);
     RequestPaint();
   }
 
@@ -331,7 +333,9 @@ class SidePanelWidget final : public Widget {
   void UpdateOffset(Transition::TimePoint now) {
     const float beyond =
       docked_ ? style::kSeparatorWidth : style::kFloatingPanelMargin + style::kFloatingShadowBlur;
-    const float left = (PanelLength() + beyond) * (1 - way_.At(now));
+    // One that is docked while it bounces leaves no gap at the edge.
+    const float way = docked_ ? std::min(way_.At(now), 1.0F) : way_.At(now);
+    const float left = (PanelLength() + beyond) * (1 - way);
     const float offset = at_end_ ? -left : left;
     panel_->set_offset(horizontal_ ? Point{.x = offset} : Point{.y = offset});
   }
@@ -378,7 +382,7 @@ class SidePanelWidget final : public Widget {
   std::optional<Point> pointer_;                  // While it is over this widget.
   Point before_{};                                // Its place before that, for the way it goes.
   std::optional<Transition::TimePoint> hide_at_;  // While nothing holds the open panel.
-  Transition way_{kSlideTime};                    // From 0, out of sight, to 1.
+  Transition way_{kSlideTime};  // From 0, out of sight, to 1, and a bit past that.
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> fill_effect_;
   std::optional<Effect> effect_;

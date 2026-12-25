@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Improved
+
+- A `SidePanel` bounces lightly as it slides in over the content
+- A `SidePanel` hides sooner after the pointer left it
+
 ## 0.3.0
 
 ### Breaking

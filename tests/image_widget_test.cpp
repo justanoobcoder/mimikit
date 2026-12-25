@@ -634,5 +634,71 @@ TEST_CASE("the labels of a menu line up if one of its items has an icon") {
   CHECK(pictures[0].bitmap == pictures[1].bitmap);
 }
 
+TEST_CASE("large images that are far out of view let go of their pixels, and get them back") {
+  // 4 MiB each.
+  constexpr int kCount = 40;
+  constexpr float kSide = 1024;
+  std::vector<Element> images;
+  images.reserve(kCount);
+  for (int i = 0; i < kCount; ++i) {
+    images.push_back(Image(Png(1024, 1024), {.size = Size{.width = kSide, .height = kSide}}));
+  }
+  const ScrollHandle page;
+  TestWindow window(Scroll(Column({}, std::move(images)), {.handle = page}));
+  std::vector<std::weak_ptr<const Bitmap>> bitmaps;
+  for (int i = 0; i < kCount; ++i) {
+    page.ScrollTo({.y = kSide * static_cast<float>(i)});
+    const std::vector<Picture> pictures = Pictures(Settle(window, kSide, kSide));
+    REQUIRE(pictures.size() == 1);
+    bitmaps.push_back(pictures.front().bitmap);
+  }
+  const auto held = [&bitmaps] {
+    return std::ranges::count_if(bitmaps, [](const auto& bitmap) { return !bitmap.expired(); });
+  };
+  // The one in view, and the last ones before it.
+  CHECK(held() == 17);
+  CHECK(bitmaps.front().expired());
+  CHECK_FALSE(bitmaps[kCount - 17].expired());
+
+  // One that is still there needs no job.
+  page.ScrollTo({.y = kSide * (kCount - 10)});
+  CHECK(Pictures(window.Paint(kSide, kSide)).size() == 1);
+  CHECK(window.host.jobs.empty());
+  // Another one is decoded again, in the same place.
+  page.ScrollTo({});
+  CHECK(Pictures(window.Paint(kSide, kSide)).empty());
+  CHECK(window.host.jobs.size() == 1);
+  const std::vector<Picture> back = Pictures(Settle(window, kSide, kSide));
+  REQUIRE(back.size() == 1);
+  CHECK(back.front().rect == Rect{.width = kSide, .height = kSide});
+  CHECK(held() == 16);
+}
+
+TEST_CASE("large images that arrive once they are out of view are let go of too") {
+  constexpr int kCount = 40;
+  constexpr float kSide = 1024;
+  std::vector<ImageSource> sources;
+  std::vector<Element> images;
+  sources.reserve(kCount);
+  images.reserve(kCount);
+  for (int i = 0; i < kCount; ++i) {
+    sources.push_back(Png(1024, 1024));
+    images.push_back(Image(sources.back(), {.size = Size{.width = kSide, .height = kSide}}));
+  }
+  const ScrollHandle page;
+  TestWindow window(Scroll(Column({}, std::move(images)), {.handle = page}));
+  for (int i = 0; i < kCount; ++i) {
+    page.ScrollTo({.y = kSide * static_cast<float>(i)});
+    window.Paint(kSide, kSide);
+  }
+  CHECK(Pictures(Settle(window, kSide, kSide)).size() == 1);
+  int held = 0;
+  for (const ImageSource& source : sources) {
+    const DecodeRequest request{.size = PixelSize{1024, 1024}};
+    held += source.state()->Request(request, [](auto) {}).ticket ? 0 : 1;
+  }
+  CHECK(held == 17);
+}
+
 }  // namespace
 }  // namespace mimikit

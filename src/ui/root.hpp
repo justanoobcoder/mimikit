@@ -23,6 +23,7 @@
 #include "mimikit/geometry.hpp"
 #include "scene/frame.hpp"
 #include "text/shaper.hpp"
+#include "ui/picture_memory.hpp"
 #include "ui/root_host.hpp"
 #include "ui/theme.hpp"
 #include "ui/title_bar.hpp"
@@ -72,6 +73,8 @@ class Root final : public AccessibleSource {
   // Whether what the user or the app moves is at its new place at once; off until told otherwise.
   // Fading stays, and so does what the fingers push on.
   void set_reduced_motion(bool reduced) { reduced_motion_ = reduced; }
+  // For the images of the window.
+  PictureMemory& pictures() { return pictures_; }
   bool reduced_motion() const { return reduced_motion_; }
   // Of the menus of text fields that open from now on.
   void set_text_menu(TextMenuLabels labels) { text_menu_ = std::move(labels); }
@@ -376,6 +379,7 @@ class Root final : public AccessibleSource {
 
   Shaper& shaper_;
   RootHost& host_;
+  PictureMemory pictures_;
   Themes themes_{.window = kLightTheme};
   bool reduced_motion_ = false;
   TextMenuLabels text_menu_;

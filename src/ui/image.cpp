@@ -19,6 +19,8 @@
 #include "ui/align.hpp"
 #include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
+#include "ui/picture_memory.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -58,8 +60,8 @@ class SourceWidget : public Widget {
     Follow(source_effect_, std::move(source), [this](const ImageSource& value) {
       if (value != source_.Peek()) {
         // The old picture goes at once.
-        bitmap_.reset();
-        ticket_.reset();
+        shown_->bitmap.reset();
+        shown_->ticket.reset();
         OnOtherSource();
         source_.set(value);
       }
@@ -71,7 +73,7 @@ class SourceWidget : public Widget {
 
   // Null for an empty source.
   detail::ImageState* state() const { return source_.Peek().state(); }
-  const std::shared_ptr<const Bitmap>& bitmap() const { return bitmap_; }
+  const std::shared_ptr<const Bitmap>& bitmap() const { return shown_->bitmap; }
 
   // Takes the bitmap that `request` asks `state` for, if it is there. Until it is, keeps the one
   // before, or takes what there is of the image.
@@ -79,23 +81,30 @@ class SourceWidget : public Widget {
     const detail::UntrackedScope untracked;
     detail::ImageState::Answer answer =
       state.Request(request, [this](std::unique_ptr<detail::Job> job) { RunJob(std::move(job)); });
-    if (answer.bitmap && (!answer.ticket || !bitmap_)) {
-      bitmap_ = std::move(answer.bitmap);
+    if (answer.bitmap && (!answer.ticket || !shown_->bitmap)) {
+      shown_->bitmap = std::move(answer.bitmap);
     }
-    ticket_ = std::move(answer.ticket);
+    shown_->ticket = std::move(answer.ticket);
   }
 
   // Takes a bitmap that was asked for and has arrived, without asking for another one.
   void TakeArrived() {
-    if (ticket_ && ticket_->bitmap) {
-      Take(ticket_->bitmap);
+    if (shown_->ticket && shown_->ticket->bitmap) {
+      Take(shown_->ticket->bitmap);
     }
   }
 
   // Shows `bitmap` from now on, and waits for none of the source.
   void Take(std::shared_ptr<const Bitmap> bitmap) {
-    bitmap_ = std::move(bitmap);
-    ticket_.reset();
+    shown_->bitmap = std::move(bitmap);
+    shown_->ticket.reset();
+  }
+
+  // The picture is in this frame, or will be. Once it is out of view, the window may let go of it.
+  void MayLetGo() const {
+    if (Root* const root = FindRoot()) {
+      root->pictures().Shown(shown_);
+    }
   }
 
   // The source is about to be replaced.
@@ -105,9 +114,7 @@ class SourceWidget : public Widget {
 
  private:
   Signal<ImageSource> source_{ImageSource()};
-  std::shared_ptr<const Bitmap> bitmap_;  // Kept while it is shown.
-  // Of the bitmap that is on its way; without it, the job is not run.
-  std::shared_ptr<const detail::ImageState::Ticket> ticket_;
+  const std::shared_ptr<ShownPicture> shown_ = std::make_shared<ShownPicture>();
   // Last, so that they stop before what they write to is destroyed.
   std::optional<Effect> source_effect_;
   std::optional<Effect> state_effect_;
@@ -149,6 +156,10 @@ class ImageWidget final : public SourceWidget {
       return;
     }
     Load(*source, painter);
+    // A player has no more than two frames, and would not give the same one again.
+    if (!player_) {
+      MayLetGo();
+    }
     if (bitmap() && natural_) {
       painter.PushClip(bounds(), {});
       const Rect place = Place();

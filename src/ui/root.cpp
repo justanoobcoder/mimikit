@@ -636,6 +636,7 @@ void Root::Paint(Size size, Frame& frame) {
   }
   frame.background = popup_ ? Color{.alpha = 0} : themes_.window.background;
   Painter painter(frame, size, themes_, host_.Now());
+  pictures_.StartFrame();
   PaintTree(*content_, painter);
   for (const Layer& layer : layers_) {
     PaintTree(*layer.top, painter);
@@ -645,6 +646,7 @@ void Root::Paint(Size size, Frame& frame) {
     bar_->PaintBorder(painter, size);
   }
   PaintTooltipLayer(painter, size);
+  pictures_.EndFrame();
 }
 
 bool Root::TurnsGlide(const Widget& view, Axis axis, float delta) const {

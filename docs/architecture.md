@@ -381,7 +381,8 @@ share one `ImageState`.
 
 - PNG, JPEG, WebP and GIF are only halved while decoding, and scaled by the GPU to the exact size. An SVG is drawn at
   the exact size.
-- A color bitmap lives as long as a widget shows it. The mask of an icon is small and stays with its source.
+- A color bitmap lives as long as a widget has it. Of those out of view, the `PictureMemory` of the window keeps 64 MiB:
+  an image that comes back after that is decoded again. The mask of an icon is small and stays with its source.
 - An animation keeps the frame it shows and the next one, never all of them.
 - **Files are untrusted.** Sizes are checked before memory is allocated.
 

@@ -86,6 +86,7 @@
 
 ### Improved
 
+- A window with many large images needs less memory: it decodes those far out of view again when they come back
 - The browser can come to the front when `App::OpenUrl` opens a link
 - A `SidePanel` bounces lightly as it slides in over the content
 - A `SidePanel` hides sooner after the pointer left it

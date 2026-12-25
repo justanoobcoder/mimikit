@@ -329,11 +329,21 @@ class SwipeableWidget final : public OneChild<Widget> {
     return std::copysign(side.open + (beyond * kGive / (beyond + kGive)), way);
   }
 
+  // Returns the swipe after which the content is at `way`, the other way round.
+  float Unheld(float way) const {
+    const Side& side = SideAt(way);
+    const float beyond = std::min(std::abs(way) - side.open, kGive - 1);
+    if (side.full || beyond <= 0) {
+      return way;
+    }
+    return std::copysign(side.open + (beyond * kGive / (kGive - beyond)), way);
+  }
+
   void Drag(float distance, bool fingers) {
     const float before = way_.At(Now());
     const bool starts = !std::exchange(held_, true);
     if (starts) {
-      from_ = before;
+      from_ = Unheld(before);
       // One that starts open does not go on to the actions of the other side.
       const float width = bounds().width;
       least_ = from_ > 0 || trailing_.actions.empty() ? 0 : -width;

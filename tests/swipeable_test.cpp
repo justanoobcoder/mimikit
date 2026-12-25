@@ -670,5 +670,29 @@ TEST_CASE("without by_pointer only fingers swipe") {
   CHECK(row.At() == -100);
 }
 
+TEST_CASE("a row that springs back is taken on from where it is") {
+  std::string ran;
+  SwipeOptions options = Actions(ran);
+  options.trailing.back().full_swipe = false;
+  SwipeWindow row(Column({}, Swipeable(std::move(options), Colored(Text("mail")))));
+  row.Fingers({.x = kOpen + 40});
+  const float before = row.At();
+  row.Lift();
+  row.Fingers({.x = 20});
+  CHECK(row.At() < before);
+}
+
+TEST_CASE("an open row that a Show hides is closed when it is back") {
+  std::string ran;
+  const Signal<bool> shown{true};
+  SwipeWindow row(
+    Column({}, Show(shown, Swipeable(Actions(ran), Colored(Text("mail")))), Text("below")));
+  row.OpenTrailing();
+  shown.set(false);
+  row.Paint();
+  shown.set(true);
+  CHECK(row.AtRest() == 0);
+}
+
 }  // namespace
 }  // namespace mimikit

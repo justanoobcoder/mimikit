@@ -21,6 +21,7 @@ bool NamedByText(Role role) {
     case Role::kSelect:
     case Role::kRadioButton:
     case Role::kMenuItem:
+    case Role::kLink:
       return true;
     default:
       return false;

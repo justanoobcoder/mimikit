@@ -21,6 +21,7 @@
 - `ImageOptions::horizontal` and `vertical` place a picture whose shape is not that of its `Image`
 - `ImageOptions::animated` keeps an animated image at its first frame
 - A tooltip shows where a link in a `RichText` leads, and `RichTextOptions::link_tooltip` replaces its text
+- `Link` makes a link of a picture or any other content
 - `TextOptions::line_height` sets how high the lines of a `Text` are
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"

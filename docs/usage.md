@@ -98,6 +98,12 @@ matters most, as a long address can hide it:
 }
 ```
 
+`ui::Link` makes a link of something else than words, such as a picture, and takes the same functions:
+
+```cpp
+ui::Link({.link = "https://example.org", .on_link = open}, ui::Image(banner, {.alt = "Example"}));
+```
+
 `ui::SelectionArea` gives all selectable texts in it one selection, as in a page with headings and paragraphs:
 
 ```cpp
@@ -175,6 +181,7 @@ in it can color all of it, and put its child in the middle with `.vertical = ui:
 | `RichText` | A text whose parts differ in font, size or color | `Prop<std::vector<TextPart>>` |
 | `Button`, `MenuButton` | An action, a menu | |
 | `Clickable` | Any content that acts as a button | |
+| `Link` | A picture or other content that is a link | `Prop<std::string>` |
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |
 | `Slider` | A number in a range | `Signal<double>` |
 | `Segmented`, `Select` | One of a few, one of many | `Signal<int>`, the place or -1 |

@@ -214,6 +214,27 @@ struct ClickableOptions {
 //                 ui::Text("Folders", {.size = 11}))
 Element Clickable(ClickableOptions options, Element child);
 
+struct LinkOptions {
+  // What the link leads to. While it is empty, `child` is shown as it is.
+  Prop<std::string> link{};
+  // As in RichTextOptions, so that both can have the same functions. Without `on_link`, `child` is
+  // shown as it is.
+  std::function<void(const std::string& link)> on_link{};
+  LinkTooltip link_tooltip{};
+  // As for a Clickable.
+  Prop<std::string> accessible_name{};
+};
+
+// Makes all of `child` a link, such as a picture or a Box in a mail or on a page. For words in a
+// text, use a RichText. It is clicked, or reached with Tab and opened with Enter, shows where it
+// leads in a tooltip, and a context menu copies it. It looks like `child` alone, but for the focus
+// ring. What is in it gets no clicks and has no tooltips of its own, so it must have no controls,
+// and a selection cannot start there.
+//
+//   ui::Link({.link = "https://example.org", .on_link = Open}, ui::Image(banner, {.alt =
+//   "Example"}))
+Element Link(LinkOptions options, Element child);
+
 // When a Scroll, a ListView or a TextArea whose content does not fit shows the indicator of its
 // position.
 enum class ScrollbarMode : uint8_t {

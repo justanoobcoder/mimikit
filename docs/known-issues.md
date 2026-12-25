@@ -66,7 +66,8 @@ In no order.
 - **A link that has the keyboard focus does not show where it leads**, only one under the pointer. Its context menu
   copies it.
 - **It cannot be selected with the keyboard alone**, as Tab passes it over, unless it has links.
-- **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
+- **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable`, a
+  `Link` or a menu.
 - **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click
   does not activate it, and a right press opens the menu of the text in place of that of the row.
 

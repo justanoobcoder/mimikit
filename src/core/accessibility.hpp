@@ -37,7 +37,7 @@ enum class Role : uint8_t {
   kMenuItem,
   kSeparator,
   kScrollView,
-  kLink,    // In a text, whose child it is.
+  kLink,    // In a text, whose child it is, or a widget.
   kWindow,  // The top of each tree.
 };
 
@@ -61,7 +61,7 @@ struct AccessibleValue {
   bool operator==(const AccessibleValue&) const = default;
 };
 
-// Where a link is in the text of its parent, and where it goes.
+// Where a link is in the text of its parent, at 0 if that is no text, and where it goes.
 struct AccessibleLink {
   TextRange range{};
   std::string target{};

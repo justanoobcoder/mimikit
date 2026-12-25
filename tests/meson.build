@@ -36,6 +36,7 @@ unit_tests = executable(
   'reorder_test.cpp',
   'rich_text_test.cpp',
   'scale_test.cpp',
+  'link_test.cpp',
   'list_view_test.cpp',
   'loading_line_test.cpp',
   'progress_bar_test.cpp',

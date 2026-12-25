@@ -8,29 +8,11 @@
 #include <vector>
 
 #include "mimikit/widgets.hpp"
+#include "ui/align.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
 namespace {
-
-// The part of a side of the Stack that a child takes.
-struct Span {
-  float start = 0;
-  float length = 0;
-};
-
-// Places what wants to be `wanted` long in `room`.
-Span Place(Align align, float wanted, float room) {
-  if (align == Align::kStretch) {
-    return {.length = room};
-  }
-  const float length = std::min(wanted, room);
-  const float rest = room - length;
-  if (align == Align::kCenter) {
-    return {.start = rest / 2, .length = length};
-  }
-  return {.start = align == Align::kEnd ? rest : 0, .length = length};
-}
 
 class StackWidget final : public Widget {
  public:
@@ -78,11 +60,11 @@ class StackWidget final : public Widget {
     const Size room{.width = bounds().width, .height = bounds().height};
     for (Widget* child : PlacedChildren()) {
       const Size wanted = child->Measure(child->WithPart({.max = room}, context), context);
-      Span across = Place(options_.horizontal, wanted.width, room.width);
+      Span across = PlaceIn(options_.horizontal, wanted.width, room.width);
       if (child->part() && options_.horizontal == Align::kStretch) {
         across.length = wanted.width;
       }
-      const Span down = Place(options_.vertical, wanted.height, room.height);
+      const Span down = PlaceIn(options_.vertical, wanted.height, room.height);
       child->Arrange({.x = bounds().x + across.start,
                       .y = bounds().y + down.start,
                       .width = across.length,

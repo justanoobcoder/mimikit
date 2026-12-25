@@ -12,6 +12,10 @@
 - The `width` and `height` of a `Box` can follow a signal
 - `Percent` lets a widget take a part of the width of its `Column`, `Row` or `Stack`
 - `Column`, `Row` and `Stack` take a `std::vector<Element>` for children that are made at run time
+- `BoxOptions::borders` draws a line at some sides of a `Box`, each with its color and width
+- `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`
+- `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place
+- `ImageOptions::horizontal` and `vertical` place a picture whose shape is not that of its `Image`
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
 - `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link

@@ -266,6 +266,61 @@ TEST_CASE("an end color without a fill does nothing") {
   CHECK(!Rects(bordered.Paint()).at(0).fill_end);
 }
 
+TEST_CASE("a box has lines at the sides that are asked for, each with its look") {
+  const Signal<Borders> borders{Borders{.left = BorderLine{.color = kRed, .width = 3}}};
+  Probed child(10, 20);
+  const Probe* inner = child.probe;
+  TestWindow window(Box({.borders = borders, .padding = {.left = 8}}, std::move(child.element)));
+  CHECK(Filled(window.Paint(), kRed) == std::vector<Rect>{{0, 0, 3, 100}});
+  CHECK(inner->bounds().x == 8);
+  const int measures = inner->measures();
+  // They meet in the corners without lying over each other.
+  borders.set({.left = BorderLine{.color = kRed, .width = 2},
+               .top = BorderLine{.color = kRed, .width = 4},
+               .right = BorderLine{.color = kRed},
+               .bottom = BorderLine{.color = kRed, .width = 5}});
+  CHECK(window.host.invalidations == 1);
+  CHECK(Filled(window.Paint(), kRed) ==
+        std::vector<Rect>{{0, 0, 200, 4}, {0, 95, 200, 5}, {0, 4, 2, 91}, {199, 4, 1, 91}});
+  CHECK(inner->measures() == measures);
+  borders.set({.top = BorderLine{}, .bottom = BorderLine{.color = kRed, .width = 0}});
+  const Frame frame = window.Paint();
+  CHECK(Filled(frame, kRed).empty());
+  CHECK(Filled(frame, kLightTheme.border) == std::vector<Rect>{{0, 0, 200, 1}});
+}
+
+TEST_CASE("the lines of a box are on whole pixels, and stay inside a low one") {
+  TestWindow window(
+    Column({}, Box({.borders = Borders{.top = BorderLine{.color = kRed, .width = 6},
+                                       .bottom = BorderLine{.color = kRed, .width = 6}},
+                    .height = 8},
+                   Text(""))));
+  CHECK(Filled(window.Paint(), kRed) == std::vector<Rect>{{0, 0, 200, 6}, {0, 6, 200, 2}});
+  TestWindow thin(Column(
+    {}, Box({.borders = Borders{.bottom = BorderLine{.color = kRed}}, .height = 21}, Text(""))));
+  const std::vector<Rect> lines = Filled(thin.Paint(200, 100, 1.5F), kRed);
+  REQUIRE(lines.size() == 1);
+  // 31.5 pixels are 32, and the line is the last 2 of them.
+  CHECK(lines[0].y * 1.5F == doctest::Approx(30));
+  CHECK(lines[0].height * 1.5F == doctest::Approx(2));
+}
+
+TEST_CASE("a box places a child that is smaller than it") {
+  const auto place = [](Align horizontal, Align vertical) {
+    Probed child(10, 20);
+    const Probe* inner = child.probe;
+    TestWindow window(
+      Box({.padding = {.left = 20, .top = 10}, .horizontal = horizontal, .vertical = vertical},
+          std::move(child.element)));
+    window.Paint();
+    return inner->bounds();
+  };
+  CHECK(place(Align::kStretch, Align::kStretch) == Rect{20, 10, 180, 90});
+  CHECK(place(Align::kStart, Align::kStretch) == Rect{20, 10, 10, 90});
+  CHECK(place(Align::kStretch, Align::kCenter) == Rect{20, 45, 180, 20});
+  CHECK(place(Align::kEnd, Align::kEnd) == Rect{190, 80, 10, 20});
+}
+
 TEST_CASE("a box without colors draws nothing itself") {
   TestWindow window(Box({.padding = Insets::All(4)}, Text("a")));
   CHECK(Rects(window.Paint()).empty());

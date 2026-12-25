@@ -16,6 +16,7 @@
 #include "mimikit/widgets.hpp"
 #include "text/text_layout.hpp"
 #include "ui/accessible_name.hpp"
+#include "ui/align.hpp"
 #include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
 #include "ui/style.hpp"
@@ -115,7 +116,13 @@ class SourceWidget : public Widget {
 class ImageWidget final : public SourceWidget {
  public:
   ImageWidget(Prop<ImageSource> source, ImageOptions options)
-      : size_(options.size), fit_(options.fit), radius_(options.radius) {
+      : size_(options.size),
+        width_(options.width),
+        height_(options.height),
+        fit_(options.fit),
+        horizontal_(options.horizontal),
+        vertical_(options.vertical),
+        radius_(options.radius) {
     Follow(alt_effect_, std::move(options.alt), [this](std::string value) {
       if (value != alt_) {
         alt_ = std::move(value);
@@ -157,20 +164,22 @@ class ImageWidget final : public SourceWidget {
     if (size_) {
       return *size_;
     }
-    // The size may be known of an image whose pixels are broken.
-    if (natural_ && (!failed_ || bitmap())) {
-      const Size natural{.width = static_cast<float>(natural_->width),
-                         .height = static_cast<float>(natural_->height)};
-      const float width = std::min(natural.width, constraints.max.width);
-      return {.width = width, .height = natural.height * (width / natural.width)};
+    if (const std::optional<Size> wanted = WantedSize()) {
+      if (wanted->width <= constraints.max.width) {
+        return *wanted;
+      }
+      return {.width = constraints.max.width,
+              .height = wanted->height * (constraints.max.width / wanted->width)};
     }
     // Without a picture there is only the alt text to make room for.
     std::optional<float> width;
-    if (std::isfinite(constraints.max.width)) {
-      width = constraints.max.width;
+    const float room = std::min(width_.value_or(kUnbounded), constraints.max.width);
+    if (std::isfinite(room)) {
+      width = room;
     }
     Wrap(width, context);
-    return layout_ ? layout_->size() : Size{};
+    const Size text = layout_ ? layout_->size() : Size{};
+    return {.width = width_ ? room : text.width, .height = height_.value_or(text.height)};
   }
 
   float OnMinWidth(LayoutContext& /*context*/) override { return 0; }
@@ -206,6 +215,26 @@ class ImageWidget final : public SourceWidget {
   }
 
  private:
+  // Returns the size without a limit, or nothing if that is up to a picture that is not known.
+  std::optional<Size> WantedSize() const {
+    if (width_ && height_) {
+      return Size{.width = *width_, .height = *height_};
+    }
+    // The size may be known of an image whose pixels are broken.
+    if (!natural_ || (failed_ && !bitmap())) {
+      return std::nullopt;
+    }
+    const Size natural{.width = static_cast<float>(natural_->width),
+                       .height = static_cast<float>(natural_->height)};
+    if (width_) {
+      return Size{.width = *width_, .height = natural.height * (*width_ / natural.width)};
+    }
+    if (height_) {
+      return Size{.width = natural.width * (*height_ / natural.height), .height = *height_};
+    }
+    return natural;
+  }
+
   // Asks for the bitmap of the size that is shown, and takes it once it is there.
   void Load(detail::ImageState& state, const Painter& painter) {
     if (!size_ && !natural_) {
@@ -272,8 +301,12 @@ class ImageWidget final : public SourceWidget {
     const float across = bounds().width / static_cast<float>(natural_->width);
     const float down = bounds().height / static_cast<float>(natural_->height);
     const float factor = fit_ == Fit::kContain ? std::min(across, down) : std::max(across, down);
-    return Centered(bounds(), {.width = static_cast<float>(natural_->width) * factor,
-                               .height = static_cast<float>(natural_->height) * factor});
+    const Size size{.width = static_cast<float>(natural_->width) * factor,
+                    .height = static_cast<float>(natural_->height) * factor};
+    return {.x = bounds().x + AlignOffset(horizontal_, bounds().width - size.width),
+            .y = bounds().y + AlignOffset(vertical_, bounds().height - size.height),
+            .width = size.width,
+            .height = size.height};
   }
 
   // Makes `layout_` the alt text on one line of `width`, if it is to be shown.
@@ -294,7 +327,11 @@ class ImageWidget final : public SourceWidget {
   }
 
   const std::optional<Size> size_;
+  const std::optional<float> width_;
+  const std::optional<float> height_;
   const Fit fit_;
+  const Align horizontal_;
+  const Align vertical_;
   const float radius_;
   std::string alt_;
   std::optional<PixelSize> natural_;  // Of the source, once it is known.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -169,6 +170,80 @@ TEST_CASE("contain, cover and fill put the picture into the bounds") {
     CHECK(picture.rect == Rect{.width = 40, .height = 40});
     CHECK(picture.bitmap->size() == PixelSize{80, 40});
   }
+}
+
+TEST_CASE("a picture with another shape than its bounds goes where the options say") {
+  const auto x = [](Fit fit, Align horizontal) {
+    const Size low{.width = 100, .height = fit == Fit::kCover ? 100.0F : 20.0F};
+    TestWindow window(InRow(Image(Wide(), {.size = low, .fit = fit, .horizontal = horizontal})));
+    return Shown(window).rect.x;
+  };
+  CHECK(x(Fit::kContain, Align::kStart) == 0);
+  CHECK(x(Fit::kContain, Align::kCenter) == 30);
+  CHECK(x(Fit::kContain, Align::kEnd) == 60);
+  CHECK(x(Fit::kCover, Align::kStart) == 0);
+  CHECK(x(Fit::kCover, Align::kCenter) == -50);
+  CHECK(x(Fit::kCover, Align::kEnd) == -100);
+  TestWindow window(
+    InRow(Image(Wide(), {.size = Size{.width = 40, .height = 60}, .vertical = Align::kEnd})));
+  CHECK(Shown(window).rect == Rect{0, 40, 40, 20});
+}
+
+TEST_CASE("an image with a width or a height keeps its shape, also in a narrow place") {
+  const auto shown = [](ImageOptions options, float width) {
+    Probed below(5, 5);
+    const Probe* after = below.probe;
+    TestWindow window(Column({.align = Align::kStart}, Image(Wide(), std::move(options)),
+                             std::move(below.element)));
+    Settle(window, width);
+    const Rect rect = Shown(window, width).rect;
+    return std::pair(
+      Rect{std::round(rect.x), std::round(rect.y), std::round(rect.width), std::round(rect.height)},
+      std::round(after->bounds().y));
+  };
+  CHECK(shown({.width = 100}, 200) == std::pair(Rect{0, 0, 100, 50}, 50.0F));
+  CHECK(shown({.height = 40}, 200) == std::pair(Rect{0, 0, 80, 40}, 40.0F));
+  CHECK(shown({.width = 100}, 60) == std::pair(Rect{0, 0, 60, 30}, 30.0F));
+  // Both sides shrink alike, and the picture keeps its shape in them.
+  CHECK(shown({.width = 100, .height = 100}, 50) == std::pair(Rect{0, 13, 50, 25}, 50.0F));
+}
+
+TEST_CASE("the room of an image with a width and a height is there before it arrives") {
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(Column({}, Image(Wide(), {.width = 100, .height = 30}),
+                           Image(Wide(), {.width = 100}), std::move(below.element)));
+  window.Paint();
+  CHECK(after->bounds().y == 30);
+  Settle(window);
+  CHECK(after->bounds().y == 80);
+}
+
+TEST_CASE("a failed image with a width has the room for its alt text") {
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  Probed beside(5, 5);
+  const Probe* right = beside.probe;
+  TestWindow window(
+    Column({},
+           Row({}, Image(ImageSource::Bytes("no image"), {.width = 90, .alt = "A lake"}),
+               std::move(beside.element)),
+           std::move(below.element)));
+  Settle(window);
+  CHECK(right->bounds().x == 90);
+  CHECK(after->bounds().y == LineHeight());
+}
+
+TEST_CASE("an image of no size lies behind the others of a stack") {
+  Probed text(120, 40);
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(Column(
+    {}, Stack({}, Image(Wide(), {.size = Size{}, .fit = Fit::kCover}), std::move(text.element)),
+    std::move(below.element)));
+  const Picture picture = Shown(window);
+  CHECK(picture.rect == Rect{0, -30, 200, 100});
+  CHECK(after->bounds().y == 40);
 }
 
 TEST_CASE("the corners are those of what is seen of the picture") {

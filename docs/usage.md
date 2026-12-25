@@ -127,8 +127,8 @@ ui::Column({.gap = 8},
   lies over the content, so leave 24 pixels at the right for what is to be clicked, or at the bottom.
 - A page that is at most 720 wide, in the middle:
   `ui::Column({.align = ui::Align::kCenter}, ui::Percent(ui::Box({.max_width = 720}, page), 100))`.
-- `Column`, `Row` and `Stack` also take a `std::vector<Element>`, for children that are only known at run time. If they
-  change later, use a `For`.
+- `Column`, `Row` and `Stack` also take a `std::vector<Element>`, for children that are only known at run time.
+  For children that change later, use a `For`.
 - Lengths are logical pixels.
 
 A card with two parts:
@@ -220,6 +220,8 @@ ui::Button({.label = "New", .icon = plus});
 ```
 
 - PNG, JPEG, GIF, WebP and SVG are supported. Animations play by themselves while they are seen.
+- `size` is kept in any place. `width` and `height`, or one of them, shrink where there is less room.
+- For a picture behind other widgets, put an `Image` with `.size = ui::Size{}` first in a `Stack`: it fills it.
 - **Keep the `ImageSource`**: copies share the decoded image, while each call of `File` or `Bytes` decodes again.
 - Give an image a `size`, so that nothing moves when it arrives.
 - An `Icon` only uses the shape of the image, and works in light and dark. Prefer SVG, which is sharp at every scale.

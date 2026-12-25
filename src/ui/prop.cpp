@@ -17,6 +17,7 @@ template class Prop<ImageSource>;
 template class Prop<ScrollbarMode>;
 template class Prop<ThemedColor>;
 template class Prop<std::optional<float>>;
+template class Prop<Borders>;
 template class Prop<std::vector<TextPart>>;
 
 }  // namespace mimikit

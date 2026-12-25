@@ -461,10 +461,19 @@ struct ProgressBarOptions {
 //   ui::ProgressBar({.value = done})
 Element ProgressBar(ProgressBarOptions options);
 
+// Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
+// Row.
+enum class Align : uint8_t {
+  kStart,  // Left or top.
+  kCenter,
+  kEnd,      // Right or bottom.
+  kStretch,  // As wide as the Column, or as high as the Row.
+};
+
 // How an Image puts its picture into its bounds.
 enum class Fit : uint8_t {
-  kContain,  // As large as fits, in its shape, in the middle.
-  kCover,    // As small as covers them, in its shape, in the middle; what reaches past is cut off.
+  kContain,  // As large as fits, in its shape.
+  kCover,    // As small as covers them, in its shape; what reaches past is cut off.
   kFill,     // Stretched to them.
 };
 
@@ -473,7 +482,16 @@ struct ImageOptions {
   // Without it, the size of the image, its pixels counting as logical ones, which is 0 until
   // the file has been read. With less width than that it keeps its shape.
   std::optional<Size> size{};
+  // Without `size`: how wide or high the image is, unless its place is narrower, where it gets
+  // smaller in the same shape. With only one of them, the other side is by the shape of the image,
+  // which is not known until the file has been read, so give both where they are known.
+  std::optional<float> width{};
+  std::optional<float> height{};
   Fit fit = Fit::kContain;
+  // Where the picture is in the bounds of the image, if they have another shape. With kCover it is
+  // the part of the picture that is seen. kStretch is as kStart; to stretch it, use Fit::kFill.
+  Align horizontal = Align::kCenter;
+  Align vertical = Align::kCenter;
   // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty. It is
   // also what assistive technology calls the image, which without it or a Tooltip is not told of
   // the image at all.
@@ -494,6 +512,9 @@ struct ImageOptions {
 // frame; if a frame cannot be decoded, on the one before. It only moves while it is painted: out of
 // view or in a hidden window it costs nothing, and goes on from where it was. Each Image plays for
 // itself, also of one source.
+//
+// For a picture behind other widgets, make it the first child of a Stack, with a `size` of 0 by 0:
+// it then fills the Stack without making it larger.
 //
 // Keep the ImageSource: each one is decoded for itself, so a function that makes a new one does so
 // every time it is called.
@@ -618,15 +639,6 @@ struct SelectOptions {
 //   const ui::Signal<int> size{0};
 //   ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = size})
 Element Select(SelectOptions options);
-
-// Where the children of a Column or a Row go across it: horizontally in a Column, vertically in a
-// Row.
-enum class Align : uint8_t {
-  kStart,  // Left or top.
-  kCenter,
-  kEnd,      // Right or bottom.
-  kStretch,  // As wide as the Column, or as high as the Row.
-};
 
 // Where the children of a Column or a Row go along it, when they do not fill it: top to bottom in a
 // Column, left to right in a Row.
@@ -1174,11 +1186,11 @@ Element Stack(StackOptions options, Children... children) {
 // Returns the same element.
 Element Grow(Element element, float factor = 1);
 
-// Lets `element` be as wide as this part of the Column, Row or Stack that it is in, padding left
-// out: 50 for half. In a Row the gaps are left out too, so that two halves fit, and Grow, if it has
-// that too, counts instead. It is not made narrower than it can be, see Row, nor wider than the
-// `max_width` of a Box, and is then placed like any child. What it is in takes all the width that
-// it is offered. Elsewhere this does nothing. Returns the same element.
+// Lets `element` be as wide as this part of the Column, Row or Stack that it is in, padding
+// left out: 50 for half. In a Row the gaps are left out too, so that two halves fit, and Grow, if
+// it has that too, counts instead. It is not made narrower than it can be, see Row, nor wider than
+// the `max_width` of a Box, and is then placed like any child. What it is in takes all the width
+// that it is offered. Elsewhere this does nothing. Returns the same element.
 //
 //   // At most 720 wide, in the middle:
 //   ui::Column({.align = ui::Align::kCenter},
@@ -1190,6 +1202,24 @@ enum class GradientDirection : uint8_t {
   kRight,  // From the left to the right.
 };
 
+// A line at a side of a Box.
+struct BorderLine {
+  ThemedColor color{ThemeColor::kBorder};
+  float width = 1;
+
+  bool operator==(const BorderLine&) const = default;
+};
+
+// The lines at the sides of a Box that have one.
+struct Borders {
+  std::optional<BorderLine> left{};
+  std::optional<BorderLine> top{};
+  std::optional<BorderLine> right{};
+  std::optional<BorderLine> bottom{};
+
+  bool operator==(const Borders&) const = default;
+};
+
 struct BoxOptions {
   // The color behind the child, and that of a line around the box. A Color or a ThemeColor, or what
   // gives one, as for a Text. Without them, nothing is drawn.
@@ -1198,6 +1228,10 @@ struct BoxOptions {
   // How wide the line of `border` is. It is drawn inside the box, below the child, and takes no
   // room of its own: give the box at least as much padding to keep the child off a wide one.
   float border_width = 1;
+  // A line at some sides only, or another one at each, such as the bar beside a quote. As with
+  // `border`, they lie inside the box and take no room. They are straight, so do not use them with
+  // round corners.
+  Prop<Borders> borders{};
   // With `fill`, the color goes evenly from `fill` at the top of the box to this one at the bottom,
   // or from the left to the right. Without `fill` it does nothing.
   std::optional<Prop<ThemedColor>> fill_end{};
@@ -1209,6 +1243,10 @@ struct BoxOptions {
   std::optional<Corners> corners{};
   // The space around the child.
   Insets padding{};
+  // Where the child goes in a box that is larger than it, from the left to the right and from the
+  // top to the bottom. A stretched one fills the box.
+  Align horizontal = Align::kStretch;
+  Align vertical = Align::kStretch;
   // The size of the box, padding included: a number, or a signal, computed or function that gives
   // one or std::nullopt. Without them it is as large as the child needs.
   Prop<std::optional<float>> width{};
@@ -1222,9 +1260,9 @@ struct BoxOptions {
 };
 
 // One child with a background, a border, space around it or a fixed size; a Column or a Row in it
-// holds more. The child fills the box. A fixed side is kept: a Row that is short of room does not
-// shrink it, and a Column or a Row that stretches the box leaves the rest of its place empty, as it
-// does past a largest side.
+// holds more. The child fills the box, unless `horizontal` or `vertical` place it. A fixed side is
+// kept: a Row that is short of room does not shrink it, and a Column or a Row that stretches the
+// box leaves the rest of its place empty, as it does past a largest side.
 //
 //   ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radius = 10,
 //            .padding = ui::Insets::All(16)},
@@ -1588,6 +1626,7 @@ extern template class Prop<ImageSource>;
 extern template class Prop<ScrollbarMode>;
 extern template class Prop<ThemedColor>;
 extern template class Prop<std::optional<float>>;
+extern template class Prop<Borders>;
 extern template class Prop<std::vector<TextPart>>;
 
 }  // namespace mimikit

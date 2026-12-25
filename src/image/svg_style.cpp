@@ -61,14 +61,17 @@ struct Keyword {
   Value value{};
 };
 
+// Returns false if `text` is none of the keywords.
 template <typename Value, size_t Size>
-void SetKeyword(std::string_view text, const std::array<Keyword<Value>, Size>& keywords,
+bool SetKeyword(std::string_view text, const std::array<Keyword<Value>, Size>& keywords,
                 Value& value) {
   for (const Keyword<Value>& keyword : keywords) {
     if (Is(text, keyword.name)) {
       value = keyword.value;
+      return true;
     }
   }
+  return false;
 }
 
 constexpr std::array<Keyword<SvgFillRule>, 2> kFillRules{
@@ -79,142 +82,212 @@ constexpr std::array<Keyword<SvgJoin>, 3> kJoins{
   {{"miter", SvgJoin::kMiter}, {"round", SvgJoin::kRound}, {"bevel", SvgJoin::kBevel}}};
 constexpr std::array<Keyword<bool>, 3> kVisibilities{
   {{"visible", true}, {"hidden", false}, {"collapse", false}}};
-constexpr std::array<Keyword<bool>, 4> kOverflows{
-  {{"visible", true}, {"auto", true}, {"hidden", false}, {"scroll", false}}};
+constexpr std::array<Keyword<bool>, 5> kOverflows{
+  {{"visible", true}, {"auto", true}, {"hidden", false}, {"scroll", false}, {"clip", false}}};
+// All but "none" are the same for an SVG.
+constexpr std::array<Keyword<bool>, 24> kDisplays{{{"none", false},
+                                                   {"inline", true},
+                                                   {"block", true},
+                                                   {"inline-block", true},
+                                                   {"contents", true},
+                                                   {"flex", true},
+                                                   {"inline-flex", true},
+                                                   {"grid", true},
+                                                   {"inline-grid", true},
+                                                   {"flow-root", true},
+                                                   {"list-item", true},
+                                                   {"run-in", true},
+                                                   {"compact", true},
+                                                   {"marker", true},
+                                                   {"table", true},
+                                                   {"inline-table", true},
+                                                   {"table-row-group", true},
+                                                   {"table-header-group", true},
+                                                   {"table-footer-group", true},
+                                                   {"table-row", true},
+                                                   {"table-column-group", true},
+                                                   {"table-column", true},
+                                                   {"table-cell", true},
+                                                   {"table-caption", true}}};
 constexpr std::array<Keyword<bool>, 2> kMaskTypes{{{"luminance", false}, {"alpha", true}}};
 
-// Copies from `parent` a property that is not inherited by itself.
-void InheritProperty(const SvgStyle& parent, SvgProperty property, SvgStyle& style) {
+void CopyProperty(const SvgStyle& from, SvgProperty property, SvgStyle& to) {
   switch (property) {
     case SvgProperty::kClipPath:
-      style.clip_path = parent.clip_path;
+      to.clip_path = from.clip_path;
       break;
-    case SvgProperty::kDisplay:
-      style.shown = parent.shown;
-      break;
-    case SvgProperty::kMask:
-      style.mask = parent.mask;
-      break;
-    case SvgProperty::kMaskType:
-      style.mask_alpha = parent.mask_alpha;
-      break;
-    case SvgProperty::kOpacity:
-      style.opacity = parent.opacity;
-      break;
-    case SvgProperty::kOverflow:
-      style.overflow_visible = parent.overflow_visible;
-      break;
-    case SvgProperty::kStopColor:
-      style.stop_color = parent.stop_color;
-      break;
-    case SvgProperty::kStopOpacity:
-      style.stop_opacity = parent.stop_opacity;
-      break;
-    default:
-      break;  // The others have their parent's value already.
-  }
-}
-
-void SetOpacity(std::string_view value, double& opacity) {
-  if (const std::optional<double> number = ParseSvgFraction(value)) {
-    opacity = std::clamp(*number, 0.0, 1.0);
-  }
-}
-
-// Returns the paint that `fill`, `stroke` or `stop-color` sets.
-SvgPaint& PaintOf(SvgProperty property, SvgStyle& style) {
-  if (property == SvgProperty::kFill) {
-    return style.fill;
-  }
-  return property == SvgProperty::kStroke ? style.stroke : style.stop_color;
-}
-
-void SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) {
-  switch (property) {
-    case SvgProperty::kClipPath:
-    case SvgProperty::kMask: {
-      auto& target = property == SvgProperty::kMask ? style.mask : style.clip_path;
-      std::string_view rest = value;
-      if (const std::optional<std::string_view> url = TakeUrl(rest)) {
-        target = url;
-      } else if (Is(value, "none")) {
-        target.reset();
-      }
-      break;
-    }
     case SvgProperty::kClipRule:
-      SetKeyword(value, kFillRules, style.clip_rule);
+      to.clip_rule = from.clip_rule;
       break;
     case SvgProperty::kColor:
-      if (const std::optional<SvgColor> color = ParseSvgColor(value)) {
-        style.color = *color;
-      }
+      to.color = from.color;
       break;
     case SvgProperty::kDisplay:
-      style.shown = !Is(value, "none");
+      to.shown = from.shown;
       break;
     case SvgProperty::kFill:
-    case SvgProperty::kStroke:
-    case SvgProperty::kStopColor:
-      if (const std::optional<SvgPaint> paint = ParsePaint(value)) {
-        SvgPaint& target = PaintOf(property, style);
-        target = *paint;
-      }
+      to.fill = from.fill;
       break;
     case SvgProperty::kFillOpacity:
-      SetOpacity(value, style.fill_opacity);
+      to.fill_opacity = from.fill_opacity;
       break;
     case SvgProperty::kFillRule:
-      SetKeyword(value, kFillRules, style.fill_rule);
+      to.fill_rule = from.fill_rule;
+      break;
+    case SvgProperty::kMask:
+      to.mask = from.mask;
       break;
     case SvgProperty::kMaskType:
-      SetKeyword(value, kMaskTypes, style.mask_alpha);
+      to.mask_alpha = from.mask_alpha;
       break;
     case SvgProperty::kOpacity:
-      SetOpacity(value, style.opacity);
+      to.opacity = from.opacity;
       break;
     case SvgProperty::kOverflow:
-      SetKeyword(value, kOverflows, style.overflow_visible);
+      to.overflow_visible = from.overflow_visible;
+      break;
+    case SvgProperty::kStopColor:
+      to.stop_color = from.stop_color;
       break;
     case SvgProperty::kStopOpacity:
-      SetOpacity(value, style.stop_opacity);
+      to.stop_opacity = from.stop_opacity;
+      break;
+    case SvgProperty::kStroke:
+      to.stroke = from.stroke;
       break;
     case SvgProperty::kStrokeDasharray:
-      if (Is(value, "none")) {
-        style.dasharray = {};
-      } else if (ParseSvgDasharray(value)) {
-        style.dasharray = value;
-      }
+      to.dasharray = from.dasharray;
       break;
     case SvgProperty::kStrokeDashoffset:
-      if (const std::optional<SvgLength> length = ParseSvgLength(value)) {
-        style.dash_offset = *length;
-      }
+      to.dash_offset = from.dash_offset;
       break;
     case SvgProperty::kStrokeLinecap:
-      SetKeyword(value, kCaps, style.cap);
+      to.cap = from.cap;
       break;
     case SvgProperty::kStrokeLinejoin:
-      SetKeyword(value, kJoins, style.join);
+      to.join = from.join;
       break;
     case SvgProperty::kStrokeMiterlimit:
-      if (const std::optional<double> limit = ParseSvgFraction(value); limit && *limit >= 1) {
-        style.miter_limit = *limit;
-      }
+      to.miter_limit = from.miter_limit;
       break;
     case SvgProperty::kStrokeOpacity:
-      SetOpacity(value, style.stroke_opacity);
+      to.stroke_opacity = from.stroke_opacity;
       break;
     case SvgProperty::kStrokeWidth:
-      if (const std::optional<SvgLength> length = ParseSvgLength(value);
-          length && length->value >= 0) {
-        style.stroke_width = *length;
-      }
+      to.stroke_width = from.stroke_width;
       break;
     case SvgProperty::kVisibility:
-      SetKeyword(value, kVisibilities, style.visible);
+      to.visible = from.visible;
       break;
   }
+}
+
+bool SetOpacity(std::string_view value, double& opacity) {
+  const std::optional<double> number = ParseSvgFraction(value);
+  if (number) {
+    opacity = std::clamp(*number, 0.0, 1.0);
+  }
+  return number.has_value();
+}
+
+bool SetPaint(std::string_view value, SvgPaint& paint) {
+  const std::optional<SvgPaint> parsed = ParsePaint(value);
+  if (parsed) {
+    paint = *parsed;
+  }
+  return parsed.has_value();
+}
+
+// Sets the id of a reference from "url(#id)" or "none".
+bool SetReference(std::string_view value, std::optional<std::string_view>& id) {
+  if (Is(value, "none")) {
+    id.reset();
+    return true;
+  }
+  const std::optional<std::string_view> url = TakeUrl(value);
+  if (url) {
+    id = url;
+  }
+  return url.has_value();
+}
+
+// Returns false, with nothing set, for a value that is not valid.
+bool SetProperty(SvgProperty property, std::string_view value, SvgStyle& style) {
+  switch (property) {
+    case SvgProperty::kClipPath:
+      return SetReference(value, style.clip_path);
+    case SvgProperty::kClipRule:
+      return SetKeyword(value, kFillRules, style.clip_rule);
+    case SvgProperty::kColor: {
+      // The color of the parent, which is there already.
+      if (Is(value, "currentcolor")) {
+        return true;
+      }
+      const std::optional<SvgColor> color = ParseSvgColor(value);
+      style.color = color.value_or(style.color);
+      return color.has_value();
+    }
+    case SvgProperty::kDisplay:
+      return SetKeyword(value, kDisplays, style.shown);
+    case SvgProperty::kFill:
+      return SetPaint(value, style.fill);
+    case SvgProperty::kFillOpacity:
+      return SetOpacity(value, style.fill_opacity);
+    case SvgProperty::kFillRule:
+      return SetKeyword(value, kFillRules, style.fill_rule);
+    case SvgProperty::kMask:
+      return SetReference(value, style.mask);
+    case SvgProperty::kMaskType:
+      return SetKeyword(value, kMaskTypes, style.mask_alpha);
+    case SvgProperty::kOpacity:
+      return SetOpacity(value, style.opacity);
+    case SvgProperty::kOverflow:
+      return SetKeyword(value, kOverflows, style.overflow_visible);
+    case SvgProperty::kStopColor:
+      return SetPaint(value, style.stop_color);
+    case SvgProperty::kStopOpacity:
+      return SetOpacity(value, style.stop_opacity);
+    case SvgProperty::kStroke:
+      return SetPaint(value, style.stroke);
+    case SvgProperty::kStrokeDasharray: {
+      const bool none = Is(value, "none");
+      if (!none && !ParseSvgDasharray(value)) {
+        return false;
+      }
+      style.dasharray = none ? std::string_view{} : value;
+      return true;
+    }
+    case SvgProperty::kStrokeDashoffset: {
+      const std::optional<SvgLength> length = ParseSvgLength(value);
+      style.dash_offset = length.value_or(style.dash_offset);
+      return length.has_value();
+    }
+    case SvgProperty::kStrokeLinecap:
+      return SetKeyword(value, kCaps, style.cap);
+    case SvgProperty::kStrokeLinejoin:
+      return SetKeyword(value, kJoins, style.join);
+    case SvgProperty::kStrokeMiterlimit: {
+      const std::optional<double> limit = ParseSvgFraction(value);
+      if (!limit || *limit < 1) {
+        return false;
+      }
+      style.miter_limit = *limit;
+      return true;
+    }
+    case SvgProperty::kStrokeOpacity:
+      return SetOpacity(value, style.stroke_opacity);
+    case SvgProperty::kStrokeWidth: {
+      const std::optional<SvgLength> length = ParseSvgLength(value);
+      if (!length || length->value < 0) {
+        return false;
+      }
+      style.stroke_width = *length;
+      return true;
+    }
+    case SvgProperty::kVisibility:
+      return SetKeyword(value, kVisibilities, style.visible);
+  }
+  return false;
 }
 
 // Returns the matrix of one function of a transform list, or nothing for a mistake.
@@ -255,6 +328,12 @@ std::optional<SvgMatrix> TransformMatrix(std::string_view name, std::span<const 
 
 }  // namespace
 
+bool IsValidSvgValue(SvgProperty property, std::string_view value) {
+  SvgStyle style;
+  return Is(value, "inherit") || Is(value, "initial") || Is(value, "unset") ||
+         SetProperty(property, value, style);
+}
+
 SvgStyle ComputeSvgStyle(const SvgStyle& parent, const SvgDeclarations& declared) {
   SvgStyle style = parent;
   const SvgStyle initial;
@@ -273,8 +352,10 @@ SvgStyle ComputeSvgStyle(const SvgStyle& parent, const SvgDeclarations& declared
       continue;
     }
     if (Is(value, "inherit")) {
-      InheritProperty(parent, property, style);
-    } else {
+      CopyProperty(parent, property, style);
+    } else if (Is(value, "initial")) {
+      CopyProperty(initial, property, style);
+    } else if (!Is(value, "unset")) {  // Which is what is there already.
       SetProperty(property, value, style);
     }
   }

@@ -4,6 +4,7 @@
 #include <optional>
 #include <utility>
 
+#include "image/svg_style.hpp"
 #include "image/svg_values.hpp"
 
 namespace mimikit {
@@ -79,7 +80,7 @@ bool TakeImportant(std::string_view& value) {
   return true;
 }
 
-// Calls `found` for each declaration of `block` that is of a property and has a value.
+// Calls `found` for each declaration of `block` that is of a property and has a valid value.
 template <typename Found>
 void ForEachDeclaration(std::string_view block, Found found) {
   while (!block.empty()) {
@@ -94,8 +95,12 @@ void ForEachDeclaration(std::string_view block, Found found) {
     });
     std::string_view value = TrimSvgSpace(declaration.substr(colon + 1));
     const bool important = TakeImportant(value);
-    if (property != kSvgPropertyNames.end() && !value.empty()) {
-      found(static_cast<SvgProperty>(property - kSvgPropertyNames.begin()), important, value);
+    if (property == kSvgPropertyNames.end() || value.empty()) {
+      continue;
+    }
+    const auto known = static_cast<SvgProperty>(property - kSvgPropertyNames.begin());
+    if (IsValidSvgValue(known, value)) {
+      found(known, important, value);
     }
   }
 }

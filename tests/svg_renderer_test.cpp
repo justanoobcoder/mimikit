@@ -183,6 +183,29 @@ TEST_CASE("Paint and inheritance") {
   CHECK(both.At(8, 8) == kRed);
 }
 
+TEST_CASE("Values of all properties") {
+  const auto fill = [](std::string_view value) {
+    return Draw16(std::format(R"x(<g fill="red"><rect width="16" height="16" fill="blue"
+                                  style="fill:{}"/></g>)x",
+                              value))
+      .At(8, 8);
+  };
+  CHECK(fill("inherit") == kRed);
+  CHECK(fill("unset") == kRed);
+  CHECK(fill("initial") == kBlack);
+  CHECK(fill("nope") == kBlue);
+  // One that is not inherited by itself.
+  const auto opacity = [](std::string_view value) {
+    return Draw16(std::format(R"x(<g opacity="0"><g/></g><g opacity="0.5"><rect width="16"
+                                  height="16" opacity="0.1" style="opacity:{}"/></g>)x",
+                              value))
+      .At(8, 8)[3];
+  };
+  CHECK(opacity("unset") == 128);
+  CHECK(opacity("initial") == 128);
+  CHECK(opacity("inherit") == 64);
+}
+
 TEST_CASE("Stroke properties") {
   const auto coverage = [](std::string_view attributes) {
     return Draw16(std::format(R"x(<path d="M2 8H14" stroke="red" {}/>)x", attributes)).Coverage();

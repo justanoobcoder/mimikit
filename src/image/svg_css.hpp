@@ -130,7 +130,8 @@ struct SvgCascade {
 void StripSvgCssComments(std::string& css);
 
 // Reads what is between the braces of a rule, or a `style` attribute, both without comments. Each
-// declaration replaces one of the same property in `cascade`, which keeps views into `block`.
+// declaration with a valid value replaces one of the same property in `cascade`, which keeps views
+// into `block`.
 void ReadSvgDeclarations(std::string_view block, SvgCascade& cascade);
 
 // What selectors can ask of an element. Names that no selector has are left out.

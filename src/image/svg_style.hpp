@@ -52,6 +52,9 @@ struct SvgStyle {
   std::optional<std::string_view> mask{};
 };
 
+// Returns whether a property can have this value, which has no space around it.
+bool IsValidSvgValue(SvgProperty property, std::string_view value);
+
 // Returns the style of an element from that of its parent and what is declared for it. A value that
 // is not valid counts as not declared. Views into the declarations are kept.
 SvgStyle ComputeSvgStyle(const SvgStyle& parent, const SvgDeclarations& declared);

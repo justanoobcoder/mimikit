@@ -172,22 +172,47 @@ TEST_CASE("the elements of an SVG are limited in number and depth") {
 }
 
 TEST_CASE("style sheets and attributes apply in the order of CSS") {
-  const std::string_view rect = R"(<rect id="t" class="a" fill="1"/>)";
-  CHECK(Declared(rect) == "1");
-  CHECK(Styled("rect{fill:2}", rect) == "2");
-  CHECK(Styled(".a{fill:3} rect{fill:2}", rect) == "3");
-  CHECK(Styled("#t{fill:4} .a{fill:3}", rect) == "4");
-  CHECK(Styled(".a{fill:3} .a{fill:5}", rect) == "5");
-  CHECK(Styled("rect.a{fill:6} .a{fill:3}", rect) == "6");
-  CHECK(Styled("#t{fill:4}", R"(<rect id="t" style=" fill : 7 "/>)") == "7");
-  CHECK(Styled("rect{fill:8 !important} #t{fill:4}", R"(<rect id="t" style="fill:7"/>)") == "8");
-  CHECK(Styled("rect{fill:8!important}", R"(<rect id="t" style="fill:9 ! IMPORTANT"/>)") == "9");
-  CHECK(Styled("rect{fill:1!important;fill:2} ", R"(<rect id="t"/>)") == "1");
-  CHECK(Styled("rect{FILL:a; fill:b;fill:;bad;x:y}", R"(<rect id="t"/>)") == "b");
+  const std::string_view rect = R"(<rect id="t" class="a" fill="#111"/>)";
+  CHECK(Declared(rect) == "#111");
+  CHECK(Styled("rect{fill:#222}", rect) == "#222");
+  CHECK(Styled(".a{fill:#333} rect{fill:#222}", rect) == "#333");
+  CHECK(Styled("#t{fill:#444} .a{fill:#333}", rect) == "#444");
+  CHECK(Styled(".a{fill:#333} .a{fill:#555}", rect) == "#555");
+  CHECK(Styled("rect.a{fill:#666} .a{fill:#333}", rect) == "#666");
+  CHECK(Styled("#t{fill:#444}", R"(<rect id="t" style=" fill : #777 "/>)") == "#777");
+  CHECK(Styled("rect{fill:#888 !important} #t{fill:#444}", R"(<rect id="t" style="fill:#777"/>)") ==
+        "#888");
+  CHECK(Styled("rect{fill:#888!important}", R"(<rect id="t" style="fill:#999 ! IMPORTANT"/>)") ==
+        "#999");
+  CHECK(Styled("rect{fill:#111!important;fill:#222} ", R"(<rect id="t"/>)") == "#111");
+  CHECK(Styled("rect{FILL:red; fill:blue;fill:;bad;x:y}", R"(<rect id="t"/>)") == "blue");
   CHECK(Declared(R"(<rect id="t" fill="  red  "/>)") == "red");
   CHECK(Declared(R"(<rect id="t" style="fill:/*x*/red/*"/>)") == "red");
   CHECK(Declared(R"(<rect id="t" style="stroke-width:2;visibility:hidden"/>)",
                  SvgProperty::kVisibility) == "hidden");
+}
+
+TEST_CASE("a value that is not valid does not count as declared") {
+  CHECK(Styled("rect{fill:nope}", R"(<rect id="t" fill="red"/>)") == "red");
+  CHECK(Styled("rect{fill:nope!important}", R"(<rect id="t" style="fill:red"/>)") == "red");
+  CHECK(Styled("rect{fill:red;fill:var(--x)}", R"(<rect id="t"/>)") == "red");
+  CHECK(Declared(R"(<rect id="t" fill="red" style="fill:1"/>)") == "red");
+  for (const std::string_view value : {"inherit", "Initial", "unset", "none", "url(#a) red"}) {
+    CAPTURE(value);
+    CHECK(Styled("rect{fill:" + std::string(value) + "}", R"(<rect id="t" fill="red"/>)") == value);
+  }
+  const auto valid = [](std::string_view declaration, SvgProperty property) {
+    return !Declared(R"(<rect id="t" style=")" + std::string(declaration) + R"("/>)", property)
+              .empty();
+  };
+  CHECK(valid("display:block", SvgProperty::kDisplay));
+  CHECK_FALSE(valid("display:nope", SvgProperty::kDisplay));
+  CHECK(valid("stroke-width:2px", SvgProperty::kStrokeWidth));
+  CHECK_FALSE(valid("stroke-width:-2px", SvgProperty::kStrokeWidth));
+  CHECK_FALSE(valid("stroke-dasharray:1 -2", SvgProperty::kStrokeDasharray));
+  CHECK_FALSE(valid("stroke-miterlimit:0", SvgProperty::kStrokeMiterlimit));
+  CHECK_FALSE(valid("opacity:half", SvgProperty::kOpacity));
+  CHECK_FALSE(valid("clip-path:c", SvgProperty::kClipPath));
 }
 
 TEST_CASE("a style sheet for another medium does not apply") {
@@ -270,31 +295,31 @@ TEST_CASE("selectors are matched with their combinators") {
 
 TEST_CASE("at-rules, comments and what is left open") {
   const std::string_view rect = R"(<rect id="t"/>)";
-  CHECK(Styled("@import url(\"a;b\"); rect{fill:1}", rect) == "1");
-  CHECK(Styled("@media print { rect{fill:2} a{} } rect{fill:1}", rect) == "1");
-  CHECK(Styled("@font-face{font-family:x} rect{fill:1}", rect) == "1");
-  CHECK(Styled("/* rect{fill:2} */ re/**/ /* { */ct, rect /*}*/ {fill:1}", rect) == "1");
-  CHECK(Styled("rect{fill:1} /* rect{fill:2}", rect) == "1");
-  CHECK(Styled("rect{fill:1", rect) == "1");
+  CHECK(Styled("@import url(\"a;b\"); rect{fill:#111}", rect) == "#111");
+  CHECK(Styled("@media print { rect{fill:#222} a{} } rect{fill:#111}", rect) == "#111");
+  CHECK(Styled("@font-face{font-family:x} rect{fill:#111}", rect) == "#111");
+  CHECK(Styled("/* rect{fill:#222} */ re/**/ /* { */ct, rect /*}*/ {fill:#111}", rect) == "#111");
+  CHECK(Styled("rect{fill:#111} /* rect{fill:#222}", rect) == "#111");
+  CHECK(Styled("rect{fill:#111", rect) == "#111");
   CHECK(Styled("rect{fill:url(\"a;}/*\");stroke:2}", rect) == "url(\"a;}/*\")");
   CHECK(Styled("rect{fill:url(a;b}c)}", rect) == "url(a;b}c)");
-  CHECK(Styled("rect{fill:\"a", rect) == "\"a");
-  CHECK(Styled("<![CDATA[ <!-- rect{fill:1} --> ]]>", rect) == "1");
-  CHECK(Styled("rect{fill:&quot;&gt;&quot;}", rect) == "\">\"");
-  CHECK(Declared(R"(<rect id="t"/><style>rect{fill:1}/*</style><defs><style>)"
-                 R"(rect{fill:2}<g/></style></defs><style/>)") == "2");
+  CHECK(Styled("rect{fill:red;stroke:\"a;fill:blue}", rect) == "red");
+  CHECK(Styled("<![CDATA[ <!-- rect{fill:#111} --> ]]>", rect) == "#111");
+  CHECK(Styled("rect{fill:url(&quot;&gt;&quot;)}", rect) == "url(\">\")");
+  CHECK(Declared(R"(<rect id="t"/><style>rect{fill:#111}/*</style><defs><style>)"
+                 R"(rect{fill:#222}<g/></style></defs><style/>)") == "#222");
 }
 
 TEST_CASE("hostile input does not take long") {
   constexpr size_t kTimes = 100000;
   for (const std::string_view piece : {"/*", "{", "(", "\"", "@", "@a{", "a{", "}", "a,", "a>",
-                                       "a ", ".a", "\\", "-->", "&amp;", "a{fill:0}"}) {
+                                       "a ", ".a", "\\", "-->", "&amp;", "a{fill:red}"}) {
     CAPTURE(piece);
     Parse(Svg("<style>" + Repeat(kTimes, piece) + "</style>"));
     Parse(Svg("<style>a{" + Repeat(kTimes, piece) + "</style>"));
   }
   const std::string long_rule =
-    "<style>" + Repeat(10000, "a,") + "a{" + Repeat(kTimes, "fill:0;") + "}</style>";
+    "<style>" + Repeat(10000, "a,") + "a{" + Repeat(kTimes, "fill:red;") + "}</style>";
   CHECK(Parse(Svg(long_rule)).selector_count() == 10001);
   Parse(Svg("<g class=\"" + Repeat(kTimes, "a ") + "\" x=\"" + Repeat(kTimes, "&") + "\"/>"));
   std::string attributes;

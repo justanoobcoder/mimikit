@@ -8,6 +8,10 @@
 - `SidePanelOptions::bounce` turns off the bounce of a `SidePanel` that slides in
 - `TextOptions::italic` shows a `Text` in the italic of its font
 
+### Fixed
+
+- An invalid value in the CSS of an SVG no longer hides a valid attribute, and `initial` and `unset` are understood
+
 ### Improved
 
 - A `SidePanel` bounces lightly as it slides in over the content

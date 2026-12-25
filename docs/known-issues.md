@@ -160,7 +160,6 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   rest of the file is.
 - **CSS in an SVG knows only simple selectors**: by element, class and id, also inside one another (`g .a > path`).
   Rules with others, such as `:first-child`, `+` or `[fill]`, and with `@media` do nothing.
-- **An invalid value in the CSS of an SVG hides a valid attribute** of the same element, which then inherits instead.
 - **A `<switch>` in an SVG draws all it holds**, not only the first that fits.
 - **`vector-effect`, `paint-order`, the CSS `transform` property and a `transform` on the root `<svg>` are ignored.**
 - **A thin, too transparent line can show within one path of an SVG** where two of its parts that go around in opposite

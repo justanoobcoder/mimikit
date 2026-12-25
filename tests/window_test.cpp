@@ -349,6 +349,25 @@ TEST_CASE("a window with a zoom converts everything between the widgets and the 
   CHECK(frame_scale == 3.125F);
   CHECK(made.limits.min_size == Size{200, 100});
   CHECK(made.limits.title_bar_height == 90);
+
+  // Not smaller than the content needs, and exact where the product is.
+  (*window)->SetZoom(1.1F);
+  CHECK(made.limits.min_size == Size{88, 44});
+  (*window)->SetZoom(1.01F);
+  CHECK(made.limits.min_size == Size{81, 41});
+
+  // A window that grows is drawn once.
+  delegate.OnFrameDone();
+  delegate.OnFrameDone();
+  made.on_limits = [&] {
+    delegate.OnConfigure({.size = {700, 400}, .pixel_size = {875, 500}, .scale = 1.25F});
+  };
+  painted = {};
+  (*window)->SetZoom(2);
+  CHECK(painted.size == Size{350, 200});
+  painted = {};
+  delegate.OnFrameDone();
+  CHECK(painted == WindowMetrics{});
 }
 
 }  // namespace

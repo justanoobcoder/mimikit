@@ -65,6 +65,9 @@ class FakePlatformWindow final : public PlatformWindow {
   void SetLimits(const WindowLimits& limits) override {
     events_->Add("limits");
     this->limits = limits;
+    if (on_limits) {
+      on_limits();
+    }
   }
   void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
   void StartMove() override { events_->Add("move"); }
@@ -97,6 +100,7 @@ class FakePlatformWindow final : public PlatformWindow {
   AccessibleSource* accessible = nullptr;
   TextInputClient* text_input = nullptr;
   WindowLimits limits;
+  std::function<void()> on_limits;  // For a window that grows.
   int accessible_changes = 0;
 
  private:

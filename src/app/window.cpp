@@ -23,8 +23,16 @@ Rect Zoomed(const Rect& rect, float zoom) {
           .height = rect.height * zoom};
 }
 
+// The same for the size of a window or popup, in whole pixels. The platform would round it, and a
+// little less than the content needs would let it scroll or change its layout.
+Size ZoomedUp(Size size, float zoom) {
+  constexpr float kError = 0.01F;  // Of a product that is a whole number, and more.
+  const Size zoomed = Zoomed(size, zoom);
+  return {.width = std::ceil(zoomed.width - kError), .height = std::ceil(zoomed.height - kError)};
+}
+
 WindowLimits Zoomed(const WindowLimits& limits, float zoom) {
-  return {.min_size = Zoomed(limits.min_size, zoom),
+  return {.min_size = ZoomedUp(limits.min_size, zoom),
           .title_bar_height = limits.title_bar_height * zoom,
           .title_bar_min_width = limits.title_bar_min_width * zoom};
 }
@@ -90,7 +98,7 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
   std::unique_ptr<Window> window(new Window(platform, render_thread, zoom, std::move(callbacks)));
   window->limits_ = options.limits;
   PlatformWindowOptions zoomed = options;
-  zoomed.size = Zoomed(options.size, zoom);
+  zoomed.size = ZoomedUp(options.size, zoom);
   zoomed.limits = Zoomed(options.limits, zoom);
   if (auto adopted = window->Adopt(platform.CreateWindow(zoomed, window.get())); !adopted) {
     return std::unexpected(std::move(adopted).error());
@@ -105,11 +113,8 @@ std::expected<std::unique_ptr<Window>, Error> Window::CreatePopup(Platform& plat
                                                                   WindowCallbacks callbacks) {
   std::unique_ptr<Window> window(
     new Window(platform, render_thread, parent.zoom_, std::move(callbacks)));
-  // The platform rounds to whole pixels, and one less than the content needs would let it scroll.
-  const Size size = Zoomed(options.size, parent.zoom_);
-  const PopupOptions zoomed{
-    .anchor = Zoomed(options.anchor, parent.zoom_),
-    .size = {.width = std::ceil(size.width), .height = std::ceil(size.height)}};
+  const PopupOptions zoomed{.anchor = Zoomed(options.anchor, parent.zoom_),
+                            .size = ZoomedUp(options.size, parent.zoom_)};
   if (auto adopted =
         window->Adopt(platform.CreatePopup(*parent.platform_window_, zoomed, window.get()));
       !adopted) {
@@ -173,8 +178,10 @@ void Window::SetZoom(float zoom) {
   metrics_.size = Zoomed(metrics_.size, change);
   metrics_.scale /= change;
   zoom_ = zoom;
+  dirty_ = true;
+  // This may draw already, if the window grows.
   platform_window_->SetLimits(Zoomed(limits_, zoom_));
-  Invalidate();
+  DrawIfNeeded();
 }
 
 void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(title)); }
@@ -189,10 +196,7 @@ void Window::ToggleMaximized() { platform_window_->ToggleMaximized(); }
 
 void Window::Activate(std::string token) { platform_window_->Activate(std::move(token)); }
 
-void Window::ShowMenu(Point position) {
-  platform_window_->ShowMenu(Zoomed(position, zoom_));
-  ;
-}
+void Window::ShowMenu(Point position) { platform_window_->ShowMenu(Zoomed(position, zoom_)); }
 
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 

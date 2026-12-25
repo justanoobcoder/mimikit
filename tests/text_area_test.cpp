@@ -1086,5 +1086,36 @@ TEST_CASE("the app moves the caret of an area, which scrolls there") {
   CHECK(carets[0].y + carets[0].height <= 60);
 }
 
+TEST_CASE("the caret comes into view when the app sets it together with the text") {
+  const Signal<std::string> value{std::string()};
+  const Signal<TextSelection> selection{TextSelection{}};
+  Element content = Text("");
+  SUBCASE("in an area that scrolls") {
+    content = Column({}, TextArea({.value = value, .selection = selection, .rows = 3}));
+  }
+  SUBCASE("in a Scroll around the area") {
+    content = Scroll(TextArea({.value = value, .selection = selection, .rows = 60}));
+  }
+  TestWindow window(std::move(content));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.Paint();
+  std::string lines;
+  for (int i = 0; i < 50; ++i) {
+    lines += "line\n";
+  }
+  {
+    const Batch batch;
+    value.set(lines);
+    selection.set({.cursor = lines.size(), .anchor = lines.size()});
+  }
+  window.Paint();
+  REQUIRE(window.host.text_input != nullptr);
+  const Rect caret = window.host.text_input->GetCaretRect();
+  CHECK(caret.y > 20);
+  CHECK(caret.y + caret.height <= 100);
+}
+
 }  // namespace
 }  // namespace mimikit

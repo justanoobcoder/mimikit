@@ -184,9 +184,9 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   // Called after the edit of an Apply, which changed the editor or not, for what the subclass
   // keeps beside the caret. Returns whether that changed.
   virtual bool SettleCaret(bool /*changed*/) { return false; }
-  // The app set the text, which may have moved the caret; `answer` says that it did so to rewrite
-  // what an edit had made.
-  virtual void OnValueSet(bool /*answer*/) {}
+  // The app set the text, which may have moved the caret; `reveal` says that the caret is to be in
+  // view, as the app rewrote what an edit had made or moved the caret itself.
+  virtual void OnValueSet(bool /*reveal*/) {}
 
   // Whether the frame waits for the focus, which the open menu of the field only borrows.
   bool bare() const { return frame_ == FieldFrame::kOnFocus && !focused_ && !menu_open(); }

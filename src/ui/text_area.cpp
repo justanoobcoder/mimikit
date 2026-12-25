@@ -481,11 +481,11 @@ class TextAreaWidget : public TextEditBase {
 
   void MarkStale() override { stale_ = true; }
 
-  // What the app sets does not scroll, unless it is part of an edit.
-  void OnValueSet(bool answer) override {
+  // A text that the app sets does not scroll, unless it is part of an edit or comes with a caret.
+  void OnValueSet(bool reveal) override {
     affinity_ = Affinity::kDownstream;
     goal_x_.reset();
-    reveal_ = reveal_ || answer;
+    reveal_ = reveal_ || reveal;
   }
 
   // The affinity is downstream after every change that does not say otherwise.

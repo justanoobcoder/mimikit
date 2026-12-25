@@ -362,6 +362,7 @@ void TextEditBase::FollowApp(const std::string& value,
 
 void TextEditBase::FollowValue(const std::string& value,
                                const std::optional<TextSelection>& selection) {
+  const bool moved = selection && *selection != editor_.selection();
   if (!(answering_ ? editor_.AmendText(value, selection) : editor_.SetText(value, selection))) {
     return;
   }
@@ -370,8 +371,11 @@ void TextEditBase::FollowValue(const std::string& value,
     editor_.ForgetHistory();
   }
   ++revision_;
-  OnValueSet(answering_);
+  OnValueSet(answering_ || moved);
   Changed(TextChangeCause::kOther);
+  if (moved && focused_) {
+    RevealFocus();
+  }
 }
 
 void TextEditBase::FollowFocus(const FocusHandle& handle) {

@@ -197,6 +197,26 @@ TEST_CASE("Stroke properties") {
   CHECK(Draw16(R"x(<path transform="scale(4 1)" d="M2 0V16" stroke="red"/>)x").Coverage() == 64);
 }
 
+TEST_CASE("Dashes in the units of pathLength") {
+  const auto covered = [](std::string_view attributes) {
+    return Draw16(std::format(R"x(<path d="M0 8H16" stroke="red" stroke-width="2" {}/>)x",
+                              attributes))
+      .Coverage();
+  };
+  // Half of the path is one dash.
+  CHECK(covered(R"x(pathLength="100" stroke-dasharray="50 50")x") == 16);
+  CHECK(covered(R"x(pathLength="100" stroke-dasharray="50 50" stroke-dashoffset="-25")x") == 16);
+  CHECK(covered(R"x(pathLength="2" stroke-dasharray="1")x") == 16);
+  for (const std::string_view ignored : {"0", "-4", "4px", "x", ""}) {
+    CAPTURE(ignored);
+    CHECK(covered(std::format(R"x(pathLength="{}" stroke-dasharray="4 12")x", ignored)) == 8);
+  }
+  // A rectangle of a length of 40.
+  CHECK(Draw16(R"x(<rect x="3" y="3" width="10" height="10" fill="none" stroke="red"
+                         stroke-width="2" pathLength="4" stroke-dasharray="1 3"/>)x")
+          .Coverage() == doctest::Approx(20).epsilon(0.1));
+}
+
 TEST_CASE("Transforms") {
   const auto at = [](std::string_view transform, uint32_t x, uint32_t y) {
     return Draw16(std::format(R"x(<rect width="2" height="4" transform="{}"/>)x", transform))

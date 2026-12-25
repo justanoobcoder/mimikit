@@ -201,6 +201,8 @@ class Renderer {
   SvgMatrix LocalMatrix(size_t index, const Viewport& viewport) const;
   SvgPath ShapePath(size_t index, const Viewport& viewport) const;
   SvgStroke Stroke(const SvgStyle& style, const Viewport& viewport);
+  // Turns the dashes of a shape, given in the units of its pathLength, into those of its `length`.
+  void ScaleDashes(size_t index, double length, SvgStroke& stroke) const;
 
   // The viewport of a nested <svg> or a <symbol>: where it is in the user space of its parent, and
   // the frame of its children within that. Nothing if it shows nothing.

@@ -274,6 +274,19 @@ SvgStroke Renderer::Stroke(const SvgStyle& style, const Viewport& viewport) {
   return stroke;
 }
 
+void Renderer::ScaleDashes(size_t index, double length, SvgStroke& stroke) const {
+  std::string_view text = TrimSvgSpace(document_.elements()[index].Attribute("pathLength"));
+  const std::optional<double> said = TakeSvgNumber(text);
+  if (!said || !text.empty() || !(*said > 0)) {
+    return;
+  }
+  const double scale = length / *said;
+  for (double& dash : stroke.dashes) {
+    dash *= scale;
+  }
+  stroke.dash_offset *= scale;
+}
+
 std::optional<Renderer::Nested> Renderer::NestedViewport(size_t index, const Viewport& viewport,
                                                          const UseSize* use_size) const {
   const auto side = [&](std::string_view name, Axis axis, std::optional<SvgLength> given) {
@@ -588,7 +601,10 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
   }
   std::optional<std::vector<SvgContour>> outline;
   if (stroke) {
-    const SvgStroke line = Stroke(style, frame.viewport);
+    SvgStroke line = Stroke(style, frame.viewport);
+    if (!line.dashes.empty()) {
+      ScaleDashes(index, svg::Length(*contours), line);
+    }
     // A dash takes time also if nothing of it is drawn.
     if (!Charge(EstimateDashes(*contours, line.dashes) * kDashWork)) {
       return;

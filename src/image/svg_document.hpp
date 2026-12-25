@@ -17,11 +17,6 @@
 
 namespace mimikit {
 
-struct SvgAttribute {
-  std::string_view name{};  // Without a prefix, so "href" for "xlink:href".
-  std::string_view value{};
-};
-
 struct SvgElement {
   static constexpr size_t kNone = SIZE_MAX;
 
@@ -70,8 +65,9 @@ class SvgDocument {
   SvgDeclarations Declared(size_t element) const;
 
   size_t selector_count() const { return sheet_.selector_count(); }
-  // The most that Declared does with the style sheet, for a limit on the work.
-  uint64_t compare_cost() const { return sheet_.compare_cost(); }
+  // The most that Declared does with the style sheet, for a limit on the work: what it compares,
+  // and what it writes.
+  uint64_t CompareCost(size_t element) const;
   uint64_t declaration_cost() const { return sheet_.declaration_cost(); }
 
  private:

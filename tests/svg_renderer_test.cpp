@@ -641,6 +641,11 @@ TEST_CASE("Too much work is refused") {
     sheet += std::format(".c{} rect{{fill:red}}", i);
   }
   CHECK(refused(sheet + "</style>" + Repeat(R"x(<rect width="1" height="1"/>)x", 5000)));
+  // One selector that looks through all the siblings before.
+  CHECK(refused("<style>.a ~ rect{fill:red}</style>" +
+                Repeat(R"x(<rect width="1" height="1"/>)x", 10000)));
+  CHECK(!refused("<style>.a + rect{fill:red}</style>" +
+                 Repeat(R"x(<rect width="1" height="1"/>)x", 10000)));
   // Few comparisons, but many declarations for each element.
   std::string declarations;
   for (const std::string_view property : kSvgPropertyNames) {

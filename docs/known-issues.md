@@ -158,8 +158,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   first time would hold all images of a list in memory that are out of view.
 - **SVG markers, filters and blend modes are not drawn**, such as the arrowheads of a diagram, shadows and blurs. The
   rest of the file is.
-- **CSS in an SVG knows only simple selectors**: by element, class and id, also inside one another (`g .a > path`).
-  Rules with others, such as `:first-child`, `+` or `[fill]`, and with `@media` do nothing.
+- **CSS in an SVG lacks some selectors**: of the pseudo-classes only `:root`, `:first-child` and `:last-child` work, and
+  `[name*=value]` and `[name~=value]` do not. Rules with those and with `@media` do nothing. A rule sees only elements
+  and attributes that mimikit reads, so `text + path` and `[data-x]` match nothing.
 - **A `<switch>` in an SVG takes the user to read English**, whatever the language of the system.
 - **`vector-effect` and the CSS `transform` property are ignored** in an SVG.
 - **A thin, too transparent line can show within one path of an SVG** where two of its parts that go around in opposite

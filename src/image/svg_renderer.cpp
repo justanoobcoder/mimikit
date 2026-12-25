@@ -149,16 +149,8 @@ bool Renderer::Read(size_t index) {
 }
 
 SvgStyle Renderer::Style(const SvgStyle& parent, size_t index) {
-  if (document_.selector_count() > 0) {
-    // A selector can look at every ancestor.
-    uint64_t depth = 0;
-    for (size_t at = index; at != SvgElement::kNone; at = document_.elements()[at].parent) {
-      ++depth;
-    }
-    if (!Charge((document_.compare_cost() * depth) +
-                (document_.declaration_cost() * kDeclarationWork))) {
-      return parent;
-    }
+  if (!Charge(document_.CompareCost(index) + (document_.declaration_cost() * kDeclarationWork))) {
+    return parent;
   }
   const SvgDeclarations declared = document_.Declared(index);
   // What a style sheet declares is not among the attributes.

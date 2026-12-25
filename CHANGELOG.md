@@ -8,6 +8,7 @@
 - `SidePanelOptions::bounce` turns off the bounce of a `SidePanel` that slides in
 - `TextOptions::italic` shows a `Text` in the italic of its font
 - The `paint-order` of an SVG is followed
+- CSS in an SVG knows the selectors `[name]`, `[name=value]`, `+`, `~`, `:root`, `:first-child` and `:last-child`
 
 ### Fixed
 

@@ -275,10 +275,10 @@ TEST_CASE("selectors are matched with their combinators") {
                                           "a > g path",
                                           "path path",
                                           "g g g path",
-                                          "path:first-child",
                                           "a + path",
                                           "a ~ path",
                                           "path[d]",
+                                          "path:nth-child(1)",
                                           "path::before",
                                           "a >",
                                           "> path",
@@ -291,6 +291,84 @@ TEST_CASE("selectors are matched with their combinators") {
   }
   // The nearest "g" is not the one that is a child of the root.
   CHECK(matches("svg > g path"));
+}
+
+TEST_CASE("selectors are matched with siblings, places and attributes") {
+  // What is not read still is a sibling.
+  const std::string_view tree =
+    R"(<title/><g id="a" class="p"/><g class="q"/><rect class="p"/><circle class="r"/><text/>)"
+    R"(<path id="t" class="x" stroke="red" stroke-linecap="" d="M0 0h1"><title/></path><g/>)"
+    R"(<g><path/></g>)";
+  const auto matches = [tree](std::string_view selector) {
+    return Styled(std::string(selector) + "{fill:red}", tree) == "red";
+  };
+  for (const std::string_view selector : {"rect ~ path",
+                                          "circle~path",
+                                          "* ~ .x",
+                                          "g ~ rect + circle ~ path",
+                                          "#a ~ path",
+                                          "#a + .q ~ path",
+                                          "#a + g + rect + circle ~ path",
+                                          "svg > .q ~ path",
+                                          ":root > path",
+                                          ":ROOT path",
+                                          "path:not-this, .x",
+                                          "[d]",
+                                          "path[stroke]",
+                                          "[stroke-linecap]",
+                                          "[stroke = red][d]",
+                                          "[stroke=\"red\"]",
+                                          "[ stroke='red' ]",
+                                          "[d^=M0]",
+                                          "[d$=\"h1\"]",
+                                          "[stroke|=red]",
+                                          "[id=t].x"}) {
+    CAPTURE(selector);
+    CHECK(matches(selector));
+  }
+  for (const std::string_view selector : {"circle + path",
+                                          "path ~ path",
+                                          "g:first-child ~ path",
+                                          "#a:first-child ~ path",
+                                          ".r + .p ~ path",
+                                          "rect > path",
+                                          "path:first-child",
+                                          "path:last-child",
+                                          "path:root",
+                                          "[r]",
+                                          "[stroke=re]",
+                                          "[stroke^=\"\"]",
+                                          "[stroke$='']",
+                                          "[stroke|=re]",
+                                          "[d*=M]",
+                                          "[stroke=red i]",
+                                          "[stroke=]",
+                                          "[stroke=\"red]",
+                                          "[=red]",
+                                          "[]",
+                                          "[d",
+                                          "+ path",
+                                          "rect ~",
+                                          "rect ~ ~ path"}) {
+    CAPTURE(selector);
+    CHECK_FALSE(matches(selector));
+  }
+  const auto styled = [](std::string_view selector, std::string_view content) {
+    return Styled(std::string(selector) + "{fill:red}", content) == "red";
+  };
+  CHECK(styled(":first-child", R"(<g><g id="t"/><title/></g>)"));
+  CHECK_FALSE(styled("g > :last-child", R"(<g><g id="t"/><title/></g>)"));
+  CHECK(styled("g > :last-child", R"(<g><title/><g id="t"/></g>)"));
+  CHECK_FALSE(styled("g > :last-child", R"(<g><g id="t"/><g/></g>)"));
+  CHECK(styled("rect + g", R"(<rect/><g id="t"/>)"));
+  CHECK(styled("rect + g > a", R"(<rect/><g><a id="t"/></g>)"));
+  // The nearest that fits "g" lacks what is asked for further left, but another one has it.
+  CHECK(styled("rect ~ g a", R"(<rect/><g><g><a id="t"/></g></g>)"));
+  CHECK(styled("rect + g ~ a", R"(<rect/><g/><g/><a id="t"/>)"));
+  // Both count as much as a class.
+  const std::string_view rect = R"(<rect id="t" class="a"/>)";
+  CHECK(Styled("[class]{fill:red} rect{fill:blue}", rect) == "red");
+  CHECK(Styled(".a{fill:blue} :last-child{fill:red}", rect) == "red");
 }
 
 TEST_CASE("at-rules, comments and what is left open") {
@@ -312,8 +390,9 @@ TEST_CASE("at-rules, comments and what is left open") {
 
 TEST_CASE("hostile input does not take long") {
   constexpr size_t kTimes = 100000;
-  for (const std::string_view piece : {"/*", "{", "(", "\"", "@", "@a{", "a{", "}", "a,", "a>",
-                                       "a ", ".a", "\\", "-->", "&amp;", "a{fill:red}"}) {
+  for (const std::string_view piece :
+       {"/*", "{",  "(", "\"",  "@",     "@a{", "a{", "}",   "a,",    "a>",         "a ",
+        "a+", "a~", "[", "[a]", ":root", ".a",  "\\", "-->", "&amp;", "a{fill:red}"}) {
     CAPTURE(piece);
     Parse(Svg("<style>" + Repeat(kTimes, piece) + "</style>"));
     Parse(Svg("<style>a{" + Repeat(kTimes, piece) + "</style>"));

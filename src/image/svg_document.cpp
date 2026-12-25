@@ -144,7 +144,7 @@ constexpr std::array<std::string_view, 36> kAttributeNames{"class",
 // What the XML of an SVG holds.
 struct Contents {
   std::vector<SvgElement> elements;
-  std::vector<size_t> names;  // Of each element, in kSvgElementNames.
+  std::vector<SvgCssSubject> subjects;  // Of each element, without id and classes.
   std::deque<std::string> strings;
   SvgStyleSheet sheet;
 };
@@ -188,6 +188,7 @@ class XmlReader {
     std::string_view name{};             // As written, for the end tag.
     size_t element = SvgElement::kNone;  // kNone for one that is skipped, and for <style>.
     size_t last_child = SvgElement::kNone;
+    bool skipped = false;  // Whether an element was skipped after `last_child`.
     bool style = false;
   };
 
@@ -347,6 +348,8 @@ class XmlReader {
       if (open.element == SvgElement::kNone) {
         return Fail("SVG: an attribute is there twice");
       }
+    } else if (in_kept) {
+      SkipChild(open_.back());
     }
     if (!empty) {
       open_.push_back(open);
@@ -410,6 +413,14 @@ class XmlReader {
     attributes_.push_back({.name = name, .value = value, .xlink = xlink});
   }
 
+  // Notes a child that is not read, for selectors that ask for siblings.
+  void SkipChild(Open& parent) {
+    if (parent.last_child != SvgElement::kNone) {
+      contents_.subjects[parent.last_child].last = false;
+    }
+    parent.skipped = true;
+  }
+
   // Adds an element with the attributes read. Returns kNone if a name is there twice.
   size_t AddElement(size_t name) {
     // An attribute without a prefix comes before the one of xlink, and wins over it.
@@ -427,7 +438,8 @@ class XmlReader {
     const size_t index = contents_.elements.size();
     SvgElement& element = contents_.elements.emplace_back();
     element.kind = kSvgElementNames[name].kind;
-    contents_.names.push_back(name);
+    SvgCssSubject& subject = contents_.subjects.emplace_back();
+    subject = {.first = true, .last = true, .name = name};
     element.attributes.reserve(attributes_.size());
     for (const RawAttribute& attribute : attributes_) {
       if (element.attributes.empty() || element.attributes.back().name != attribute.name) {
@@ -438,6 +450,16 @@ class XmlReader {
     if (!open_.empty()) {
       Open& parent = open_.back();
       element.parent = parent.element;
+      subject.parent = parent.element;
+      subject.first = parent.last_child == SvgElement::kNone && !parent.skipped;
+      if (parent.last_child != SvgElement::kNone) {
+        SvgCssSubject& previous = contents_.subjects[parent.last_child];
+        previous.last = false;
+        subject.previous = parent.last_child;
+        subject.position = previous.position + 1;
+        subject.adjacent = !parent.skipped;
+      }
+      parent.skipped = false;
       contents_.elements[parent.element].has_stop |= element.kind == SvgKind::kStop;
       size_t& link = parent.last_child == SvgElement::kNone
                        ? contents_.elements[parent.element].first_child
@@ -470,8 +492,8 @@ class XmlReader {
 }  // namespace
 
 std::string_view SvgElement::Attribute(std::string_view name) const {
-  const auto found = std::ranges::lower_bound(attributes, name, {}, &SvgAttribute::name);
-  return found != attributes.end() && found->name == name ? found->value : std::string_view{};
+  const SvgAttribute* found = FindSvgAttribute(attributes, name);
+  return found != nullptr ? found->value : std::string_view{};
 }
 
 std::expected<SvgDocument, Error> SvgDocument::Parse(std::string_view svg) {
@@ -484,17 +506,17 @@ std::expected<SvgDocument, Error> SvgDocument::Parse(std::string_view svg) {
   document.strings_ = std::move(contents->strings);
   document.sheet_ = std::move(contents->sheet);
   // Only now are all the names of the selectors known.
-  document.subjects_.reserve(document.elements_.size());
+  document.subjects_ = std::move(contents->subjects);
   for (size_t i = 0; i < document.elements_.size(); ++i) {
     const SvgElement& element = document.elements_[i];
     const std::string_view id = element.Attribute("id");
     if (!id.empty()) {
       document.ids_.try_emplace(id, i);
     }
-    document.subjects_.push_back({.parent = element.parent,
-                                  .name = contents->names[i],
-                                  .id = document.sheet_.Id(id),
-                                  .classes = document.sheet_.Classes(element.Attribute("class"))});
+    SvgCssSubject& subject = document.subjects_[i];
+    subject.attributes = element.attributes;
+    subject.id = document.sheet_.Id(id);
+    subject.classes = document.sheet_.Classes(element.Attribute("class"));
   }
   return document;
 }
@@ -502,6 +524,19 @@ std::expected<SvgDocument, Error> SvgDocument::Parse(std::string_view svg) {
 std::optional<size_t> SvgDocument::Find(std::string_view id) const {
   const auto found = ids_.find(id);
   return found == ids_.end() ? std::nullopt : std::optional(found->second);
+}
+
+uint64_t SvgDocument::CompareCost(size_t element) const {
+  if (sheet_.selector_count() == 0) {
+    return 0;
+  }
+  uint64_t depth = 0;
+  uint64_t siblings = 0;
+  for (size_t at = element; at != SvgElement::kNone; at = elements_[at].parent) {
+    ++depth;
+    siblings += subjects_[at].position;
+  }
+  return (sheet_.compare_cost() * depth) + (sheet_.sibling_cost() * siblings);
 }
 
 SvgDeclarations SvgDocument::Declared(size_t element) const {

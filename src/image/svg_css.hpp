@@ -18,7 +18,7 @@ enum class SvgKind : uint8_t {
   kClipPath,
   kDefs,
   kEllipse,
-  kGroup,  // Also <a> and <switch>.
+  kGroup,  // Also <a>.
   kLine,
   kLinearGradient,
   kMask,
@@ -29,6 +29,7 @@ enum class SvgKind : uint8_t {
   kRect,
   kStop,
   kSvg,
+  kSwitch,
   kSymbol,
   kUse,
 };
@@ -56,7 +57,7 @@ inline constexpr std::array<SvgElementName, 19> kSvgElementNames{{
   {"rect", SvgKind::kRect},
   {"stop", SvgKind::kStop},
   {"svg", SvgKind::kSvg},
-  {"switch", SvgKind::kGroup},
+  {"switch", SvgKind::kSwitch},
   {"symbol", SvgKind::kSymbol},
   {"use", SvgKind::kUse},
 }};

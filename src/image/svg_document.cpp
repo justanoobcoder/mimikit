@@ -104,7 +104,7 @@ struct RawAttribute {
 
 // The attributes that are read, besides the properties of kSvgPropertyNames: a new one has to be
 // named here.
-constexpr std::array<std::string_view, 34> kAttributeNames{"class",
+constexpr std::array<std::string_view, 36> kAttributeNames{"class",
                                                            "clipPathUnits",
                                                            "cx",
                                                            "cy",
@@ -127,8 +127,10 @@ constexpr std::array<std::string_view, 34> kAttributeNames{"class",
                                                            "r",
                                                            "rx",
                                                            "ry",
+                                                           "requiredExtensions",
                                                            "spreadMethod",
                                                            "style",
+                                                           "systemLanguage",
                                                            "transform",
                                                            "viewBox",
                                                            "width",

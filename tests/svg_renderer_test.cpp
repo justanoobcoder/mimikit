@@ -353,6 +353,33 @@ TEST_CASE("A nested viewport with a visible overflow does not cut") {
       .Coverage() == 16);
 }
 
+TEST_CASE("A switch draws the first child that fits") {
+  const auto draw = [](std::string_view children) {
+    return Draw16(std::format(R"x(<switch>{}<rect width="16" height="16" fill="red"/>
+                                  <rect width="16" height="16" fill="blue"/></switch>)x",
+                              children))
+      .At(8, 8);
+  };
+  CHECK(draw("") == kRed);
+  CHECK(draw(R"x(<foreignObject width="16" height="16"/><title>t</title><defs/>)x") == kRed);
+  const auto green = [&](std::string_view condition) {
+    return draw(std::format(R"x(<rect width="16" height="16" fill="green" {}/>)x", condition)) ==
+           kGreen;
+  };
+  CHECK(green(""));
+  CHECK(green(R"x(requiredFeatures="http://www.w3.org/TR/SVG11/feature#Shape")x"));
+  CHECK(green(R"x(systemLanguage="vi, en-US")x"));
+  CHECK_FALSE(green(R"x(systemLanguage="vi, eng")x"));
+  CHECK_FALSE(green(R"x(requiredExtensions="http://www.w3.org/1999/xhtml")x"));
+  // One that shows nothing is chosen all the same.
+  CHECK(draw("<g/>") == kClear);
+  CHECK(draw(R"x(<rect display="none"/>)x") == kClear);
+  // Its bounds are those of what it draws.
+  CHECK(Draw16(R"x(<switch opacity="0.5"><rect width="4" height="4"/><rect width="16"
+                   height="16"/></switch>)x")
+          .Coverage() == doctest::Approx(8).epsilon(0.01));
+}
+
 TEST_CASE("Opacity of groups") {
   // Where the two overlap, the upper one hides the lower one, then both are half transparent.
   const Picture group = Draw16(

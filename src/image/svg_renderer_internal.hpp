@@ -201,6 +201,8 @@ class Renderer {
                     Axis axis) const {
     return viewport.Resolve(Length(index, name).value_or(SvgLength{}), axis);
   }
+  // Returns the child that a <switch> draws: the first that can be drawn and whose conditions hold.
+  std::optional<size_t> SwitchChild(size_t index);
   // Returns the transform of an element, with the x and y of a <use>.
   SvgMatrix LocalMatrix(size_t index, const Viewport& viewport) const;
   SvgPath ShapePath(size_t index, const Viewport& viewport) const;
@@ -221,6 +223,7 @@ class Renderer {
   // Returns the bounds of an element in its own user space, without its transform.
   Bounds Measure(size_t index, const SvgStyle& style, const Viewport& viewport,
                  const UseSize* use_size);
+  // Returns the bounds of the children, or of the one that a <switch> draws.
   Bounds MeasureChildren(size_t index, const SvgStyle& style, const Viewport& viewport);
   // Returns the bounds of a child or target in the user space of its parent.
   void MeasureInto(Bounds& sum, size_t index, const SvgStyle& parent, const Viewport& viewport,
@@ -234,6 +237,7 @@ class Renderer {
                        std::optional<size_t> mask);
   void DrawContent(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target,
                    const UseSize* use_size, double opacity);
+  // Draws the children, or the one of a <switch>.
   void DrawChildren(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target);
   void DrawUse(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target);
   void DrawNested(size_t index, const SvgStyle& style, const Frame& frame, SvgSurface& target,

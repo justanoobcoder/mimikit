@@ -35,6 +35,20 @@ SvgPath PolylinePath(std::string_view points, bool closed) {
   return path;
 }
 
+// Returns whether a `systemLanguage` names English, which every user counts as reading: a picture
+// is the same wherever it is drawn.
+bool HasEnglish(std::string_view languages) {
+  while (!languages.empty()) {
+    const size_t end = std::min(languages.find(','), languages.size());
+    const std::string_view language = TrimSvgSpace(languages.substr(0, end));
+    if (EqualsSvgIgnoringCase(language.substr(0, language.find('-')), "en")) {
+      return true;
+    }
+    languages.remove_prefix(std::min(end + 1, languages.size()));
+  }
+  return false;
+}
+
 // Maps the points of contours in place.
 void MapContours(const SvgMatrix& matrix, std::vector<SvgContour>& contours) {
   for (SvgContour& contour : contours) {
@@ -97,7 +111,8 @@ bool IsShape(SvgKind kind) {
 }
 
 bool IsContainer(SvgKind kind) {
-  return kind == SvgKind::kGroup || kind == SvgKind::kSvg || kind == SvgKind::kUse;
+  return kind == SvgKind::kGroup || kind == SvgKind::kSvg || kind == SvgKind::kSwitch ||
+         kind == SvgKind::kUse;
 }
 
 // Returns the bounds of the shape of `path` and of its paint.
@@ -196,6 +211,21 @@ std::optional<size_t> Renderer::UseTarget(size_t use) const {
     }
   }
   return found;
+}
+
+std::optional<size_t> Renderer::SwitchChild(size_t index) {
+  const std::span<const SvgElement> elements = document_.elements();
+  for (size_t child = elements[index].first_child; child != SvgElement::kNone && Read(child);
+       child = elements[child].next_sibling) {
+    const SvgElement& element = elements[child];
+    const std::string_view languages = element.Attribute("systemLanguage");
+    if ((IsShape(element.kind) || IsContainer(element.kind)) &&
+        element.Attribute("requiredExtensions").empty() &&
+        (languages.empty() || HasEnglish(languages))) {
+      return child;
+    }
+  }
+  return std::nullopt;
 }
 
 SvgMatrix Renderer::LocalMatrix(size_t index, const Viewport& viewport) const {
@@ -351,9 +381,15 @@ Bounds Renderer::MeasureChildren(size_t index, const SvgStyle& style, const View
   }
   Bounds sum;
   const std::span<const SvgElement> elements = document_.elements();
-  for (size_t child = elements[index].first_child; child != SvgElement::kNone && error_ == nullptr;
-       child = elements[child].next_sibling) {
-    MeasureInto(sum, child, style, viewport, nullptr);
+  if (elements[index].kind == SvgKind::kSwitch) {
+    if (const std::optional<size_t> child = SwitchChild(index)) {
+      MeasureInto(sum, *child, style, viewport, nullptr);
+    }
+  } else {
+    for (size_t child = elements[index].first_child;
+         child != SvgElement::kNone && error_ == nullptr; child = elements[child].next_sibling) {
+      MeasureInto(sum, child, style, viewport, nullptr);
+    }
   }
   if (once && error_ == nullptr) {
     measured_.insert_or_assign(index, Measured{.viewport = viewport, .bounds = sum});
@@ -381,7 +417,7 @@ Bounds Renderer::Measure(size_t index, const SvgStyle& style, const Viewport& vi
     }
     return sum;
   }
-  if (kind == SvgKind::kGroup) {
+  if (kind == SvgKind::kGroup || kind == SvgKind::kSwitch) {
     return MeasureChildren(index, style, viewport);
   }
   Bounds sum;
@@ -456,7 +492,7 @@ void Renderer::DrawContent(size_t index, const SvgStyle& style, const Frame& fra
     DrawShape(index, style, frame, target, opacity);
   } else if (kind == SvgKind::kUse) {
     DrawUse(index, style, frame, target);
-  } else if (kind == SvgKind::kGroup || index == 0) {
+  } else if (kind == SvgKind::kGroup || kind == SvgKind::kSwitch || index == 0) {
     DrawChildren(index, style, frame, target);
   } else {
     DrawNested(index, style, frame, target, use_size);
@@ -466,6 +502,12 @@ void Renderer::DrawContent(size_t index, const SvgStyle& style, const Frame& fra
 void Renderer::DrawChildren(size_t index, const SvgStyle& style, const Frame& frame,
                             SvgSurface& target) {
   const std::span<const SvgElement> elements = document_.elements();
+  if (elements[index].kind == SvgKind::kSwitch) {
+    if (const std::optional<size_t> child = SwitchChild(index)) {
+      Draw(*child, style, frame, target, nullptr);
+    }
+    return;
+  }
   for (size_t child = elements[index].first_child; child != SvgElement::kNone && error_ == nullptr;
        child = elements[child].next_sibling) {
     Draw(child, style, frame, target, nullptr);

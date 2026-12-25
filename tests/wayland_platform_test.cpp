@@ -2240,6 +2240,7 @@ TEST_CASE("files that are dropped on a window are told once their list has come"
     options.refuse_drag_action = true;
     finish.clear();  // It would be an error.
   }
+  SUBCASE("version 3, from a client that names no actions") { options.source_actions = 0; }
   SUBCASE("version 1, without actions") {
     options.data_device_version = 1;
     requests.pop_back();
@@ -2332,21 +2333,6 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
     session.Sync();
     CHECK(session.recorder->files_over.back() == std::nullopt);
   }
-  SUBCASE("the seat goes while the list is on its way") {
-    compositor.DragEnter({"text/uri-list"}, 10, 10);
-    compositor.Drop();
-    session.Sync();
-    compositor.RemoveSeat(0);
-    session.Sync();
-    // The drop goes on by its own pipe.
-    std::thread writer([fd = compositor.TakeReceiveFd()] { Feed(fd, "file:///a"); });
-    while (session.recorder->dropped.empty()) {
-      REQUIRE(Run(*session.platform));
-    }
-    writer.join();
-    session.recorder->dropped.clear();
-    session.Sync();
-  }
   SUBCASE("the list is too long") {
     compositor.DragEnter({"text/uri-list"}, 10, 10);
     compositor.Drop();
@@ -2367,7 +2353,7 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
     compositor.Drop();
     session.Sync();
     close(compositor.TakeReceiveFd());
-    Feed(compositor.TakeReceiveFd(), "");
+    close(compositor.TakeReceiveFd());
     session.Sync();  // Reads the end. The next one hears that the offer is gone.
     offers = 2;
   }
@@ -2375,6 +2361,21 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
   CHECK(session.recorder->dropped.empty());
   CHECK(static_cast<size_t>(std::ranges::count(compositor.state().destroyed, "wl_data_offer")) ==
         offers);
+}
+
+TEST_CASE("files that were dropped arrive also if the seat goes before their list has come") {
+  ClipboardSession session;
+  session.compositor.DragEnter({"text/uri-list"}, 10, 10);
+  session.compositor.Drop();
+  session.Sync();
+  session.compositor.RemoveSeat(0);
+  session.Sync();
+  std::thread writer([fd = session.compositor.TakeReceiveFd()] { Feed(fd, "file:///a"); });
+  while (session.recorder->dropped.empty()) {
+    REQUIRE(Run(*session.platform));
+  }
+  writer.join();
+  CHECK(session.recorder->dropped == std::vector<std::vector<std::string>>{{"/a"}});
 }
 
 TEST_CASE("files that can only be moved are refused") {

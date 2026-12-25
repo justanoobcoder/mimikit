@@ -476,8 +476,9 @@ void WaylandClipboard::HandleMotion(void* data, wl_data_device* /*device*/, uint
 
 void WaylandClipboard::UpdateDrag() {
   WindowDelegate* delegate = drag_->window != nullptr ? drag_->window->input_delegate() : nullptr;
-  const bool copies =
-    drag_->offer && (drag_->offer->source_actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY) != 0;
+  // None may also stand for a client that is too old to name any, which copies.
+  const uint32_t actions = drag_->offer ? drag_->offer->source_actions : 0;
+  const bool copies = actions == 0 || (actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY) != 0;
   const bool accepted =
     delegate != nullptr &&
     delegate->OnFilesOver(copies ? std::optional(drag_->position) : std::nullopt);

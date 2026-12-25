@@ -1451,7 +1451,8 @@ class ToastHandle {
   }
 
   // Does what a click on the button of the toast that is there does, such as for a key that undoes.
-  // Returns false, and does nothing, without a toast or if it has no button.
+  // Also of one that still waits for its Toaster. Returns false, and does nothing, without a toast
+  // or if it has no button.
   bool Act() const;
 
   // For the library: what is shown, or null.

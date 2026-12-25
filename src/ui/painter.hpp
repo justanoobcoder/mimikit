@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "mimikit/color.hpp"
@@ -94,6 +95,7 @@ class Painter {
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
   // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);
+  void DrawText(const TextLayout& layout, Point origin, std::span<const TextColorRun> colors);
   void DrawText(const DocumentLayout& layout, Point origin, Color color);
 
  private:
@@ -106,9 +108,9 @@ class Painter {
     std::function<void(Painter&)> paint{};
   };
 
-  // As DrawText, for both of its layouts.
-  template <typename Layout>
-  void DrawGlyphRuns(const Layout& layout, Point origin, Color color);
+  // As DrawText, for all of its kinds.
+  template <typename Layout, typename Colors>
+  void DrawGlyphRuns(const Layout& layout, Point origin, const Colors& colors);
   // Returns `rect` on whole physical pixels, `offset` of them further up and left. Its edges are
   // rounded before the offset is taken off, so that it keeps its size while it scrolls.
   Rect Snapped(const Rect& rect, Point offset) const;

@@ -81,6 +81,7 @@ mimikit_sources = files(
   'ui/slider.cpp',
   'ui/stack.cpp',
   'ui/swipeable.cpp',
+  'ui/styled_text.cpp',
   'ui/text.cpp',
   'ui/text_area.cpp',
   'ui/text_edit_base.cpp',

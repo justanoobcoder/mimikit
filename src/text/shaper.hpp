@@ -40,6 +40,8 @@ struct TextStyle {
 struct TextStyleRun {
   size_t begin = 0;
   TextStyle style{};
+
+  bool operator==(const TextStyleRun&) const = default;
 };
 
 struct ShapedGlyph {

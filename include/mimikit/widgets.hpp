@@ -76,6 +76,37 @@ struct TextOptions {
 // string, or a signal, computed or function that the widget follows.
 Element Text(Prop<std::string> text, TextOptions options = {});
 
+// A part of a RichText. What it leaves open is as in the TextOptions of the whole.
+struct TextPart {
+  // A newline starts a new line, as in a Text.
+  std::string text{};
+  std::optional<float> size{};
+  std::optional<int> weight{};
+  std::optional<bool> italic{};
+  std::optional<std::string> family{};
+  // A Color stays the same in the light and the dark theme, so prefer a ThemeColor.
+  std::optional<ThemedColor> color{};
+  // Behind the letters, as high as the line.
+  std::optional<ThemedColor> background{};
+  bool underline = false;
+  bool strikethrough = false;
+
+  bool operator==(const TextPart&) const = default;
+};
+
+struct RichTextOptions {
+  // For the text as a whole, and for what its parts leave open.
+  TextOptions text{};
+};
+
+// Shows a text whose parts differ in font, size or color. It is one text: its lines break and its
+// letters join as if it had a single style. `parts` is a vector, or a signal, computed or function
+// that the widget follows. A change of nothing but colors and lines only repaints.
+//
+//   ui::RichText(std::vector<ui::TextPart>{
+//     {.text = "Delete "}, {.text = name, .weight = 700}, {.text = "?"}})
+Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {});
+
 enum class ButtonKind : uint8_t {
   kNormal,
   kPrimary,  // In the accent color, for the one button of a window or dialog that matters most.
@@ -1512,6 +1543,7 @@ extern template class Prop<std::string>;
 extern template class Prop<ImageSource>;
 extern template class Prop<ScrollbarMode>;
 extern template class Prop<ThemedColor>;
+extern template class Prop<std::vector<TextPart>>;
 
 }  // namespace mimikit
 

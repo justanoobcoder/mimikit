@@ -3,6 +3,7 @@
 #include "mimikit/prop.hpp"
 
 #include <string>
+#include <vector>
 
 #include "mimikit/color.hpp"
 #include "mimikit/image.hpp"
@@ -15,5 +16,6 @@ template class Prop<std::string>;
 template class Prop<ImageSource>;
 template class Prop<ScrollbarMode>;
 template class Prop<ThemedColor>;
+template class Prop<std::vector<TextPart>>;
 
 }  // namespace mimikit

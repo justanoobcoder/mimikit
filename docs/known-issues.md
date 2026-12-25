@@ -13,7 +13,7 @@ In no order.
 | Desktop | Drag and drop, a clipboard for more than text, icon themes |
 | Menus | Submenus, menu bars |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
-| Text | Tab stops, synthetic bold and italic, several styles in one `Text`, the language of a text, COLRv1 and SVG color glyphs |
+| Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation |
 
 ## Windows and desktop
@@ -39,8 +39,9 @@ In no order.
 
 ## Text
 
-- **The size of a `Text` cannot follow a signal.** For a setting that changes it, build the texts again, in a `For` with
-  the size as its one item and key. What they had, such as a selection, is lost.
+- **The size of a `Text` cannot follow a signal.** For a setting that changes it, use a `RichText`, whose parts can, or
+  build the texts again, in a `For` with the size as its one item and key. That loses what they had, such as a selection.
+- **Letters do not join across a change of font or size** in a `RichText`, as in the middle of an Arabic word.
 - **Every change of a `TextField` lays out the whole text**: 2 ms with 10,000 bytes, 0.2 s with 1 MiB (release build).
 - **A `TextArea` lays out the changed paragraph as a whole**, so one huge paragraph is as slow as a `TextField`.
 - **A `TextArea` takes about 80 times the memory of its text**, 82 MiB for 1 MiB.
@@ -54,7 +55,8 @@ In no order.
 ## Selectable text
 
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
-- **One selection does not span several `Text`.**
+- **One selection does not span several `Text` or `RichText`.**
+- **A copy is plain text**, also from a `RichText`.
 - **It cannot be selected with the keyboard alone**, as Tab passes it over.
 - **It cannot be selected inside what takes the pointer as a whole**, such as a `Button`, a `Clickable` or a menu.
 - **In a `ListView` row, selectable text takes the presses on it.** A press does not select the row and a double click

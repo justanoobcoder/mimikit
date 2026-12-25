@@ -20,6 +20,7 @@
 #include "ui/follow_color.hpp"
 #include "ui/root.hpp"
 #include "ui/style.hpp"
+#include "ui/styled_text.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
 #include "ui/widget_text.hpp"
@@ -39,7 +40,7 @@ constexpr float PartBefore(TextAlign align) {
   }
 }
 
-// What both kinds of Text share: shaping, wrapping and painting a string. The kind follows what
+// What all kinds of Text share: shaping, wrapping and painting a text. The kind follows what
 // the app gives and hands it to Show. `Base` is Widget, or MenuOwner for the kind with a menu.
 template <typename Base>
 class TextBase : public Base, public WidgetText {
@@ -53,16 +54,26 @@ class TextBase : public Base, public WidgetText {
   }
 
   void Paint(Painter& painter) override {
-    if (layout_) {
-      painter.DrawText(*layout_, {.x = this->bounds().x, .y = this->bounds().y},
-                       color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color());
+    if (!layout_) {
+      return;
     }
+    PaintBackgrounds(painter);
+    PaintSelection(painter);
+    const Color color = color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color();
+    const Point origin{.x = this->bounds().x, .y = this->bounds().y};
+    if (shown_.decorations.empty()) {
+      painter.DrawText(*layout_, origin, color);
+      return;
+    }
+    PaintLines(painter, color, false);
+    painter.DrawText(*layout_, origin, ColorRuns(painter.theme(), color));
+    PaintLines(painter, color, true);
   }
 
-  void Describe(AccessibleNode& node) const override { node.name = text_; }
+  void Describe(AccessibleNode& node) const override { node.name = shown_.text; }
 
   const WidgetText* accessible_text() const override { return this; }
-  const std::string& text() const override { return text_; }
+  const std::string& text() const override { return shown_.text; }
   TextSelection selection() const override { return {}; }
   uint64_t text_revision() const override { return revision_; }
 
@@ -90,7 +101,7 @@ class TextBase : public Base, public WidgetText {
     }
     const std::span<const TextLine> lines = layout_->lines();
     const TextLine& last = lines.back();
-    if (offset >= last.end && last.end < text_.size()) {
+    if (offset >= last.end && last.end < shown_.text.size()) {
       return {};
     }
     const auto next = std::ranges::upper_bound(lines, offset, {}, &TextLine::begin);
@@ -125,14 +136,41 @@ class TextBase : public Base, public WidgetText {
   }
 
   // Shows `text` from the next layout on. Shapes nothing: that is done when it is laid out.
-  void Show(std::string text) {
-    if (text == text_) {
+  void Show(StyledText text) {
+    const bool same_text = text.text == shown_.text;
+    if (same_text && text.styles == shown_.styles) {
+      if (text.decorations != shown_.decorations) {
+        shown_.decorations = std::move(text.decorations);
+        this->RequestPaint();
+      }
       return;
     }
-    text_ = std::move(text);
-    ++revision_;
+    if (!same_text) {
+      ++revision_;
+    }
+    shown_ = std::move(text);
     outdated_ = true;
     this->RequestLayout();
+  }
+
+  // What the app gives as a StyledText. With `clean`, see JoinParts.
+  StyledText Styled(const std::string& text, bool clean) const {
+    return {.text = clean ? TextEditor(text, LineMode::kSeveral).text() : text,
+            .styles = {{.style = style_}}};
+  }
+  StyledText Styled(const std::vector<TextPart>& parts, bool clean) const {
+    return JoinParts(parts, style_, clean);
+  }
+
+  // Draws what is selected, over the backgrounds and below the letters.
+  virtual void PaintSelection(Painter& /*painter*/) const {}
+
+  // Where line number `line` is, over the whole width, in the coordinates of bounds().
+  Rect Strip(const TextLine& line) const {
+    return {.x = this->bounds().x,
+            .y = this->bounds().y + line.baseline - line.ascent,
+            .width = this->bounds().width,
+            .height = line.ascent + line.descent};
   }
 
   // As of the last layout; null if the text cannot be shaped.
@@ -161,6 +199,84 @@ class TextBase : public Base, public WidgetText {
   void OnArrange(LayoutContext& context) override { Wrap(this->bounds().width, context); }
 
  private:
+  // Calls `draw(decoration, line, left, right)` for each stretch of a line in view that has a
+  // decoration for which `wanted` is true, without the spaces that end the line.
+  template <typename Wanted, typename Draw>
+  void ForStretches(const Painter& painter, Wanted wanted, Draw draw) const {
+    if (std::ranges::none_of(shown_.decorations, wanted)) {
+      return;
+    }
+    const std::span<const TextLine> lines = layout_->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      const TextLine& line = lines[i];
+      if (!painter.Visible(Strip(line))) {
+        continue;
+      }
+      size_t end = line.end;
+      while (end > line.begin && shown_.text[end - 1] == ' ') {
+        --end;
+      }
+      auto decoration =
+        std::ranges::upper_bound(shown_.decorations, line.begin, {}, &TextDecoration::end);
+      for (; decoration != shown_.decorations.end() && decoration->begin < end; ++decoration) {
+        if (!wanted(*decoration)) {
+          continue;
+        }
+        for (const TextSpan& span : layout_->SelectionSpans(std::max(decoration->begin, line.begin),
+                                                            std::min(decoration->end, end), i)) {
+          draw(*decoration, line, this->bounds().x + span.left, this->bounds().x + span.right);
+        }
+      }
+    }
+  }
+
+  void PaintBackgrounds(Painter& painter) const {
+    ForStretches(
+      painter, [](const TextDecoration& decoration) { return decoration.background.has_value(); },
+      [&](const TextDecoration& decoration, const TextLine& line, float left, float right) {
+        const Rect strip = Strip(line);
+        painter.DrawRect(
+          {.rect = {.x = left, .y = strip.y, .width = right - left, .height = strip.height},
+           .fill = Resolve(painter.theme(), *decoration.background)});
+      });
+  }
+
+  // Draws the lines below the letters, or with `through` those across them. `color` is that of the
+  // letters without one of their own.
+  void PaintLines(Painter& painter, Color color, bool through) const {
+    ForStretches(
+      painter,
+      [through](const TextDecoration& decoration) {
+        return through ? decoration.strikethrough : decoration.underline;
+      },
+      [&](const TextDecoration& decoration, const TextLine& line, float left, float right) {
+        const float baseline = this->bounds().y + line.baseline;
+        const float place = through ? -style::kStrikethroughRise : style::kUnderlineDrop;
+        painter.DrawRect(
+          {.rect = {.x = left,
+                    .y = baseline + (place * decoration.size),
+                    .width = right - left,
+                    .height = painter.Thickness(style::kTextLineWidth * decoration.size)},
+           .fill = decoration.color ? ResolveMark(painter.theme(), *decoration.color) : color});
+      });
+  }
+
+  // Returns the colors of the letters, which have `color` where nothing else is said.
+  std::vector<TextColorRun> ColorRuns(const Theme& theme, Color color) const {
+    std::vector<TextColorRun> runs{{.color = color}};
+    for (const TextDecoration& decoration : shown_.decorations) {
+      if (decoration.color) {
+        // It may begin where the one before has ended.
+        if (runs.back().begin == decoration.begin) {
+          runs.pop_back();
+        }
+        runs.push_back({.begin = decoration.begin, .color = ResolveMark(theme, *decoration.color)});
+        runs.push_back({.begin = decoration.end, .color = color});
+      }
+    }
+    return runs;
+  }
+
   // Where `span` of `line` is, in the coordinates of bounds().
   Rect OnLine(const TextLine& line, const TextSpan& span) const {
     return {.x = this->bounds().x + span.left,
@@ -169,13 +285,13 @@ class TextBase : public Base, public WidgetText {
             .height = line.ascent + line.descent};
   }
 
-  // Makes `prepared_` show `text_`. Leaves it empty if the text cannot be shaped.
+  // Makes `prepared_` show `shown_`. Leaves it empty if the text cannot be shaped.
   void Prepare(LayoutContext& context) {
     if (outdated_) {
       outdated_ = false;
       prepared_.reset();
       layout_.reset();
-      auto prepared = PreparedText::Create(context.shaper, text_, style_);
+      auto prepared = PreparedText::Create(context.shaper, shown_.text, shown_.styles);
       if (prepared) {
         prepared_.emplace(*std::move(prepared));
       } else {
@@ -193,13 +309,13 @@ class TextBase : public Base, public WidgetText {
     }
   }
 
-  const TextStyle style_;
+  const TextStyle style_;  // Where the app gives a part no other.
   const int max_lines_;
   const float before_;  // See PreparedText::Wrap.
-  std::string text_;
+  StyledText shown_;
   uint64_t revision_ = 0;             // Counts the texts.
   std::optional<ThemedColor> color_;  // The one of the app; without it, that of the theme.
-  bool outdated_ = true;              // `prepared_` does not show `text_`.
+  bool outdated_ = true;              // `prepared_` does not show `shown_`.
   std::optional<PreparedText> prepared_;
   std::optional<TextLayout> layout_;
   std::optional<float> wrapped_at_;
@@ -209,8 +325,10 @@ class TextBase : public Base, public WidgetText {
 
 class TextWidget final : public TextBase<Widget> {
  public:
-  TextWidget(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
-    Follow(text_effect_, std::move(text), [this](std::string value) { Show(std::move(value)); });
+  // `T` is a string or the parts of a RichText.
+  template <typename T>
+  TextWidget(Prop<T> text, TextOptions options) : TextBase(std::move(options)) {
+    Follow(text_effect_, std::move(text), [this](const T& value) { Show(Styled(value, false)); });
   }
 
  private:
@@ -222,8 +340,10 @@ class TextWidget final : public TextBase<Widget> {
 // and the selection; what is shown is its text, so that offsets are the same in both.
 class SelectableText final : public TextBase<MenuOwner> {
  public:
-  SelectableText(Prop<std::string> text, TextOptions options) : TextBase(std::move(options)) {
-    Follow(text_effect_, std::move(text), [this](const std::string& value) { SetText(value); });
+  // `T` is a string or the parts of a RichText.
+  template <typename T>
+  SelectableText(Prop<T> text, TextOptions options) : TextBase(std::move(options)) {
+    Follow(text_effect_, std::move(text), [this](const T& value) { SetText(Styled(value, true)); });
   }
 
   // For the keys that act on the selection, after a press. Tab would be of no use here, and a new
@@ -356,24 +476,51 @@ class SelectableText final : public TextBase<MenuOwner> {
     if (scrolls_at_edges()) {
       DragTo(FromWindow(pointer_));
     }
-    // The open menu has the focus of the window, and acts on the selection.
-    if (focused_ || menu_open()) {
-      PaintSelection(painter);
-    }
     TextBase::Paint(painter);
   }
 
- private:
-  // A new text has nothing selected, and a drag on the old one is over.
-  void SetText(const std::string& value) {
-    TextEditor next(value, LineMode::kSeveral);
-    if (next.text() == editor_.text()) {
+ protected:
+  void PaintSelection(Painter& painter) const override {
+    const TextRange selected = editor_.selected_range();
+    // The open menu has the focus of the window, and acts on the selection.
+    if ((!focused_ && !menu_open()) || selected.begin == selected.end) {
       return;
     }
-    editor_ = std::move(next);
-    editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
-    dragging_ = false;
-    Show(editor_.text());
+    const std::span<const TextLine> lines = layout()->lines();
+    for (size_t i = 0; i < lines.size(); ++i) {
+      const TextLine& line = lines[i];
+      const Rect strip = Strip(line);
+      // Finding the letters of a line costs, so not for one that is scrolled away.
+      if (selected.end <= line.begin || selected.begin > line.end || !painter.Visible(strip)) {
+        continue;
+      }
+      if (selected.begin < line.end) {
+        for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
+          Highlight(painter, strip, span);
+        }
+      }
+      // Not after the last line in view, also where `max_lines` cut the text there.
+      if (i + 1 < lines.size() && selected.end > line.end && editor_.text()[line.end] == '\n') {
+        // Moved inside: the widest line has no room beside it.
+        TextSpan stub = BreakSpan(line);
+        const float shift = std::max(std::min(bounds().width - stub.right, 0.0F), -stub.left);
+        stub.left += shift;
+        stub.right += shift;
+        Highlight(painter, strip, stub);
+      }
+    }
+  }
+
+ private:
+  // Shows `value`, whose text is clean. A new text has nothing selected, and a drag on the old one
+  // is over. New styles alone keep the selection.
+  void SetText(StyledText value) {
+    if (value.text != editor_.text()) {
+      editor_ = TextEditor(value.text, LineMode::kSeveral);
+      editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
+      dragging_ = false;
+    }
+    Show(std::move(value));
   }
 
   // Returns the index of the line at the height of `point`, in the coordinates of bounds(), or of
@@ -465,39 +612,6 @@ class SelectableText final : public TextBase<MenuOwner> {
              .separator_before = true}};
   }
 
-  void PaintSelection(Painter& painter) const {
-    const TextRange selected = editor_.selected_range();
-    if (layout() == nullptr || selected.begin == selected.end) {
-      return;
-    }
-    const std::span<const TextLine> lines = layout()->lines();
-    for (size_t i = 0; i < lines.size(); ++i) {
-      const TextLine& line = lines[i];
-      const Rect strip{.x = bounds().x,
-                       .y = bounds().y + line.baseline - line.ascent,
-                       .width = bounds().width,
-                       .height = line.ascent + line.descent};
-      // Finding the letters of a line costs, so not for one that is scrolled away.
-      if (selected.end <= line.begin || selected.begin > line.end || !painter.Visible(strip)) {
-        continue;
-      }
-      if (selected.begin < line.end) {
-        for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
-          Highlight(painter, strip, span);
-        }
-      }
-      // Not after the last line in view, also where `max_lines` cut the text there.
-      if (i + 1 < lines.size() && selected.end > line.end && editor_.text()[line.end] == '\n') {
-        // Moved inside: the widest line has no room beside it.
-        TextSpan stub = BreakSpan(line);
-        const float shift = std::max(std::min(bounds().width - stub.right, 0.0F), -stub.left);
-        stub.left += shift;
-        stub.right += shift;
-        Highlight(painter, strip, stub);
-      }
-    }
-  }
-
   // Draws the part of `span`, relative to the left of the text, that is within `strip`, a line of
   // bounds(): spaces that hang at the end of a line reach past it.
   static void Highlight(Painter& painter, const Rect& strip, const TextSpan& span) {
@@ -530,6 +644,13 @@ Element Text(Prop<std::string> text, TextOptions options) {
     return Element(std::make_unique<SelectableText>(std::move(text), std::move(options)));
   }
   return Element(std::make_unique<TextWidget>(std::move(text), std::move(options)));
+}
+
+Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options) {
+  if (options.text.selectable) {
+    return Element(std::make_unique<SelectableText>(std::move(parts), std::move(options.text)));
+  }
+  return Element(std::make_unique<TextWidget>(std::move(parts), std::move(options.text)));
 }
 
 }  // namespace mimikit

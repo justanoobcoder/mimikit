@@ -31,6 +31,11 @@ inline constexpr float kFieldMinWidth = 80;  // In a Row that is short of room, 
                                              // a Slider and a ProgressBar.
 inline constexpr float kCaretWidth = 1;      // At least one physical pixel.
 inline constexpr float kUnderlineWidth = 1;  // Of a preedit.
+// The lines of a RichText, in sizes of its letters: how thick they are, how far below the baseline
+// one under the letters starts, and how far above it one across them does.
+inline constexpr float kTextLineWidth = 1.0F / 14;
+inline constexpr float kUnderlineDrop = 0.1F;
+inline constexpr float kStrikethroughRise = 0.3F;
 
 // Of the focus ring, which is inside the bounds of its widget.
 inline constexpr float kRingWidth = 2;

@@ -37,6 +37,12 @@ struct TextLine {
   std::vector<bool> boundaries{};
 };
 
+// The color of a text from the byte `begin` on, up to where the next one begins.
+struct TextColorRun {
+  size_t begin = 0;
+  Color color{};
+};
+
 // A horizontal stretch of a line, relative to the layout's origin.
 struct TextSpan {
   float left = 0;
@@ -70,6 +76,11 @@ class TextLayout {
   // Returns the glyphs to draw in `color`, with the layout's top left corner at `origin`. Lines
   // that cannot have ink between `top` and `bottom`, in the coordinates of `origin`, are left out.
   std::vector<GlyphRun> GlyphRuns(Point origin, Color color,
+                                  float top = -std::numeric_limits<float>::infinity(),
+                                  float bottom = std::numeric_limits<float>::infinity()) const;
+  // The same in several colors, which are not empty, ascend and start at byte 0. What is drawn as
+  // one glyph, such as a ligature, has the color of its start.
+  std::vector<GlyphRun> GlyphRuns(Point origin, std::span<const TextColorRun> colors,
                                   float top = -std::numeric_limits<float>::infinity(),
                                   float bottom = std::numeric_limits<float>::infinity()) const;
 

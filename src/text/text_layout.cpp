@@ -479,6 +479,18 @@ std::expected<TextLayout, Error> TextLayout::Create(Shaper& shaper, std::string_
 
 std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color, float top,
                                             float bottom) const {
+  const TextColorRun whole{.color = color};
+  return GlyphRuns(origin, {&whole, 1}, top, bottom);
+}
+
+std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, std::span<const TextColorRun> colors,
+                                            float top, float bottom) const {
+  // Returns the index of the color of the byte `offset`.
+  const auto color_at = [colors](size_t offset) {
+    return static_cast<size_t>(std::ranges::upper_bound(colors, offset, {}, &TextColorRun::begin) -
+                               colors.begin()) -
+           1;
+  };
   std::vector<GlyphRun> runs;
   // Baselines only grow from one line to the next.
   const float first = top - origin.y - overhang_;
@@ -490,13 +502,29 @@ std::vector<GlyphRun> TextLayout::GlyphRuns(Point origin, Color color, float top
     }
     float x = origin.x + line.runs_x;
     for (const ShapedRun& shaped : line.runs) {
-      GlyphRun run{.font = shaped.font,
-                   .size = shaped.size,
-                   .origin = {.x = x, .y = origin.y + line.baseline},
-                   .color = color};
+      // The ellipsis of a cut line stands for no byte, and goes with the letter before it.
+      const bool ellipsis = shaped.begin == shaped.end && shaped.begin > line.begin;
+      const size_t first_byte = ellipsis ? shaped.begin - 1 : shaped.begin;
+      size_t color = color_at(first_byte);
+      const bool one_color =
+        ellipsis || color + 1 == colors.size() || colors[color + 1].begin >= shaped.end;
+      const auto start_run = [&] {
+        return GlyphRun{.font = shaped.font,
+                        .size = shaped.size,
+                        .origin = {.x = x, .y = origin.y + line.baseline},
+                        .color = colors[color].color};
+      };
+      GlyphRun run = start_run();
       run.glyphs.reserve(shaped.glyphs.size());
       float pen = 0;
       for (const ShapedGlyph& glyph : shaped.glyphs) {
+        if (!one_color && color_at(glyph.cluster) != color) {
+          color = color_at(glyph.cluster);
+          if (!run.glyphs.empty()) {
+            runs.push_back(std::move(run));
+          }
+          run = start_run();
+        }
         run.glyphs.push_back(
           {.id = glyph.id, .position = {.x = pen + glyph.offset.x, .y = glyph.offset.y}});
         pen += glyph.advance;

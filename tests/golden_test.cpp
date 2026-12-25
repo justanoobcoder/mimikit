@@ -44,6 +44,7 @@ constexpr Size kSwipe{.width = 320, .height = 64};
 constexpr Size kSidePanel{.width = 260, .height = 120};
 constexpr Size kTips{.width = 336, .height = 104};
 constexpr Size kAreas{.width = 240, .height = 168};
+constexpr Size kRich{.width = 220, .height = 104};
 constexpr Size kTitled{.width = 220, .height = 72};
 
 // Draws `text` in black on white, wrapped to the frame.
@@ -602,6 +603,37 @@ TEST_CASE("text areas match the golden images") {
   window.root.OnTextInput({.preedit = " Đang gõ một câu tiếng Việt dài",
                            .preedit_cursor = TextRange{.begin = 9, .end = 9}});
   check("area-preedit-1.25", 1.25F);
+}
+
+// Several styles in wrapped lines, with a selection over them.
+TEST_CASE("rich texts match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  TestWindow window(Column(
+    {.padding = 8},
+    RichText(std::vector<TextPart>{{.text = "Tiếng Việt "},
+                                   {.text = "đậm và lớn", .size = 20, .weight = 700},
+                                   {.text = ", chữ "},
+                                   {.text = "được gạch chân dài", .color = kRed, .underline = true},
+                                   {.text = " rồi "},
+                                   {.text = "gạch ngang", .strikethrough = true},
+                                   {.text = " và "},
+                                   {.text = "có nền", .background = ThemeColor::kBorder}},
+             {.text = {.selectable = true}})));
+  window.root.OnFocusChange(true);
+  window.Paint(kRich.width, kRich.height);
+  Press(window, 60, 20);
+  Send(window, PointerAction::kMove, 120, 50);
+  Release(window, 120, 50);
+  for (const auto& [name, scale] :
+       {std::pair("rich-text-1.00", 1.0F), std::pair("rich-text-1.25", 1.25F)}) {
+    Frame frame = window.Paint(kRich.width, kRich.height, scale);
+    frame.pixel_size = {static_cast<uint32_t>(std::lround(kRich.width * scale)),
+                        static_cast<uint32_t>(std::lround(kRich.height * scale))};
+    CheckGolden(renderer.Draw(frame), name);
+  }
 }
 
 }  // namespace

@@ -72,6 +72,15 @@ ui::Button({.label = "Clear", .disabled = [name] { return name.get().empty(); }}
 message, copy it with Ctrl+C or its context menu, and paste it elsewhere with the middle button. That menu comes
 instead of that of a `ui::ContextMenu` around the text.
 
+`ui::RichText` shows one text whose parts look different. What a part leaves open is as in the options of the whole:
+
+```cpp
+ui::RichText(std::vector<ui::TextPart>{{.text = "Delete "}, {.text = name.get(), .weight = 700}, {.text = "?"}},
+             {.text = {.size = 16, .selectable = true}});
+```
+
+The vector can also come from a signal, a computed or a function.
+
 ## Layout
 
 | | |
@@ -115,6 +124,7 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
 | Widget | For | Bound to |
 |---|---|---|
 | `Text` | Text | `Prop<std::string>` |
+| `RichText` | A text whose parts differ in font, size or color | `Prop<std::vector<TextPart>>` |
 | `Button`, `MenuButton` | An action, a menu | |
 | `Clickable` | Any content that acts as a button | |
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |

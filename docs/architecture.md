@@ -167,6 +167,13 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 An event handler must not destroy its own widget. It changes a signal, and the effect that removes the widget runs after
 the handler.
 
+### Rich text
+
+`Text` and `RichText` are the same widgets. Both show a `StyledText`: the text, its fonts and sizes, and its
+`TextDecoration`s, which are the colors, backgrounds and lines. Only the first two are shaped, so a change of a
+decoration repaints and lays out nothing. The lines and backgrounds are plain rectangles, so the renderers know nothing
+of them.
+
 ### Selectable text
 
 A selectable `Text` is its own widget class, so that a plain one carries nothing for it. It keeps a `TextEditor` as the

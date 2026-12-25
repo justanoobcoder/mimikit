@@ -25,9 +25,10 @@ inline constexpr size_t kMaxSvgVisits = kMaxSvgFileElements;
 // outline of a stroke, 64 MiB of points.
 inline constexpr size_t kMaxSvgFlatPoints = size_t{1} << 22;
 // The work that one drawing may take, roughly in nanoseconds of a current processor: a pixel
-// filled or composited is 1, and see the weights in the source. So the worst takes a few seconds,
-// which is far above the few milliseconds of a large drawing.
+// filled or composited is 1, and see the weights in the source. A picture gets kSvgWorkPerPixel
+// more for each of its pixels, so that a large one may be filled over some twenty times.
 inline constexpr uint64_t kMaxSvgWork = uint64_t{1} << 31;
+inline constexpr uint64_t kSvgWorkPerPixel = 64;
 // The layers, masks and clip paths that are held at one time may take 8 times the bytes of the
 // picture, as each level of nesting needs one, but at least what 8 layers of 1024 x 1024 take, and
 // never more than 512 MiB.
@@ -44,7 +45,8 @@ struct SvgSize {
 std::expected<SvgSize, Error> MeasureSvg(const SvgDocument& document);
 
 // Returns the document stretched to `size`, as rows of premultiplied RGBA without padding. A size
-// of more than kMaxImagePixels or with a side of more than kMaxImageSide is an Error. `max_work`
+// of more than kMaxImagePixels or with a side of more than kMaxImageSide is an Error. `max_work`, to
+// which the work for the pixels is added,
 // is lower than kMaxSvgWork in tests, which run without optimization.
 std::expected<std::vector<uint8_t>, Error> DrawSvg(const SvgDocument& document, PixelSize size,
                                                    uint64_t max_work = kMaxSvgWork);

@@ -736,7 +736,7 @@ std::expected<std::vector<uint8_t>, Error> DrawSvg(const SvgDocument& document, 
   if (shown && svg::IsDrawable(frame.matrix)) {
     svg::Renderer renderer(
       document, std::clamp(count * sizeof(uint32_t) * 8, kMinSvgLayerBytes, kMaxSvgLayerBytes),
-      max_work);
+      max_work + (count * kSvgWorkPerPixel));
     renderer.DrawRoot(frame, picture);
     if (renderer.error() != nullptr) {
       return Fail(renderer.error());

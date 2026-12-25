@@ -5,6 +5,7 @@
 ### Added
 
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
+- `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link
 - `TextMenuLabels::copy_link` is the label of the menu item that copies a link
 - `ShortcutFieldOptions::on_missing_modifier` tells the app about a key that was pressed without Ctrl, Alt or Super

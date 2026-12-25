@@ -1,0 +1,242 @@
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <doctest/doctest.h>
+
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
+#include "ui/style.hpp"
+#include "ui/theme.hpp"
+#include "ui/widget.hpp"
+#include "ui_test.hpp"
+
+namespace mimikit {
+namespace {
+
+constexpr KeyModifiers kShift{.shift = true};
+constexpr KeyModifiers kControl{.control = true};
+
+// A window with the focus that shows `content`.
+struct Area {
+  explicit Area(Element content) {
+    window.emplace(std::move(content));
+    window->root.OnFocusChange(true);
+    Paint();
+  }
+
+  Frame Paint() { return window->Paint(200, 100); }
+  void Press(float x, int line, int clicks = 1, KeyModifiers modifiers = {}) {
+    window->root.OnPointer({.action = PointerAction::kPress,
+                            .position = {.x = x, .y = Row(line)},
+                            .button = PointerButton::kPrimary,
+                            .modifiers = modifiers,
+                            .clicks = clicks});
+  }
+  void Move(float x, int line) { Send(*window, PointerAction::kMove, x, Row(line)); }
+  void Release(float x, int line) { mimikit::Release(*window, x, Row(line)); }
+  // Returns what is offered to the middle button after a drag.
+  std::string Drag(float from_x, int from, float to_x, int to, int clicks = 1) {
+    window->host.primary.clear();
+    Press(from_x, from, clicks);
+    Move(to_x, to);
+    Release(to_x, to);
+    return window->host.primary;
+  }
+  std::string Copied() {
+    window->host.clipboard.clear();
+    Down(*window, Key::kC, kControl);
+    return window->host.clipboard;
+  }
+  // How many texts show a selection, where each has one line.
+  size_t Shown() { return Filled(Paint(), kLightTheme.selection).size(); }
+
+  // The middle of a line, counted from 0.
+  static float Row(int line) { return (static_cast<float>(line) + 0.5F) * LineHeight(); }
+
+  std::optional<TestWindow> window;
+};
+
+Element Line(Prop<std::string> text) { return Text(std::move(text), {.selectable = true}); }
+
+Element Lines() {
+  return SelectionArea(Column({}, Line("alpha one"), Line("beta two"),
+                              RichText(std::vector<TextPart>{{.text = "gamma "},
+                                                             {.text = "three", .weight = 700}},
+                                       {.text = {.selectable = true}})));
+}
+
+TEST_CASE("a drag selects over several texts, in both directions") {
+  Area area(Lines());
+  const float one = Width("alpha o") - Width("o");
+  const float gamma = Width("gamma");
+  CHECK(area.Drag(one, 0, gamma, 2) == "one\nbeta two\ngamma");
+  CHECK(area.Shown() == 3);
+  CHECK(area.Copied() == "one\nbeta two\ngamma");
+  CHECK(area.Drag(gamma, 2, one, 0) == "one\nbeta two\ngamma");
+  // Back in the text where it started, and only a part of the way back.
+  area.Press(one, 0);
+  area.Move(gamma, 2);
+  area.Move(Width("beta"), 1);
+  area.Paint();
+  area.Release(Width("beta"), 1);
+  CHECK(area.window->host.primary == "one\nbeta");
+  CHECK(area.Shown() == 2);
+  CHECK(area.Drag(0, 0, Width("alpha"), 0) == "alpha");
+  CHECK(area.Shown() == 1);
+}
+
+TEST_CASE("a click takes the selection of all texts away, and one with Shift moves its end") {
+  Area area(Lines());
+  area.Drag(0, 0, Width("beta"), 1);
+  area.Press(Width("gamma"), 2, 1, kShift);
+  area.Release(Width("gamma"), 2);
+  CHECK(area.Copied() == "alpha one\nbeta two\ngamma");
+  area.Press(4, 1);
+  area.Release(4, 1);
+  CHECK(area.Shown() == 0);
+  CHECK(area.Copied().empty());
+}
+
+TEST_CASE("a drag by words takes whole words in each text") {
+  Area area(Lines());
+  const float in_one = Width("alpha on");
+  const float in_beta = Width("be");
+  CHECK(area.Drag(in_one, 0, in_beta, 1, 2) == "one\nbeta");
+  CHECK(area.Drag(in_beta, 1, in_one, 0, 2) == "one\nbeta");
+  CHECK(area.Drag(in_beta, 1, in_one, 0, 3) == "alpha one\nbeta two");
+}
+
+TEST_CASE("the keys select on into the next text and back") {
+  Area area(Lines());
+  area.Press(Width("alpha on"), 0);
+  area.Release(Width("alpha on"), 0);
+  TestWindow& window = *area.window;
+  Down(window, Key::kRight, kShift);
+  CHECK(area.Copied() == "e");
+  Down(window, Key::kRight, kShift);
+  CHECK(area.Copied() == "e\n");
+  Down(window, Key::kRight, {.shift = true, .control = true});
+  CHECK(area.Copied() == "e\nbeta");
+  Down(window, Key::kLeft, {.shift = true, .control = true});
+  Down(window, Key::kLeft, kShift);
+  CHECK(area.Copied() == "e");
+  Down(window, Key::kA, kControl);
+  CHECK(area.Copied() == "alpha one\nbeta two\ngamma three");
+  CHECK(area.Shown() >= 3);
+}
+
+TEST_CASE("the selection is only shown with the focus, wherever that is in the area") {
+  Area area(Column({}, Lines(), Button({.label = "other"})));
+  area.Drag(0, 0, Width("beta"), 1);
+  CHECK(area.Shown() == 2);
+  area.window->root.OnFocusChange(false);
+  CHECK(area.Shown() == 0);
+  area.window->root.OnFocusChange(true);
+  CHECK(area.Shown() == 2);
+  Down(*area.window, Key::kTab);
+  CHECK(area.Shown() == 0);
+}
+
+TEST_CASE("the menu keeps a selection that is pressed, and one beside it starts anew") {
+  Area area(Lines());
+  area.Drag(0, 0, Width("beta"), 1);
+  Send(*area.window, PointerAction::kPress, 4, Area::Row(0), PointerButton::kSecondary);
+  CHECK(area.window->host.popups.size() == 1);
+  CHECK(area.Shown() == 2);
+  area.window->root.OnPopupClosed();
+  Send(*area.window, PointerAction::kPress, 4, Area::Row(2), PointerButton::kSecondary);
+  CHECK(area.Shown() == 0);
+}
+
+TEST_CASE("a text that changes only ends a selection that it is in") {
+  const Signal<std::string> first("one");
+  const Signal<std::string> last("three");
+  Area area(SelectionArea(Column({}, Line(first), Line("two"), Line(last))));
+  area.Drag(0, 0, Width("two"), 1);
+  last.set("3");
+  CHECK(area.Shown() == 2);
+  CHECK(area.Copied() == "one\ntwo");
+  first.set("1");
+  CHECK(area.Shown() == 0);
+  CHECK(area.Copied().empty());
+}
+
+TEST_CASE("texts that come and go in a selection") {
+  const Signal<std::vector<std::string>> texts(std::vector<std::string>{"a", "b", "c"});
+  Area area(SelectionArea(For(
+    texts, [](const std::string& text) { return text; },
+    [](const Signal<std::string>& text) { return Line(text); })));
+  area.Drag(0, 0, 20, 2);
+  CHECK(area.Copied() == "a\nb\nc");
+  // One between the ends joins the selection, and may leave it.
+  texts.set({"a", "new", "b", "c"});
+  CHECK(area.Shown() == 4);
+  CHECK(area.Copied() == "a\nnew\nb\nc");
+  texts.set({"a", "c"});
+  CHECK(area.Shown() == 2);
+  texts.set({"a", "b"});
+  CHECK(area.Shown() == 0);
+}
+
+TEST_CASE("a text that goes during a drag over it ends the drag") {
+  const Signal<bool> there(true);
+  Area area(SelectionArea(Column({}, If(there, [] { return Line("one"); }), Line("two"))));
+  area.Press(0, 0);
+  area.Move(20, 1);
+  there.set(false);
+  CHECK(area.Shown() == 0);
+  area.Move(4, 0);
+  area.Release(4, 0);
+  CHECK(area.Shown() == 0);
+}
+
+TEST_CASE("other texts and areas are left out") {
+  Area area(SelectionArea(Column({}, Line("one"), Text("label"), SelectionArea(Line("inner")),
+                                 Line("two"))));
+  CHECK(area.Drag(0, 0, 100, 3) == "one\ntwo");
+  CHECK(area.Drag(0, 2, 100, 3) == "inner");
+}
+
+TEST_CASE("cells beside each other are chosen by the place along the line") {
+  Area area(SelectionArea(Row({.gap = 20}, Line("left"), Line("right"))));
+  CHECK(area.Drag(0, 0, Width("left") + 2, 0) == "left");
+  CHECK(area.Drag(0, 0, 190, 0) == "left\nright");
+}
+
+TEST_CASE("a drag past the edge of a view scrolls to texts further down, and rests without frames") {
+  std::vector<int> items(30);
+  for (int i = 0; i < 30; ++i) {
+    items[static_cast<size_t>(i)] = i;
+  }
+  std::unique_ptr<Widget> made =
+    Scroll(SelectionArea(For(
+             items, [](int item) { return item; },
+             [](const Signal<int>& item) { return Line(std::to_string(item.get())); })))
+      .Take();
+  const Widget* const view = made.get();
+  Area area(Element(std::move(made)));
+  TestWindow& window = *area.window;
+  area.Press(0, 0);
+  Send(window, PointerAction::kMove, 20, 50);
+  area.Paint();
+  const int invalidations = window.host.invalidations;
+  area.Paint();
+  CHECK(window.host.invalidations == invalidations);
+
+  Send(window, PointerAction::kMove, 20, 130);
+  for (int i = 0; i < 100; ++i) {
+    window.host.now += std::chrono::milliseconds(50);
+    area.Paint();
+  }
+  CHECK(view->scroll_offset().y > 200);
+  Release(window, 20, 130);
+  CHECK(window.host.primary.starts_with("0\n1\n2\n"));
+  CHECK(window.host.primary.ends_with("\n28\n29"));
+}
+
+}  // namespace
+}  // namespace mimikit

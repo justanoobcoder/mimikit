@@ -44,6 +44,7 @@ unit_tests = executable(
   'segmented_test.cpp',
   'select_test.cpp',
   'selectable_text_test.cpp',
+  'selection_area_test.cpp',
   'shaper_test.cpp',
   'shelf_packer_test.cpp',
   'signal_test.cpp',

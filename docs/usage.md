@@ -91,6 +91,13 @@ ui::RichText(std::vector<ui::TextPart>{{.text = "Read "}, {.text = "the guide", 
 Check a link that is from somebody else, as in a mail, before opening it: it can have any scheme, and its text can
 name another address.
 
+`ui::SelectionArea` gives all selectable texts in it one selection, as in a page with headings and paragraphs:
+
+```cpp
+ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selectable = true}),
+                             ui::RichText(paragraph, {.text = {.selectable = true}})));
+```
+
 ## Layout
 
 | | |

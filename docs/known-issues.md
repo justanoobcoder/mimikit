@@ -55,7 +55,9 @@ In no order.
 ## Selectable text
 
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
-- **One selection does not span several `Text` or `RichText`.**
+- **A drag in a `SelectionArea` must start on a text**, not in the space between two.
+- **Selecting with the keys from one text into the next does not scroll there.**
+- **The cells of a `Row` are copied on a line each**, like all texts in a `SelectionArea`.
 - **A copy is plain text**, also from a `RichText`.
 - **A link does not show where it leads** before it is opened. Its context menu copies it.
 - **It cannot be selected with the keyboard alone**, as Tab passes it over.

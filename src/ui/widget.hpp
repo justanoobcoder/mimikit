@@ -92,6 +92,9 @@ struct SwipeEvent {
   float velocity = 0;  // For kEnd: that of the fingers, in logical pixels per second.
 };
 
+class AreaText;
+class SelectionAreaWidget;
+
 // A node of the UI tree. A widget owns its children and its effects. UI thread only.
 //
 // A change asks for what it needs: RequestLayout when a size may change, RequestPaint when only the
@@ -269,6 +272,13 @@ class Widget {
   // whether it went on to another place in this widget, such as the next link of a text, which
   // FocusArea() is then around. Else the focus goes on to the next widget.
   virtual bool MoveFocusWithin(bool /*backwards*/) { return false; }
+
+  // Selecting over several texts, see SelectionAreaWidget.
+
+  // This widget as a text that can be selected; null for any other.
+  virtual AreaText* area_text() { return nullptr; }
+  // This widget as a SelectionArea; null for any other.
+  virtual SelectionAreaWidget* selection_area() { return nullptr; }
 
   // Text input, for a focused widget that takes text.
 

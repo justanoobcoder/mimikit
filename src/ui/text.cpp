@@ -20,6 +20,7 @@
 #include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
 #include "ui/root.hpp"
+#include "ui/selection_area.hpp"
 #include "ui/style.hpp"
 #include "ui/styled_text.hpp"
 #include "ui/theme.hpp"
@@ -342,8 +343,9 @@ class TextWidget final : public TextBase<Widget> {
 
 // A Text whose letters can be selected, or that has links, or both. For the selection, a
 // TextEditor, of which nothing is edited, has the document; what is shown is its text, so that
-// offsets are the same in both. Without `selectable` it stays empty.
-class InteractiveText final : public TextBase<MenuOwner> {
+// offsets are the same in both. Without `selectable` it stays empty. In a SelectionArea, that has
+// the say over what the editor selects.
+class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
  public:
   // `T` is a string or the parts of a RichText.
   template <typename T>
@@ -360,7 +362,7 @@ class InteractiveText final : public TextBase<MenuOwner> {
   bool tab_stop() const override { return !links().empty(); }
   bool drags() const override { return selectable_; }
   CursorShape cursor(Point point) const override {
-    if (!scrolls_at_edges() && LinkAt(point)) {
+    if (!(dragging_ && moved_) && LinkAt(point)) {
       return CursorShape::kPointer;
     }
     return selectable_ ? CursorShape::kText : CursorShape::kDefault;
@@ -470,7 +472,12 @@ class InteractiveText final : public TextBase<MenuOwner> {
       const bool left = event.key == Key::kLeft;
       const CaretMotion by_letter = left ? CaretMotion::kPrevious : CaretMotion::kNext;
       const CaretMotion by_word = left ? CaretMotion::kPreviousWord : CaretMotion::kNextWord;
-      editor_.Move(held.control ? by_word : by_letter, true);
+      const CaretMotion motion = held.control ? by_word : by_letter;
+      if (SelectionAreaWidget* const area = FindArea()) {
+        area->Move(*this, motion);
+      } else {
+        editor_.Move(motion, true);
+      }
       OfferSelection();
       RevealFocus();
       RequestPaint();
@@ -497,7 +504,7 @@ class InteractiveText final : public TextBase<MenuOwner> {
     if (request.by_pointer && selectable_) {
       const size_t offset = OffsetAt(FromWindow({.x = request.anchor.x, .y = request.anchor.y}));
       if (!editor_.SelectionHolds(offset)) {
-        editor_.MoveTo(offset, false);
+        StartAt(offset, SelectionUnit::kLetters);
         RequestPaint();
       }
     }
@@ -510,7 +517,11 @@ class InteractiveText final : public TextBase<MenuOwner> {
     if (!selectable_ || action.kind != AccessibleAction::Kind::kSetSelection) {
       return false;
     }
-    editor_.Select(action.selection);
+    if (SelectionAreaWidget* const area = FindArea()) {
+      area->Select(*this, action.selection);
+    } else {
+      editor_.Select(action.selection);
+    }
     RequestPaint();
     return true;
   }
@@ -524,10 +535,22 @@ class InteractiveText final : public TextBase<MenuOwner> {
       ring_ = ring;
       RequestPaint();
     }
+    TellArea();
   }
 
-  // Not for a press that stays where it was, which may be at the edge of a view by chance.
-  bool scrolls_at_edges() const override { return dragging_ && moved_; }
+  void OnPopupClosed() override {
+    TextBase::OnPopupClosed();
+    TellArea();
+  }
+
+  AreaText* area_text() override { return selectable_ ? this : nullptr; }
+  const Widget& widget() const override { return *this; }
+  TextEditor& editor() override { return editor_; }
+  size_t OffsetAtWindow(Point point) const override { return OffsetAt(FromWindow(point)); }
+
+  // Not for a press that stays where it was, which may be at the edge of a view by chance. In a
+  // SelectionArea, the views scroll up to the end of that.
+  bool scrolls_at_edges() const override { return dragging_ && moved_ && FindArea() == nullptr; }
   bool scrolls_only_past_edges() const override { return true; }
 
   void Paint(Painter& painter) override {
@@ -549,7 +572,9 @@ class InteractiveText final : public TextBase<MenuOwner> {
   void PaintSelection(Painter& painter) const override {
     const TextRange selected = editor_.selected_range();
     // The open menu has the focus of the window, and acts on the selection.
-    if ((!focused_ && !menu_open()) || selected.begin == selected.end) {
+    const SelectionAreaWidget* const area = FindArea();
+    const bool shows = area != nullptr ? area->shows() : focused_ || menu_open();
+    if (!shows || selected.begin == selected.end) {
       return;
     }
     const std::span<const TextLine> lines = layout()->lines();
@@ -587,11 +612,44 @@ class InteractiveText final : public TextBase<MenuOwner> {
     }
     pressed_link_.reset();
     if (selectable_ && value.text != editor_.text()) {
+      if (SelectionAreaWidget* const area = FindArea(); area != nullptr && area->Holds(*this)) {
+        area->Clear();
+      }
       editor_ = TextEditor(value.text, LineMode::kSeveral);
       editor_.Move(CaretMotion::kStart, false);  // Where Shift and a first press select from.
       dragging_ = false;
     }
     Show(std::move(value));
+  }
+
+  // Returns the SelectionArea that this text is in, or null.
+  SelectionAreaWidget* FindArea() const {
+    for (Widget* widget = selectable_ ? parent() : nullptr; widget != nullptr;
+         widget = widget->parent()) {
+      if (SelectionAreaWidget* const area = widget->selection_area()) {
+        return area;
+      }
+    }
+    return nullptr;
+  }
+
+  // Tells it whether to show the selection.
+  void TellArea() const {
+    if (SelectionAreaWidget* const area = FindArea()) {
+      area->set_shows(focused_ || menu_open());
+    }
+  }
+
+  // Selects what `unit` says at `offset`, and for a drag on from there.
+  void StartAt(size_t offset, SelectionUnit unit) {
+    unit_drag_.reset();
+    if (SelectionAreaWidget* const area = FindArea()) {
+      area->Start(*this, offset, unit);
+    } else if (unit == SelectionUnit::kLetters) {
+      editor_.MoveTo(offset, false);
+    } else {
+      unit_drag_.emplace().Start(editor_, unit == SelectionUnit::kParagraphs, offset);
+    }
   }
 
   // Selects by a drag, whose events these are.
@@ -692,13 +750,18 @@ class InteractiveText final : public TextBase<MenuOwner> {
     dragging_ = true;
     moved_ = false;
     press_ = ToWindow(press.position);
-    unit_drag_.reset();
-    if (press.clicks <= 1) {
-      editor_.MoveTo(OffsetAt(press.position), press.modifiers.shift);
+    by_unit_ = press.clicks > 1;
+    if (press.clicks == 2) {
+      StartAt(LetterAt(press.position), SelectionUnit::kWords);
+    } else if (press.clicks >= 3) {
+      StartAt(OffsetAt(press.position), SelectionUnit::kParagraphs);
+    } else if (!press.modifiers.shift) {
+      StartAt(OffsetAt(press.position), SelectionUnit::kLetters);
+    } else if (SelectionAreaWidget* const area = FindArea()) {
+      area->Extend(*this, OffsetAt(press.position));
     } else {
-      const bool paragraphs = press.clicks >= 3;
-      const size_t offset = paragraphs ? OffsetAt(press.position) : LetterAt(press.position);
-      unit_drag_.emplace().Start(editor_, paragraphs, offset);
+      unit_drag_.reset();
+      editor_.MoveTo(OffsetAt(press.position), true);
     }
     RequestPaint();
   }
@@ -710,13 +773,15 @@ class InteractiveText final : public TextBase<MenuOwner> {
     pointer_ = ToWindow(point);
     moved_ =
       moved_ || std::hypot(pointer_.x - press_.x, pointer_.y - press_.y) >= style::kDragThreshold;
-    if (moved_ || unit_drag_) {
+    if (moved_ || by_unit_) {
       DragTo(point);
     }
   }
 
   void DragTo(Point point) {
-    if (unit_drag_) {
+    if (SelectionAreaWidget* const area = FindArea()) {
+      area->Drag(*this, ToWindow(point));
+    } else if (unit_drag_) {
       unit_drag_->ExtendTo(editor_, OffsetAt(point));
     } else {
       editor_.MoveTo(OffsetAt(point), true);
@@ -725,22 +790,42 @@ class InteractiveText final : public TextBase<MenuOwner> {
 
   void EndDrag() {
     if (std::exchange(dragging_, false)) {
+      if (SelectionAreaWidget* const area = FindArea()) {
+        area->EndDrag();
+      }
       OfferSelection();
     }
   }
 
   // Lets the middle button paste what is selected, if anything is.
-  void OfferSelection() { CopySelection(editor_, ClipboardKind::kPrimary); }
+  void OfferSelection() { CopyTo(ClipboardKind::kPrimary); }
 
-  // All of the text, also what `max_lines` hides.
+  // All of the text or of those in the SelectionArea, also what `max_lines` hides.
   void SelectAll() {
-    editor_.SelectAll();
+    if (SelectionAreaWidget* const area = FindArea()) {
+      area->SelectAll();
+    } else {
+      editor_.SelectAll();
+    }
     OfferSelection();
     RequestPaint();
   }
 
   // Returns whether there was a selection, which is now in the clipboard.
-  bool Copy() { return CopySelection(editor_, ClipboardKind::kClipboard); }
+  bool Copy() { return CopyTo(ClipboardKind::kClipboard); }
+
+  bool CopyTo(ClipboardKind kind) {
+    SelectionAreaWidget* const area = FindArea();
+    if (area == nullptr) {
+      return CopySelection(editor_, kind);
+    }
+    std::string selected = area->SelectedText();
+    if (selected.empty()) {
+      return false;
+    }
+    SetClipboard(kind, std::move(selected));
+    return true;
+  }
 
   std::vector<MenuItem> MenuItems() {
     const TextMenuLabels& labels = FindRoot()->text_menu();  // The request came through it.
@@ -752,13 +837,15 @@ class InteractiveText final : public TextBase<MenuOwner> {
          }});
     }
     if (selectable_) {
-      items.push_back({.label = labels.copy,
-                       .on_click = [this] { Copy(); },
-                       .disabled = editor_.selected_text().empty()});
-      items.push_back({.label = labels.select_all,
-                       .on_click = [this] { SelectAll(); },
-                       .disabled = editor_.selected_text().size() == editor_.text().size(),
-                       .separator_before = true});
+      SelectionAreaWidget* const area = FindArea();
+      const bool nothing =
+        area != nullptr ? area->SelectedText().empty() : editor_.selected_text().empty();
+      items.push_back({.label = labels.copy, .on_click = [this] { Copy(); }, .disabled = nothing});
+      items.push_back(
+        {.label = labels.select_all,
+         .on_click = [this] { SelectAll(); },
+         .disabled = area == nullptr && editor_.selected_text().size() == editor_.text().size(),
+         .separator_before = true});
     }
     return items;
   }
@@ -781,7 +868,8 @@ class InteractiveText final : public TextBase<MenuOwner> {
   std::optional<size_t> pressed_link_;                     // The one that the button went down on.
   bool ring_ = false;                                      // Shows which one `link_` is.
   TextEditor editor_{LineMode::kSeveral};
-  std::optional<UnitDrag> unit_drag_;  // None for a drag by letters.
+  std::optional<UnitDrag> unit_drag_;  // None for a drag by letters, and in a SelectionArea.
+  bool by_unit_ = false;               // The drag is by words or paragraphs.
   bool dragging_ = false;
   bool moved_ = false;    // The pointer has moved far enough for the press to be a drag.
   Point press_{};         // Where the button went down, in the window.

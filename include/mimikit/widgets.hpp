@@ -117,6 +117,16 @@ struct RichTextOptions {
 //     {.text = "Delete "}, {.text = name, .weight = 700}, {.text = "?"}})
 Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {});
 
+// Gives all Text and RichText in `child` that are `selectable` a single selection, which a drag,
+// Shift with a click or with Left and Right, and Ctrl+A take from one text into the next. They are
+// in the order of the containers. A copy has each text on a line of its own. Nothing is selected
+// any more once a text of the selection changes, or the one goes where it starts or ends; so in a
+// ListView, only over the rows that stay in view. A drag has to start on a text.
+//
+//   ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.selectable = true}),
+//                                ui::Text("Content", {.selectable = true})))
+Element SelectionArea(Element child);
+
 enum class ButtonKind : uint8_t {
   kNormal,
   kPrimary,  // In the accent color, for the one button of a window or dialog that matters most.

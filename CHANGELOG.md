@@ -20,6 +20,7 @@
 - `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place
 - `ImageOptions::horizontal` and `vertical` place a picture whose shape is not that of its `Image`
 - `TextOptions::line_height` sets how high the lines of a `Text` are
+- `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
 - `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link

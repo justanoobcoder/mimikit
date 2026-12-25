@@ -29,6 +29,9 @@ struct LineOptions {
   int max_lines = 0;
   // The part of the free width of a line that goes before its start: 0.5 centers it.
   float before = 0;
+  // With another than kAnywhere, a line may be wider than the text, unless there are `max_lines`:
+  // then each such line ends with U+2026.
+  TextWrap wrap = TextWrap::kAnywhere;
   // Without it, that of the fonts on the line, with their gap between two lines.
   std::optional<LineHeight> height{};
 };
@@ -154,6 +157,10 @@ class PreparedText {
   TextLayout Wrap(std::optional<float> max_width = std::nullopt,
                   const LineOptions& options = {}) const;
 
+  // Returns the narrowest width for a text with these options: that of its longest word or line, or
+  // of an ellipsis if that is enough.
+  float MinWidth(const LineOptions& options) const;
+
   // Returns the width of the U+2026 that ends a cut line, in the style where it is the widest.
   float EllipsisWidth() const;
 
@@ -174,10 +181,11 @@ class PreparedText {
       : shaper_(&shaper), styles_(std::move(styles)), ellipses_(styles_.size()) {}
 
   void Measure(Paragraph& paragraph);
-  std::vector<size_t> LineEnds(const Paragraph& paragraph, size_t begin, double max_width) const;
+  std::vector<size_t> LineEnds(const Paragraph& paragraph, size_t begin, double max_width,
+                               TextWrap wrap) const;
   TextLine MakeLine(const Paragraph& paragraph, size_t begin, size_t end) const;
   std::vector<TextLine> Break(const Paragraph& paragraph, std::optional<float> max_width,
-                              size_t max_lines) const;
+                              size_t max_lines, TextWrap wrap) const;
   TextLine CutLine(const Paragraph& paragraph, size_t offset, std::optional<float> max_width) const;
   // Returns the U+2026 in the style with this index.
   const ShapedRun& Ellipsis(size_t style) const;

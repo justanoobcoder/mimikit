@@ -677,6 +677,57 @@ TEST_CASE("a factor for the height is of the largest letters on the line") {
   CHECK(layout.lines()[1].ascent + layout.lines()[1].descent == doctest::Approx(16));
 }
 
+// The lines of `text`, with a newline after each, laid out with `options`.
+std::string Broken(std::string_view text, float max_width, const LineOptions& options) {
+  std::string lines;
+  const TextLayout layout = LayoutWith(text, max_width, options);
+  for (const TextLine& line : layout.lines()) {
+    lines.append(text.substr(line.begin, line.end - line.begin)).append("\n");
+  }
+  return lines;
+}
+
+TEST_CASE("a word that must not break runs over the edge") {
+  const float narrow = Width("mm");
+  CHECK(Broken("a mmmm b", narrow, {.wrap = TextWrap::kWords}) == "a \nmmmm \nb\n");
+  CHECK(Broken("mmmm", 0, {.wrap = TextWrap::kWords}) == "mmmm\n");
+  const TextLayout layout = LayoutWith("a mmmm b", narrow, {.wrap = TextWrap::kWords});
+  CHECK(layout.size().width == doctest::Approx(Width("mmmm")));
+  // It starts at the edge, however the lines are aligned.
+  const TextLayout centered =
+    LayoutWith("a mmmm b", narrow, {.before = 0.5F, .wrap = TextWrap::kWords});
+  CHECK(centered.lines()[1].x == 0);
+}
+
+TEST_CASE("text that does not wrap has the lines that its newlines make") {
+  CHECK(Broken("a b c\n\nd e", 1, {.wrap = TextWrap::kNone}) == "a b c\n\nd e\n");
+  CHECK(LayoutWith("a b c", 1, {.wrap = TextWrap::kNone}).size().width ==
+        doctest::Approx(Width("a b c")));
+}
+
+TEST_CASE("with a limit of lines, each line that is too wide ends with an ellipsis") {
+  const float width = Width("mm") + Width("\u2026");
+  const auto cut = [&](TextWrap wrap) {
+    return Broken("mmmm a\nm\nmmmmm\nmm", width, {.max_lines = 3, .wrap = wrap});
+  };
+  CHECK(cut(TextWrap::kNone) == "mm\nm\nmm\n");
+  CHECK(cut(TextWrap::kWords) == "mm\na\nm\n");
+  const TextLayout layout =
+    LayoutWith("mmmm a\nm", width, {.max_lines = 5, .wrap = TextWrap::kNone});
+  CHECK(layout.size().width <= width + 0.1F);
+}
+
+TEST_CASE("the narrowest width is that of the longest word or line, or of an ellipsis") {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, "a bcd\nef", {.size = 20});
+  REQUIRE(prepared.has_value());
+  CHECK(prepared->MinWidth({}) == doctest::Approx(Width("bcd")));
+  CHECK(prepared->MinWidth({.wrap = TextWrap::kWords}) == doctest::Approx(Width("bcd")));
+  CHECK(prepared->MinWidth({.wrap = TextWrap::kNone}) == doctest::Approx(Width("a bcd")));
+  CHECK(prepared->MinWidth({.max_lines = 1, .wrap = TextWrap::kNone}) ==
+        doctest::Approx(Width("\u2026")));
+}
+
 TEST_CASE("lines are aligned in the width, and the spaces that end them do not count") {
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, "ab  \n\u0628\u0628", {.size = 20});

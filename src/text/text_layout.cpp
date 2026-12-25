@@ -252,9 +252,9 @@ void PreparedText::Measure(Paragraph& paragraph) {
 }
 
 // Returns the places where the line that starts at `begin` may end and should fit, the longest
-// last. Never empty: a line takes at least one grapheme cluster.
+// last. Never empty: a line takes at least one grapheme cluster, or word if those do not break.
 std::vector<size_t> PreparedText::LineEnds(const Paragraph& paragraph, size_t begin,
-                                           double max_width) const {
+                                           double max_width, TextWrap wrap) const {
   const std::u32string& text = paragraph.text.text.code_points;
   const auto fits = [&](size_t end) {
     const size_t last = std::max(paragraph.trimmed[end], begin);
@@ -274,6 +274,13 @@ std::vector<size_t> PreparedText::LineEnds(const Paragraph& paragraph, size_t be
   }
   if (!ends.empty()) {
     return ends;
+  }
+  if (wrap == TextWrap::kWords) {
+    size_t end = begin + 1;
+    while (!IsBreakOpportunity(paragraph.text, paragraph.breaks, end)) {
+      ++end;
+    }
+    return {end};
   }
   // The first word alone is too wide, so it breaks between grapheme clusters.
   for (size_t end = begin + 1; end <= text.size(); ++end) {
@@ -326,16 +333,17 @@ TextLine PreparedText::MakeLine(const Paragraph& paragraph, size_t begin, size_t
 
 // Returns at most `max_lines` lines, which is not 0; the rest of the paragraph is left out.
 std::vector<TextLine> PreparedText::Break(const Paragraph& paragraph,
-                                          std::optional<float> max_width, size_t max_lines) const {
+                                          std::optional<float> max_width, size_t max_lines,
+                                          TextWrap wrap) const {
   const std::u32string& text = paragraph.text.text.code_points;
   std::vector<TextLine> lines;
-  if (!max_width || text.empty()) {
+  if (!max_width || text.empty() || wrap == TextWrap::kNone) {
     lines.push_back(MakeLine(paragraph, 0, text.size()));
     return lines;
   }
   const double widest = static_cast<double>(*max_width) + kTolerance;
   for (size_t begin = 0; begin < text.size() && lines.size() < max_lines;) {
-    std::vector<size_t> ends = LineEnds(paragraph, begin, widest);
+    std::vector<size_t> ends = LineEnds(paragraph, begin, widest, wrap);
     size_t end = 0;
     TextLine line;
     // Shaping a part on its own can make it wider than it was in the whole paragraph.
@@ -371,6 +379,13 @@ const ShapedRun& PreparedText::Ellipsis(size_t style) const {
     }
   }
   return *ellipsis;
+}
+
+float PreparedText::MinWidth(const LineOptions& options) const {
+  if (options.max_lines > 0) {
+    return std::min(EllipsisWidth(), natural_width_);
+  }
+  return options.wrap == TextWrap::kNone ? natural_width_ : min_width_;
 }
 
 float PreparedText::EllipsisWidth() const {
@@ -438,13 +453,17 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, const LineOptions&
   size_t left = options.max_lines > 0 ? static_cast<size_t>(options.max_lines)
                                       : std::numeric_limits<size_t>::max();
   for (const Paragraph& paragraph : paragraphs_) {
-    std::vector<TextLine> lines = Break(paragraph, max_width, left);
+    std::vector<TextLine> lines = Break(paragraph, max_width, left, options.wrap);
     left -= lines.size();
     if (left == 0 && (lines.back().end < paragraph.text.text.offsets.back() ||
                       &paragraph != &paragraphs_.back())) {
       lines.back() = CutLine(paragraph, lines.back().begin, max_width);
     }
     for (TextLine& line : lines) {
+      if (options.max_lines > 0 && options.wrap != TextWrap::kAnywhere && max_width &&
+          line.width > *max_width + kTolerance) {
+        line = CutLine(paragraph, line.begin, max_width);
+      }
       AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, options.before);
       if (options.height) {
         SetHeight(line, *options.height, paragraph.text);

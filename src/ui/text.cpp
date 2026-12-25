@@ -134,6 +134,7 @@ class TextBase : public Base, public WidgetText {
                .size = options.size.value_or(style::kTextSize)},
         lines_{.max_lines = options.max_lines,
                .before = PartBefore(options.align),
+               .wrap = options.wrap,
                .height = options.line_height} {
     FollowColor(*this, color_effect_, std::move(options.color), color_);
   }
@@ -171,11 +172,13 @@ class TextBase : public Base, public WidgetText {
   // Draws what is selected, over the backgrounds and below the letters.
   virtual void PaintSelection(Painter& /*painter*/) const {}
 
-  // Where line number `line` is, over the whole width, in the coordinates of bounds().
+  // Where `line` is, over the whole width and what runs over it, in the coordinates of bounds().
   Rect Strip(const TextLine& line) const {
-    return {.x = this->bounds().x,
+    const float left = std::min(line.x, 0.0F);
+    const float right = std::max(line.x + line.width, this->bounds().width);
+    return {.x = this->bounds().x + left,
             .y = this->bounds().y + line.baseline - line.ascent,
-            .width = this->bounds().width,
+            .width = right - left,
             .height = line.ascent + line.descent};
   }
 
@@ -205,14 +208,9 @@ class TextBase : public Base, public WidgetText {
     return layout_ ? layout_->size() : Size{};
   }
 
-  // The longest word, or with a limit of lines the ellipsis.
   float OnMinWidth(LayoutContext& context) override {
     Prepare(context);
-    if (!prepared_) {
-      return 0;
-    }
-    return lines_.max_lines > 0 ? std::min(prepared_->EllipsisWidth(), prepared_->natural_width())
-                                : prepared_->min_width();
+    return prepared_ ? prepared_->MinWidth(lines_) : 0;
   }
 
   // The width may differ from the one that was measured with.
@@ -767,7 +765,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     const size_t at = LineAt(point);
     const TextLine& line = layout()->lines()[at];
     Rect letters = Strip(line);
-    letters.x += line.x;
+    letters.x = bounds().x + line.x;
     letters.width = line.width;
     if (!Contains(letters, point)) {
       return std::nullopt;
@@ -791,7 +789,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       }
       for (const TextSpan& span : layout()->SelectionSpans(link.begin, link.end, i)) {
         Rect area = Strip(lines[i]);
-        area.x += span.left;
+        area.x = bounds().x + span.left;
         area.width = span.right - span.left;
         areas.push_back(area);
       }
@@ -938,9 +936,9 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
 
   // Draws the part of `span`, relative to the left of the text, that is within `strip`, a line of
   // bounds(): spaces that hang at the end of a line reach past it.
-  static void Highlight(Painter& painter, const Rect& strip, const TextSpan& span) {
-    const float left = std::max(strip.x + span.left, strip.x);
-    const float right = std::min(strip.x + span.right, strip.x + strip.width);
+  void Highlight(Painter& painter, const Rect& strip, const TextSpan& span) const {
+    const float left = std::max(bounds().x + span.left, strip.x);
+    const float right = std::min(bounds().x + span.right, strip.x + strip.width);
     if (left < right) {
       painter.DrawRect(
         {.rect = {.x = left, .y = strip.y, .width = right - left, .height = strip.height},

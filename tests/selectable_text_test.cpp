@@ -76,6 +76,19 @@ TEST_CASE("a drag selects text, shows it and offers it to the primary selection"
   CHECK(shown.window->host.clipboard.empty());
 }
 
+TEST_CASE("what runs over the edge of a text is drawn, and marked where it is selected") {
+  const std::string text = "one two three four five six seven eight nine ten";
+  TestWindow window(Column({}, Text(text, {.wrap = TextWrap::kNone, .selectable = true})));
+  window.root.OnFocusChange(true);
+  CHECK(Runs(window.Paint(100)).size() == 1);
+  Press(window, 1, Row(0));
+  Release(window, 1, Row(0));
+  Down(window, Key::kA, {.control = true});
+  const std::vector<Rect> marked = Filled(window.Paint(100), kLightTheme.selection);
+  REQUIRE(marked.size() == 1);
+  CHECK(marked[0].width == std::round(Width(text)));
+}
+
 TEST_CASE("centered text is drawn and selected where it is") {
   TestWindow window(Column({}, Text("Hello", {.align = TextAlign::kCenter, .selectable = true})));
   window.root.OnFocusChange(true);

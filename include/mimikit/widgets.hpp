@@ -55,6 +55,9 @@ struct TextOptions {
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
+  // Where the lines break. What runs over the edge is drawn, but takes no clicks. With `max_lines`
+  // nothing does: each line that is too wide ends with an ellipsis.
+  TextWrap wrap = TextWrap::kAnywhere;
   // How high each line is, such as LineHeight::Times(1.5F). A selection and the backgrounds of a
   // RichText fill it. Without it, a line is as high as its fonts ask for.
   std::optional<LineHeight> line_height{};
@@ -76,8 +79,8 @@ struct TextOptions {
   bool selectable = false;
 };
 
-// Shows text, broken into lines at the width it gets. Every newline starts a new line. `text` is a
-// string, or a signal, computed or function that the widget follows.
+// Shows text, broken into lines at the width it gets, see TextOptions::wrap. Every newline starts a
+// new line. `text` is a string, or a signal, computed or function that the widget follows.
 Element Text(Prop<std::string> text, TextOptions options = {});
 
 // A part of a RichText. What it leaves open is as in the TextOptions of the whole.

@@ -1,6 +1,8 @@
 #ifndef MIMIKIT_TEXT_STYLE_HPP_
 #define MIMIKIT_TEXT_STYLE_HPP_
 
+#include <cstdint>
+
 namespace mimikit {
 
 // How high a line of text is, whatever its letters need. They are in the middle of it, and those of
@@ -16,6 +18,13 @@ struct LineHeight {
   float pixels = 0;
 
   bool operator==(const LineHeight&) const = default;
+};
+
+// Where the lines of a text break that is wider than its place. A newline always starts a new line.
+enum class TextWrap : uint8_t {
+  kAnywhere,  // Between words, and inside a word that is wider than the text.
+  kWords,     // Between words only. A word that is wider runs over the edge.
+  kNone,      // Nowhere, so that a line may run over the edge.
 };
 
 }  // namespace mimikit

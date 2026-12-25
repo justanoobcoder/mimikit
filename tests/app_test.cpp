@@ -171,6 +171,9 @@ TEST_CASE("the title of a window follows a signal, without a frame, until the wi
 
   f.platform->delegate(0).OnCloseRequested();
   CHECK(f.app->Run() == EXIT_SUCCESS);
+  // The last owner of the window is the render thread, whose events would come in between.
+  Finish(*f.render_thread);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
   f.log.events.Take();
   name.set("c");
   CHECK(f.log.events.Take().empty());

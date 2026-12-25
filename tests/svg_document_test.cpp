@@ -107,6 +107,22 @@ TEST_CASE("unknown elements are skipped with what is in them") {
   CHECK(document.selector_count() == 0);
 }
 
+TEST_CASE("attributes that nothing reads are not kept") {
+  const SvgDocument document = Parse(Svg(R"(<g a="1" id="ab" version="2" fill="red" xmlns="x"/>)"));
+  const SvgElement& group = document.elements()[1];
+  REQUIRE(group.attributes.size() == 2);
+  CHECK(group.value_bytes == 5);
+}
+
+TEST_CASE("a compound selector of very many classes is left out") {
+  const auto count = [](int classes) {
+    return Parse(Svg("<style>" + Repeat(classes, ".a") + "{fill:red}</style>")).selector_count();
+  };
+  CHECK(count(16) == 1);
+  CHECK(count(17) == 0);
+  CHECK(count(100000) == 0);
+}
+
 TEST_CASE("an SVG that is not well formed is refused") {
   for (const std::string_view svg : {"",
                                      "text",
@@ -122,7 +138,7 @@ TEST_CASE("an SVG that is not well formed is refused") {
                                      "<svg a/>",
                                      "<svg a=\"1/>",
                                      "<svg a='1'b='2'/>",
-                                     "<svg a='1' a='2'/>",
+                                     "<svg id='1' id='2'/>",
                                      "<svg><!-- </svg>",
                                      "<svg><![CDATA[ </svg>",
                                      "<?xml <svg/>",

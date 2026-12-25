@@ -9,8 +9,10 @@
 namespace mimikit {
 namespace {
 
-// A selector with more compounds is left out. This bounds the work of matching one.
+// A selector with more compounds, or a compound with more classes and ids, is left out. This bounds
+// the work of matching one.
 constexpr size_t kMaxSelectorCompounds = 16;
+constexpr size_t kMaxCompoundNames = 16;
 
 // Returns the position of the first of `stops` in `text`, from `from`, that is not within a string
 // or brackets; the size of `text` if there is none.
@@ -245,7 +247,10 @@ bool SvgStyleSheet::ParseCompound(std::string_view& text, Compound& compound,
     specificity += 1;
   }
   const size_t first_class = classes_.size();
-  while (text.starts_with('.') || text.starts_with('#')) {
+  for (size_t count = 0; text.starts_with('.') || text.starts_with('#'); ++count) {
+    if (count == kMaxCompoundNames) {
+      return false;
+    }
     const bool is_id = text.front() == '#';
     text.remove_prefix(1);
     const std::string_view name = TakeName(text);

@@ -521,6 +521,37 @@ TEST_CASE("Too much work is refused") {
                 Repeat(R"x(<path d="M0 0h1"/>)x", 100) + "</g>"));
 }
 
+TEST_CASE("What is in a document costs once however often it is referred to") {
+  constexpr uint64_t kWork = kMaxSvgWork / 16;
+  const std::string rects = Repeat(R"x(<rect width="1" height="1" fill="url(#a)"/>)x", 1000);
+  // Gradients that take from each other, among many children that are not stops.
+  const std::string children = Repeat("<g/>", 20000);
+  CHECK(ErrorOf(std::format(R"x(<linearGradient id="a" href="#b">{0}</linearGradient>
+                                <linearGradient id="b" href="#a">{0}</linearGradient>{1})x",
+                            children, rects),
+                16, kWork) == "");
+  // Many attributes that say nothing, drawn many times.
+  std::string attributes;
+  for (int i = 0; i < 100000; ++i) {
+    attributes += std::format(" a{}=''", i);
+  }
+  CHECK(ErrorOf(std::format(R"x(<defs><rect id="r" width="1" height="1"{}/></defs>{})x", attributes,
+                            Repeat(R"x(<use href="#r"/>)x", 1000)),
+                16, kWork) == "");
+}
+
+TEST_CASE("Long references and dashes are counted") {
+  constexpr uint64_t kWork = kMaxSvgWork / 64;
+  // A url() that all the shapes inherit, and that is compared with a long id for each.
+  const std::string id(100000, 'i');
+  CHECK(ErrorOf(std::format(R"x(<linearGradient id="{0}"/><g fill="url(#{0})">{1}</g>)x", id,
+                            Repeat(R"x(<rect width="1" height="1"/>)x", 100)),
+                16, kWork) == "SVG: the drawing takes too long");
+  // Dashes of no length, of which nothing is drawn.
+  CHECK(ErrorOf(Repeat(R"x(<path d="M0 8H1000000" stroke="red" stroke-dasharray="0 1"/>)x", 20), 16,
+                kWork) == "SVG: the drawing takes too long");
+}
+
 TEST_CASE("Many shapes may share a gradient of many stops") {
   const std::string gradient = R"x(<linearGradient id="g">)x" +
                                Repeat(R"x(<stop offset="0.5" stop-color="red"/>)x", 100) +

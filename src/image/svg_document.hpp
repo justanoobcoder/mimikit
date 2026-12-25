@@ -30,7 +30,11 @@ struct SvgElement {
   size_t parent = kNone;
   size_t first_child = kNone;
   size_t next_sibling = kNone;
-  std::vector<SvgAttribute> attributes{};  // Sorted by name, each name once.
+  // Those that the renderer reads, sorted by name, each name once. Others are not kept, so that
+  // looking at an element costs no more than what is in their values.
+  std::vector<SvgAttribute> attributes{};
+  uint64_t value_bytes = 0;  // In all their values.
+  bool has_stop = false;     // Whether a <stop> is among its children.
 
   // Returns an empty value if there is none.
   std::string_view Attribute(std::string_view name) const;

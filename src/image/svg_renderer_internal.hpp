@@ -31,14 +31,15 @@ constexpr uint64_t kElementWork = 256;  // To find, style and set up an element.
 constexpr uint64_t kByteWork = 8;       // A byte of a value that is parsed.
 constexpr uint64_t kSelectorWork = 4;   // A selector compared, for each 4 ancestors.
 constexpr uint64_t kPointWork = 16;     // A point of a flattened path or outline.
+constexpr uint64_t kDashWork = 32;      // A dash or gap of a dashed line.
 constexpr uint64_t kEdgeWork = 4;       // A row or column that an edge goes through.
 constexpr uint64_t kCoverageWork = 2;   // A pixel of an area that is rasterized.
 constexpr uint64_t kGradientWork = 3;   // A pixel of a gradient.
 
 // How far in pixels the lines of a curve may be from it.
 constexpr double kTolerance = 0.1;
-// The gradients that a gradient takes from through `href`, which also ends a cycle.
-constexpr int kMaxGradientLinks = kMaxSvgNesting;
+// The gradients that a gradient takes from through `href`.
+constexpr size_t kMaxGradientLinks = kMaxSvgNesting;
 // The viewport of percentages for a document that says nothing of its size.
 constexpr double kDefaultWidth = 300;
 constexpr double kDefaultHeight = 150;
@@ -118,6 +119,10 @@ bool IsDrawable(const SvgMatrix& matrix);
 bool IsShape(SvgKind kind);
 bool IsContainer(SvgKind kind);
 uint64_t CountPoints(std::span<const SvgContour> contours);
+// Returns the length of all the lines, with those that close a contour.
+double Length(std::span<const SvgContour> contours);
+// Returns about how many dashes and gaps the lines are cut into, at most kMaxSvgDashes.
+uint64_t EstimateDashes(std::span<const SvgContour> contours, std::span<const double> dashes);
 // Returns the bounds of the shape of `path` and of its paint.
 Bounds ShapeBounds(const SvgPath& path, const SvgStyle& style, const Viewport& viewport);
 
@@ -177,7 +182,7 @@ class Renderer {
   // Returns the style that an element has where it stands in the document.
   SvgStyle StyleInPlace(size_t index);
 
-  std::optional<size_t> Reference(std::optional<std::string_view> id, SvgKind kind) const;
+  std::optional<size_t> Reference(std::optional<std::string_view> id, SvgKind kind);
   // Returns what a <use> draws: nothing for a reference to what cannot be drawn, or back to it.
   std::optional<size_t> UseTarget(size_t use) const;
 

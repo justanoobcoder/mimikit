@@ -131,11 +131,7 @@ bool Renderer::Visit(size_t index) {
 }
 
 bool Renderer::Read(size_t index) {
-  uint64_t bytes = 0;
-  for (const SvgAttribute& attribute : document_.elements()[index].attributes) {
-    bytes += attribute.value.size();
-  }
-  return Charge(kElementWork + (bytes * kByteWork));
+  return Charge(kElementWork + (document_.elements()[index].value_bytes * kByteWork));
 }
 
 SvgStyle Renderer::Style(const SvgStyle& parent, size_t index) {
@@ -171,7 +167,11 @@ SvgStyle Renderer::StyleInPlace(size_t index) {
   return style;
 }
 
-std::optional<size_t> Renderer::Reference(std::optional<std::string_view> id, SvgKind kind) const {
+std::optional<size_t> Renderer::Reference(std::optional<std::string_view> id, SvgKind kind) {
+  // An inherited url() is looked up for each element, however long it is.
+  if (id && !Charge(id->size() * kByteWork)) {
+    return std::nullopt;
+  }
   const std::optional<size_t> found = id ? document_.Find(*id) : std::nullopt;
   return found && document_.elements()[*found].kind == kind ? found : std::nullopt;
 }
@@ -573,7 +573,12 @@ void Renderer::DrawShape(size_t index, const SvgStyle& style, const Frame& frame
   }
   std::optional<std::vector<SvgContour>> outline;
   if (stroke) {
-    outline = StrokeSvgContours(*contours, Stroke(style, frame.viewport), tolerance);
+    const SvgStroke line = Stroke(style, frame.viewport);
+    // A dash takes time also if nothing of it is drawn.
+    if (!Charge(EstimateDashes(*contours, line.dashes) * kDashWork)) {
+      return;
+    }
+    outline = StrokeSvgContours(*contours, line, tolerance);
     // One that was given up took as long as the largest.
     if (!Charge((outline ? CountPoints(*outline) : kMaxSvgOutlinePoints) * kPointWork)) {
       return;
@@ -594,6 +599,34 @@ uint64_t CountPoints(std::span<const SvgContour> contours) {
     count += contour.points.size();
   }
   return count;
+}
+
+uint64_t EstimateDashes(std::span<const SvgContour> contours, std::span<const double> dashes) {
+  double sum = 0;
+  for (const double dash : dashes) {
+    sum += dash;
+  }
+  if (!(sum > 0)) {
+    return 0;
+  }
+  const double estimate = svg::Length(contours) / sum * static_cast<double>(dashes.size());
+  // fmin also takes the limit for NaN.
+  return static_cast<uint64_t>(std::fmin(estimate, static_cast<double>(kMaxSvgDashes)));
+}
+
+double Length(std::span<const SvgContour> contours) {
+  double length = 0;
+  for (const SvgContour& contour : contours) {
+    if (contour.points.empty()) {
+      continue;
+    }
+    SvgPoint from = contour.closed ? contour.points.back() : contour.points.front();
+    for (const SvgPoint to : contour.points) {
+      length += std::hypot(to.x - from.x, to.y - from.y);
+      from = to;
+    }
+  }
+  return length;
 }
 
 }  // namespace svg

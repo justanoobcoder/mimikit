@@ -1,6 +1,7 @@
 #include "image/svg_document.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <system_error>
@@ -84,6 +85,41 @@ struct RawAttribute {
   std::string_view value{};
   bool xlink = false;
 };
+
+// The attributes that are read, besides the properties of kSvgPropertyNames: a new one has to be
+// named here.
+constexpr std::array<std::string_view, 32> kAttributeNames{"class",
+                                                          "clipPathUnits",
+                                                          "cx",
+                                                          "cy",
+                                                          "d",
+                                                          "fr",
+                                                          "fx",
+                                                          "fy",
+                                                          "gradientTransform",
+                                                          "gradientUnits",
+                                                          "height",
+                                                          "href",
+                                                          "id",
+                                                          "maskContentUnits",
+                                                          "maskUnits",
+                                                          "offset",
+                                                          "points",
+                                                          "preserveAspectRatio",
+                                                          "r",
+                                                          "rx",
+                                                          "ry",
+                                                          "spreadMethod",
+                                                          "style",
+                                                          "transform",
+                                                          "viewBox",
+                                                          "width",
+                                                          "x",
+                                                          "x1",
+                                                          "x2",
+                                                          "y",
+                                                          "y1",
+                                                          "y2"};
 
 // What the XML of an SVG holds.
 struct Contents {
@@ -330,7 +366,8 @@ class XmlReader {
       }
       name.remove_prefix(colon + 1);
     }
-    if (name == "xmlns") {
+    if (!std::ranges::contains(kAttributeNames, name) &&
+        !std::ranges::contains(kSvgPropertyNames, name)) {
       return;
     }
     if (value.contains('&')) {
@@ -368,11 +405,13 @@ class XmlReader {
     for (const RawAttribute& attribute : attributes_) {
       if (element.attributes.empty() || element.attributes.back().name != attribute.name) {
         element.attributes.push_back({.name = attribute.name, .value = attribute.value});
+        element.value_bytes += attribute.value.size();
       }
     }
     if (!open_.empty()) {
       Open& parent = open_.back();
       element.parent = parent.element;
+      contents_.elements[parent.element].has_stop |= element.kind == SvgKind::kStop;
       size_t& link = parent.last_child == SvgElement::kNone
                        ? contents_.elements[parent.element].first_child
                        : contents_.elements[parent.last_child].next_sibling;

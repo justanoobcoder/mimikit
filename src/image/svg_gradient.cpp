@@ -68,14 +68,14 @@ GradientSource Renderer::ReadGradient(size_t index) {
   const bool radial = elements[index].kind == SvgKind::kRadialGradient;
   GradientSource source;
   std::optional<size_t> next = index;
-  for (int link = 0; next && link < kMaxGradientLinks && Read(*next); ++link) {
+  std::vector<size_t> seen;
+  while (next && seen.size() < kMaxGradientLinks && !std::ranges::contains(seen, *next) &&
+         Read(*next)) {
+    seen.push_back(*next);
     const SvgElement& element = elements[*next];
     ReadGradientAttributes(element, radial, source);
-    for (size_t child = element.first_child; !source.stops && child != SvgElement::kNone;
-         child = elements[child].next_sibling) {
-      if (elements[child].kind == SvgKind::kStop) {
-        source.stops = next;
-      }
+    if (!source.stops && element.has_stop) {
+      source.stops = next;
     }
     const std::string_view href = TrimSvgSpace(element.Attribute("href"));
     next = href.starts_with('#') ? document_.Find(href.substr(1)) : std::nullopt;

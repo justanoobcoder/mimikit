@@ -193,8 +193,9 @@ extends the selection while it is painted, as what is under a resting pointer ch
 A `SelectionArea` makes one selection of those of the texts in it. It keeps where that starts and ends, as the ids of
 two texts with an offset in each, and gives the `TextEditor` of each text its part. The text that was pressed keeps the
 pointer and hands the drag to the area, which finds the nearest text. It goes over its texts anew each time, in the
-order of the tree, so that they may come and go. If the text at an end does, or one in the selection changes, nothing is
-selected any more. A drag past the edge of a view scrolls the views in the area first, and then those around it.
+order of the tree, so that they may come and go. If one in the selection goes, moves or changes, nothing is selected any
+more, so that a copy never has a gap. A drag past the edge of a view scrolls the views in the area first, and then those
+around it.
 
 ### Scrolling and long lists
 

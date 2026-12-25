@@ -172,12 +172,15 @@ TEST_CASE("texts that come and go in a selection") {
     [](const Signal<std::string>& text) { return Line(text); })));
   area.Drag(0, 0, 20, 2);
   CHECK(area.Copied() == "a\nb\nc");
-  // One between the ends joins the selection, and may leave it.
+  // One between the ends joins the selection.
   texts.set({"a", "new", "b", "c"});
   CHECK(area.Shown() == 4);
   CHECK(area.Copied() == "a\nnew\nb\nc");
+  // One that goes ends it, at an end or not.
   texts.set({"a", "c"});
-  CHECK(area.Shown() == 2);
+  CHECK(area.Shown() == 0);
+  area.Drag(0, 0, 20, 1);
+  CHECK(area.Copied() == "a\nc");
   texts.set({"a", "b"});
   CHECK(area.Shown() == 0);
 }
@@ -271,6 +274,55 @@ TEST_CASE("a drag scrolls a view in the area, and then the one around it") {
   CHECK(outer->scroll_offset().y > 200);
   Release(window, 20, 130);
   CHECK(window.host.primary.ends_with("\n28\n29"));
+}
+
+TEST_CASE("a text that is scrolled away is not taken for the one that is seen there") {
+  std::vector<int> items(30);
+  for (int i = 0; i < 30; ++i) {
+    items[static_cast<size_t>(i)] = i;
+  }
+  const float height = 2 * LineHeight();
+  Area area(SelectionArea(
+    Column({},
+           Box({.height = height}, Scroll(For(
+                                     items, [](int item) { return item; },
+                                     [](const Signal<int>&) { return Line("inside"); }))),
+           Line("below one"))));
+  CHECK(area.Drag(4, 2, 4, 2, 2) == "below");
+  CHECK(area.Drag(0, 2, Width("below"), 2) == "below");
+}
+
+TEST_CASE("a selection in a ListView never has a gap") {
+  std::vector<int> items(60);
+  for (int i = 0; i < 60; ++i) {
+    items[static_cast<size_t>(i)] = i;
+  }
+  const Signal<std::vector<int>> rows(items);
+  std::unique_ptr<Widget> made =
+    ListView(
+      rows, [](int item) { return item; },
+      [](const Signal<int>& item) { return Line(std::to_string(item.Peek())); })
+      .Take();
+  Area area(SelectionArea(Element(std::move(made))));
+  TestWindow& window = *area.window;
+  const auto drag = [&](bool wheel) {
+    window.host.primary.clear();
+    Press(window, 0, 4);
+    Send(window, PointerAction::kMove, 30, 130);
+    for (int i = 0; i < 100; ++i) {
+      window.host.now += std::chrono::milliseconds(50);
+      if (wheel) {
+        window.root.OnScroll({.position = {.x = 30, .y = 50}, .delta = {.y = 40}});
+      }
+      area.Paint();
+    }
+    Release(window, 30, 130);
+    return window.host.primary;
+  };
+  const std::string held = drag(false);
+  CHECK(held.contains("\n1\n2"));
+  CHECK(!held.contains("\n59"));
+  CHECK(drag(true).empty());
 }
 
 TEST_CASE("Shift with a click keeps the word that a double click has selected") {

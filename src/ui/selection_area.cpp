@@ -59,6 +59,17 @@ float Outside(float at, float begin, float length) {
   return std::max({begin - at, at - (begin + length), 0.0F});
 }
 
+// Whether `texts` still have all with these `ids`, in the same order.
+bool HaveAll(const std::vector<AreaText*>& texts, const std::vector<uint64_t>& ids) {
+  auto next = ids.begin();
+  for (const AreaText* const text : texts) {
+    if (next != ids.end() && text->widget().id() == *next) {
+      ++next;
+    }
+  }
+  return next == ids.end();
+}
+
 }  // namespace
 
 std::vector<AreaText*> SelectionAreaWidget::Texts() {
@@ -69,6 +80,7 @@ std::vector<AreaText*> SelectionAreaWidget::Texts() {
 
 void SelectionAreaWidget::Start(AreaText& text, size_t offset, SelectionUnit unit) {
   drag_.reset();
+  held_.clear();
   anchor_ = cursor_ = Spot{.text = text.widget().id(), .offset = offset};
   unit_ = unit;
   Apply();
@@ -108,14 +120,20 @@ void SelectionAreaWidget::FollowDrag() {
   const std::vector<AreaText*> texts = Texts();
   const Point point = drag_->point;
   // The line decides before the place along it, as for a point beside a short paragraph.
-  const auto distance = [point](const AreaText* text) {
-    const Rect place = text->widget().PlaceInWindow(text->widget().bounds());
+  const auto seen = [](const AreaText* text) {
+    const Widget& widget = text->widget();
+    return widget.ClipInWindow(widget.PlaceInWindow(widget.bounds()));
+  };
+  const auto distance = [point, seen](const AreaText* text) {
+    // One that is scrolled out of its view may be at the place of another in the window.
+    const Rect place = seen(text);
     // One that only touches the point is as near as the one that has it.
-    return std::tuple(!Contains(place, point), Outside(point.y, place.y, place.height),
+    return std::tuple(IsEmpty(place), !Contains(place, point),
+                      Outside(point.y, place.y, place.height),
                       Outside(point.x, place.x, place.width));
   };
   const auto nearest = std::ranges::min_element(texts, {}, distance);
-  if (nearest == texts.end() || !anchor_) {
+  if (nearest == texts.end() || !anchor_ || IsEmpty(seen(*nearest))) {
     return;
   }
   cursor_ = Spot{.text = (*nearest)->widget().id(), .offset = (*nearest)->OffsetAtWindow(point)};
@@ -158,6 +176,7 @@ void SelectionAreaWidget::SelectAll() {
   if (texts.empty()) {
     return;
   }
+  held_.clear();
   anchor_ = Spot{.text = texts.front()->widget().id()};
   cursor_ =
     Spot{.text = texts.back()->widget().id(), .offset = texts.back()->editor().text().size()};
@@ -173,9 +192,11 @@ void SelectionAreaWidget::Select(AreaText& text, TextSelection selection) {
   anchor_ = Spot{.text = text.widget().id(), .offset = selection.anchor};
   cursor_ = Spot{.text = text.widget().id(), .offset = selection.cursor};
   unit_ = SelectionUnit::kLetters;
+  held_ = {anchor_->text};
 }
 
 void SelectionAreaWidget::Clear() {
+  held_.clear();
   anchor_.reset();
   cursor_.reset();
   drag_.reset();
@@ -219,16 +240,18 @@ void SelectionAreaWidget::Apply() {
   const std::vector<AreaText*> texts = Texts();
   const size_t from = IndexOf(texts, anchor_->text);
   const size_t to = IndexOf(texts, cursor_->text);
-  if (from == texts.size() || to == texts.size()) {
+  if (from == texts.size() || to == texts.size() || !HaveAll(texts, held_)) {
     Clear();
     return;
   }
+  held_.clear();
   for (size_t i = 0; i < texts.size(); ++i) {
     TextEditor& editor = texts[i]->editor();
     if (i < std::min(from, to) || i > std::max(from, to)) {
       SelectNothing(editor);
       continue;
     }
+    held_.push_back(texts[i]->widget().id());
     // A text between the two is selected from the end that is nearer to the anchor to the other.
     const size_t size = editor.text().size();
     size_t anchor = 0;

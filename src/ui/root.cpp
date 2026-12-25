@@ -609,6 +609,9 @@ std::optional<Root::EdgeScroll> Root::FindEdgeScroll(const Widget& dragged, Axis
     if (!view->clips_children()) {
       continue;
     }
+    if (within && view->role() == Role::kList) {
+      continue;  // A ListView drops the rows that leave it, which would end the selection.
+    }
     const Rect seen = SeenPart(*view, std::nullopt, area);
     if (IsEmpty(seen)) {
       continue;

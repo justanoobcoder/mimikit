@@ -13,8 +13,10 @@
 namespace mimikit {
 namespace {
 
-// How far beside the line the pointer takes hold of it.
-constexpr float kReach = 4;
+// How far beside the line the pointer takes hold of it: before it, at the left or above, and after
+// it. Less before it, where the scrollbar of that part is.
+constexpr float kReachBefore = 2;
+constexpr float kReachAfter = 6;
 // While it is used.
 constexpr float kThickness = 3;
 constexpr float kKeyStep = 10;
@@ -42,8 +44,10 @@ float Divider::Fit(float room) const {
   const float size = options_.size.Peek();
   const float length = std::isnan(size) ? options_.min : size;
   // The window may be too small even for the shortest panel.
-  return std::min(std::clamp(length, options_.min, Longest(room)),
-                  std::max(room - style::kSeparatorWidth, 0.0F));
+  const float fitting = std::min(std::clamp(length, options_.min, Longest(room)),
+                                 std::max(room - style::kSeparatorWidth, 0.0F));
+  // An infinite one in an infinite room cannot be placed.
+  return std::isfinite(fitting) ? fitting : options_.min;
 }
 
 float Divider::least() const { return least_panel() + options_.min_content; }
@@ -56,14 +60,15 @@ void Divider::Place(const Rect& area, float length, LayoutContext& context) {
   length_ = length;
   Rect place = area;
   const float line = at_end_ ? room_ - length - style::kSeparatorWidth : length;
-  (horizontal_ ? place.x : place.y) += line - kReach;
-  (horizontal_ ? place.width : place.height) = style::kSeparatorWidth + (2 * kReach);
+  (horizontal_ ? place.x : place.y) += line - kReachBefore;
+  (horizontal_ ? place.width : place.height) = kReachBefore + style::kSeparatorWidth + kReachAfter;
   Measure({}, context);
   Arrange(place, context);
 }
 
 void Divider::Hide(LayoutContext& context) {
   shown_ = false;
+  drag_.reset();
   Measure({}, context);
   Arrange({}, context);
 }
@@ -114,8 +119,9 @@ bool Divider::OnKey(const KeyEvent& event) {
 
 void Divider::Resize(float length) {
   length = std::clamp(length, options_.min, Longest(room_));
-  // What the user chose stays while the window is only too small for it.
-  if (length != length_) {
+  // What the user chose stays while the window is only too small for it, or even for the shortest
+  // panel.
+  if (length != std::clamp(length_, options_.min, Longest(room_))) {
     length_ = length;  // Several events may come before the next layout.
     options_.size.set(length);
   }
@@ -141,7 +147,7 @@ void Divider::Describe(AccessibleNode& node) const {
 }
 
 bool Divider::OnAction(const AccessibleAction& action) {
-  if (action.kind != AccessibleAction::Kind::kSetValue || std::isnan(action.value)) {
+  if (!shown_ || action.kind != AccessibleAction::Kind::kSetValue || std::isnan(action.value)) {
     return false;
   }
   Resize(static_cast<float>(action.value));
@@ -153,7 +159,7 @@ void Divider::Paint(Painter& painter) {
     return;
   }
   Rect line = bounds();
-  (horizontal_ ? line.x : line.y) += kReach + ((style::kSeparatorWidth - kThickness) / 2);
+  (horizontal_ ? line.x : line.y) += kReachBefore + ((style::kSeparatorWidth - kThickness) / 2);
   (horizontal_ ? line.width : line.height) = kThickness;
   painter.DrawRect({.rect = line, .fill = painter.theme().ring});
 }

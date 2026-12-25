@@ -1,6 +1,8 @@
 // Split, and the SidePanel that the user resizes.
 
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -118,9 +120,11 @@ TEST_CASE("a small window makes a panel smaller, but not what the user chose") {
   halves.window.Paint(20);
   CHECK(halves.panel.probe->bounds().width == 19);
   CHECK(halves.content.probe->bounds().width == 0);
+  Down(halves.window, Key::kTab);
+  Down(halves.window, Key::kRight);
+  CHECK(halves.size.Peek() == 80);
   // A key that cannot make it larger changes nothing either.
   halves.window.Paint(120);
-  Down(halves.window, Key::kTab);
   Down(halves.window, Key::kRight);
   CHECK(halves.size.Peek() == 80);
   halves.window.Paint(200);
@@ -224,6 +228,33 @@ TEST_CASE("a press on the line of a Split leaves the focus where it is") {
   Press(window, 80, 5);
   Release(window, 80, 5);
   CHECK(field.focused());
+}
+
+TEST_CASE("a panel that hides while its line is dragged is not resized any more") {
+  Halves halves;
+  halves.Drag(80, 90);
+  CHECK(halves.size.Peek() == 90);
+  halves.panel_shown.set(false);
+  halves.window.Paint();
+  Send(halves.window, PointerAction::kMove, 110, 50);
+  CHECK(halves.size.Peek() == 90);
+}
+
+TEST_CASE("the line of a Split leaves the scrollbar before it alone") {
+  Halves halves;
+  halves.Drag(77, 97);
+  CHECK(halves.size.Peek() == 80);
+  Release(halves.window, 97, 50);
+  halves.Drag(86, 96);
+  CHECK(halves.size.Peek() == 90);
+}
+
+TEST_CASE("a Split without a limit has its least width for an infinite size") {
+  const Signal<float> size{std::numeric_limits<float>::infinity()};
+  Probed panel;
+  TestWindow window(Row({}, Split({.size = size, .min = 40}, std::move(panel.element), Text("b"))));
+  window.Paint(200);
+  CHECK(std::isfinite(panel.probe->bounds().width));
 }
 
 }  // namespace

@@ -104,14 +104,10 @@ class TextBase : public Base, public WidgetText {
     const std::span<const TextLine> lines = layout_->lines();
     const auto next = std::ranges::upper_bound(lines, offset, {}, &TextLine::begin);
     const TextLine& line = *std::prev(next);
-    const size_t end = next == lines.end() ? line.end : next->begin;
-    // Between two lines that show all of their text there is at most a newline.
-    const bool cut = next == lines.end() ? end < shown_.text.size()
-                                         : line.end < end && shown_.text[line.end] != '\n';
-    if (cut && offset >= line.end) {
+    if (line.cut && offset >= line.end) {
       return {};
     }
-    return {.begin = line.begin, .end = cut ? line.end : end};
+    return {.begin = line.begin, .end = line.cut || next == lines.end() ? line.end : next->begin};
   }
 
   std::optional<size_t> FindLetter(Point point) const override {

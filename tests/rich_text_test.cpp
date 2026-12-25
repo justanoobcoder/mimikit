@@ -415,6 +415,22 @@ TEST_CASE("Tab passes over links that an ellipsis hides before the last line") {
   CHECK(text->GetLine(newline + 1) == TextRange{.begin = newline + 1, .end = newline + 2});
 }
 
+TEST_CASE("a line goes up to the next one, whatever breaks it") {
+  for (const std::string line_break : {"\n", "\r\n", "\r", "\u2028"}) {
+    const std::string text = "ab" + line_break + "cd";
+    std::unique_ptr<Widget> widget = Text(text).Take();
+    const WidgetText* const shown = widget->accessible_text();
+    TestWindow window(Column({}, Element(std::move(widget))));
+    window.Paint();
+    const size_t next = text.size() - 2;
+    for (size_t offset = 0; offset < text.size(); ++offset) {
+      CHECK(
+        shown->GetLine(offset) ==
+        (offset < next ? TextRange{.end = next} : TextRange{.begin = next, .end = text.size()}));
+    }
+  }
+}
+
 TEST_CASE("selecting takes the keys from a link that was pressed") {
   Linked linked(true);
   TestWindow& window = *linked.window;

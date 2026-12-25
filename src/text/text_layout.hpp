@@ -48,10 +48,11 @@ struct TextLine {
   // it, see LineOptions::height, and one of them may be below 0 for a low line.
   float ascent = 0;
   float descent = 0;
-  float width = 0;                // Without the spaces that end the line.
-  float advance = 0;              // With them: where a caret after the last one goes.
-  float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
-  bool right_to_left = false;     // The direction of its paragraph.
+  float width = 0;             // Without the spaces that end the line.
+  float advance = 0;           // With them: where a caret after the last one goes.
+  float runs_x = 0;            // Where the first run starts: left of `x` if spaces hang there.
+  bool right_to_left = false;  // The direction of its paragraph.
+  bool cut = false;            // An ellipsis stands for the text after `end`, up to the next line.
   std::vector<ShapedRun> runs{};  // From left to right, each starting where the last one ends.
   // Whether a grapheme cluster starts or ends before byte `begin + i`, up to `end`.
   std::vector<bool> boundaries{};

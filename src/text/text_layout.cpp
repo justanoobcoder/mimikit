@@ -450,6 +450,7 @@ TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
     line.descent = std::max(line.descent, ellipsis.metrics.descent);
     line.width += ellipsis.advance;
     line.advance = line.width;
+    line.cut = true;
     // It has the level of the paragraph, so reordering leaves it at the end of the line.
     const bool right_to_left = paragraph.text.base_level % 2 != 0;
     line.runs.insert(right_to_left ? line.runs.begin() : line.runs.end(), std::move(ellipsis));

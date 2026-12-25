@@ -148,7 +148,7 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - `AppCore` makes the `Theme` from that of the scheme and the colors in `AppOptions`: the background, the sidebar and the
   text first, and then the marks and the accent, which are fitted to them. For a sidebar with a text of its own it makes
   another one (`ThemesOf`), which `Painter::theme()` returns while a `Box` or `SidePanel` with that fill paints its child.
-- In a selected row, which has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So what has
+- In a selected row that has the accent color, `Painter::theme()` returns the colors of `OnAccent` instead. So what has
   colors of the theme stays readable there, and no widget needs to know where it is.
 - What lies outside of the clip is not painted.
 - Animations ask for the next frame while they paint. Out of view or in a hidden window they stop by themselves.

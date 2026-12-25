@@ -115,8 +115,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   them.
 - **The text of an app is taken as it is**, also if it hardly shows on the background, and all other text is then no
   easier to read.
-- **A `Color` of the app stays the same in a selected row**, while the colors of the theme change to those that show on
-  the accent. A text without a color can be hard to read there on a `Box` with a `Color`: give both one.
+- **A `Color` of the app stays the same in a selected row with the accent color**, while the colors of the theme
+  change to those that show on the accent. A text without a color can be hard to read there on a `Box` with a `Color`:
+  give both one.
 - **`RowStyle::kPale` tells the selected row by a pale color only**, with little contrast to the others. Use it where
   something else shows the selection too.
 - **The focus ring of a `ListView` hardly shows along its selected row**, as both have the accent color.

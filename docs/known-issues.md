@@ -136,8 +136,6 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A removed row disappears at once**: the rows below it do not slide up.
 - **A dialog cannot be moved or be larger than its window.**
 - **The content of a `SidePanel` jumps to its new size** when the panel is docked or hidden; only the panel slides.
-- **A large `SidePanel` bounces further as it slides in**, by about 2% of its size. One that fills the window is cut off
-  at its far edge for a moment. A sidebar of the usual width moves only about 6 pixels too far.
 - **A pointer that leaves the window fast may not bring out a hidden `SidePanel`**, as the last place that the compositor
   tells can be further than 10 pixels from the edge.
 - **A floating `SidePanel` hides after something in it was dragged out of the window past its edge**, though it stays when

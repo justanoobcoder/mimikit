@@ -22,9 +22,12 @@
 namespace mimikit {
 namespace {
 
-constexpr std::chrono::milliseconds kSlideTime{250};
+constexpr std::chrono::milliseconds kSlideTime{200};
 // How far a floating panel bounces past its place as it comes out, for Transition::MoveTo.
 constexpr float kOvershoot = 0.8F;
+// A longer panel bounces no further than one of this length, which stays within
+// style::kFloatingPanelMargin, so that one that fills the window is not cut off.
+constexpr float kBounceLength = 250;
 // How long the pointer may be away before the panel hides, as when it only strays from it.
 constexpr std::chrono::milliseconds kHideDelay{100};
 // How near to the edge the pointer brings out the panel. More than style::kResizeZone, which is
@@ -333,9 +336,13 @@ class SidePanelWidget final : public Widget {
   void UpdateOffset(Transition::TimePoint now) {
     const float beyond =
       docked_ ? style::kSeparatorWidth : style::kFloatingPanelMargin + style::kFloatingShadowBlur;
-    // One that is docked while it bounces leaves no gap at the edge.
-    const float way = docked_ ? std::min(way_.At(now), 1.0F) : way_.At(now);
-    const float left = (PanelLength() + beyond) * (1 - way);
+    const float length = PanelLength() + beyond;
+    const float way = way_.At(now);
+    float left = length * (1 - way);
+    if (way > 1) {
+      // One that is docked while it bounces leaves no gap at the edge.
+      left = docked_ ? 0 : std::min(length, kBounceLength) * (1 - way);
+    }
     const float offset = at_end_ ? -left : left;
     panel_->set_offset(horizontal_ ? Point{.x = offset} : Point{.y = offset});
   }

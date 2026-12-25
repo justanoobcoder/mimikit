@@ -160,6 +160,72 @@ TEST_CASE("it bounces as it comes out, but not where it is docked or hides") {
   }
 }
 
+TEST_CASE("it bounces away from each side, and a large one no further than its margin") {
+  struct BounceCase {
+    PanelSide side = PanelSide::kLeft;
+    float size = kSize;
+    Point edge{};
+  };
+  const std::vector<BounceCase> cases{
+    {.side = PanelSide::kLeft, .edge = {.x = 2, .y = 150}},
+    {.side = PanelSide::kRight, .edge = {.x = kWidth - 2, .y = 150}},
+    {.side = PanelSide::kTop, .edge = {.x = 200, .y = 2}},
+    {.side = PanelSide::kBottom, .edge = {.x = 200, .y = kHeight - 2}},
+    {.side = PanelSide::kLeft, .size = kWidth - (2 * kMargin), .edge = {.x = 2, .y = 150}},
+  };
+  for (const BounceCase& bounce : cases) {
+    CAPTURE(static_cast<int>(bounce.side));
+    CAPTURE(bounce.size);
+    PanelWindow panel(bounce.side, false,
+                      Box({.width = bounce.size, .height = bounce.size}, Text("")), Text(""));
+    // How far the panel is from its edge.
+    const auto gap = [&bounce](const Rect& rect) {
+      switch (bounce.side) {
+        case PanelSide::kLeft:
+          return rect.x;
+        case PanelSide::kRight:
+          return kWidth - rect.x - rect.width;
+        case PanelSide::kTop:
+          return rect.y;
+        case PanelSide::kBottom:
+          return kHeight - rect.y - rect.height;
+      }
+      return 0.0F;
+    };
+    panel.Move(bounce.edge.x, bounce.edge.y);
+    float most = 0;
+    for (int i = 0; i < 40; ++i) {
+      for (const Rect& rect : Filled(panel.Paint(), kFill)) {
+        most = std::max(most, gap(rect));
+      }
+      panel.window.host.now += std::chrono::milliseconds(10);
+    }
+    CHECK(most > kMargin + 1);
+    CHECK(most <= 2 * kMargin);  // At most as far as the other edge of the window.
+    CHECK(gap(panel.Panel()) == kMargin);
+  }
+}
+
+TEST_CASE("it hides from where it is while it bounces") {
+  PanelWindow panel(PanelSide::kLeft);
+  panel.Move(2, 150);
+  panel.Paint();
+  panel.window.host.now += std::chrono::milliseconds(170);
+  float last = Filled(panel.Paint(), kFill).at(0).x;
+  REQUIRE(last > kMargin);
+  panel.pinned.set(true);
+  panel.pinned.set(false);  // Hides it at once, without the delay.
+  for (int i = 0; i < 25; ++i) {
+    for (const Rect& rect : Filled(panel.Paint(), kFill)) {
+      CHECK(rect.x <= last);
+      last = rect.x;
+    }
+    panel.window.host.now += std::chrono::milliseconds(10);
+  }
+  CHECK(last < 0);
+  CHECK(Filled(panel.Paint(), kFill).empty());
+}
+
 TEST_CASE("it hides soon after the pointer left it") {
   PanelWindow panel(PanelSide::kLeft);
   panel.Move(2, 150);

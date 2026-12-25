@@ -20,6 +20,7 @@ class Transition {
 
   // Heads for `target`, from where it is at `now`. Does nothing if it already does. With an
   // `overshoot` it goes past the target and comes back: by 2% of the way at 0.8, by 10% at 1.7.
+  // That takes a quarter longer, so that the way back is seen.
   void MoveTo(float target, TimePoint now, float overshoot = 0) {
     if (target != target_) {
       from_ = At(now);
@@ -30,14 +31,17 @@ class Transition {
   }
 
   float At(TimePoint now) const {
-    const float left = 1 - std::clamp(Seconds(now - start_) / Seconds(duration_), 0.0F, 1.0F);
+    const float left = 1 - std::clamp(Seconds(now - start_) / Seconds(Duration()), 0.0F, 1.0F);
     // A cubic ease-out, exact at both ends.
     return target_ - ((target_ - from_) * left * left * (left - (overshoot_ * (1 - left))));
   }
 
-  bool IsMoving(TimePoint now) const { return from_ != target_ && now - start_ < duration_; }
+  bool IsMoving(TimePoint now) const { return from_ != target_ && now - start_ < Duration(); }
 
  private:
+  std::chrono::milliseconds Duration() const {
+    return overshoot_ > 0 ? duration_ * 5 / 4 : duration_;
+  }
   static float Seconds(std::chrono::steady_clock::duration time) {
     return std::chrono::duration<float>(time).count();
   }

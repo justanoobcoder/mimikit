@@ -1239,8 +1239,10 @@ TEST_CASE("an old seat is released with what it has") {
   CHECK(session.focus() == std::vector{true, false});
 }
 
-// Lets the client see a change of the globals, bind what is new and hear from that.
+// Lets the client see a change of the globals, bind what is new, hear from that, and bind the
+// devices of a seat. It binds after it has answered, so each step takes a Sync of its own.
 void SyncSeats(Session& session) {
+  session.Sync();
   session.Sync();
   session.Sync();
 }

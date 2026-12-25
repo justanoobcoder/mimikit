@@ -69,7 +69,9 @@ class WaylandClipboard {
     std::string mark{};  // The type that says whose copy it is, if one of mimikit's was offered.
   };
   struct DataOffer : Offer<wl_data_offer> {
-    bool files = false;   // It has a list of files.
+    bool files = false;  // It has a list of files.
+    // What the other client lets happen to what it drags. Before version 3 there is only copying.
+    uint32_t source_actions = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY;
     uint32_t action = 0;  // What the compositor chose for a drag.
   };
   using PrimaryOffer = Offer<zwp_primary_selection_offer_v1>;
@@ -118,7 +120,9 @@ class WaylandClipboard {
   static void HandleCopyAnswered(void* data, wl_callback* callback, uint32_t serial);
 
   static void HandleOfferType(void* data, wl_data_offer* offer, const char* type);
-  static void HandleSourceActions(void* /*data*/, wl_data_offer* /*offer*/, uint32_t /*actions*/) {}
+  static void HandleSourceActions(void* data, wl_data_offer* /*offer*/, uint32_t actions) {
+    static_cast<DataOffer*>(data)->source_actions = actions;
+  }
   static void HandleOfferAction(void* data, wl_data_offer* /*offer*/, uint32_t action) {
     static_cast<DataOffer*>(data)->action = action;
   }

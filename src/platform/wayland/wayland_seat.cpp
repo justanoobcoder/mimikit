@@ -42,10 +42,6 @@ constexpr float kValuePerNotch = 120;
 constexpr uint32_t kClickMilliseconds = 400;
 constexpr float kClickDistance = 4;
 
-Point ToPoint(wl_fixed_t x, wl_fixed_t y) {
-  return {static_cast<float>(wl_fixed_to_double(x)), static_cast<float>(wl_fixed_to_double(y))};
-}
-
 PointerButton ToButton(uint32_t button) {
   switch (button) {
     case BTN_LEFT:
@@ -84,6 +80,10 @@ uint32_t ToShape(CursorShape shape) {
 }
 
 }  // namespace
+
+Point ToPoint(wl_fixed_t x, wl_fixed_t y) {
+  return {static_cast<float>(wl_fixed_to_double(x)), static_cast<float>(wl_fixed_to_double(y))};
+}
 
 void WaylandSeat::Bind(wl_registry* registry, uint32_t name, uint32_t version) {
   static constexpr wl_seat_listener kListener = {.capabilities = &HandleCapabilities,

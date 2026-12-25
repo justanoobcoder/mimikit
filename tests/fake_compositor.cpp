@@ -622,7 +622,8 @@ struct FakeCompositor::Handlers {
     Self(resource)->Update([&](FakeState& state) {
       state.drags.push_back("actions " + std::to_string(actions) + " " + std::to_string(preferred));
     });
-    wl_data_offer_send_action(resource, preferred);
+    wl_data_offer_send_action(resource,
+                              Self(resource)->options_.refuse_drag_action ? 0 : preferred);
   }
 
   static void FinishDrag(wl_client* /*client*/, wl_resource* resource) {
@@ -1170,6 +1171,9 @@ void FakeCompositor::OfferSelection(const std::vector<std::string>& types) {
 void FakeCompositor::DragEnter(const std::vector<std::string>& types, double x, double y) {
   Send(data_device_, [&] {
     wl_resource* offer = MakeOffer(types);
+    if (wl_resource_get_version(offer) >= WL_DATA_OFFER_SOURCE_ACTIONS_SINCE_VERSION) {
+      wl_data_offer_send_source_actions(offer, options_.source_actions);
+    }
     wl_data_device_send_enter(data_device_, wl_display_next_serial(display_), TargetSurface(),
                               wl_fixed_from_double(x), wl_fixed_from_double(y), offer);
   });

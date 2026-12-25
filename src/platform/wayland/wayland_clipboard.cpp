@@ -127,11 +127,6 @@ ReadState ReadSome(int fd, std::string& text, size_t limit) {
   return ReadState::kFull;
 }
 
-Point ToPoint(wl_fixed_t x, wl_fixed_t y) {
-  return {.x = static_cast<float>(wl_fixed_to_double(x)),
-          .y = static_cast<float>(wl_fixed_to_double(y))};
-}
-
 }  // namespace
 
 WaylandClipboard::WaylandClipboard(wl_display* display, const WaylandSeat& seat, TaskQueue& tasks)
@@ -481,7 +476,11 @@ void WaylandClipboard::HandleMotion(void* data, wl_data_device* /*device*/, uint
 
 void WaylandClipboard::UpdateDrag() {
   WindowDelegate* delegate = drag_->window != nullptr ? drag_->window->input_delegate() : nullptr;
-  const bool accepted = delegate != nullptr && delegate->OnFilesOver(drag_->position);
+  const bool copies =
+    drag_->offer && (drag_->offer->source_actions & WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY) != 0;
+  const bool accepted =
+    delegate != nullptr &&
+    delegate->OnFilesOver(copies ? std::optional(drag_->position) : std::nullopt);
   if (accepted == drag_->accepted) {
     return;
   }

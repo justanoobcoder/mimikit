@@ -29,6 +29,8 @@ struct FakeOptions {
   uint32_t seat_version = 8;         // 0 leaves the wl_seat out.
   uint32_t data_device_version = 3;  // Of wl_data_device_manager; 0 leaves it out.
   bool data_device_first = false;    // Announces it before the wl_seat.
+  uint32_t source_actions = 3;       // Of what is dragged: copying is 1, moving 2.
+  bool refuse_drag_action = false;   // Chooses none, whatever the client asks for.
   bool primary_selection = true;
   bool refuse_primary = false;  // Ignores a primary selection of the client.
   // Sent to every new wl_keyboard; empty sends the no_keymap format.

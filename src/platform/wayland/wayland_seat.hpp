@@ -20,6 +20,9 @@ namespace mimikit {
 
 class WaylandWindow;
 
+// The place in a surface that an event names.
+Point ToPoint(wl_fixed_t x, wl_fixed_t y);
+
 // The pointer and keyboard of one wl_seat at a time, whose events it passes on to the windows'
 // delegates. Belongs to the UI thread.
 class WaylandSeat {

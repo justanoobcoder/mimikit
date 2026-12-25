@@ -2214,7 +2214,7 @@ TEST_CASE("without text on the clipboard there is no answer") {
   CHECK(session.pasted().empty());
 }
 
-TEST_CASE("a drag is never accepted, and its offer is destroyed when it leaves") {
+TEST_CASE("a drag of text is never accepted, and its offer is destroyed when it leaves") {
   ClipboardSession session;
   session.Offer();
   session.compositor.DragEnter({"text/plain"});
@@ -2236,6 +2236,10 @@ TEST_CASE("files that are dropped on a window are told once their list has come"
   std::vector<std::string> refusal = {"accept none", "actions 0 0"};
   std::string finish = "finish";
   SUBCASE("version 3") {}
+  SUBCASE("version 3, when the compositor allows no action") {
+    options.refuse_drag_action = true;
+    finish.clear();  // It would be an error.
+  }
   SUBCASE("version 1, without actions") {
     options.data_device_version = 1;
     requests.pop_back();
@@ -2328,6 +2332,34 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
     session.Sync();
     CHECK(session.recorder->files_over.back() == std::nullopt);
   }
+  SUBCASE("the seat goes while the list is on its way") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    compositor.Drop();
+    session.Sync();
+    compositor.RemoveSeat(0);
+    session.Sync();
+    // The drop goes on by its own pipe.
+    std::thread writer([fd = compositor.TakeReceiveFd()] { Feed(fd, "file:///a"); });
+    while (session.recorder->dropped.empty()) {
+      REQUIRE(Run(*session.platform));
+    }
+    writer.join();
+    session.recorder->dropped.clear();
+    session.Sync();
+  }
+  SUBCASE("the list is too long") {
+    compositor.DragEnter({"text/uri-list"}, 10, 10);
+    compositor.Drop();
+    session.Sync();
+    // It ends with a closed pipe, which must not end this process.
+    std::thread writer([fd = compositor.TakeReceiveFd()] {
+      Feed(fd, "file:///a\n" + std::string(size_t{17} << 20, 'a'));
+    });
+    while (std::ranges::count(compositor.state().destroyed, "wl_data_offer") == 0) {
+      session.Sync();
+    }
+    writer.join();
+  }
   SUBCASE("another drop comes before the list of the first one") {
     compositor.DragEnter({"text/uri-list"}, 10, 10);
     compositor.Drop();
@@ -2343,6 +2375,16 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
   CHECK(session.recorder->dropped.empty());
   CHECK(static_cast<size_t>(std::ranges::count(compositor.state().destroyed, "wl_data_offer")) ==
         offers);
+}
+
+TEST_CASE("files that can only be moved are refused") {
+  ClipboardSession session({.source_actions = 2, .keymap = kKeymap});
+  session.compositor.DragEnter({"text/uri-list"}, 10, 10);
+  session.compositor.Drop();
+  session.Sync();
+  CHECK(session.compositor.state().accepts == 0);
+  CHECK(session.recorder->files_over.back() == std::nullopt);
+  CHECK(session.compositor.state().received_types.empty());
 }
 
 TEST_CASE("the clipboard works whichever of the seat and its manager comes first") {

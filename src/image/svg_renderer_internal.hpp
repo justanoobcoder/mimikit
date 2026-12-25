@@ -117,6 +117,10 @@ void Unite(std::optional<SvgRect>& sum, const std::optional<SvgRect>& rect,
 // Returns the pixels that `rect` touches within `clip`.
 SvgPixelRect PixelsOf(const SvgRect& rect, const SvgPixelRect& clip);
 uint64_t PixelCount(const SvgPixelRect& area);
+// Returns the matrix of the units of a bounding box: from (0, 0) to (1, 1) over `box`.
+inline SvgMatrix BoxMatrix(const SvgRect& box) {
+  return {.a = box.width(), .d = box.height(), .e = box.left, .f = box.top};
+}
 // Returns whether a matrix maps to the pixels with finite numbers and keeps an area.
 bool IsDrawable(const SvgMatrix& matrix);
 bool IsShape(SvgKind kind);
@@ -245,13 +249,16 @@ class Renderer {
                        std::optional<Fill>& fill, double opacity);
   GradientSource ReadGradient(size_t index);
   std::vector<SvgStop> ReadStops(size_t gradient);
+  // Adds to `sum` what `rect`, as mapped by `matrix`, covers of its area.
+  void UniteRect(const SvgRect& rect, const SvgMatrix& matrix, SvgCoverage& sum);
   // Rasterizes contours, given in pixels, within `clip`, and counts the work.
   SvgCoverage Rasterize(std::span<const SvgContour> contours, SvgFillRule rule,
                         const SvgPixelRect& clip);
   void Paint(std::span<const SvgContour> contours, SvgFillRule rule, const Fill& fill,
              SvgSurface& target);
 
-  // Buffers that are held while more is drawn count against a budget.
+  // Buffers that are held while more is drawn count against a budget: layers, masks and coverage of
+  // the size of one. Not counted are the lines and coverage of the one shape being rasterized.
   bool Take(uint64_t bytes) {
     if (bytes > layer_bytes_left_) {
       SetError("SVG: the layers take too much memory");
@@ -270,7 +277,8 @@ class Renderer {
   SvgCoverage ClipCoverage(size_t clip, const std::optional<SvgRect>& box, const Frame& frame,
                            const SvgPixelRect& area);
   void AddClipShape(size_t index, const SvgStyle& parent, const Frame& frame, SvgCoverage& sum);
-  // Returns the shape of a child of a clip path as coverage, within the area of `sum`.
+  // Adds to `sum` what a shape in a clip path covers of its area, cut by the clip path of the shape
+  // itself.
   void UniteClipShape(size_t index, const SvgStyle& style, const Frame& frame, SvgCoverage& sum);
   // Multiplies `target` by what a mask shows.
   void ApplyMask(size_t mask, const std::optional<SvgRect>& box, const Frame& frame,

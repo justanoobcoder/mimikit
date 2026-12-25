@@ -80,7 +80,7 @@ uint64_t PixelCount(const SvgPixelRect& area) {
 
 // Returns whether a matrix maps to the pixels with finite numbers and keeps an area.
 bool IsDrawable(const SvgMatrix& matrix) {
-  return std::isfinite(matrix.e) && std::isfinite(matrix.f) && matrix.Inverse().has_value();
+  return matrix.Inverse().has_value();
 }
 
 bool IsShape(SvgKind kind) {
@@ -383,7 +383,7 @@ Bounds Renderer::Measure(size_t index, const SvgStyle& style, const Viewport& vi
     }
     return sum;
   }
-  if (kind == SvgKind::kGroup || index == 0) {
+  if (kind == SvgKind::kGroup) {
     return MeasureChildren(index, style, viewport);
   }
   Bounds sum;
@@ -513,22 +513,27 @@ void Renderer::DrawNested(size_t index, const SvgStyle& style, const Frame& fram
     return;
   }
   SvgSurface layer{.area = PixelsOf(MapRect(frame.matrix, rect), target.area)};
+  // A surface and the coverage that cuts it.
   const uint64_t count = PixelCount(layer.area);
-  if (count == 0 || !Take(count * sizeof(uint32_t))) {
+  if (count == 0 || !Take(count * (sizeof(uint32_t) + 1))) {
     return;
   }
   layer.pixels.resize(count);
   DrawChildren(index, style, inner, layer);
-  const SvgPath outline = SvgPath::Rect(rect.left, rect.top, rect.width(), rect.height(), 0, 0);
-  if (const auto contours = FlattenSvgPath(outline, frame.matrix, kTolerance, kMaxSvgFlatPoints)) {
-    SvgCoverage cut{.area = layer.area, .values = std::vector<uint8_t>(count)};
-    UniteSvgCoverage(cut, Rasterize(*contours, SvgFillRule::kNonZero, layer.area));
-    if (Charge(count * 3)) {
-      ClipSvgSurface(layer, cut);
-      BlendSvgLayer(target, layer, 1);
-    }
+  SvgCoverage cut{.area = layer.area, .values = std::vector<uint8_t>(count)};
+  UniteRect(rect, frame.matrix, cut);
+  if (Charge(count * 3)) {
+    ClipSvgSurface(layer, cut);
+    BlendSvgLayer(target, layer, 1);
   }
-  Give(count * sizeof(uint32_t));
+  Give(count * (sizeof(uint32_t) + 1));
+}
+
+void Renderer::UniteRect(const SvgRect& rect, const SvgMatrix& matrix, SvgCoverage& sum) {
+  const SvgPath outline = SvgPath::Rect(rect.left, rect.top, rect.width(), rect.height(), 0, 0);
+  if (const auto contours = FlattenSvgPath(outline, matrix, kTolerance, kMaxSvgFlatPoints)) {
+    UniteSvgCoverage(sum, Rasterize(*contours, SvgFillRule::kNonZero, sum.area));
+  }
 }
 
 SvgCoverage Renderer::Rasterize(std::span<const SvgContour> contours, SvgFillRule rule,

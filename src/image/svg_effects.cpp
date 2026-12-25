@@ -62,8 +62,7 @@ SvgCoverage Renderer::ClipCoverage(size_t clip, const std::optional<SvgRect>& bo
     if (!box) {
       return sum;
     }
-    inner.matrix =
-      inner.matrix.Times({.a = box->width(), .d = box->height(), .e = box->left, .f = box->top});
+    inner.matrix = inner.matrix.Times(BoxMatrix(*box));
     inner.viewport = {.width = 1, .height = 1};
   }
   const SvgStyle style = StyleInPlace(clip);
@@ -145,27 +144,34 @@ void Renderer::UniteClipShape(size_t index, const SvgStyle& style, const Frame& 
   if (!style.visible || !IsDrawable(frame.matrix)) {
     return;
   }
-  const SvgPath path = ShapePath(index, frame.viewport);
-  const Bounds bounds = ShapeBounds(path, style, frame.viewport);
-  if (!bounds.shape || PixelsOf(MapRect(frame.matrix, *bounds.shape), sum.area).empty()) {
-    return;
+  SvgCoverage shape;
+  std::optional<SvgRect> box;
+  // A clip path of the shape goes on from here, so nothing large of this one is kept for that: the
+  // chain can be long, and each link draw the same long path.
+  {
+    const SvgPath path = ShapePath(index, frame.viewport);
+    const Bounds bounds = ShapeBounds(path, style, frame.viewport);
+    if (!bounds.shape || PixelsOf(MapRect(frame.matrix, *bounds.shape), sum.area).empty()) {
+      return;
+    }
+    const auto contours = FlattenSvgPath(path, frame.matrix, kTolerance, kMaxSvgFlatPoints);
+    if (!contours) {
+      Charge(kMaxSvgFlatPoints * kPointWork);
+      return;
+    }
+    if (!Charge(CountPoints(*contours) * kPointWork)) {
+      return;
+    }
+    shape = Rasterize(*contours, style.clip_rule, sum.area);
+    box = bounds.shape;
   }
-  const auto contours = FlattenSvgPath(path, frame.matrix, kTolerance, kMaxSvgFlatPoints);
-  if (!contours) {
-    Charge(kMaxSvgFlatPoints * kPointWork);
-    return;
-  }
-  if (!Charge(CountPoints(*contours) * kPointWork)) {
-    return;
-  }
-  SvgCoverage shape = Rasterize(*contours, style.clip_rule, sum.area);
   const std::optional<size_t> clip = Reference(style.clip_path, SvgKind::kClipPath);
-  if (clip && !Active(*clip) && !shape.area.empty()) {
-    const SvgCoverage cut = ClipCoverage(*clip, bounds.shape, frame, shape.area);
+  if (clip && !Active(*clip) && !shape.area.empty() && Take(shape.values.size())) {
+    const SvgCoverage cut = ClipCoverage(*clip, box, frame, shape.area);
     if (error_ == nullptr && Charge(PixelCount(shape.area))) {
       IntersectSvgCoverage(shape, cut);
     }
-    Give(cut.values.size());
+    Give(cut.values.size() + shape.values.size());
   }
   if (error_ == nullptr && Charge(PixelCount(shape.area))) {
     UniteSvgCoverage(sum, shape);
@@ -178,8 +184,9 @@ void Renderer::ApplyMask(size_t mask, const std::optional<SvgRect>& box, const F
   if (error_ != nullptr || !Visit(mask)) {
     return;
   }
+  // A surface and the coverage of the region.
   const uint64_t count = PixelCount(target.area);
-  if (!Take(count * sizeof(uint32_t))) {
+  if (!Take(count * (sizeof(uint32_t) + 1))) {
     return;
   }
   SvgSurface drawn{.area = target.area, .pixels = std::vector<uint32_t>(count)};
@@ -206,15 +213,11 @@ void Renderer::ApplyMask(size_t mask, const std::optional<SvgRect>& box, const F
       width *= box->width();
       height *= box->height();
     }
-    const SvgPath outline = SvgPath::Rect(x, y, width, height, 0, 0);
-    if (const auto contours =
-          FlattenSvgPath(outline, frame.matrix, kTolerance, kMaxSvgFlatPoints)) {
-      UniteSvgCoverage(region, Rasterize(*contours, SvgFillRule::kNonZero, target.area));
-    }
+    UniteRect({.left = x, .top = y, .right = x + width, .bottom = y + height}, frame.matrix,
+              region);
     Frame inner = frame;
     if (box_content) {
-      inner.matrix =
-        inner.matrix.Times({.a = box->width(), .d = box->height(), .e = box->left, .f = box->top});
+      inner.matrix = inner.matrix.Times(BoxMatrix(*box));
       inner.viewport = {.width = 1, .height = 1};
     }
     active_.push_back(mask);
@@ -239,7 +242,7 @@ void Renderer::ApplyMask(size_t mask, const std::optional<SvgRect>& box, const F
     ClipSvgSurface(drawn, region);
     MaskSvgSurface(target, drawn, style.mask_alpha);
   }
-  Give(count * sizeof(uint32_t));
+  Give(count * (sizeof(uint32_t) + 1));
 }
 
 }  // namespace mimikit::svg

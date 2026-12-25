@@ -157,7 +157,7 @@ bool Renderer::ResolveGradient(size_t index, const SvgRect& box, const Frame& fr
   }
   SvgMatrix matrix = frame.matrix;
   if (!source.user_space) {
-    matrix = matrix.Times({.a = box.width(), .d = box.height(), .e = box.left, .f = box.top});
+    matrix = matrix.Times(BoxMatrix(box));
   }
   matrix = matrix.Times(source.transform.value_or(SvgMatrix{}));
   if (const std::optional<SvgMatrix> inverse = matrix.Inverse()) {

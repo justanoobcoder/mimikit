@@ -26,6 +26,7 @@ class BoxWidget : public Widget {
         radius_(options.radius),
         corners_(options.corners),
         border_width_(options.border_width),
+        shadow_(options.shadow),
         fill_across_(options.fill_direction == GradientDirection::kRight),
         clip_(options.clip),
         padding_(options.padding),
@@ -63,6 +64,12 @@ class BoxWidget : public Widget {
   void Paint(Painter& painter) override {
     if (fill_ || border_) {
       const Theme& theme = painter.theme();
+      if (fill_ && shadow_ > 0) {
+        painter.DrawRect({.rect = Area(),
+                          .radius = std::max(radius_, shadow_),
+                          .fill = theme.shadow,
+                          .blur = shadow_});
+      }
       RoundedRect rect{.rect = Area(), .radius = radius_, .corners = corners_};
       if (fill_) {
         rect.fill = Resolve(theme, *fill_);
@@ -91,6 +98,13 @@ class BoxWidget : public Widget {
   }
 
  protected:
+  Rect DrawnArea() const override {
+    return {.x = bounds().x - shadow_,
+            .y = bounds().y - shadow_,
+            .width = bounds().width + (2 * shadow_),
+            .height = bounds().height + (2 * shadow_)};
+  }
+
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     const float across = padding_.left + padding_.right;
     const float along = padding_.top + padding_.bottom;
@@ -260,6 +274,7 @@ class BoxWidget : public Widget {
   const float radius_;
   const std::optional<Corners> corners_;
   const float border_width_;
+  const float shadow_;
   const bool fill_across_;
   const bool clip_;
   const Insets padding_;

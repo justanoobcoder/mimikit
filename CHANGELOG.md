@@ -16,6 +16,7 @@
 - `Table` places its cells in rows and columns, with widths that are fixed, a percentage, a share or of the content
 - `TableColumn::expand` widens a column of the content by what it holds, up to the width of the table
 - `BoxOptions::borders` draws a line at some sides of a `Box`, each with its color and width
+- `BoxOptions::shadow` draws a soft shadow around a `Box`
 - `BoxOptions::clip` cuts the child of a `Box` off at its edges and round corners
 - `BoxOptions::horizontal` and `vertical` place a child that is smaller than its `Box`
 - `ImageOptions::width` and `height` give an `Image` a size that shrinks in a narrow place

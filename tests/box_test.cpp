@@ -501,5 +501,29 @@ TEST_CASE("a stretched box of a fixed size takes no pointer beside what it draws
   CHECK(clicks == 1);
 }
 
+TEST_CASE("a box with a shadow draws it below its fill, also while only the shadow is in view") {
+  const auto rects = [](BoxOptions options, float top) {
+    TestWindow window(Column({.align = Align::kStart, .padding = {.top = top}},
+                             Box(std::move(options), Probed(40, 20).element)));
+    std::vector<RoundedRect> found;
+    for (const FrameItem& item : window.Paint(100, 100).items) {
+      if (const auto* rect = std::get_if<RoundedRect>(&item)) {
+        found.push_back(*rect);
+      }
+    }
+    return found;
+  };
+  const std::vector<RoundedRect> seen = rects({.fill = kRed, .radius = 4, .shadow = 16}, 10);
+  REQUIRE(seen.size() == 3);  // With the probe.
+  CHECK(seen[0].blur == 16);
+  CHECK(seen[0].fill == kLightTheme.shadow);
+  CHECK(seen[0].rect == Rect{0, 10, 40, 20});
+  CHECK(seen[1].blur == 0);
+  CHECK(seen[1].fill == kRed);
+  CHECK(!rects({.fill = kRed, .shadow = 16}, 110).empty());
+  CHECK(rects({.fill = kRed}, 110).empty());
+  CHECK(rects({.shadow = 16}, 10).size() == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

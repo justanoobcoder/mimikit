@@ -1492,6 +1492,10 @@ struct BoxOptions {
   // A radius for each corner, in place of `radius`, such as for a sidebar that fills one side of a
   // Dialog.
   std::optional<Corners> corners{};
+  // How far a soft shadow reaches out of the box, such as 16 for a card that floats over others. It
+  // needs a `fill`, takes no room, and is cut off where a view around the box ends, such as a
+  // Scroll.
+  float shadow = 0;
   // Cuts the child off at the edges of the box and at its round corners, inside the line of
   // `border`, and with it all that reaches out of the child, such as the ring of a focused button.
   // Where one such box is in another, only the inner one cuts at round corners. What is cut off is

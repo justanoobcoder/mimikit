@@ -295,8 +295,9 @@ class TableWidget final : public Widget {
         std::ranges::none_of(
           columns, [](const TableColumn& column) { return KindOf(column) == Kind::kGrow; })) {
       const Cell all{.column = 0, .columns = columns.size()};
-      Expand(widths, contents, ColumnsOf(all, [](Kind kind) { return kind == Kind::kExpand; }),
-             -missing);
+      // By all that they hold now, so that what a cell over several columns holds counts too.
+      Expand(widths, std::vector<float>(widths),
+             ColumnsOf(all, [](Kind kind) { return kind == Kind::kExpand; }), -missing);
     }
     const std::vector<float> shares = Share(growing, std::max(room - used, 0.0F));
     for (std::size_t i = 0; i < columns.size(); ++i) {

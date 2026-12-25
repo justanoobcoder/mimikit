@@ -163,6 +163,25 @@ TEST_CASE("a cell over columns that expand leaves them their proportions") {
   CHECK(WidthsBelow({{}, {.expand = true}}, 5, 150) == std::vector<float>{45, 155});
 }
 
+TEST_CASE("what a cell over columns that expand holds counts beside another column") {
+  // The first two columns hold nothing of their own, or little.
+  for (const float own : {0.0F, 5.0F}) {
+    Cells cells;
+    std::vector<TableRow> rows(2);
+    rows[0].cells.emplace_back(cells.Make(0, 90), 2);
+    rows[0].cells.emplace_back(cells.Make(0, 10));
+    rows[1].cells.emplace_back(cells.Make(0, own));
+    rows[1].cells.emplace_back(cells.Make(0, own));
+    TestWindow window(Column(
+      {},
+      Table({.columns = {{.expand = true}, {.expand = true}, {.expand = true}}}, std::move(rows))));
+    window.Paint();
+    CHECK(cells[0].width == doctest::Approx(180));
+    CHECK(cells[1].width == doctest::Approx(20));
+    CHECK(cells[2].width == doctest::Approx(90));
+  }
+}
+
 TEST_CASE("columns that expand leave the gaps, and shrink before those with a width") {
   using Widths = std::vector<float>;
   CHECK(WidthsOf(Place({{.expand = true}, {.expand = true}}, 20)) == Widths{90, 90});

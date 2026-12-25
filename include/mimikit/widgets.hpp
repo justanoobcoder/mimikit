@@ -1248,7 +1248,7 @@ struct ShortcutsOptions {
 Element Shortcuts(ShortcutsOptions options, Element child);
 
 struct DialogOptions {
-  // Whether the dialog is shown. Escape sets it to false.
+  // Whether the dialog is shown. Escape sets it to false, unless `on_close` keeps it open.
   Signal<bool> open;
   // Shown above the content; none if empty.
   Prop<std::string> title{};
@@ -1266,6 +1266,12 @@ struct DialogOptions {
   // What assistive technology calls the dialog; not shown. Without it, the title. Give one to a
   // dialog without a title.
   Prop<std::string> accessible_name{};
+  // Asked when the user closes the dialog, by Escape or a press beside it: returns whether it
+  // closes. One that returns false may open another dialog, to ask about what would be lost. Not
+  // asked when the app sets `open`, as a button in the dialog does.
+  std::function<bool()> on_close{};
+  // Whether a press beside the panel closes the dialog, as Escape does. It does nothing else.
+  bool close_on_press_outside = false;
 };
 
 // A modal dialog: while `open` is true, what `builder` returns is shown on a panel in the middle of
@@ -1276,8 +1282,8 @@ struct DialogOptions {
 //
 // Pointer, wheel and keys only reach the dialog. Opening it focuses its first widget that Tab stops
 // at, and closing it gives the focus back. Escape closes it, unless a widget in it uses that
-// key; a click beside it does nothing. A dialog in the content of another is shown above it and
-// closes with it, and of two others the one opened last is above.
+// key; a click beside it does nothing, unless DialogOptions says so. A dialog in the content of
+// another is shown above it and closes with it, and of two others the one opened last is above.
 //
 // The panel is as wide as the content needs, but not narrower than a minimum, and never larger than
 // the window less a margin. Content that is higher than that reaches past it: wrap it in a Scroll,

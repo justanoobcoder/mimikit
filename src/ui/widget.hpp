@@ -228,6 +228,8 @@ class Widget {
   // A pointer event over this widget. After a press of the primary button, all of them until the
   // release, wherever the pointer is; `kLeave` then ends the press without a click.
   virtual void OnPointer(const PointerEvent& /*event*/) {}
+  // For the top of a layer: a press beside what it shows, where its HitTest is null.
+  virtual void OnPressOutside() {}
   // The touchpad over this widget or one below it scrolls by `delta`. Returns whether it was used,
   // or else the parent gets it. A wheel does so in steps, only for the widget that CanScroll chose,
   // so one that overrides this overrides that too. So does a drag held at an edge of this widget,

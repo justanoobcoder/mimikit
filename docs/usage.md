@@ -463,7 +463,8 @@ ui::Column({},
            }));
 ```
 
-It gets all input while it is open, and Escape closes it. Put content that may be higher than the window into a
+It gets all input while it is open, and Escape closes it. `close_on_press_outside` has a press beside it do the same,
+and `on_close` can refuse, as that of a window does, to ask about unsaved changes first. Put content that may be higher than the window into a
 `Grow(Scroll(...))`.
 
 A `ContextMenu` opens with the secondary button, the Menu key or Shift+F10. A `MenuButton` takes the same items:

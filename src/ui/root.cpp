@@ -244,7 +244,11 @@ void Root::OnPointer(const PointerEvent& event) {
     }
     return;
   }
-  // A press beside a dialog does nothing, not even take the focus from what is in it.
+  if (event.action == PointerAction::kPress && pressed_ == nullptr && hovered_ == nullptr &&
+      !layers_.empty()) {
+    layers_.back().top->OnPressOutside();
+  }
+  // A press beside a dialog does nothing else, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
       (layers_.empty() || hovered_ != nullptr)) {
     const bool moves_focus =

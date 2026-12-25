@@ -687,5 +687,58 @@ TEST_CASE("a key before the first frame of a dialog goes to its first widget") {
   CHECK(clicks == 1);
 }
 
+TEST_CASE("a dialog asks before the user closes it, by Escape or a press beside it") {
+  const Signal<bool> open{true};
+  const Signal<bool> asking{false};
+  bool closes = false;
+  int asked = 0;
+  int below = 0;
+  bool outside = true;
+  SUBCASE("which closes it") {}
+  SUBCASE("which does nothing by default") { outside = false; }
+  TestWindow window(Column({}, Button({.label = "below", .on_click = [&below] { ++below; }}),
+                           Dialog({.open = open,
+                                   .on_close =
+                                     [&, asking] {
+                                       ++asked;
+                                       asking.set(!closes);
+                                       return closes;
+                                     },
+                                   .close_on_press_outside = outside},
+                                  [asking] {
+                                    return Column({}, Text("mail"), Dialog({.open = asking}, [] {
+                                                    return Text("sure?");
+                                                  }));
+                                  })));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  const auto press = [&window] {
+    Press(window, 5, 5);
+    Release(window, 5, 5);
+  };
+  Escape(window);
+  window.root.OnKey({.key = Key::kEscape, .repeated = true});
+  CHECK(asked == 1);
+  CHECK(open.Peek());
+  REQUIRE(asking.Peek());
+  Paint(window);
+  press();  // For the one on top, which has neither.
+  CHECK(asking.Peek());
+  CHECK(asked == 1);
+  Escape(window);
+  CHECK(!asking.Peek());
+  CHECK(open.Peek());
+  Paint(window);
+
+  closes = true;
+  press();
+  CHECK(open.Peek() == !outside);
+  CHECK(asked == (outside ? 2 : 1));
+  CHECK(below == 0);
+  Paint(window);
+  open.set(false);  // The app does not ask itself.
+  CHECK(asked == (outside ? 2 : 1));
+}
+
 }  // namespace
 }  // namespace mimikit

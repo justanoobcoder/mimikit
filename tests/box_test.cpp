@@ -503,8 +503,9 @@ TEST_CASE("a stretched box of a fixed size takes no pointer beside what it draws
 
 TEST_CASE("a box with a shadow draws it below its fill, also while only the shadow is in view") {
   const auto rects = [](BoxOptions options, float top) {
-    TestWindow window(Column({.align = Align::kStart, .padding = {.top = top}},
-                             Box(std::move(options), Probed(40, 20).element)));
+    TestWindow window(
+      Box({.padding = {.top = top}, .horizontal = Align::kStart, .vertical = Align::kStart},
+          Box(std::move(options), Probed(40, 20).element)));
     std::vector<RoundedRect> found;
     for (const FrameItem& item : window.Paint(100, 100).items) {
       if (const auto* rect = std::get_if<RoundedRect>(&item)) {

@@ -154,8 +154,9 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - **Pointer**: goes to the deepest widget under it. A press captures it until the release. Hover is updated after each
   layout too, as widgets move under a resting pointer. The widgets around the hovered one hear of the pointer through
   `OnPointerWithin`, so a `ListView` highlights a row also while the pointer is over a button in it.
-- **Keys**: go to the focused widget, then up through the widgets around it, and at last to the shortcuts of the top
-  dialog or the window.
+- **Keys**: go to the focused widget, then up through the widgets around it, and at last to the shortcuts of the window.
+  Each widget may have `shortcuts()`, as a dialog and a `Shortcuts` do, which the `Root` runs before the `OnKey` of that
+  widget. A held key only repeats the shortcut that its press ran.
 - **Tab**: moves the focus in tree order, between the widgets whose `tab_stop()` is true. A widget that is
   `focusable()` but no tab stop gets the focus only by a press or `TakeFocus`, and a new dialog passes it over. From
   there, and after the focused widget went away, Tab goes on from its place.

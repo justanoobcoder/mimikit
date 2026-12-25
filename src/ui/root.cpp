@@ -170,6 +170,26 @@ bool ShiftCounts(const std::string& key) {
   return !sign;
 }
 
+// Stands for the window where the id of a widget says whose shortcut ran.
+constexpr uint64_t kWindowShortcuts = 0;
+
+// Returns the first of `shortcuts` that a key press is for, or null.
+const WindowShortcut* FindShortcut(const KeyEvent& event,
+                                   std::span<const WindowShortcut> shortcuts) {
+  const std::string_view key = ShortcutKey(event);
+  if (!event.pressed || key.empty()) {
+    return nullptr;
+  }
+  const KeyModifiers& held = event.modifiers;
+  const auto found = std::ranges::find_if(shortcuts, [&](const WindowShortcut& shortcut) {
+    const Shortcut& keys = shortcut.keys;
+    return keys.key == key && keys.control == held.control && keys.alt == held.alt &&
+           keys.super == held.super && (keys.shift == held.shift || !ShiftCounts(keys.key)) &&
+           shortcut.on_press && !shortcut.disabled.get();
+  });
+  return found == shortcuts.end() ? nullptr : &*found;
+}
+
 // Returns whether `widget` is `top` or below it. Unlike Root::IsWithin, not for what is in a dialog
 // that belongs to a widget there.
 bool IsBelow(const Widget* widget, const Widget& top) {
@@ -344,12 +364,13 @@ void Root::OnKey(const KeyEvent& event) {
   const Batch batch;
   if (event.repeated && shortcut_held_) {
     // It would go to what the shortcut has focused, which then types the key.
+    RepeatShortcut(event);
     return;
   }
   // A modifier does not end the repetition of the key held with it.
   if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
     ExpireFocusRequests();
-    shortcut_held_ = false;
+    shortcut_held_.reset();
     tab_held_ = tab_held_ && event.repeated;
     StopGlides();  // It may scroll too.
   }
@@ -386,45 +407,58 @@ void Root::OnKey(const KeyEvent& event) {
     // The key may come before the next frame. Tab goes on from `lost_` by itself.
     RegainFocus();
   }
-  // Without a focus, a dialog or popup still has its Escape.
-  Widget* target = focused_;
-  if (target == nullptr && (popup_ || !layers_.empty())) {
-    target = &TopTree();
-  }
+  Widget* const target = KeyTarget();
   if (target != nullptr && event.pressed && AsksForMenu(event) && !target->takes_menu_keys() &&
       RequestContextMenu(*target,
                          {.target = target, .anchor = MenuAnchor(*target, content_->bounds())})) {
     return;
   }
   for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
-    if (widget->OnKey(event)) {
+    if (RunShortcut(event, widget->shortcuts(), widget->id()) || widget->OnKey(event)) {
       return;
     }
   }
-  RunShortcut(event);
+  if (layers_.empty()) {
+    RunShortcut(event, shortcuts_, kWindowShortcuts);
+  }
 }
 
-void Root::RunShortcut(const KeyEvent& event) {
-  const std::string_view key = ShortcutKey(event);
-  if (!event.pressed || event.repeated || key.empty()) {
-    return;
+Widget* Root::KeyTarget() const {
+  // Without a focus, a dialog or popup still has its Escape.
+  return focused_ == nullptr && (popup_ || !layers_.empty()) ? &TopTree() : focused_;
+}
+
+bool Root::RunShortcut(const KeyEvent& event, std::span<const WindowShortcut> shortcuts,
+                       uint64_t owner) {
+  const WindowShortcut* const found = event.repeated ? nullptr : FindShortcut(event, shortcuts);
+  if (found == nullptr) {
+    return false;
   }
-  const std::span<const WindowShortcut> shortcuts =
-    layers_.empty() ? std::span<const WindowShortcut>(shortcuts_) : layers_.back().shortcuts;
-  const KeyModifiers& held = event.modifiers;
-  const auto found = std::ranges::find_if(shortcuts, [&](const WindowShortcut& shortcut) {
-    const Shortcut& keys = shortcut.keys;
-    return keys.key == key && keys.control == held.control && keys.alt == held.alt &&
-           keys.super == held.super && (keys.shift == held.shift || !ShiftCounts(keys.key));
-  });
-  if (found == shortcuts.end() || !found->on_press) {
-    return;
-  }
-  shortcut_held_ = true;
+  shortcut_held_ = owner;
   if (focused_ != nullptr) {
     focused_->FinishEdit();
   }
   found->on_press();
+  return true;
+}
+
+void Root::RepeatShortcut(const KeyEvent& event) {
+  std::span<const WindowShortcut> shortcuts;
+  if (shortcut_held_ == kWindowShortcuts) {
+    if (layers_.empty()) {
+      shortcuts = shortcuts_;
+    }
+  } else {
+    for (const Widget* widget = KeyTarget(); widget != nullptr; widget = widget->parent()) {
+      if (widget->id() == shortcut_held_) {
+        shortcuts = widget->shortcuts();
+      }
+    }
+  }
+  const WindowShortcut* const found = FindShortcut(event, shortcuts);
+  if (found != nullptr && found->repeats) {
+    found->on_press();
+  }
 }
 
 void Root::OnFocusChange(bool focused) {
@@ -937,7 +971,7 @@ void Root::Detach(std::span<const Widget* const> tops) {
   }
 }
 
-void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts) {
+void Root::OpenLayer(Widget& top, const Widget& owner) {
   CancelPress();
   CloseSwiped();
   StopGlides();
@@ -953,8 +987,7 @@ void Root::OpenLayer(Widget& top, const Widget& owner, std::span<const WindowSho
   }
   SetFocus(nullptr, false);
   lost_.reset();
-  layers_.push_back(
-    {.top = &top, .owner = &owner, .below = std::move(below), .shortcuts = shortcuts});
+  layers_.push_back({.top = &top, .owner = &owner, .below = std::move(below)});
   // Nothing of the new layer is arranged yet, so nothing is hovered.
   UpdateHover();
   // Last: a layer that belongs to a widget in this one comes above it.

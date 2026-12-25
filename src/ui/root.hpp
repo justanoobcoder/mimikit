@@ -149,9 +149,8 @@ class Root final : public AccessibleSource {
   void Detach(std::span<const Widget* const> tops);
   void Detach(const Widget& top) { Detach(std::array{&top}); }
   // For a Dialog: shows the tree at `top` over everything else, until it is detached. Until then,
-  // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to,
-  // and `shortcuts`, which must live as long, are what keys do that no widget in the layer uses.
-  void OpenLayer(Widget& top, const Widget& owner, std::span<const WindowShortcut> shortcuts);
+  // input goes to it alone. `owner` is the widget in a tree of this root that `top` belongs to.
+  void OpenLayer(Widget& top, const Widget& owner);
 
   // For assistive technology. Of the last Paint, but for what has changed since.
   AccessibleTree GetAccessibleTree() const override;
@@ -208,7 +207,6 @@ class Root final : public AccessibleSource {
     Widget* top = nullptr;
     const Widget* owner = nullptr;
     Below below{};
-    std::span<const WindowShortcut> shortcuts{};  // Of its dialog.
     bool focus_pending = true;  // The next Paint that has it on top focuses its first widget.
   };
 
@@ -293,9 +291,14 @@ class Root final : public AccessibleSource {
   // Focuses the next widget in tree order, or the one before, shows the ring, and has the next
   // Paint scroll to it. Without a focus, goes on from where it was lost, or starts at an end.
   void MoveFocus(bool backwards);
-  // Runs the shortcut of a key press that no widget used, if there is one: of the top layer, or
-  // without a layer of the window.
-  void RunShortcut(const KeyEvent& event);
+  // Returns the widget that gets the keys first, or null.
+  Widget* KeyTarget() const;
+  // Runs the first of `shortcuts` that a key press is for, if there is one, and returns whether
+  // there was. They are those of the widget with the id `owner`, or of the window for 0.
+  bool RunShortcut(const KeyEvent& event, std::span<const WindowShortcut> shortcuts,
+                   uint64_t owner);
+  // The key of the shortcut that ran last is held: runs it again, if it repeats and is still there.
+  void RepeatShortcut(const KeyEvent& event);
   // Gives `widget` the focus as Tab does.
   void FocusByTab(Widget& widget, bool ring, bool backwards = false);
   // Ends a press without a click, and a swipe without an action.
@@ -356,8 +359,9 @@ class Root final : public AccessibleSource {
   std::optional<uint64_t> new_focus_;           // See FocusWhenShown.
   std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;
-  bool shortcut_held_ = false;  // The key pressed last ran a shortcut.
-  bool tab_held_ = false;       // The key pressed last moved the focus.
+  // Whose shortcut the key pressed last ran, see RunShortcut. None if it ran none.
+  std::optional<uint64_t> shortcut_held_;
+  bool tab_held_ = false;  // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
   Widget* pressed_ = nullptr;  // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;

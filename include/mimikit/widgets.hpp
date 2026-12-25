@@ -1143,6 +1143,24 @@ struct SidePanelOptions {
 //                 std::move(messages))
 Element SidePanel(SidePanelOptions options, Element panel, Element content);
 
+struct ShortcutsOptions {
+  // What keys do while the focus is in the child, unless the widget that has it uses them itself.
+  // Of two with the same keys the first one counts.
+  std::vector<WindowShortcut> shortcuts{};
+  // Whether keys without Ctrl, Alt and Super go no further than here, so that a letter does nothing
+  // behind a card that lies over the window. Tab still moves the focus.
+  bool keep_plain_keys = false;
+};
+
+// Gives keys a meaning in a part of a window: in `child`, but not in a dialog that is opened from
+// there. A key goes from the widget with the focus outwards, so that of two Shortcuts the inner one
+// comes first, and those of the dialog or the window last. Layout cannot tell it from `child`.
+//
+//   ui::Shortcuts({.shortcuts = {{.keys = {.key = "Escape"}, .on_press = Close},
+//                                {.keys = {.key = "j"}, .on_press = Next, .repeats = true}}},
+//                 card)
+Element Shortcuts(ShortcutsOptions options, Element child);
+
 struct DialogOptions {
   // Whether the dialog is shown. Escape sets it to false.
   Signal<bool> open;
@@ -1154,7 +1172,8 @@ struct DialogOptions {
   float padding = 16;
   // What keys do while the dialog is the one on top: as WindowOptions::shortcuts does without a
   // dialog, also while nothing in it has the focus. Those of the window and of a dialog below rest
-  // meanwhile. A handler may close the dialog.
+  // meanwhile. A handler may close the dialog. One for "Escape" comes before the dialog, which it
+  // then does not close.
   //
   //   {.keys = {.control = true, .key = "Enter"}, .on_press = Send}
   std::vector<WindowShortcut> shortcuts{};

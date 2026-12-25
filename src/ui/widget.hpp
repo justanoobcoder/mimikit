@@ -19,6 +19,7 @@
 #include "mimikit/element.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/shortcut.hpp"
 #include "text/shaper.hpp"
 #include "ui/painter.hpp"
 #include "ui/widget_text.hpp"
@@ -238,6 +239,8 @@ class Widget {
   // A key event for the focused widget or one below this one. Returns whether it was handled, or
   // else the parent gets it.
   virtual bool OnKey(const KeyEvent& /*event*/) { return false; }
+  // What keys do before OnKey gets them. Good until the next event.
+  virtual std::span<const WindowShortcut> shortcuts() const { return {}; }
   // Whether Tab and Shift+Tab go to OnKey, while this has the focus. Ctrl+Tab and Ctrl+Shift+Tab
   // then move the focus instead.
   virtual bool takes_tab() const { return false; }

@@ -507,9 +507,17 @@ app->OpenWindow({.title = "Notes",
                 build);
 ```
 
-The key is the character it types, "F1" to "F12", or the name of another one, such as "Enter", "Delete" or "PageUp":
-see `Shortcut`. A `Dialog` has `shortcuts` of its own; those of the window
-rest while it is open.
+The key is the character it types, "F1" to "F12", or the name of another one, such as "Enter", "Escape" or "PageUp":
+see `Shortcut`. While `disabled` is true, the key does what it would do without the shortcut, and with `repeats` a held
+key runs it again and again. A `Dialog` has `shortcuts` of its own; those of the window rest while it is open.
+
+`Shortcuts` is for a part of a window, and works while the focus is in it. A key goes from the focused widget outwards,
+through each `Shortcuts` around it, to the window. With `keep_plain_keys`, letters that nothing in the part uses do not
+get that far:
+
+```cpp
+ui::Shortcuts({.shortcuts = {{.keys = {.key = "Escape"}, .on_press = Close}}, .keep_plain_keys = true}, card)
+```
 
 A `ShortcutField` lets the user choose one. `accept` refuses one that is taken, and `ShortcutLabel` gives its text:
 

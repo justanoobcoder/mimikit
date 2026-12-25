@@ -344,5 +344,185 @@ TEST_CASE("a ShortcutField shows Enter, and records it with a modifier") {
   CHECK(value.Peek() == Shortcut{.control = true, .key = "Enter"});
 }
 
+// Records its name when a key is pressed.
+WindowShortcut Noted(Log& log, const std::string& name, Shortcut keys, Prop<bool> disabled = false,
+                     bool repeats = false) {
+  return {.keys = std::move(keys),
+          .on_press = [&log, name] { log.push_back(name); },
+          .disabled = std::move(disabled),
+          .repeats = repeats};
+}
+
+void Letter(TestWindow& window, const std::string& letter, bool repeated = false) {
+  window.root.OnKey({.text = letter, .symbol = letter, .repeated = repeated});
+}
+
+TEST_CASE("shortcuts around the focus come from the inside outwards, after the focused widget") {
+  Log log;
+  const Signal<std::string> value{std::string()};
+  Element inner = Shortcuts({.shortcuts = {Noted(log, "inner a", {.key = "a"})}},
+                            Column({}, Button({.label = "one"}), TextField({.value = value})));
+  TestWindow window(Column({},
+                           Shortcuts({.shortcuts = {Noted(log, "outer a", {.key = "a"}),
+                                                    Noted(log, "outer b", {.key = "b"})}},
+                                     std::move(inner)),
+                           Button({.label = "beside"})));
+  window.root.set_shortcuts(
+    {Noted(log, "window a", {.key = "a"}), Noted(log, "window c", {.key = "c"})});
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto type = [&window] {
+    for (const char* letter : {"a", "b", "c"}) {
+      Letter(window, letter);
+    }
+  };
+  type();  // Without a focus.
+  CHECK(std::exchange(log, {}) == Log{"window a", "window c"});
+  Down(window, Key::kTab);
+  type();
+  CHECK(std::exchange(log, {}) == Log{"inner a", "outer b", "window c"});
+  Down(window, Key::kTab);
+  type();
+  CHECK(std::exchange(log, {}).empty());
+  CHECK(value.Peek() == "abc");
+  Down(window, Key::kTab);
+  type();
+  CHECK(log == Log{"window a", "window c"});
+}
+
+TEST_CASE("a part of a window can keep the keys that it does not use") {
+  Log log;
+  TestWindow window(
+    Shortcuts({.shortcuts = {Noted(log, "own", {.key = "a"})}, .keep_plain_keys = true},
+              Column({}, Button({.label = "one"}), Button({.label = "two"}))));
+  window.root.set_shortcuts({Noted(log, "window b", {.key = "b"}),
+                             Noted(log, "window B", {.shift = true, .key = "b"}),
+                             Noted(log, "window ctrl b", {.control = true, .key = "b"})});
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kTab);  // Not kept.
+  Letter(window, "a");
+  Letter(window, "b");
+  window.root.OnKey({.modifiers = {.shift = true}, .text = "B", .symbol = "b"});
+  window.root.OnKey({.modifiers = kControl, .symbol = "b"});
+  CHECK(log == Log{"own", "window ctrl b"});
+}
+
+TEST_CASE("a disabled shortcut leaves the key to what comes after it") {
+  Log log;
+  const Signal<bool> disabled{true};
+  TestWindow window(Shortcuts({.shortcuts = {Noted(log, "first", {.key = "a"}, disabled),
+                                             Noted(log, "second", {.key = "a"})}},
+                              Button({.label = "one"})));
+  window.root.set_shortcuts({Noted(log, "window b", {.key = "b"}, disabled)});
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Letter(window, "a");
+  Letter(window, "b");
+  disabled.set(false);
+  Letter(window, "a");
+  Letter(window, "b");
+  CHECK(log == Log{"second", "first", "window b"});
+}
+
+TEST_CASE("a held key repeats a shortcut that says so, as long as it can be reached") {
+  Log log;
+  const Signal<bool> disabled{false};
+  const Signal<bool> open{false};
+  const Signal<bool> shown{true};
+  TestWindow window(
+    Column({},
+           If(shown,
+              [&log] {
+                return Shortcuts({.shortcuts = {Noted(log, "part", {.key = "k"}, false, true)}},
+                                 Button({.label = "one"}));
+              }),
+           Dialog({.open = open, .shortcuts = {Noted(log, "dialog", {.key = "j"}, false, true)}},
+                  [] { return Text("a"); })));
+  window.root.set_shortcuts({Noted(log, "j", {.key = "j"}, disabled, true),
+                             Noted(log, "k", {.key = "k"}, false, true),
+                             Noted(log, "once", {.key = "o"})});
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Letter(window, "j", true);  // Pressed before the window had the focus.
+  CHECK(log.empty());
+  SUBCASE("of the window") {
+    Letter(window, "j");
+    Letter(window, "j", true);
+    Letter(window, "o");
+    Letter(window, "o", true);
+    CHECK(log == Log{"j", "j", "once"});
+  }
+  SUBCASE("disabled meanwhile") {
+    Letter(window, "j");
+    disabled.set(true);
+    Letter(window, "j", true);
+    CHECK(log == Log{"j"});
+  }
+  SUBCASE("behind a dialog that opened meanwhile, which has the same key") {
+    Letter(window, "j");
+    open.set(true);
+    window.Paint();
+    Letter(window, "j", true);
+    CHECK(log == Log{"j"});
+    Letter(window, "j");
+    Letter(window, "j", true);
+    CHECK(log == Log{"j", "dialog", "dialog"});
+  }
+  SUBCASE("of a part that goes away") {
+    Down(window, Key::kTab);
+    Letter(window, "k");
+    Letter(window, "k", true);
+    shown.set(false);
+    window.Paint();
+    Letter(window, "k", true);
+    CHECK(log == Log{"part", "part"});
+  }
+  SUBCASE("with a modifier that is let go first") {
+    window.root.set_shortcuts({Noted(log, "ctrl j", {.control = true, .key = "j"}, false, true),
+                               Noted(log, "j", {.key = "j"}, false, true)});
+    window.root.OnKey({.modifiers = kControl, .symbol = "j"});
+    Letter(window, "j");
+    CHECK(log == Log{"ctrl j", "j"});
+  }
+}
+
+TEST_CASE("a shortcut for Escape comes before the dialog") {
+  Log log;
+  const Signal<bool> open{true};
+  const Signal<bool> disabled{false};
+  std::vector<WindowShortcut> of_dialog;
+  std::vector<WindowShortcut> of_part;
+  std::vector<WindowShortcut>* which = &of_dialog;
+  SUBCASE("of the dialog") {}
+  SUBCASE("of a part of it") { which = &of_part; }
+  which->push_back(Noted(log, "escape", {.key = "Escape"}, disabled));
+  TestWindow window(Dialog({.open = open, .shortcuts = of_dialog}, [of_part] {
+    return Shortcuts({.shortcuts = of_part}, Button({.label = "a"}));
+  }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kEscape);
+  window.root.OnKey({.key = Key::kEscape, .repeated = true});
+  CHECK(log == Log{"escape"});
+  CHECK(open.Peek());
+  disabled.set(true);
+  Down(window, Key::kEscape);
+  CHECK(log.size() == 1);
+  CHECK_FALSE(open.Peek());
+}
+
+TEST_CASE("Escape is a key of a shortcut of the window") {
+  Log log;
+  TestWindow window(Text("a"));
+  window.root.set_shortcuts({Noted(log, "escape", {.key = "Escape"})});
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kEscape);
+  CHECK(log == Log{"escape"});
+}
+
 }  // namespace
 }  // namespace mimikit

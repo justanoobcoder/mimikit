@@ -2,11 +2,13 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "core/input.hpp"
+#include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/accessible_name.hpp"
@@ -22,8 +24,12 @@ namespace {
 class DialogLayer : public Widget {
  public:
   DialogLayer(const Signal<bool>& open, Prop<std::string> title, Prop<std::string> accessible_name,
-              float padding, Element content)
-      : Widget(Role::kDialog), open_(open), title_(std::move(title)), padding_(padding) {
+              float padding, std::span<const WindowShortcut> shortcuts, Element content)
+      : Widget(Role::kDialog),
+        open_(open),
+        title_(std::move(title)),
+        padding_(padding),
+        shortcuts_(shortcuts) {
     Append(std::move(content).Take());
     name_.Start(*this, std::move(accessible_name));
   }
@@ -39,6 +45,9 @@ class DialogLayer : public Widget {
     Widget* hit = Widget::HitTest(point);
     return hit == this && !Contains(panel_, point) ? nullptr : hit;
   }
+
+  // Before the Escape of the dialog.
+  std::span<const WindowShortcut> shortcuts() const override { return shortcuts_; }
 
   bool OnKey(const KeyEvent& event) override {
     if (!event.pressed || event.key != Key::kEscape || HasCommandModifier(event.modifiers)) {
@@ -94,6 +103,7 @@ class DialogLayer : public Widget {
   const Signal<bool> open_;
   const Prop<std::string> title_;
   const float padding_;
+  const std::span<const WindowShortcut> shortcuts_;  // Of the DialogWidget.
   Rect panel_{};
   AccessibleName name_;
 };
@@ -121,7 +131,7 @@ class DialogWidget : public Widget {
  protected:
   void OnAttach(Root& root) override {
     if (layer_ != nullptr) {
-      root.OpenLayer(*layer_, *this, shortcuts_);
+      root.OpenLayer(*layer_, *this);
     }
   }
 
@@ -147,10 +157,10 @@ class DialogWidget : public Widget {
       [title = title_] { return Text(title, {.size = style::kDialogTitleSize, .weight = 600}); });
     // Growing, so that a Scroll in the content gets the height that is left.
     layer_ = std::make_unique<DialogLayer>(
-      open_, title_, accessible_name_, padding_,
+      open_, title_, accessible_name_, padding_, shortcuts_,
       Column({.gap = style::kDialogGap}, std::move(title), Grow(builder_())));
     if (root != nullptr) {
-      root->OpenLayer(*layer_, *this, shortcuts_);
+      root->OpenLayer(*layer_, *this);
     }
   }
 
@@ -158,7 +168,7 @@ class DialogWidget : public Widget {
   const Prop<std::string> title_;
   const Prop<std::string> accessible_name_;
   const float padding_;
-  const std::vector<WindowShortcut> shortcuts_;  // The Root reads them while the layer is open.
+  const std::vector<WindowShortcut> shortcuts_;
   const std::function<Element()> builder_;
   std::unique_ptr<Widget> layer_;  // While open.
   // Last, so that it stops before what it uses is destroyed.

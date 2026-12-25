@@ -140,6 +140,9 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 ### Painting
 
 - `Painter` puts edges on whole physical pixels, so they stay sharp at a scale such as 1.25.
+- `AppOptions::zoom` lives in `Window` (`src/app/window.*`) alone, which converts every position and size between the
+  platform and the widgets. The frame has the scale of the screen times the zoom, so widgets, text and renderers see just
+  another scale. What is new between a window and its platform must be converted there too.
 - Widgets take their colors from the `Theme` while they paint, so a new theme only repaints.
 - `AppCore` makes the `Theme` from that of the scheme and the colors in `AppOptions`: the background, the sidebar and the
   text first, and then the marks and the accent, which are fitted to them. For a sidebar with a text of its own it makes

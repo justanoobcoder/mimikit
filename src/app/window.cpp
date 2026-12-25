@@ -1,16 +1,98 @@
 #include "app/window.hpp"
 
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace mimikit {
+namespace {
+
+Point Zoomed(Point point, float zoom) { return {.x = point.x * zoom, .y = point.y * zoom}; }
+
+Size Zoomed(Size size, float zoom) {
+  return {.width = size.width * zoom, .height = size.height * zoom};
+}
+
+Rect Zoomed(const Rect& rect, float zoom) {
+  return {.x = rect.x * zoom,
+          .y = rect.y * zoom,
+          .width = rect.width * zoom,
+          .height = rect.height * zoom};
+}
+
+WindowLimits Zoomed(const WindowLimits& limits, float zoom) {
+  return {.min_size = Zoomed(limits.min_size, zoom),
+          .title_bar_height = limits.title_bar_height * zoom,
+          .title_bar_min_width = limits.title_bar_min_width * zoom};
+}
+
+// A text field as the platform sees it. `zoom` is that of the window, which outlives this.
+class ZoomedTextInput final : public TextInputClient {
+ public:
+  ZoomedTextInput(const TextInputClient& client, const float& zoom)
+      : client_(client), zoom_(zoom) {}
+
+  const std::string& text() const override { return client_.text(); }
+  TextSelection selection() const override { return client_.selection(); }
+  Rect GetCaretRect() const override { return Zoomed(client_.GetCaretRect(), zoom_); }
+  bool password() const override { return client_.password(); }
+  bool multiline() const override { return client_.multiline(); }
+
+ private:
+  const TextInputClient& client_;
+  const float& zoom_;
+};
+
+// The same for the content of a window.
+class ZoomedSource final : public AccessibleSource {
+ public:
+  ZoomedSource(AccessibleSource& source, const float& zoom) : source_(source), zoom_(zoom) {}
+
+  AccessibleTree GetAccessibleTree() const override {
+    AccessibleTree tree = source_.GetAccessibleTree();
+    for (AccessibleNode& node : tree.nodes) {
+      node.bounds = Zoomed(node.bounds, zoom_);
+    }
+    return tree;
+  }
+  std::optional<AccessibleText> GetAccessibleText(AccessibleId id) const override {
+    return source_.GetAccessibleText(id);
+  }
+  Rect GetAccessibleTextBounds(AccessibleId id, TextRange range) const override {
+    return Zoomed(source_.GetAccessibleTextBounds(id, range), zoom_);
+  }
+  TextRange GetAccessibleLine(AccessibleId id, size_t offset) const override {
+    return source_.GetAccessibleLine(id, offset);
+  }
+  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId id, Point point) const override {
+    return source_.GetAccessibleOffsetAt(id, Zoomed(point, 1 / zoom_));
+  }
+  bool Perform(AccessibleId id, const AccessibleAction& action) override {
+    return source_.Perform(id, action);
+  }
+
+ private:
+  AccessibleSource& source_;
+  const float& zoom_;
+};
+
+}  // namespace
 
 std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
                                                              RenderThread& render_thread,
                                                              const PlatformWindowOptions& options,
+                                                             float zoom,
                                                              WindowCallbacks callbacks) {
   // Not make_unique: the constructor is private.
-  std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
-  if (auto adopted = window->Adopt(platform.CreateWindow(options, window.get())); !adopted) {
+  std::unique_ptr<Window> window(new Window(platform, render_thread, zoom, std::move(callbacks)));
+  window->limits_ = options.limits;
+  PlatformWindowOptions zoomed = options;
+  zoomed.size = Zoomed(options.size, zoom);
+  zoomed.limits = Zoomed(options.limits, zoom);
+  if (auto adopted = window->Adopt(platform.CreateWindow(zoomed, window.get())); !adopted) {
     return std::unexpected(std::move(adopted).error());
   }
   return window;
@@ -21,9 +103,15 @@ std::expected<std::unique_ptr<Window>, Error> Window::CreatePopup(Platform& plat
                                                                   Window& parent,
                                                                   const PopupOptions& options,
                                                                   WindowCallbacks callbacks) {
-  std::unique_ptr<Window> window(new Window(platform, render_thread, std::move(callbacks)));
+  std::unique_ptr<Window> window(
+    new Window(platform, render_thread, parent.zoom_, std::move(callbacks)));
+  // The platform rounds to whole pixels, and one less than the content needs would let it scroll.
+  const Size size = Zoomed(options.size, parent.zoom_);
+  const PopupOptions zoomed{
+    .anchor = Zoomed(options.anchor, parent.zoom_),
+    .size = {.width = std::ceil(size.width), .height = std::ceil(size.height)}};
   if (auto adopted =
-        window->Adopt(platform.CreatePopup(*parent.platform_window_, options, window.get()));
+        window->Adopt(platform.CreatePopup(*parent.platform_window_, zoomed, window.get()));
       !adopted) {
     return std::unexpected(std::move(adopted).error());
   }
@@ -48,8 +136,12 @@ std::expected<void, Error> Window::Adopt(
   return {};
 }
 
-Window::Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks)
-    : platform_(platform), render_thread_(render_thread), callbacks_(std::move(callbacks)) {}
+Window::Window(Platform& platform, RenderThread& render_thread, float zoom,
+               WindowCallbacks callbacks)
+    : platform_(platform),
+      render_thread_(render_thread),
+      callbacks_(std::move(callbacks)),
+      zoom_(zoom) {}
 
 Window::~Window() {
   if (!platform_window_) {
@@ -73,6 +165,18 @@ void Window::Invalidate() {
   DrawIfNeeded();
 }
 
+void Window::SetZoom(float zoom) {
+  if (zoom == zoom_) {
+    return;
+  }
+  const float change = zoom_ / zoom;
+  metrics_.size = Zoomed(metrics_.size, change);
+  metrics_.scale /= change;
+  zoom_ = zoom;
+  platform_window_->SetLimits(Zoomed(limits_, zoom_));
+  Invalidate();
+}
+
 void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(title)); }
 
 void Window::StartMove() { platform_window_->StartMove(); }
@@ -85,18 +189,40 @@ void Window::ToggleMaximized() { platform_window_->ToggleMaximized(); }
 
 void Window::Activate(std::string token) { platform_window_->Activate(std::move(token)); }
 
-void Window::ShowMenu(Point position) { platform_window_->ShowMenu(position); }
+void Window::ShowMenu(Point position) {
+  platform_window_->ShowMenu(Zoomed(position, zoom_));
+  ;
+}
 
 void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
 
-bool Window::Reposition(const Rect& anchor) { return platform_window_->Reposition(anchor); }
+bool Window::Reposition(const Rect& anchor) {
+  return platform_window_->Reposition(Zoomed(anchor, zoom_));
+}
 
-void Window::SetTextInput(TextInputClient* client) { platform_window_->SetTextInput(client); }
+void Window::SetTextInput(TextInputClient* client) {
+  if (client == text_input_) {
+    return;
+  }
+  text_input_ = client;
+  std::unique_ptr<TextInputClient> zoomed;
+  if (client != nullptr) {
+    zoomed = std::make_unique<ZoomedTextInput>(*client, zoom_);
+  }
+  // The platform uses the old one until it is told.
+  platform_window_->SetTextInput(zoomed.get());
+  zoomed_text_input_ = std::move(zoomed);
+}
 
 void Window::TextInputChanged(TextChangeCause cause) { platform_window_->TextInputChanged(cause); }
 
 void Window::SetAccessibleSource(AccessibleSource* source) {
-  platform_window_->SetAccessibleSource(source);
+  std::unique_ptr<AccessibleSource> zoomed;
+  if (source != nullptr) {
+    zoomed = std::make_unique<ZoomedSource>(*source, zoom_);
+  }
+  platform_window_->SetAccessibleSource(zoomed.get());
+  zoomed_source_ = std::move(zoomed);
 }
 
 void Window::AccessibleChanged() { platform_window_->AccessibleChanged(); }
@@ -121,9 +247,11 @@ void Window::OpenFile(UniqueFd file, OpenUrlDone done) {
 
 void Window::OnConfigure(const WindowMetrics& metrics) {
   metrics_ = metrics;
+  metrics_.size = Zoomed(metrics.size, 1 / zoom_);
+  metrics_.scale = metrics.scale * zoom_;
   configured_ = true;
   if (callbacks_.on_configure) {
-    callbacks_.on_configure(metrics);
+    callbacks_.on_configure(metrics_);
   }
   Invalidate();
 }
@@ -137,23 +265,32 @@ void Window::OnCloseRequested() { callbacks_.on_close_requested(); }
 
 void Window::OnPointer(const PointerEvent& event) {
   if (callbacks_.on_pointer) {
-    callbacks_.on_pointer(event);
+    PointerEvent zoomed = event;
+    zoomed.position = Zoomed(event.position, 1 / zoom_);
+    callbacks_.on_pointer(zoomed);
   }
 }
 
 void Window::OnScroll(const ScrollEvent& event) {
   if (callbacks_.on_scroll) {
-    callbacks_.on_scroll(event);
+    ScrollEvent zoomed = event;
+    zoomed.position = Zoomed(event.position, 1 / zoom_);
+    zoomed.delta = Zoomed(event.delta, 1 / zoom_);
+    zoomed.velocity = Zoomed(event.velocity, 1 / zoom_);
+    callbacks_.on_scroll(zoomed);
   }
 }
 
 bool Window::OnFilesOver(std::optional<Point> position) {
+  if (position) {
+    position = Zoomed(*position, 1 / zoom_);
+  }
   return callbacks_.on_files_over && callbacks_.on_files_over(position);
 }
 
 void Window::OnFilesDropped(Point position, const std::vector<std::string>& paths) {
   if (callbacks_.on_files_dropped) {
-    callbacks_.on_files_dropped(position, paths);
+    callbacks_.on_files_dropped(Zoomed(position, 1 / zoom_), paths);
   }
 }
 

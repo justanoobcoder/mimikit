@@ -247,9 +247,9 @@ struct Session {
     auto made = platform->CreateWindow({.app_id = "dev.example.test",
                                         .title = "Tiếng Việt",
                                         .size = {101, 51},
-                                        .min_size = {80, 40},
-                                        .title_bar_height = title_bar_height,
-                                        .title_bar_min_width = title_bar_height * 3},
+                                        .limits = {.min_size = {80, 40},
+                                                   .title_bar_height = title_bar_height,
+                                                   .title_bar_min_width = title_bar_height * 3}},
                                        recorder.get());
     REQUIRE(made);
     window = std::move(*made);
@@ -2975,7 +2975,8 @@ TEST_CASE("a window is no smaller than its title bar, also if the app sets no li
   BarSession session;
   Recorder recorder(*session.platform);
   const auto window = session.platform->CreateWindow(
-    {.size = {50, 100}, .title_bar_height = kBarHeight, .title_bar_min_width = 90}, &recorder);
+    {.size = {50, 100}, .limits = {.title_bar_height = kBarHeight, .title_bar_min_width = 90}},
+    &recorder);
   REQUIRE(window);
   session.Sync();
   session.compositor.Configure(0, 0);
@@ -3033,6 +3034,32 @@ TEST_CASE("a size left open is the one the window had while floating") {
   CHECK(session.Next().size == Size{300, 200});
   CHECK(session.Next(400, 600, {XDG_TOPLEVEL_STATE_TILED_LEFT}).size == Size{400, 600});
   CHECK(session.Next().size == Size{300, 200});
+}
+
+TEST_CASE("a window that is too small for its new limits grows, unless it is told its size") {
+  BarSession session;
+  CHECK(session.Next(300, 200).size == Size{300, 200});
+  session.window->SetLimits({.min_size = {400, 100}, .title_bar_height = 60});
+  REQUIRE(session.recorder->configures.size() == 2);
+  CHECK(session.recorder->configures.back().size == Size{400, 200});
+  session.Present(session.window->PrepareCommit());
+  session.Sync();
+  CHECK(session.compositor.state().min_size == std::pair{400, 160});
+  CHECK(session.compositor.state().viewport_destination == std::pair<int32_t, int32_t>{400, 200});
+  // The compositor may still say the old size, such as when the window gets the focus.
+  CHECK(session.Next(300, 200, {XDG_TOPLEVEL_STATE_ACTIVATED}).size == Size{400, 200});
+  // While the user resizes it, the window is no larger than it is told.
+  CHECK(session.Next(300, 200, {XDG_TOPLEVEL_STATE_RESIZING}).size == Size{300, 200});
+  CHECK(session.Next(300, 200).size == Size{400, 200});
+
+  CHECK(session.Next(500, 300, {XDG_TOPLEVEL_STATE_TILED_LEFT}).size == Size{500, 300});
+  const size_t seen = session.recorder->configures.size();
+  session.window->SetLimits({.min_size = {700, 500}});
+  CHECK(session.recorder->configures.size() == seen);
+  CHECK(session.Next().size == Size{700, 500});
+  // Smaller ones leave it as it is.
+  session.window->SetLimits({.min_size = {70, 50}});
+  CHECK(session.recorder->configures.size() == seen + 1);
 }
 
 TEST_CASE("the window manager can do everything until it says what it can") {

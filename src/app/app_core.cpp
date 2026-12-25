@@ -2,17 +2,25 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "mimikit/signal.hpp"
 #include "ui/style.hpp"
 
 namespace mimikit {
+namespace {
+
+constexpr float kLeastZoom = 0.5F;
+constexpr float kMostZoom = 3;
+
+}  // namespace
 
 AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThread> render_thread,
                  std::unique_ptr<FontProvider> fonts, AppOptions options)
@@ -38,6 +46,10 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
                                      .accent = accent.get(),
                                      .sidebar_text = sidebar_text.get()});
       }),
+      zoom_([zoom = options_.zoom] {
+        const float chosen = zoom.get();
+        return std::isnan(chosen) ? 1 : std::clamp(chosen, kLeastZoom, kMostZoom);
+      }),
       platform_(std::move(platform)),
       workers_(*platform_),
       fonts_(std::move(fonts)),
@@ -61,6 +73,13 @@ AppCore::AppCore(std::unique_ptr<Platform> platform, std::unique_ptr<RenderThrea
       window.root->set_reduced_motion(reduced_motion);
     }
   });
+  if (!options_.zoom.is_constant()) {
+    // In a later task, as nothing must be painted in an update.
+    zoom_effect_.emplace([this] {
+      zoom_.get();
+      Post([this] { ApplyZoom(); });
+    });
+  }
   // Holds the signal and not the app, which the platform may outlive.
   platform_->WatchSettings(
     [dark = system_dark_, reduced_motion = reduced_motion_](const SystemSettings& settings) {
@@ -112,11 +131,11 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                    {.app_id = options_.id,
                     .title = title,
                     .size = size,
-                    .min_size = options.min_size,
-                    .title_bar_height = style::kTitleBarHeight,
-                    .title_bar_min_width = style::kTitleBarMinWidth,
+                    .limits = {.min_size = options.min_size,
+                               .title_bar_height = style::kTitleBarHeight,
+                               .title_bar_min_width = style::kTitleBarMinWidth},
                     .parent = parent != nullptr ? parent->window->platform_window() : nullptr},
-                   CallbacksFor(id));
+                   zoom_.Peek(), CallbacksFor(id));
   if (!window) {
     options.open.set(false);
     Report(window.error());
@@ -154,6 +173,25 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
       CloseSoon(id);
     }
   });
+}
+
+void AppCore::ApplyZoom() {
+  const float zoom = zoom_.Peek();
+  // A popup was made for a place that moves away.
+  if (popup_ != 0 && windows_.find(popup_)->second.window->zoom() != zoom) {
+    Close(popup_);
+  }
+  std::vector<uint64_t> ids;
+  ids.reserve(windows_.size());
+  for (const auto& [id, window] : windows_) {
+    ids.push_back(id);
+  }
+  // By id, as it paints, which may open another one.
+  for (const uint64_t id : ids) {
+    if (const auto it = windows_.find(id); it != windows_.end()) {
+      it->second.window->SetZoom(zoom);
+    }
+  }
 }
 
 void AppCore::WindowHost::Invalidate() {

@@ -127,6 +127,8 @@ class AppCore {
   // Closes the window in a task of its own, because a window must not be destroyed from inside its
   // callbacks.
   void CloseSoon(uint64_t id);
+  // Gives the windows the zoom of now, and closes a popup that has another one.
+  void ApplyZoom();
   void Close(uint64_t id);
   void Report(const Error& error);
   // Calls `done` in a Batch, or without one has on_warning told of an error.
@@ -137,6 +139,7 @@ class AppCore {
   Signal<bool> reduced_motion_{false};  // Likewise.
   Computed<bool> dark_;
   Computed<Themes> themes_;  // Of all windows.
+  Computed<float> zoom_;     // Likewise.
   bool failed_ = false;
   bool running_ = false;             // In the platform's Run.
   bool quit_ = false;                // Quit was called since the last Run returned.
@@ -161,6 +164,7 @@ class AppCore {
   // Gives the windows their theme and the choice of motion. Last, so that it stops before they are
   // destroyed.
   std::optional<Effect> theme_effect_;
+  std::optional<Effect> zoom_effect_;
 };
 
 }  // namespace mimikit

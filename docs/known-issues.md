@@ -21,6 +21,8 @@ In no order.
 - **A title bar that mimikit draws has no shadow**, and the window has no round corners.
 - **The buttons of that title bar are always at the right**, whatever order and side the settings of the desktop say.
 - **An app cannot put widgets into that title bar.**
+- **A window that is too small after a change of `AppOptions::zoom` only grows if the compositor lets it choose its
+  size.** Umbriel calls floating windows tiled too, and there it stays as it is until the user resizes it.
 - **A window with that title bar takes 5 pixels at its edges for resizing**, also from a scrollbar.
 - **The buttons of that title bar cannot be reached with Tab**, as the shortcuts of the desktop do the same.
 - **Blurry on compositors without fractional-scale-v1 and viewporter**: the scale is then 1.

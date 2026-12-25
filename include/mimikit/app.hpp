@@ -170,6 +170,12 @@ struct AppOptions {
   // Behind the selected row of a ListView with RowStyle::kSidebar, and a selected Clickable. In the
   // other row styles that has the color of `accent`.
   Prop<std::optional<Color>> selected_row{};
+  // How large everything in the windows is shown, as a factor from 0.5 to 3: for a setting of the
+  // app, as the scale of the screen comes on top by itself. Everything is laid out again at that
+  // size and stays sharp. The sizes in WindowOptions are multiplied by it too, so a window that is
+  // smaller than its `min_size` after a change grows, where the window system allows that. All
+  // other lengths that the app gives or gets stay as they are at 1.
+  Prop<float> zoom{1};
   // Of the text fields of all windows.
   TextMenuLabels text_menu{};
   // Of the title bars that mimikit draws. It only draws one where the window system leaves that to

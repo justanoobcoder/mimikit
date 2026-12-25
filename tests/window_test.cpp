@@ -5,6 +5,7 @@
 #include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -12,7 +13,11 @@
 #include <doctest/doctest.h>
 
 #include "app/render_thread.hpp"
+#include "core/accessibility.hpp"
+#include "core/input.hpp"
+#include "core/text_input.hpp"
 #include "fakes.hpp"
+#include "mimikit/geometry.hpp"
 
 namespace mimikit {
 namespace {
@@ -35,7 +40,7 @@ struct Fixture {
             return std::make_unique<FakeRenderer>(&log, failure != Failure::kTarget);
           },
           idle) {
-    auto created = Window::Create(platform, render_thread, {},
+    auto created = Window::Create(platform, render_thread, {}, 1,
                                   {.paint =
                                      [this](const WindowMetrics&, Frame&) {
                                        ++paints;
@@ -206,6 +211,144 @@ TEST_CASE("closing a window does not wait for the render thread") {
   // The frame still in the queue is not drawn, or the closed window would flash up.
   CHECK(f.paints == 1);
   CHECK(f.log.sizes.empty());
+}
+
+// A field and a content that say where they are, in the pixels of the widgets.
+class PlacedField final : public TextInputClient {
+ public:
+  const std::string& text() const override { return text_; }
+  TextSelection selection() const override { return {}; }
+  Rect GetCaretRect() const override { return {.x = 10, .y = 20, .width = 1, .height = 16}; }
+  bool password() const override { return true; }
+  bool multiline() const override { return true; }
+
+ private:
+  std::string text_ = "text";
+};
+
+class PlacedSource final : public AccessibleSource {
+ public:
+  AccessibleTree GetAccessibleTree() const override {
+    return {.nodes = {{.bounds = {.x = 1, .y = 2, .width = 3, .height = 4}}}};
+  }
+  std::optional<AccessibleText> GetAccessibleText(AccessibleId /*id*/) const override {
+    return AccessibleText{.text = "text"};
+  }
+  Rect GetAccessibleTextBounds(AccessibleId /*id*/, TextRange range) const override {
+    return {.x = static_cast<float>(range.begin), .y = 2, .width = 3, .height = 4};
+  }
+  TextRange GetAccessibleLine(AccessibleId /*id*/, size_t offset) const override {
+    return {.begin = offset, .end = 9};
+  }
+  std::optional<size_t> GetAccessibleOffsetAt(AccessibleId /*id*/, Point point) const override {
+    return static_cast<size_t>(point.x);
+  }
+  bool Perform(AccessibleId id, const AccessibleAction& /*action*/) override {
+    return id.widget == 7;
+  }
+};
+
+TEST_CASE("a window with a zoom converts everything between the widgets and the platform") {
+  DrawLog log;
+  FakePlatform platform(&log.events);
+  RenderThread render_thread([&log](std::vector<Error>&) {
+    return std::expected<std::unique_ptr<Renderer>, Error>(
+      std::make_unique<FakeRenderer>(&log, true));
+  });
+  WindowMetrics painted;
+  float frame_scale = 0;
+  PointerEvent pointer;
+  ScrollEvent scroll;
+  std::optional<Point> files;
+  Point dropped;
+  const WindowCallbacks callbacks{
+    .paint =
+      [&](const WindowMetrics& metrics, const Frame& frame) {
+        painted = metrics;
+        frame_scale = frame.scale;
+      },
+    .on_close_requested = [] {},
+    .on_pointer = [&](const PointerEvent& event) { pointer = event; },
+    .on_scroll = [&](const ScrollEvent& event) { scroll = event; },
+    .on_files_over =
+      [&](std::optional<Point> at) {
+        files = at;
+        return true;
+      },
+    .on_files_dropped = [&](Point at, const std::vector<std::string>&) { dropped = at; },
+    .on_error = [](const Error&) {}};
+  const WindowLimits limits{
+    .min_size = {80, 40}, .title_bar_height = 36, .title_bar_min_width = 150};
+  auto window =
+    Window::Create(platform, render_thread, {.size = {300, 200}, .limits = limits}, 2, callbacks);
+  REQUIRE(window);
+  CHECK(platform.windows()[0].size == Size{600, 400});
+  CHECK(platform.windows()[0].limits ==
+        WindowLimits{.min_size = {160, 80}, .title_bar_height = 72, .title_bar_min_width = 300});
+  auto& made = static_cast<FakePlatformWindow&>(*platform.window(0));
+  WindowDelegate& delegate = platform.delegate();
+
+  delegate.OnConfigure({.size = {600, 400}, .pixel_size = {750, 500}, .scale = 1.25F});
+  CHECK(painted == WindowMetrics{.size = {300, 200}, .pixel_size = {750, 500}, .scale = 2.5F});
+  CHECK(frame_scale == 2.5F);
+  delegate.OnPointer({.position = {30, 50}, .clicks = 2});
+  CHECK(pointer.position == Point{15, 25});
+  CHECK(pointer.clicks == 2);
+  delegate.OnScroll(
+    {.position = {30, 50}, .delta = {0, 10}, .fingers = true, .velocity = {4, 100}});
+  CHECK(scroll.position == Point{15, 25});
+  CHECK(scroll.delta == Point{0, 5});
+  CHECK(scroll.velocity == Point{2, 50});
+  CHECK(scroll.fingers);
+  CHECK(delegate.OnFilesOver(Point{30, 50}));
+  CHECK(files == Point{15, 25});
+  delegate.OnFilesOver(std::nullopt);
+  CHECK(files == std::nullopt);
+  delegate.OnFilesDropped({30, 50}, {});
+  CHECK(dropped == Point{15, 25});
+
+  PlacedField other;
+  PlacedField mine;
+  (*window)->SetTextInput(&mine);
+  const TextInputClient* const first = made.text_input;
+  REQUIRE(first != nullptr);
+  CHECK(first->GetCaretRect() == Rect{20, 40, 2, 32});
+  CHECK(first->text() == "text");
+  CHECK(first->password());
+  CHECK(first->multiline());
+  // Another field is another client to the platform, which only so tells them apart.
+  (*window)->SetTextInput(&mine);
+  CHECK(made.text_input == first);
+  (*window)->SetTextInput(&other);
+  CHECK(made.text_input != first);
+  (*window)->SetTextInput(nullptr);
+  CHECK(made.text_input == nullptr);
+
+  PlacedSource source;
+  (*window)->SetAccessibleSource(&source);
+  REQUIRE(made.accessible != nullptr);
+  CHECK(made.accessible->GetAccessibleTree().nodes[0].bounds == Rect{2, 4, 6, 8});
+  CHECK(made.accessible->GetAccessibleTextBounds({}, {.begin = 5}) == Rect{10, 4, 6, 8});
+  CHECK(made.accessible->GetAccessibleOffsetAt({}, {30, 0}) == 15);
+  CHECK(made.accessible->GetAccessibleText({})->text == "text");
+  CHECK(made.accessible->GetAccessibleLine({}, 3).begin == 3);
+  CHECK(made.accessible->Perform({.widget = 7}, {}));
+
+  const auto popup = Window::CreatePopup(
+    platform, render_thread, **window,
+    {.anchor = {.x = 1, .y = 2, .width = 30, .height = 10}, .size = {50.2F, 60}}, callbacks);
+  REQUIRE(popup);
+  CHECK(platform.popups[0].anchor == Rect{2, 4, 60, 20});
+  CHECK(platform.popups[0].size == Size{101, 120});  // Not less than it needs.
+
+  // Another zoom: the same window, whose content has less room.
+  delegate.OnFrameDone();
+  (*window)->SetZoom(2.5F);
+  CHECK(painted.size == Size{240, 160});
+  CHECK(painted.pixel_size == PixelSize{750, 500});
+  CHECK(frame_scale == 3.125F);
+  CHECK(made.limits.min_size == Size{200, 100});
+  CHECK(made.limits.title_bar_height == 90);
 }
 
 }  // namespace

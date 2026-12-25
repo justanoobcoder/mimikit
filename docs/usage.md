@@ -668,6 +668,10 @@ ui::Button({.label = "Delete", .on_click = Delete, .kind = ui::ButtonKind::kFlat
 `OpenWindow` works before `Run` and from handlers. `Run` returns when the last window has closed, or after `Quit`. Open
 a window before `Run`, or it returns at once. `WindowOptions::min_size` keeps a window from getting too small.
 
+`AppOptions::zoom` shows everything larger or smaller, for a setting such as "Interface size". A signal or a function is
+followed while the windows are open, and what the app gives, such as the width of a `Box`, stays as it is.
+`demo/inbox.cpp` has shortcuts for it.
+
 With `AppOptions::quit_with_last_window` set to false, `Run` goes on until `Quit`, such as to finish sending after the
 window has closed:
 

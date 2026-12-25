@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <expected>
@@ -46,7 +47,7 @@ struct Fixture {
                    Prop<std::optional<Color>> accent = {},
                    Prop<std::optional<Color>> background = {}, TitleBarLabels title_bar = {},
                    Prop<std::optional<Color>> sidebar = {}, Prop<std::optional<Color>> text = {},
-                   bool quit_with_last_window = true) {
+                   bool quit_with_last_window = true, Prop<float> zoom = 1) {
     auto fake_platform = std::make_unique<FakePlatform>(&log.events);
     auto thread = std::make_unique<RenderThread>(
       [this, broken](std::vector<Error>& late) -> std::expected<std::unique_ptr<Renderer>, Error> {
@@ -78,6 +79,7 @@ struct Fixture {
                  .background = std::move(background),
                  .sidebar = std::move(sidebar),
                  .text = std::move(text),
+                 .zoom = std::move(zoom),
                  .title_bar = std::move(title_bar),
                  .quit_with_last_window = quit_with_last_window});
   }
@@ -140,7 +142,7 @@ TEST_CASE("a window gets the app's id and its own title, and its content is draw
   REQUIRE(f.platform->windows().size() == 1);
   CHECK(f.platform->windows().front().app_id == "dev.mimikit.test");
   CHECK(f.platform->windows().front().title == "test");
-  CHECK(f.platform->windows().front().min_size == Size{30, 20});
+  CHECK(f.platform->windows().front().limits.min_size == Size{30, 20});
   f.Show(0);
   CHECK(f.Frames() == 1);
   CHECK(f.errors.empty());
@@ -963,7 +965,8 @@ TEST_CASE("a color scheme that the app changes is followed") {
 
 // An app with one window that holds a Select, whose popup, once opened, is window 1.
 struct PopupFixture : Fixture {
-  PopupFixture() {
+  explicit PopupFixture(Prop<float> zoom = 1)
+      : Fixture(Broken::kNothing, ColorScheme::kSystem, {}, {}, {}, {}, {}, true, std::move(zoom)) {
     Open([this] {
       return Column({.align = Align::kStart},
                     Select({.items = std::vector<std::string>{"a", "b"}, .selected = selected}),
@@ -1580,12 +1583,12 @@ void Click(WindowDelegate& window, Point at) {
 TEST_CASE("a window tells the height of its title bar, which a popup has none of") {
   Fixture f;
   f.Open([] { return Select({.items = std::vector<std::string>{"a", "b"}}); });
-  CHECK(f.platform->windows()[0].title_bar_height == kBar);
+  CHECK(f.platform->windows()[0].limits.title_bar_height == kBar);
   Configure(f, 0, Metrics(true));
   f.platform->delegate(0).OnKey({.key = Key::kTab});
   f.platform->delegate(0).OnKey({.key = Key::kEnter});
   REQUIRE(f.platform->windows().size() == 2);
-  CHECK(f.platform->windows()[1].title_bar_height == 0);
+  CHECK(f.platform->windows()[1].limits.title_bar_height == 0);
 }
 
 TEST_CASE("a title bar comes and goes with what the window system says") {
@@ -1834,6 +1837,37 @@ TEST_CASE("files that are dropped on a window reach its widgets") {
   CHECK(!f.platform->delegate(0).OnFilesOver(Point{90, 10}));
   f.platform->delegate(0).OnFilesDropped({10, 10}, {"/a"});
   CHECK(dropped == std::vector<std::string>{"/a"});
+}
+
+TEST_CASE("the zoom of the app is followed by its windows, in a later task and within limits") {
+  const Signal<float> zoom{1.5F};
+  PopupFixture f(zoom);
+  CHECK(f.platform->windows()[0].limits.min_size == Size{45, 30});
+  const auto& window = static_cast<const FakePlatformWindow&>(*f.platform->window(0));
+  f.Type(Key::kEnter);
+  REQUIRE(f.platform->popups.size() == 1);
+  f.log.events.Take();
+  zoom.set(2);
+  CHECK(f.log.events.Take().empty());
+  f.Settle();
+  // The popup was made for another place, and does not move there.
+  const Log events = f.log.events.Take();
+  CHECK(std::ranges::count(events, "popup") == 1);
+  CHECK(std::ranges::count(events, "limits") == 1);
+  CHECK(std::ranges::count(events, "reposition 0") == 0);
+  CHECK(window.limits.min_size == Size{60, 40});
+  zoom.set(100);
+  f.Run();
+  CHECK(window.limits.min_size == Size{90, 60});
+  zoom.set(0);
+  f.Run();
+  CHECK(window.limits.min_size == Size{15, 10});
+  zoom.set(std::nanf(""));
+  f.Run();
+  CHECK(window.limits.min_size == Size{30, 20});
+  zoom.set(2);
+  f.Open();
+  CHECK(f.platform->windows().back().limits.min_size == Size{60, 40});
 }
 
 }  // namespace

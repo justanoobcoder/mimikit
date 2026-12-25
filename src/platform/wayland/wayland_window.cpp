@@ -242,9 +242,7 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   // says otherwise.
   pending_server_side_ = decoration_ != nullptr;
   frame_.title_bar = !pending_server_side_;
-  title_bar_height_ = std::max(static_cast<int32_t>(std::lround(options.title_bar_height)), 0);
-  title_bar_min_width_ = static_cast<int32_t>(std::ceil(options.title_bar_min_width));
-  min_size_ = options.min_size;
+  TakeLimits(options.limits);
   sent_min_size_ = MinSize();
   if (sent_min_size_ != LogicalSize{.width = 0, .height = 0}) {
     xdg_toplevel_set_min_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
@@ -331,6 +329,42 @@ void WaylandWindow::SetTitle(std::string title) {
   title_ = std::move(title);
   xdg_toplevel_set_title(toplevel_.get(), title_.c_str());
   accessibility_->SetTitle(this, title_);
+}
+
+void WaylandWindow::TakeLimits(const WindowLimits& limits) {
+  title_bar_height_ = std::max(static_cast<int32_t>(std::lround(limits.title_bar_height)), 0);
+  title_bar_min_width_ = static_cast<int32_t>(std::ceil(limits.title_bar_min_width));
+  min_size_ = limits.min_size;
+}
+
+void WaylandWindow::SetLimits(const WindowLimits& limits) {
+  if (!toplevel_) {
+    return;
+  }
+  TakeLimits(limits);
+  // Before the first configure nothing was drawn, and it finds the new limits.
+  if (!serial_) {
+    return;
+  }
+  const LogicalSize before = size_;
+  if (ChoosesSize()) {
+    FitToLimits();
+  }
+  if (size_ != before) {
+    Configure();
+  }
+}
+
+bool WaylandWindow::ChoosesSize() const {
+  // While the user resizes the window, the compositor says how large it is at most.
+  return (states_ & (kFixedStates | Bit(XDG_TOPLEVEL_STATE_RESIZING))) == 0;
+}
+
+void WaylandWindow::FitToLimits() {
+  const LogicalSize least = MinSize();
+  size_ = {.width = std::max(size_.width, least.width),
+           .height = std::max(size_.height, least.height)};
+  floating_size_ = {.width = size_.width, .height = std::max(size_.height - bar_height(), 1)};
 }
 
 void WaylandWindow::SetCursor(CursorShape shape) {
@@ -504,13 +538,17 @@ WindowFrameState WaylandWindow::ToplevelFrame() const {
 void WaylandWindow::ApplyConfigure() {
   if (toplevel_) {
     frame_ = ToplevelFrame();
+    states_ = pending_states_;
   }
   const int32_t bar = bar_height();
   // The title bar may be wider than the content that the app asked for.
   size_.width =
     pending_width_ > 0 ? pending_width_ : std::max(floating_size_.width, MinSize().width);
   size_.height = pending_height_ > 0 ? pending_height_ : floating_size_.height + bar;
-  if ((pending_states_ & kFixedStates) == 0) {
+  if (toplevel_ && ChoosesSize()) {
+    // The compositor may repeat the size it knows, from before the window grew.
+    FitToLimits();
+  } else if ((states_ & kFixedStates) == 0) {
     floating_size_ = {.width = size_.width, .height = std::max(size_.height - bar, 1)};
   }
 }

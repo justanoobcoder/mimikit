@@ -55,17 +55,24 @@ struct WindowCallbacks {
 // frame is in flight: the next one is painted when the window system reports that the previous one
 // was shown. A hidden window therefore draws nothing, and an unchanged one neither.
 //
+// A window has a zoom: how many logical pixels of the platform one of the widgets is. All that goes
+// through this class is converted, so nothing else knows of it: the callbacks and the methods have
+// the pixels of the widgets, and the scale of a frame is that of the platform times the zoom.
+//
 // Belongs to the UI thread. Must not be destroyed from inside its own callbacks: post a task that
 // refers to its owner. The task must not own the window, because tasks may be dropped after the
 // render thread is gone.
 class Window final : public WindowDelegate {
  public:
-  // `render_thread` must outlive the window, and `platform` must outlive `render_thread`.
+  // `render_thread` must outlive the window, and `platform` must outlive `render_thread`. `zoom` is
+  // as for SetZoom.
   static std::expected<std::unique_ptr<Window>, Error> Create(Platform& platform,
                                                               RenderThread& render_thread,
                                                               const PlatformWindowOptions& options,
+                                                              float zoom,
                                                               WindowCallbacks callbacks);
-  // The same for a popup of `parent`, which must be destroyed after it.
+  // The same for a popup of `parent`, which must be destroyed after it. It keeps the zoom that the
+  // parent has now.
   static std::expected<std::unique_ptr<Window>, Error> CreatePopup(Platform& platform,
                                                                    RenderThread& render_thread,
                                                                    Window& parent,
@@ -82,6 +89,11 @@ class Window final : public WindowDelegate {
   // Asks for a new frame, because the content changed.
   void Invalidate();
 
+  // Shows everything `zoom` times as large, at least 0, in the same window. It grows if it then is
+  // smaller than its limits. Not for a popup. Paints at once, like Invalidate.
+  void SetZoom(float zoom);
+  float zoom() const { return zoom_; }
+
   // Not for a popup.
   void SetTitle(std::string title);
 
@@ -91,7 +103,7 @@ class Window final : public WindowDelegate {
   // For a popup: moves it next to `anchor`; see PlatformWindow::Reposition.
   bool Reposition(const Rect& anchor);
 
-  // These go to the platform's window as they are.
+  // These go to the platform's window as they are, but for the zoom.
   void StartMove();
   void StartResize(WindowEdge edge);
   void Minimize();
@@ -126,7 +138,7 @@ class Window final : public WindowDelegate {
   void OnPaste(const std::string& text) override;
 
  private:
-  Window(Platform& platform, RenderThread& render_thread, WindowCallbacks callbacks);
+  Window(Platform& platform, RenderThread& render_thread, float zoom, WindowCallbacks callbacks);
 
   // Takes over the window that the platform made, or its error, and has the render thread draw it.
   std::expected<void, Error> Adopt(std::expected<std::unique_ptr<PlatformWindow>, Error> made);
@@ -137,10 +149,18 @@ class Window final : public WindowDelegate {
   WindowCallbacks callbacks_;
   std::unique_ptr<PlatformWindow> platform_window_;
   RenderThread::TargetId target_ = 0;
-  WindowMetrics metrics_;
+  float zoom_;
+  WindowLimits limits_{};  // In the pixels of the widgets.
+  WindowMetrics metrics_;  // Likewise.
   bool configured_ = false;
   bool dirty_ = false;
   bool frame_in_flight_ = false;
+
+  // What the platform has of the text field and the content of this window. A new field gets a new
+  // object, as the platform tells them apart by that.
+  TextInputClient* text_input_ = nullptr;
+  std::unique_ptr<TextInputClient> zoomed_text_input_;
+  std::unique_ptr<AccessibleSource> zoomed_source_;
 
   // Lets an error posted by the render thread notice that the window is gone.
   std::shared_ptr<Window*> self_ = std::make_shared<Window*>(this);

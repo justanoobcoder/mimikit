@@ -88,6 +88,7 @@ class WaylandWindow final : public PlatformWindow {
 
   NativeSurface native_surface() const override;
   void SetTitle(std::string title) override;
+  void SetLimits(const WindowLimits& limits) override;
   void SetCursor(CursorShape shape) override;
   void StartMove() override;
   void StartResize(WindowEdge edge) override;
@@ -140,6 +141,11 @@ class WaylandWindow final : public PlatformWindow {
   int32_t bar_height() const { return frame_.title_bar ? title_bar_height_ : 0; }
   // The least size of the surface to ask of the compositor. 0 for no limit.
   LogicalSize MinSize() const;
+  void TakeLimits(const WindowLimits& limits);
+  // Whether the size of the toplevel is its own choice, as of the latest configure.
+  bool ChoosesSize() const;
+  // Makes the size no smaller than MinSize, and remembers it as the floating one.
+  void FitToLimits();
   // Returns the serial of the latest button press for a request that takes over the pointer, which
   // ends a row of clicks. 0 if no request can be made.
   uint32_t TakeButtonPress();
@@ -172,10 +178,11 @@ class WaylandWindow final : public PlatformWindow {
   LogicalSize size_;          // Of the surface.
   // Of the content, as it was last while neither maximized, fullscreen nor tiled.
   LogicalSize floating_size_;
-  Size min_size_{};  // Of the content, as `PlatformWindowOptions` says it.
+  Size min_size_{};  // Of the content, as `WindowLimits` says it.
   int32_t title_bar_height_ = 0;
   int32_t title_bar_min_width_ = 0;
   WindowFrameState frame_{};  // As of the latest configure.
+  uint32_t states_ = 0;       // Likewise, see `pending_states_`.
   // What waits for the next xdg_surface.configure. The sets have the bit of each value of
   // xdg_toplevel.state and of xdg_toplevel.wm_capabilities; all are capable until told.
   uint32_t pending_states_ = 0;

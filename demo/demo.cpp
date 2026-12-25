@@ -85,6 +85,7 @@ int Run(int argc, char** argv, const Demo& demo) {
     {.app_id = "dev.mimikit." + demo.name,
      .title = "mimikit " + demo.name,
      .size = {.width = 640, .height = 400}},
+    1,
     {.paint =
        [&](const mimikit::WindowMetrics& metrics, mimikit::Frame& frame) {
          ++frames;

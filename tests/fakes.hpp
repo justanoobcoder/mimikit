@@ -62,6 +62,10 @@ class FakePlatformWindow final : public PlatformWindow {
   NativeSurface native_surface() const override { return {}; }
   void DetachDelegate() override { events_->Add("delegate"); }
   void SetTitle(std::string title) override { events_->Add("title " + title); }
+  void SetLimits(const WindowLimits& limits) override {
+    events_->Add("limits");
+    this->limits = limits;
+  }
   void SetCursor(CursorShape shape) override { cursors_->push_back(shape); }
   void StartMove() override { events_->Add("move"); }
   void StartResize(WindowEdge /*edge*/) override { events_->Add("resize"); }
@@ -75,6 +79,7 @@ class FakePlatformWindow final : public PlatformWindow {
   }
   void SetTextInput(TextInputClient* client) override {
     events_->Add(client != nullptr ? "text input" : "no text input");
+    text_input = client;
   }
   void TextInputChanged(TextChangeCause /*cause*/) override { events_->Add("text changed"); }
   void SetAccessibleSource(AccessibleSource* source) override { accessible = source; }
@@ -90,6 +95,8 @@ class FakePlatformWindow final : public PlatformWindow {
   }
 
   AccessibleSource* accessible = nullptr;
+  TextInputClient* text_input = nullptr;
+  WindowLimits limits;
   int accessible_changes = 0;
 
  private:

@@ -63,7 +63,10 @@ class Accumulator {
         }
       }
     }
-    std::sort(splits.begin(), splits.begin() + count);
+    // The top is the first already.
+    if (count == 3 && splits[2] < splits[1]) {
+      std::swap(splits[1], splits[2]);
+    }
     splits[count] = bottom;
     for (int i = 0; i < count; ++i) {
       const double middle = x_at((splits[i] + splits[i + 1]) / 2);

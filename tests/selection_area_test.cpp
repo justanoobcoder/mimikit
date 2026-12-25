@@ -349,6 +349,22 @@ TEST_CASE("a selection in a ListView never has a gap") {
   CHECK(area.Copied().empty());
 }
 
+TEST_CASE("a ListView may lose the row that is dragged on") {
+  const Signal<std::vector<int>> rows(std::vector<int>{0, 1, 2, 3, 4, 5});
+  Area area(SelectionArea(ListView(
+    rows, [](int item) { return item; },
+    [](const Signal<int>& item) { return Line(std::to_string(item.Peek())); })));
+  area.Press(0, 1);
+  area.Move(20, 3);
+  area.Paint();
+  rows.set({0});
+  area.Paint();
+  area.Move(20, 0);
+  area.Release(20, 0);
+  CHECK(area.Shown() == 0);
+  CHECK(area.Copied().empty());
+}
+
 TEST_CASE("Shift with a click keeps the word that a double click has selected") {
   Area area(SelectionArea(Column({}, Line("alpha one two"), Line("next"))));
   const float in_one = Width("alpha on");

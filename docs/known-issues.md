@@ -57,7 +57,8 @@ In no order.
 - **Tabs show and are copied as spaces**, and other control characters are left out, as in a `TextField`.
 - **A drag in a `SelectionArea` must start on a text**, not in the space between two.
 - **A selection over the rows of a `ListView` is limited to those in view**: a drag does not scroll the list, and
-  nothing is selected if a row between its ends is not in view. Put a short list in a `Scroll` with a `For` instead.
+  nothing is selected if a row between its ends is not in view. The row that had the focus before counts too, so Ctrl+A
+  may do nothing right after a click. Put a short list in a `Scroll` with a `For` instead.
 - **Selecting with the keys from one text into the next does not scroll there.**
 - **The cells of a `Row` are copied on a line each**, like all texts in a `SelectionArea`.
 - **A copy is plain text**, also from a `RichText`.

@@ -267,9 +267,10 @@ class ListWidget : public Widget {
     return true;
   }
 
-  // The row with the focus or the pointer stays, however far away.
+  // The row with the focus or the pointer stays, however far away. Rows that are leaving, which may
+  // end a drag just now, are still children but have no index any more.
   bool LeavesOutBefore(size_t child) const override {
-    return child > 0 && indices_[child] > indices_[child - 1] + 1;
+    return child > 0 && child < indices_.size() && indices_[child] > indices_[child - 1] + 1;
   }
 
   // Selects as the keys do. A click then also does what Enter does. Where several rows can be

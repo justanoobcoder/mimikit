@@ -202,6 +202,7 @@ TEST_CASE("a popover that leaves the focus takes only the pointer") {
   }
   SUBCASE("Tab passes it over, and closes it") {
     Down(t.window, Key::kTab);
+    Paint(t.window);
     t.window.host.RunTasks();
     CHECK(!t.open.Peek());
     Down(t.window, Key::kEnter);
@@ -361,6 +362,67 @@ TEST_CASE("assistive technology finds a popover, and can use one that takes no f
   CHECK(found);
   CHECK(window.root.Perform(button, {.kind = AccessibleAction::Kind::kClick}));
   CHECK(clicks == 1);
+}
+
+TEST_CASE("a card stays while a layer that belongs to it has the focus") {
+  const Signal<bool> open{true};
+  const Signal<bool> asking{false};
+  bool dialog = true;
+  SUBCASE("a dialog") {}
+  SUBCASE("a popover") { dialog = false; }
+  TestWindow window(
+    Popover({.open = open, .takes_focus = false}, TextField({}), [&dialog, asking] -> Element {
+      if (dialog) {
+        return Column({}, Text("a"),
+                      Dialog({.open = asking}, [] { return Button({.label = "b"}); }));
+      }
+      return Popover({.open = asking}, Text("a"), [] { return Button({.label = "b"}); });
+    }));
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  const auto settle = [&window] {
+    Paint(window);
+    window.host.RunTasks();
+    Paint(window);
+  };
+  settle();
+  asking.set(true);
+  settle();
+  CHECK(open.Peek());
+  CHECK(asking.Peek());
+  Down(window, Key::kEscape);
+  settle();
+  CHECK(!asking.Peek());
+  CHECK(open.Peek());
+  CHECK(window.host.text_input != nullptr);
+}
+
+TEST_CASE("a press before a popover was shown does not close it") {
+  const Signal<bool> open{false};
+  TestWindow window(Popover({.open = open}, Button({.label = "a"}), [] { return Text("b"); }));
+  Paint(window);
+  open.set(true);
+  Click(window, 5, 5);
+  CHECK(open.Peek());
+  Paint(window);
+  Click(window, 5, 5);
+  CHECK(!open.Peek());
+}
+
+TEST_CASE("a context menu opens in a card, and leaves the focus") {
+  TestWindow window(Popover({.open = Signal(true), .takes_focus = false}, TextField({}), [] {
+    return ContextMenu(Text("mail"), [] { return std::vector<MenuItem>{{.label = "Copy"}}; });
+  }));
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  const Rect panel = Panel(Paint(window)).value_or(Rect{});
+  const Point at{.x = panel.x + kPadding + 2, .y = panel.y + kPadding + 2};
+  window.root.OnPointer({.position = at});
+  window.root.OnPointer(
+    {.action = PointerAction::kPress, .position = at, .button = PointerButton::kSecondary});
+  CHECK(window.host.popups.size() == 1);
+  window.root.OnPopupClosed();
+  CHECK(window.host.text_input != nullptr);
 }
 
 }  // namespace

@@ -124,6 +124,10 @@ class Root final : public AccessibleSource {
   void TooltipChanged(const Widget& widget);
   // For the widgets: whether the focused widget is `top` or below it.
   bool HasFocusWithin(const Widget& top) const;
+  // The same, or whether a layer of a widget there has taken the focus.
+  bool HoldsFocus(const Widget& top) const;
+  // For the widgets: ends a composition, as the app is about to read or change the text.
+  void FinishEdit() const;
   // For the widgets: see Widget::IsInUse.
   bool IsInUse(const Widget& top) const;
   // For the widgets: ends a press on `top` or below, closes a popup of a widget there, and clears

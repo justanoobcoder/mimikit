@@ -740,5 +740,21 @@ TEST_CASE("a dialog asks before the user closes it, by Escape or a press beside 
   CHECK(asked == (outside ? 2 : 1));
 }
 
+TEST_CASE("a dialog that asks before it closes has what an input method was composing") {
+  const Signal<bool> open{true};
+  const Signal<std::string> value{std::string()};
+  TestWindow window(Dialog({.open = open,
+                            .on_close = [value] { return value.Peek().empty(); },
+                            .close_on_press_outside = true},
+                           [value] { return TextField({.value = value}); }));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  SUBCASE("for a press beside it") { Press(window, 5, 5); }
+  SUBCASE("for Escape") { Escape(window); }
+  CHECK(open.Peek());
+  CHECK(value.Peek() == "vi\u1ec7t");
+}
+
 }  // namespace
 }  // namespace mimikit

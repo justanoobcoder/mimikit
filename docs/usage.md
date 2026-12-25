@@ -464,8 +464,8 @@ ui::Column({},
 ```
 
 It gets all input while it is open, and Escape closes it. `close_on_press_outside` has a press beside it do the same,
-and `on_close` can refuse, as that of a window does, to ask about unsaved changes first. Put content that may be higher than the window into a
-`Grow(Scroll(...))`.
+and `on_close` can refuse, as that of a window does, to ask about unsaved changes first. Put content that may be
+higher than the window into a `Grow(Scroll(...))`.
 
 A `Popover` shows more than a menu can hold beside a widget, which it wraps. It has all input as a `Dialog` does, and a
 press beside it closes it:

@@ -112,6 +112,9 @@ class PopoverPanel : public Widget {
       hidden_ = hidden;
       RequestLayout();
     }
+    if (!options_->takes_focus) {
+      FollowFocus();
+    }
   }
 
   void Paint(Painter& painter) override {
@@ -184,10 +187,22 @@ class PopoverPanel : public Widget {
     return {.start = start + margin, .end = start + length - margin};
   }
 
+  // Closes a card once the focus has left its owner. Asked in each Paint and not when the focus
+  // moves, as it is nowhere for a moment while a layer takes it.
+  void FollowFocus() {
+    Root& root = *FindRoot();
+    const bool focused = root.HoldsFocus(owner_);
+    if (std::exchange(focused_, focused) && !focused) {
+      // Not at once, as effects of the app must not run into the Paint.
+      root.Post([open = options_->open] { open.set(false); });
+    }
+  }
+
   const std::shared_ptr<const PopoverOptions> options_;
   const Widget& owner_;
-  Rect anchor_{};        // What is seen of the owner, in the window.
-  bool hidden_ = false;  // Nothing is seen of it.
+  Rect anchor_{};         // What is seen of the owner, in the window.
+  bool hidden_ = false;   // Nothing is seen of it.
+  bool focused_ = false;  // It held the focus in the last Paint.
   Rect panel_{};
   AccessibleName name_;
 };
@@ -196,10 +211,9 @@ class PopoverPanel : public Widget {
 class PopoverWidget : public LayerOwner<OneChild<Widget>> {
  public:
   PopoverWidget(PopoverOptions options, Element anchor, std::function<Element()> builder)
-      : LayerOwner(std::move(anchor), Role::kGroup),
-        open_(options.open),
-        takes_focus_(options.takes_focus) {
-    Start(open_, takes_focus_ ? LayerKind::kModal : LayerKind::kCard,
+      : LayerOwner(std::move(anchor), Role::kGroup), takes_focus_(options.takes_focus) {
+    const Signal<bool> open = options.open;
+    Start(open, takes_focus_ ? LayerKind::kModal : LayerKind::kCard,
           [this, options = std::make_shared<const PopoverOptions>(std::move(options)),
            builder = std::move(builder)] {
             return std::make_unique<PopoverPanel>(options, *this, builder());
@@ -214,22 +228,10 @@ class PopoverWidget : public LayerOwner<OneChild<Widget>> {
   }
   bool OnKey(const KeyEvent& event) override { return HasCard() && layer()->OnKey(event); }
 
-  void OnUseChange() override {
-    const bool focused = HasFocusWithin();
-    if (std::exchange(focused_, focused) && !focused && HasCard()) {
-      // Not at once: this may be a Paint, which effects of the app must not run into.
-      if (Root* const root = FindRoot()) {
-        root->Post([open = open_] { open.set(false); });
-      }
-    }
-  }
-
  private:
   bool HasCard() const { return !takes_focus_ && layer() != nullptr; }
 
-  const Signal<bool> open_;
   const bool takes_focus_;
-  bool focused_ = false;  // The focus was in here when that was last asked.
 };
 
 }  // namespace

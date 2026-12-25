@@ -262,6 +262,8 @@ void AppCore::Post(std::move_only_function<void()> task) {
 Timer AppCore::PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task) {
   auto waiting = std::make_shared<std::move_only_function<void()>>(std::move(task));
   const Timer timer(waiting);
+  // A year is as good as forever, and cannot overflow.
+  delay = std::min<std::chrono::milliseconds>(delay, std::chrono::years(1));
   platform_->PostAt(std::chrono::steady_clock::now() + delay, [waiting = std::move(waiting)] {
     // Taken out first, as it may cancel its own timer.
     if (std::move_only_function<void()> due = std::exchange(*waiting, nullptr)) {

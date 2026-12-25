@@ -255,7 +255,7 @@ void Root::OnPointer(const PointerEvent& event) {
     return;
   }
   if (event.action == PointerAction::kPress && pressed_ == nullptr && hovered_ == nullptr &&
-      !layers_.empty()) {
+      !layers_.empty() && !IsEmpty(layers_.back().top->bounds())) {  // Not before its first Paint.
     layers_.back().top->OnPressOutside();
   }
   if (event.action == PointerAction::kPress && pressed_ == nullptr) {
@@ -268,10 +268,9 @@ void Root::OnPointer(const PointerEvent& event) {
   // A press beside a dialog does nothing else, not even take the focus from what is in it.
   if (event.action == PointerAction::kPress && pressed_ == nullptr &&
       (layers_.empty() || hovered_ != nullptr)) {
-    const bool moves_focus =
-      hovered_ == nullptr ||
-      (!KeepsFocus(hovered_) && hovered_->PressMovesFocus(hovered_->FromWindow(event.position)));
-    if (moves_focus) {
+    const bool used =
+      hovered_ == nullptr || hovered_->PressMovesFocus(hovered_->FromWindow(event.position));
+    if (used && !KeepsFocus(hovered_)) {
       Widget* target = hovered_;
       bool on_lost = false;
       while (target != nullptr && !target->focusable()) {
@@ -287,7 +286,7 @@ void Root::OnPointer(const PointerEvent& event) {
     if (event.button == PointerButton::kPrimary) {
       pressed_ = hovered_;
       press_at_ = event.position;
-    } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && moves_focus) {
+    } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && used) {
       // A point has no area, which would look like nothing to be seen.
       RequestContextMenu(
         *hovered_,
@@ -935,6 +934,18 @@ void Root::ClosePopup(const Widget& owner) {
 }
 
 bool Root::HasFocusWithin(const Widget& top) const { return IsWithin(focused_, top); }
+
+bool Root::HoldsFocus(const Widget& top) const {
+  return HasFocusWithin(top) || std::ranges::any_of(layers_, [&](const Layer& layer) {
+           return IsWithin(layer.owner, top);
+         });
+}
+
+void Root::FinishEdit() const {
+  if (focused_ != nullptr) {
+    focused_->FinishEdit();
+  }
+}
 
 bool Root::IsInUse(const Widget& top) const {
   return IsBelow(hovered_, top) || IsBelow(pressed_, top) ||

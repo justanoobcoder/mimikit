@@ -26,7 +26,8 @@
 - `Link` makes a link of a picture or any other content
 - `Toaster` shows short messages that go away by themselves, with a button such as "Undo"
 - `Popover` shows any content beside a widget, such as a small form or the suggestions for a `TextField`
-- `DialogOptions::on_close` can keep a `Dialog` open that the user closes, and `close_on_press_outside` closes it by a press beside it
+- `DialogOptions::on_close` can keep a `Dialog` open that the user closes
+- `DialogOptions::close_on_press_outside` closes a `Dialog` by a press beside it
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
 - `Shortcuts` gives keys a meaning in a part of a window
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held

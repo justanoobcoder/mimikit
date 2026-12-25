@@ -15,6 +15,8 @@
 namespace mimikit {
 namespace {
 
+using std::chrono::milliseconds;
+
 using ShownToast = Signal<std::shared_ptr<const ToastOptions>>;
 
 // Returns what is in `toast`, which its button takes out of `shown`.
@@ -87,10 +89,13 @@ class ToasterWidget : public OneChild<Widget> {
   }
   ToasterWidget(const ToasterWidget&) = delete;
   ToasterWidget& operator=(const ToasterWidget&) = delete;
-  // The toast goes too: its function may hold the handle, which would keep both forever.
+  // The toast goes too, as its function may hold the handle, which would keep both forever. One
+  // that was not shown here yet is for the next Toaster.
   ~ToasterWidget() override {
     effect_.reset();
-    shown_.set(nullptr);
+    if (shown_.Peek() == toast_) {
+      shown_.set(nullptr);
+    }
   }
 
   bool only_places() const override { return true; }
@@ -110,7 +115,8 @@ class ToasterWidget : public OneChild<Widget> {
     if (in_use_) {
       hide_at_.reset();
     } else if (!hide_at_) {
-      hide_at_ = painter.now() + toast_->duration;
+      // A year is as good as forever, and cannot overflow.
+      hide_at_ = painter.now() + std::min<milliseconds>(toast_->duration, std::chrono::years(1));
       RequestPaintAt(*hide_at_);
     } else if (painter.now() >= *hide_at_) {
       // Not at once: nothing may leave the tree while it is painted.

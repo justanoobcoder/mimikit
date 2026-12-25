@@ -159,5 +159,30 @@ TEST_CASE("assistive technology reads a toast as one notification, with its butt
   CHECK(f.undone == 1);
 }
 
+TEST_CASE("a toast that comes with a new Toaster is shown there") {
+  const ToastHandle toasts;
+  const Signal<bool> first{true};
+  const auto page = [toasts] { return Toaster(toasts, Text("a")); };
+  TestWindow window(
+    Column({}, Grow(If(first, page)), Grow(If([first] { return !first.get(); }, page))));
+  for (const bool now : {false, true}) {
+    CHECK(!Toast(window.Paint(400, 300)));
+    {
+      const Batch batch;
+      toasts.Show({.text = "Deleted"});
+      first.set(now);
+    }
+    CHECK(Toast(window.Paint(400, 300)));
+    toasts.shown().set(nullptr);
+  }
+}
+
+TEST_CASE("a toast can stay for as long as there is time") {
+  Fixture f;
+  f.toasts.Show({.text = "Hello", .duration = milliseconds::max()});
+  f.Paint();
+  CHECK(f.After(std::chrono::hours(24)));
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -232,8 +232,8 @@ is taken before the signal is set, so that only a change by the app moves the li
 A card belongs to the tree of its owner: it is drawn right above that tree, below the layers over it, and takes the
 pointer only while that tree has the input. The focus and the keys stay in the tree. A press on a card leaves the focus
 where it is (`Widget::keeps_focus`), and the composition ends when the button is released, so that what a click changes
-comes after it. A layer or a card that has a place beside its owner finds it in `Widget::OnOwnerArranged`, in each paint,
-as scrolling moves the owner without a layout.
+comes after it. A layer or a card that has a place beside its owner finds it in `Widget::OnOwnerArranged`, in each
+paint, as scrolling moves the owner without a layout. A card is also closed there once the focus has left its owner.
 
 A popup follows the widget that opened it and closes when that goes out of view. Its content may live a little longer
 than that widget, so it must only share signals with it.

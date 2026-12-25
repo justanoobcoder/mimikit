@@ -574,6 +574,10 @@ TEST_CASE("a task after a delay is one batch, and can be cancelled until it runs
     fixture.platform->timers[0].second();
     CHECK(sums == std::vector<int>{0});
   }
+  SUBCASE("the longest delay is far away") {
+    fixture.app->PostAfter(std::chrono::milliseconds::max(), [] {});
+    CHECK(fixture.platform->timers[1].first > before + std::chrono::hours(24));
+  }
   SUBCASE("it is gone with the app") {
     fixture.app.reset();
     CHECK(held.use_count() == 1);

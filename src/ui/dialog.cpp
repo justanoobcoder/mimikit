@@ -11,6 +11,7 @@
 #include "mimikit/widgets.hpp"
 #include "ui/accessible_name.hpp"
 #include "ui/layer_owner.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/widget.hpp"
 
@@ -101,6 +102,7 @@ class DialogLayer : public Widget {
  private:
   // The user wants it closed, which the app may refuse.
   void Close() const {
+    FindRoot()->FinishEdit();  // The app may look for what would be lost.
     if (!options_->on_close || options_->on_close()) {
       options_->open.set(false);
     }

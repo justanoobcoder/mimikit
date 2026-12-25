@@ -1770,6 +1770,10 @@ TEST_CASE("a handle tells whether its window is active, until that has closed") 
   }
   SUBCASE("given to a second window, before the first one closes") {
     f->app->OpenWindow({.handle = handle}, [] { return Text("text"); });
+    configure(1, false);
+    configure(0, true);
+    CHECK(!told.back());
+    configure(1, true);
     f->platform->delegate(0).OnCloseRequested();
     CHECK(f->app->Run() == EXIT_SUCCESS);
     CHECK(told.back());

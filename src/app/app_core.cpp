@@ -382,8 +382,11 @@ WindowCallbacks AppCore::CallbacksFor(uint64_t id) {
     .on_close_requested = [this, id] { AskToClose(id); },
     .on_configure =
       [this, id](const WindowMetrics& metrics) {
-        const Batch batch;
-        windows_.find(id)->second.handle.link_->active.set(metrics.frame.active);
+        // The app may have given the handle to another window since.
+        if (WindowHandle::Link& link = *windows_.find(id)->second.handle.link_; link.window == id) {
+          const Batch batch;
+          link.active.set(metrics.frame.active);
+        }
       },
     // A Root opens a Batch itself, to paint and for each event.
     .on_pointer =

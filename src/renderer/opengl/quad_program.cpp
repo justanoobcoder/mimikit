@@ -51,6 +51,8 @@ std::expected<QuadProgram, Error> QuadProgram::Create(const QuadSource& shaders)
   // The sampler reads texture unit 0, the default.
   self.viewport_ = glGetUniformLocation(program, "viewport");
   self.flip_ = glGetUniformLocation(program, "flip");
+  self.clip_rect_ = glGetUniformLocation(program, "clip_rect");
+  self.clip_radii_ = glGetUniformLocation(program, "clip_radii");
   self.stride_ = shaders.stride;
   self.fields_ = shaders.fields;
   self.instances_ = MakeGl<UniqueBuffer>(glGenBuffers);
@@ -78,6 +80,11 @@ void QuadProgram::Bind(PixelSize viewport, bool window) const {
   glUniform1f(flip_, window ? -1.0F : 1.0F);
   glBindVertexArray(vertex_array_.get());
   glBindBuffer(GL_ARRAY_BUFFER, instances_.get());
+}
+
+void QuadProgram::SetRoundClip(const BatchClip& clip) const {
+  glUniform4fv(clip_rect_, 1, clip.rect.data());
+  glUniform4fv(clip_radii_, 1, clip.radii.data());
 }
 
 void QuadProgram::Draw(uint32_t first, uint32_t count, GLuint texture) const {

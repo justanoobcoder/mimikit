@@ -48,72 +48,6 @@ bool Overlaps(const PixelArea& scissor, float x, float y, float width, float hei
          y < top + static_cast<float>(scissor.height) && x + width > left && y + height > top;
 }
 
-// Extends the last batch by the instance that was just added, or starts a new one.
-void AddToBatch(DrawList& list, DrawBatchKind kind, const PixelArea& scissor, std::size_t instances,
-                uint64_t picture = 0) {
-  if (!list.batches.empty()) {
-    DrawBatch& last = list.batches.back();
-    if (last.kind == kind && last.picture == picture && last.scissor == scissor) {
-      ++last.count;
-      return;
-    }
-  }
-  list.batches.push_back({.kind = kind,
-                          .first = static_cast<uint32_t>(instances - 1),
-                          .count = 1,
-                          .scissor = scissor,
-                          .picture = picture});
-}
-
-void AddRect(const Frame& frame, const RoundedRect& source, const PixelArea& scissor,
-             DrawList& list) {
-  const float x = source.rect.x * frame.scale;
-  const float y = source.rect.y * frame.scale;
-  const float w = source.rect.width * frame.scale;
-  const float h = source.rect.height * frame.scale;
-  const float blur = std::max(source.blur * frame.scale, 0.0F);
-  if (w <= 0 || h <= 0 || !Overlaps(scissor, x - blur, y - blur, w + (2 * blur), h + (2 * blur))) {
-    return;
-  }
-  const auto radius = [&](float logical) {
-    return std::clamp(logical * frame.scale, 0.0F, std::min(w, h) / 2);
-  };
-  const Corners corners = source.corners.value_or(Corners::All(source.radius));
-  list.rects.push_back({
-    .rect = {x, y, w, h},
-    .fill = Premultiply(source.fill),
-    .border_color = Premultiply(source.border_color),
-    .radii = {radius(corners.top_left), radius(corners.top_right), radius(corners.bottom_right),
-              radius(corners.bottom_left)},
-    .fill_end = Premultiply(source.fill_end.value_or(source.fill)),
-    .border_width = std::max(source.border_width * frame.scale, 0.0F),
-    .fill_across = source.fill_across ? 1.0F : 0.0F,
-    .blur = blur,
-  });
-  AddToBatch(list, DrawBatchKind::kRect, scissor, list.rects.size());
-}
-
-void AddStroke(const Frame& frame, const Stroke& source, const PixelArea& scissor, DrawList& list) {
-  const float from_x = source.from.x * frame.scale;
-  const float from_y = source.from.y * frame.scale;
-  const float to_x = source.to.x * frame.scale;
-  const float to_y = source.to.y * frame.scale;
-  const float radius = source.width * frame.scale / 2;
-  // Also false for NaN.
-  const bool drawable = radius > 0;
-  if (!drawable ||
-      !Overlaps(scissor, std::min(from_x, to_x) - radius, std::min(from_y, to_y) - radius,
-                std::abs(to_x - from_x) + (2 * radius), std::abs(to_y - from_y) + (2 * radius))) {
-    return;
-  }
-  list.strokes.push_back({
-    .ends = {from_x, from_y, to_x, to_y},
-    .color = Premultiply(source.color),
-    .radius = radius,
-  });
-  AddToBatch(list, DrawBatchKind::kStroke, scissor, list.strokes.size());
-}
-
 // A rectangle on whole physical pixels.
 struct PixelRect {
   float x = 0;
@@ -133,9 +67,95 @@ PixelRect ToPixels(const Rect& rect, float scale) {
           .height = edge(rect.y + rect.height) - y};
 }
 
+// Returns the radii in physical pixels, for a box of these sides.
+std::array<float, 4> Radii(const Corners& corners, float scale, float width, float height) {
+  const auto radius = [=](float logical) {
+    return std::clamp(logical * scale, 0.0F, std::min(width, height) / 2);
+  };
+  return {radius(corners.top_left), radius(corners.top_right), radius(corners.bottom_right),
+          radius(corners.bottom_left)};
+}
+
+BatchClip ToBatchClip(const Frame& frame, const SetClip& source) {
+  BatchClip clip{.scissor = Scissor(frame, source)};
+  if (source.round) {
+    const auto [x, y, width, height] = ToPixels(source.round->rect, frame.scale);
+    // Also false for NaN.
+    const bool drawable = width > 0 && height > 0;
+    const std::array<float, 4> radii =
+      drawable ? Radii(source.round->corners, frame.scale, width, height) : clip.radii;
+    if (radii != clip.radii) {
+      clip.rect = {x, y, width, height};
+      clip.radii = radii;
+    }
+  }
+  return clip;
+}
+
+// Extends the last batch by the instance that was just added, or starts a new one.
+void AddToBatch(DrawList& list, DrawBatchKind kind, const BatchClip& clip, std::size_t instances,
+                uint64_t picture = 0) {
+  if (!list.batches.empty()) {
+    DrawBatch& last = list.batches.back();
+    if (last.kind == kind && last.picture == picture && last.clip == clip) {
+      ++last.count;
+      return;
+    }
+  }
+  list.batches.push_back({.kind = kind,
+                          .first = static_cast<uint32_t>(instances - 1),
+                          .count = 1,
+                          .clip = clip,
+                          .picture = picture});
+}
+
+void AddRect(const Frame& frame, const RoundedRect& source, const BatchClip& clip, DrawList& list) {
+  const float x = source.rect.x * frame.scale;
+  const float y = source.rect.y * frame.scale;
+  const float w = source.rect.width * frame.scale;
+  const float h = source.rect.height * frame.scale;
+  const float blur = std::max(source.blur * frame.scale, 0.0F);
+  if (w <= 0 || h <= 0 ||
+      !Overlaps(clip.scissor, x - blur, y - blur, w + (2 * blur), h + (2 * blur))) {
+    return;
+  }
+  list.rects.push_back({
+    .rect = {x, y, w, h},
+    .fill = Premultiply(source.fill),
+    .border_color = Premultiply(source.border_color),
+    .radii = Radii(source.corners.value_or(Corners::All(source.radius)), frame.scale, w, h),
+    .fill_end = Premultiply(source.fill_end.value_or(source.fill)),
+    .border_width = std::max(source.border_width * frame.scale, 0.0F),
+    .fill_across = source.fill_across ? 1.0F : 0.0F,
+    .blur = blur,
+  });
+  AddToBatch(list, DrawBatchKind::kRect, clip, list.rects.size());
+}
+
+void AddStroke(const Frame& frame, const Stroke& source, const BatchClip& clip, DrawList& list) {
+  const float from_x = source.from.x * frame.scale;
+  const float from_y = source.from.y * frame.scale;
+  const float to_x = source.to.x * frame.scale;
+  const float to_y = source.to.y * frame.scale;
+  const float radius = source.width * frame.scale / 2;
+  // Also false for NaN.
+  const bool drawable = radius > 0;
+  if (!drawable ||
+      !Overlaps(clip.scissor, std::min(from_x, to_x) - radius, std::min(from_y, to_y) - radius,
+                std::abs(to_x - from_x) + (2 * radius), std::abs(to_y - from_y) + (2 * radius))) {
+    return;
+  }
+  list.strokes.push_back({
+    .ends = {from_x, from_y, to_x, to_y},
+    .color = Premultiply(source.color),
+    .radius = radius,
+  });
+  AddToBatch(list, DrawBatchKind::kStroke, clip, list.strokes.size());
+}
+
 // Returns false if the atlas replaced an image, so that the list must be built again.
 std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture,
-                                      const PixelArea& scissor, GlyphAtlas& atlas,
+                                      const BatchClip& clip, GlyphAtlas& atlas,
                                       PictureTextures& textures, DrawList& list) {
   if (!picture.bitmap || !(picture.color.alpha > 0)) {
     return true;
@@ -143,18 +163,19 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
   const auto [x, y, width, height] = ToPixels(picture.rect, frame.scale);
   // Also false for NaN.
   const bool drawable = width > 0 && height > 0;
-  if (!drawable || !Overlaps(scissor, x, y, width, height)) {
+  if (!drawable || !Overlaps(clip.scissor, x, y, width, height)) {
     return true;
   }
-  PixelRect clip{};
+  PixelRect corners{};
   float radius = 0;
   if (picture.clip.radius > 0) {
-    clip = ToPixels(picture.clip.rect, frame.scale);
-    const bool shown = clip.width > 0 && clip.height > 0;
+    corners = ToPixels(picture.clip.rect, frame.scale);
+    const bool shown = corners.width > 0 && corners.height > 0;
     if (!shown) {
       return true;
     }
-    radius = std::min(picture.clip.radius * frame.scale, std::min(clip.width, clip.height) / 2);
+    radius =
+      std::min(picture.clip.radius * frame.scale, std::min(corners.width, corners.height) / 2);
   }
   const Bitmap& bitmap = *picture.bitmap;
   const auto [bitmap_width, bitmap_height] = bitmap.size();
@@ -182,7 +203,7 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
         .texel = {static_cast<float>(entry.x), static_cast<float>(entry.y)},
         .tint = tint,
       });
-      AddToBatch(list, DrawBatchKind::kCoverageGlyph, scissor, list.glyphs.size());
+      AddToBatch(list, DrawBatchKind::kCoverageGlyph, clip, list.glyphs.size());
     }
     return true;
   }
@@ -190,15 +211,15 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
     list.pictures.push_back({.position = {x, y},
                              .size = {width, height},
                              .tint = tint,
-                             .clip = {clip.x, clip.y, clip.width, clip.height},
+                             .clip = {corners.x, corners.y, corners.width, corners.height},
                              .radius = radius});
-    AddToBatch(list, DrawBatchKind::kPicture, scissor, list.pictures.size(), bitmap.id());
+    AddToBatch(list, DrawBatchKind::kPicture, clip, list.pictures.size(), bitmap.id());
   }
   return true;
 }
 
 // Returns false as `AddPicture` does.
-std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const PixelArea& scissor,
+std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const BatchClip& clip,
                                   GlyphAtlas& atlas, DrawList& list) {
   const float size = run.size * frame.scale;
   // Also false for NaN. Larger sizes have no glyph that could be drawn.
@@ -209,6 +230,7 @@ std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const
   // In 1/64 of a pixel, as FreeType takes it.
   const auto size_64 = static_cast<uint32_t>(std::lround(size * 64));
   const std::array<float, 4> color = Premultiply(run.color);
+  const PixelArea& scissor = clip.scissor;
   // Generous, because the glyph's extent is only known once it is rasterized.
   const float margin = 3 * size;
   const float left = static_cast<float>(scissor.x) - margin;
@@ -260,8 +282,8 @@ std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const
       .texel = {static_cast<float>(entry.x), static_cast<float>(entry.y)},
       .tint = entry.color ? std::array{color[3], color[3], color[3], color[3]} : color,
     });
-    AddToBatch(list, entry.color ? DrawBatchKind::kColorGlyph : DrawBatchKind::kCoverageGlyph,
-               scissor, list.glyphs.size());
+    AddToBatch(list, entry.color ? DrawBatchKind::kColorGlyph : DrawBatchKind::kCoverageGlyph, clip,
+               list.glyphs.size());
   }
   return true;
 }
@@ -284,27 +306,26 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
     list.glyphs.clear();
     list.pictures.clear();
     list.batches.clear();
-    PixelArea scissor = Scissor(frame, {});
+    BatchClip clip = ToBatchClip(frame, {});
     for (const FrameItem& item : frame.items) {
-      if (const auto* clip = std::get_if<SetClip>(&item)) {
-        scissor = Scissor(frame, *clip);
+      if (const auto* set = std::get_if<SetClip>(&item)) {
+        clip = ToBatchClip(frame, *set);
         continue;
       }
-      if (scissor.width == 0 || scissor.height == 0) {
+      if (clip.scissor.width == 0 || clip.scissor.height == 0) {
         continue;
       }
       if (const auto* rect = std::get_if<RoundedRect>(&item)) {
-        AddRect(frame, *rect, scissor, list);
+        AddRect(frame, *rect, clip, list);
         continue;
       }
       if (const auto* stroke = std::get_if<Stroke>(&item)) {
-        AddStroke(frame, *stroke, scissor, list);
+        AddStroke(frame, *stroke, clip, list);
         continue;
       }
       const auto* picture = std::get_if<Picture>(&item);
-      auto added = picture != nullptr
-                     ? AddPicture(frame, *picture, scissor, atlas, textures, list)
-                     : AddRun(frame, std::get<GlyphRun>(item), scissor, atlas, list);
+      auto added = picture != nullptr ? AddPicture(frame, *picture, clip, atlas, textures, list)
+                                      : AddRun(frame, std::get<GlyphRun>(item), clip, atlas, list);
       if (!added) {
         return std::unexpected(added.error());
       }

@@ -121,7 +121,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A long word makes a `Row` too wide**, such as a path. Use `max_lines` to cut it with an ellipsis.
 - **Rows that shrink inside each other are slow to measure**: each level doubles the work. 2 or 3 levels are fine, 12
   are not.
-- **A `Box` does not cut off its child at round corners.** Give it padding; an `Image` has a `radius` of its own.
+- **Of two boxes in each other that `clip`, only the inner one cuts at round corners.** The edges of both cut.
 - **A scrollbar takes the pointer from the content under it**, on a strip 12 pixels wide, or 24 beside its indicator.
 
 ## Lists, menus and dialogs

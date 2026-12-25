@@ -1329,11 +1329,15 @@ struct BoxOptions {
   // or from the left to the right. Without `fill` it does nothing.
   std::optional<Prop<ThemedColor>> fill_end{};
   GradientDirection fill_direction = GradientDirection::kDown;
-  // Of the corners. The child is not cut off at them, so give it some padding.
+  // Of the corners. The child is only cut off at them with `clip`, so else give it some padding.
   float radius = 0;
   // A radius for each corner, in place of `radius`, such as for a sidebar that fills one side of a
   // Dialog.
   std::optional<Corners> corners{};
+  // Cuts the child off at the edges of the box and at its round corners, inside the line of
+  // `border`, and with it all that reaches out of the child, such as the ring of a focused button.
+  // Where one such box is in another, only the inner one cuts at round corners.
+  bool clip = false;
   // The space around the child.
   Insets padding{};
   // Where the child goes in a box that is larger than it, from the left to the right and from the

@@ -41,6 +41,16 @@ struct PixelArea {
   bool operator==(const PixelArea&) const = default;
 };
 
+// What a draw call is limited to.
+struct BatchClip {
+  PixelArea scissor{};
+  // The box whose round corners cut it too, as the shaders read it; all 0 without one.
+  std::array<float, 4> rect{};   // x, y, width, height, in whole physical pixels
+  std::array<float, 4> radii{};  // top left, top right, bottom right, bottom left
+
+  bool operator==(const BatchClip&) const = default;
+};
+
 // One rectangle as the shaders read it: physical pixels, premultiplied colors.
 struct RectInstance {
   std::array<float, 4> rect{};  // x, y, width, height
@@ -120,7 +130,7 @@ struct DrawBatch {
   DrawBatchKind kind = DrawBatchKind::kRect;
   uint32_t first = 0;  // In `rects`, `strokes`, `glyphs` or `pictures`, depending on `kind`.
   uint32_t count = 0;
-  PixelArea scissor{};   // Never empty.
+  BatchClip clip{};      // Its scissor is never empty.
   uint64_t picture = 0;  // The id of the bitmap whose texture is drawn, for `kPicture`.
 };
 

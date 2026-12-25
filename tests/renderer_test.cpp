@@ -884,6 +884,70 @@ TEST_CASE("a mask with round corners has a texture, also at its own size") {
   CHECK(renderer.get()->atlas_stats().coverage_side == 0);
 }
 
+TEST_CASE("a clip with round corners cuts all kinds of items at the outline of a rectangle") {
+  const TestRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const Corners corners{.top_left = 12, .top_right = 4, .bottom_left = 1000};
+  for (const float scale : {1.0F, 1.25F}) {
+    CAPTURE(scale);
+    const Rect box{10 / scale, 10 / scale, 40 / scale, 30 / scale};
+    const Rect all{0, 0, 64 / scale, 64 / scale};
+    const auto draw = [&](std::vector<FrameItem> items, Color background) {
+      Frame frame = TextFrame(std::move(items), background);
+      frame.scale = scale;
+      return renderer.Draw(frame);
+    };
+    const Snapshot outline =
+      draw({RoundedRect{.rect = box, .fill = kRed, .corners = corners}}, kWhite);
+    const SetClip clip{.rect = box, .round = SetClip::Round{.rect = box, .corners = corners}};
+    const FrameItem covers[] = {
+      RoundedRect{.rect = all, .fill = kRed},
+      RoundedRect{.rect = {-90, -90, 300, 300}, .fill = kRed, .blur = 4},
+      Stroke{.from = {0, 20}, .to = {64, 20}, .width = 200, .color = kRed},
+      Picture{.bitmap = Solid({8, 8}, kRedPixel), .rect = all},
+      Picture{.bitmap = Solid({8, 8}, kRedPixel), .rect = all, .clip = {.rect = all, .radius = 2}},
+    };
+    for (const FrameItem& cover : covers) {
+      CAPTURE(cover.index());
+      const Snapshot image = draw({clip, cover}, kWhite);
+      for (uint32_t y = 0; y < 64; ++y) {
+        for (uint32_t x = 0; x < 64; ++x) {
+          CheckPixel(image, x, y, At(outline, x, y));
+        }
+      }
+    }
+    // A glyph has its own shape, so it is compared with itself: no ink in the cut corner, all of
+    // it in the middle.
+    const GlyphRun letter = Run(font, kDejaVuM, 90, {-10, 60});
+    const Snapshot whole = draw({SetClip{.rect = box}, letter}, kClear);
+    const Snapshot cut = draw({clip, letter}, kClear);
+    CheckPixel(cut, 30, 25, At(whole, 30, 25));
+    uint32_t lost = 0;
+    for (uint32_t y = 10; y < 40; ++y) {
+      for (uint32_t x = 10; x < 50; ++x) {
+        CHECK(At(cut, x, y).at(3) <= At(whole, x, y).at(3));
+        lost += At(cut, x, y).at(3) < At(whole, x, y).at(3) ? 1 : 0;
+      }
+    }
+    CHECK(lost > 0);
+  }
+}
+
+TEST_CASE("the corners of a clip may lie outside of what it lets through, and end with it") {
+  const TestRenderer renderer;
+  const RoundedRect cover{.rect = {0, 0, 64, 64}, .fill = kRed};
+  const Rect box{10, 10, 40, 30};
+  const SetClip::Round round{.rect = box, .corners = Corners::All(10)};
+  const Snapshot image = renderer.Draw(
+    TextFrame({SetClip{.rect = Rect{30, 10, 20, 30}, .round = round}, cover}, kWhite));
+  CheckPixel(image, 30, 10, kRedPixel);
+  CheckPixel(image, 29, 25, kWhitePixel);
+  CheckPixel(image, 49, 10, kWhitePixel);
+  const Snapshot after = renderer.Draw(
+    TextFrame({SetClip{.rect = box, .round = round}, cover, SetClip{.rect = box}, cover}, kWhite));
+  CheckPixel(after, 10, 10, kRedPixel);
+}
+
 TEST_CASE("pictures keep their order among rectangles and text") {
   const TestRenderer renderer;
   const auto font = LoadTestFont("DejaVuSans.ttf");

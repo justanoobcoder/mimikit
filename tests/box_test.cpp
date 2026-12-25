@@ -1,12 +1,15 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <doctest/doctest.h>
 
+#include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "scene/frame.hpp"
 #include "ui/theme.hpp"
 #include "ui_test.hpp"
 
@@ -319,6 +322,70 @@ TEST_CASE("a box places a child that is smaller than it") {
   CHECK(place(Align::kStart, Align::kStretch) == Rect{20, 10, 10, 90});
   CHECK(place(Align::kStretch, Align::kCenter) == Rect{20, 45, 180, 20});
   CHECK(place(Align::kEnd, Align::kEnd) == Rect{190, 80, 10, 20});
+}
+
+// The clips that a frame sets, in order.
+std::vector<SetClip> Clips(const Frame& frame) {
+  std::vector<SetClip> clips;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* clip = std::get_if<SetClip>(&item)) {
+      clips.push_back(*clip);
+    }
+  }
+  return clips;
+}
+
+TEST_CASE("a box cuts its child off at its edges and corners only if it is told to") {
+  const auto clips = [](BoxOptions options) {
+    TestWindow window(Box(std::move(options), Probed(300, 300).element));
+    return Clips(window.Paint());
+  };
+  CHECK(clips({.radius = 8}).empty());
+  const Rect all{0, 0, 200, 100};
+  std::vector<SetClip> set = clips({.radius = 8, .clip = true});
+  REQUIRE(set.size() == 2);
+  CHECK(set[0].rect == all);
+  CHECK(set[0].round == SetClip::Round{.rect = all, .corners = Corners::All(8)});
+  CHECK_FALSE(set[1].rect);
+  CHECK_FALSE(set[1].round);
+  // Inside of the border.
+  set = clips({.border = kRed, .border_width = 2, .corners = Corners{.top_left = 5}, .clip = true});
+  const Rect inner{2, 2, 196, 96};
+  CHECK(set.at(0).rect == inner);
+  CHECK(set.at(0).round == SetClip::Round{.rect = inner, .corners = {.top_left = 3}});
+  CHECK_FALSE(clips({.clip = true}).at(0).round);
+}
+
+TEST_CASE("round corners go on cutting in the clips inside of them") {
+  TestWindow window(Box({.radius = 8, .clip = true},
+                        Column({}, Scroll(Probed(10, 300).element),
+                               Box({.radius = 4, .clip = true, .height = 20}, Text("")))));
+  const std::vector<SetClip> set = Clips(window.Paint());
+  REQUIRE(set.size() >= 4);
+  const SetClip::Round outer{.rect = {0, 0, 200, 100}, .corners = Corners::All(8)};
+  CHECK(set[0].round == outer);
+  CHECK(set[1].round == outer);  // Of the Scroll.
+  CHECK(set[2].round == outer);  // After it.
+  CHECK_FALSE(set.back().round);
+}
+
+TEST_CASE("what a box cuts off is not clicked") {
+  // Returns whether a press at `x` reaches a child that is from 30 to 60, in a box 40 wide.
+  const auto pressed = [](bool clip, float x) {
+    int clicks = 0;
+    const auto fixed = [] { return Box({.width = 30, .height = 30}, Text("")); };
+    TestWindow window(
+      Row({.align = Align::kStart},
+          Box({.clip = clip, .width = 40, .height = 30},
+              Row({}, fixed(), Clickable({.on_click = [&clicks] { ++clicks; }}, fixed())))));
+    window.Paint();
+    Press(window, x, 15);
+    Release(window, x, 15);
+    return clicks == 1;
+  };
+  CHECK(pressed(true, 35));
+  CHECK_FALSE(pressed(true, 55));
+  CHECK(pressed(false, 55));
 }
 
 TEST_CASE("a box without colors draws nothing itself") {

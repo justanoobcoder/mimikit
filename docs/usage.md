@@ -143,6 +143,9 @@ ui::Box({.fill = ui::ThemeColor::kCard, .border = ui::ThemeColor::kBorder, .radi
                    ui::Box({.padding = ui::Insets::All(12)}, ui::Text("Second"))));
 ```
 
+With `.clip = true` the `Box` cuts its child off at the round corners, such as rows with a color of their own or a
+picture that go to its edges.
+
 A form whose labels line up:
 
 ```cpp

@@ -80,6 +80,9 @@ TEST_CASE("a frame for a window is the one for an image, upside down") {
         Run(font, kDejaVuM, 24, {16, 30}),
         Picture{.bitmap = Image({2, 2}, {kRedPixel, kRedPixel, kGreenPixel, kWhitePixel}),
                 .rect = {36, 10, 12, 12}},
+        SetClip{.rect = Rect{4, 16, 20, 14},
+                .round = SetClip::Round{.rect = {4, 16, 20, 14}, .corners = {.top_left = 8}}},
+        RoundedRect{.rect = {0, 0, 64, 48}, .fill = kBlue},
         SetClip{},
       },
       kClear, kSize.width, kSize.height);

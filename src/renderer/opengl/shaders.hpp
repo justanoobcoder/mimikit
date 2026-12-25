@@ -22,13 +22,35 @@ vec4 Place(vec2 pixel) {
 }
 )";
 
-// Goes before each fragment shader.
+// Goes before each fragment shader. The rows of a window count from the bottom, see above.
 inline constexpr const char* kFragmentHeader = R"(#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 
+uniform vec2 viewport;
+uniform float flip;
+uniform vec4 clip_rect;
+uniform vec4 clip_radii;
+
 out vec4 out_color;
+
+float RoundedBox(vec2 position, vec2 half_size, vec4 radii) {
+  vec2 side = position.x < 0.0 ? radii.xw : radii.yz;
+  float radius = position.y < 0.0 ? side.x : side.y;
+  vec2 q = abs(position) - half_size + radius;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+float ClipCoverage() {
+  if (clip_radii == vec4(0.0)) {
+    return 1.0;
+  }
+  float y = flip < 0.0 ? viewport.y - gl_FragCoord.y : gl_FragCoord.y;
+  vec2 half_box = clip_rect.zw * 0.5;
+  vec2 from_middle = vec2(gl_FragCoord.x, y) - clip_rect.xy - half_box;
+  return clamp(0.5 - RoundedBox(from_middle, half_box, clip_radii), 0.0, 1.0);
+}
 )";
 
 inline constexpr const char* kRectVertex = R"(
@@ -76,17 +98,10 @@ flat in float border_width;
 flat in float fill_across;
 flat in float blur;
 
-float RoundedBox() {
-  vec2 side = position.x < 0.0 ? radii.xw : radii.yz;
-  float radius = position.y < 0.0 ? side.x : side.y;
-  vec2 q = abs(position) - half_size + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
 void main() {
-  float outer = RoundedBox();
+  float outer = RoundedBox(position, half_size, radii);
   if (blur > 0.0) {
-    out_color = fill_start * smoothstep(-blur, blur, -outer);
+    out_color = fill_start * smoothstep(-blur, blur, -outer) * ClipCoverage();
     return;
   }
   float inner = outer + border_width;
@@ -98,6 +113,7 @@ void main() {
   vec4 fill = fill_start + (fill_end - fill_start) * way;
   vec4 border_over_fill = border + fill * (1.0 - border.a);
   out_color = fill * inner_coverage + border_over_fill * (outer_coverage - inner_coverage);
+  out_color *= ClipCoverage();
 }
 )";
 
@@ -134,6 +150,7 @@ void main() {
   vec2 beyond = vec2(max(abs(position.x) - half_length, 0.0), position.y);
   float distance_to_edge = length(beyond) - radius;
   out_color = color * clamp(0.5 - distance_to_edge, 0.0, min(2.0 * radius, 1.0));
+  out_color *= ClipCoverage();
 }
 )";
 
@@ -161,7 +178,7 @@ in vec2 texel;
 flat in vec4 tint;
 
 void main() {
-  out_color = texelFetch(image, ivec2(texel), 0) * tint;
+  out_color = texelFetch(image, ivec2(texel), 0) * tint * ClipCoverage();
 }
 )";
 
@@ -198,15 +215,10 @@ in vec2 position;
 flat in vec2 half_size;
 flat in float radius;
 
-float RoundedBox() {
-  vec2 q = abs(position) - half_size + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
 void main() {
-  out_color = texture(image, uv) * tint;
+  out_color = texture(image, uv) * tint * ClipCoverage();
   if (radius > 0.0) {
-    out_color *= clamp(0.5 - RoundedBox(), 0.0, 1.0);
+    out_color *= clamp(0.5 - RoundedBox(position, half_size, vec4(radius)), 0.0, 1.0);
   }
 }
 )";

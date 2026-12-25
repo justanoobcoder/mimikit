@@ -36,6 +36,16 @@ constexpr uint32_t kPictureFragmentShader[] = {
 #include "renderer/vulkan/picture.frag.inc"
 };
 
+// The push constants, as the shaders lay them out.
+struct Constants {
+  std::array<float, 2> viewport{};
+  std::array<float, 2> padding{};  // A vec4 starts at a multiple of 16 bytes.
+  std::array<float, 4> clip_rect{};
+  std::array<float, 4> clip_radii{};
+};
+constexpr VkShaderStageFlags kConstantStages =
+  VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
 constexpr VkFormat FormatOf(uint32_t floats) {
   switch (floats) {
     case 1:
@@ -89,16 +99,16 @@ std::expected<std::unique_ptr<QuadPipeline>, Error> QuadPipeline::Create(
   }
 
   auto self = std::make_unique<QuadPipeline>();
-  const VkPushConstantRange viewport_range{
-    .stageFlags = VK_SHADER_STAGE_VERTEX_BIT,
-    .size = 2 * sizeof(float),
+  const VkPushConstantRange constants{
+    .stageFlags = kConstantStages,
+    .size = sizeof(Constants),
   };
   const VkPipelineLayoutCreateInfo layout_info{
     .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
     .setLayoutCount = shaders.set_layout != VK_NULL_HANDLE ? 1U : 0U,
     .pSetLayouts = &shaders.set_layout,
     .pushConstantRangeCount = 1,
-    .pPushConstantRanges = &viewport_range,
+    .pPushConstantRanges = &constants,
   };
   auto layout = CreateHandle<UniquePipelineLayout>(vkCreatePipelineLayout, device, layout_info,
                                                    "vkCreatePipelineLayout");
@@ -206,11 +216,16 @@ std::expected<std::unique_ptr<QuadPipeline>, Error> QuadPipeline::Create(
 }
 
 void QuadPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first,
-                        uint32_t count, VkExtent2D extent, const PixelArea& scissor,
+                        uint32_t count, VkExtent2D extent, const BatchClip& clip,
                         VkDescriptorSet set) const {
-  const std::array<float, 2> size = {static_cast<float>(extent.width),
-                                     static_cast<float>(extent.height)};
-  const VkViewport viewport{.width = size[0], .height = size[1], .maxDepth = 1};
+  const Constants constants{
+    .viewport = {static_cast<float>(extent.width), static_cast<float>(extent.height)},
+    .clip_rect = clip.rect,
+    .clip_radii = clip.radii,
+  };
+  const VkViewport viewport{
+    .width = constants.viewport[0], .height = constants.viewport[1], .maxDepth = 1};
+  const PixelArea& scissor = clip.scissor;
   const VkRect2D area{
     .offset = {static_cast<int32_t>(scissor.x), static_cast<int32_t>(scissor.y)},
     .extent = {scissor.width, scissor.height},
@@ -219,8 +234,7 @@ void QuadPipeline::Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t f
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_.get());
   vkCmdSetViewport(commands, 0, 1, &viewport);
   vkCmdSetScissor(commands, 0, 1, &area);
-  vkCmdPushConstants(commands, layout_.get(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(size),
-                     size.data());
+  vkCmdPushConstants(commands, layout_.get(), kConstantStages, 0, sizeof(constants), &constants);
   if (set != VK_NULL_HANDLE) {
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_.get(), 0, 1, &set, 0,
                             nullptr);

@@ -6,6 +6,7 @@ foreach shader : ['rect.vert', 'rect.frag', 'stroke.vert', 'stroke.frag', 'glyph
   mimikit_sources += custom_target(
     shader + '.inc',
     input: shader,
+    depend_files: 'clip.glsl',
     output: shader + '.inc',
     command: [glslang, '--quiet', '-V', '--target-env', 'vulkan1.3', '-x', '-o', '@OUTPUT@', '@INPUT@'],
   )

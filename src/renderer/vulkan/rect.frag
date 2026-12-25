@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "clip.glsl"
 
 layout(location = 0) in vec2 in_position;
 layout(location = 1) flat in vec2 in_half_size;
@@ -12,19 +15,10 @@ layout(location = 8) flat in float in_blur;  // 0 for a sharp edge
 
 layout(location = 0) out vec4 out_color;
 
-// Signed distance to the outline of a box with round corners, negative inside. Each quarter of the
-// box only knows its own corner; no radius reaches past the quarter, so they agree where they meet.
-float RoundedBox(vec2 position, vec2 half_size, vec4 radii) {
-  vec2 side = position.x < 0.0 ? radii.xw : radii.yz;
-  float radius = position.y < 0.0 ? side.x : side.y;
-  vec2 q = abs(position) - half_size + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
 void main() {
   float outer = RoundedBox(in_position, in_half_size, in_radii);
   if (in_blur > 0.0) {
-    out_color = in_fill * smoothstep(-in_blur, in_blur, -outer);
+    out_color = in_fill * smoothstep(-in_blur, in_blur, -outer) * ClipCoverage();
     return;
   }
   // The inner outline of the border runs border_width further in.
@@ -39,4 +33,5 @@ void main() {
   vec4 fill = in_fill + (in_fill_end - in_fill) * way;
   vec4 border_over_fill = in_border + fill * (1.0 - in_border.a);
   out_color = fill * inner_coverage + border_over_fill * (outer_coverage - inner_coverage);
+  out_color *= ClipCoverage();
 }

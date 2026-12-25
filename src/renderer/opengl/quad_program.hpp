@@ -34,6 +34,10 @@ class QuadProgram {
   // Has the next draws use this program, on a window or on an image that is read back.
   void Bind(PixelSize viewport, bool window) const;
 
+  // Limits the next draws to the round corners of `clip`; the scissor is left to the caller. The
+  // program must be bound.
+  void SetRoundClip(const BatchClip& clip) const;
+
   // Draws some of the instances. The program must be bound, and `texture` be 0 if it reads none.
   void Draw(uint32_t first, uint32_t count, GLuint texture) const;
 
@@ -47,6 +51,8 @@ class QuadProgram {
   UniqueBuffer instances_;
   GLint viewport_ = -1;
   GLint flip_ = -1;
+  GLint clip_rect_ = -1;
+  GLint clip_radii_ = -1;
 };
 
 }  // namespace mimikit

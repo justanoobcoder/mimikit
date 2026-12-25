@@ -12,11 +12,24 @@ namespace mimikit {
 
 void Painter::PushClip(const Rect& area, Point offset) {
   const State& outer = states_.back();
-  const State inner{
-    .clip = Intersect(Shown(area), outer.clip),
-    .offset = {.x = outer.offset.x + Pixel(offset.x), .y = outer.offset.y + Pixel(offset.y)}};
+  Push({.clip = Intersect(Shown(area), outer.clip),
+        .round = outer.round,
+        .offset = {.x = outer.offset.x + Pixel(offset.x), .y = outer.offset.y + Pixel(offset.y)}});
+}
+
+void Painter::PushRoundClip(const Rect& area, const Corners& corners) {
+  State inner = states_.back();
+  const Rect shown = Shown(area);
+  inner.clip = Intersect(shown, inner.clip);
+  if (corners != Corners{}) {
+    inner.round = {.rect = shown, .corners = corners};
+  }
+  Push(inner);
+}
+
+void Painter::Push(const State& inner) {
   states_.push_back(inner);
-  frame_.items.emplace_back(SetClip{.rect = inner.clip});
+  frame_.items.emplace_back(SetClip{.rect = inner.clip, .round = inner.round});
 }
 
 void Painter::PopClip() {
@@ -24,6 +37,7 @@ void Painter::PopClip() {
   SetClip outer;
   if (states_.size() > 1) {
     outer.rect = states_.back().clip;
+    outer.round = states_.back().round;
   }
   frame_.items.emplace_back(outer);
 }
@@ -33,6 +47,7 @@ void Painter::PushOffset(Point offset) {
   // Less the pixels rather than the pixels of less, so that all offsets are rounded alike.
   states_.push_back(
     {.clip = outer.clip,
+     .round = outer.round,
      .offset = {.x = outer.offset.x - Pixel(offset.x), .y = outer.offset.y - Pixel(offset.y)}});
 }
 

@@ -61,7 +61,19 @@ struct Picture {
 // Limits the items after it to `rect`, whose edges are rounded to physical pixels, until the next
 // SetClip. It replaces the clip before it rather than narrowing it; without a `rect`, it ends it.
 struct SetClip {
+  // A box whose edges are rounded likewise, with a radius for each corner, each clamped to half of
+  // the shorter side.
+  struct Round {
+    Rect rect{};
+    Corners corners{};
+
+    bool operator==(const Round&) const = default;
+  };
+
   std::optional<Rect> rect{};
+  // Also cuts the items off at these corners, antialiased. The edges of it are left to `rect`,
+  // which is no larger.
+  std::optional<Round> round{};
 };
 
 // One thing to draw, or the clip for what follows.

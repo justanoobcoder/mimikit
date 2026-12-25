@@ -53,6 +53,9 @@ class Painter {
   // Until the matching PopClip, draws only within `area` and the clips around it, and shows
   // everything `offset` further up and left than it says, in whole physical pixels.
   void PushClip(const Rect& area, Point offset);
+  // The same without an offset, and cuts off at round corners too. Of round clips in each other,
+  // only the corners of the innermost one cut.
+  void PushRoundClip(const Rect& area, const Corners& corners);
   void PopClip();
   // Until the matching PopOffset, shows everything `offset` further down and right than it says, in
   // whole physical pixels, within the same clip.
@@ -100,7 +103,8 @@ class Painter {
 
  private:
   struct State {
-    Rect clip{};     // In window coordinates.
+    Rect clip{};  // In window coordinates.
+    std::optional<SetClip::Round> round{};
     Point offset{};  // Of all of them together, in whole physical pixels.
   };
   struct OnTop {
@@ -108,6 +112,8 @@ class Painter {
     std::function<void(Painter&)> paint{};
   };
 
+  // Begins the clip of `inner`.
+  void Push(const State& inner);
   // As DrawText, for all of its kinds.
   template <typename Layout, typename Colors>
   void DrawGlyphRuns(const Layout& layout, Point origin, const Colors& colors);

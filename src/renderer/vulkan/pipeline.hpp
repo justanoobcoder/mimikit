@@ -25,7 +25,7 @@ struct QuadShaders {
 };
 
 // Draws quads, one per instance, into color attachments of one format, blending premultiplied
-// colors. The vertex shader gets the attachment's size as a push constant.
+// colors. The shaders get the attachment's size and the round clip as push constants.
 class QuadPipeline {
  public:
   static std::expected<std::unique_ptr<QuadPipeline>, Error> Create(VkDevice device,
@@ -33,9 +33,9 @@ class QuadPipeline {
                                                                     const QuadShaders& shaders);
 
   // Records one instanced draw inside a rendering scope that covers `extent`, limited to
-  // `scissor`. `set` is needed if the pipeline has a set layout.
+  // `clip`. `set` is needed if the pipeline has a set layout.
   void Draw(VkCommandBuffer commands, VkBuffer instances, uint32_t first, uint32_t count,
-            VkExtent2D extent, const PixelArea& scissor, VkDescriptorSet set) const;
+            VkExtent2D extent, const BatchClip& clip, VkDescriptorSet set) const;
 
  private:
   UniquePipelineLayout layout_;

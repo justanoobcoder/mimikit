@@ -92,7 +92,8 @@ std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) 
       program->Bind(frame.pixel_size, window);
       bound = program;
     }
-    const PixelArea& area = batch.scissor;
+    program->SetRoundClip(batch.clip);
+    const PixelArea& area = batch.clip.scissor;
     const uint32_t bottom = frame.pixel_size.height - area.y - area.height;
     glScissor(static_cast<GLint>(area.x), static_cast<GLint>(window ? bottom : area.y),
               static_cast<GLsizei>(area.width), static_cast<GLsizei>(area.height));

@@ -1,5 +1,6 @@
 #include "renderer/draw_list.hpp"
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -132,8 +133,30 @@ TEST_CASE("only what is drawn under another clip starts a batch") {
   REQUIRE(list.batches.size() == 3);
   CHECK(list.batches[1].first == 1);
   CHECK(list.batches[1].count == 2);
-  CHECK(list.batches[1].scissor.width == 4);
-  CHECK(list.batches[2].scissor.width == 64);
+  CHECK(list.batches[1].clip.scissor.width == 4);
+  CHECK(list.batches[2].clip.scissor.width == 64);
+}
+
+TEST_CASE("the round corners of a clip are in physical pixels, and start a batch") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  FakeTextures textures;
+  const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
+  const Rect area{0, 0, 16, 8};
+  DrawList list;
+  Frame frame = TextFrame(
+    {SetClip{.rect = area}, box,
+     SetClip{.rect = area, .round = SetClip::Round{.rect = area, .corners = {.top_left = 3}}}, box,
+     // Without a radius it is as no clip at the corners.
+     SetClip{.rect = area}, box, SetClip{.rect = area, .round = SetClip::Round{.rect = area}},
+     box});
+  frame.scale = 2;
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
+  REQUIRE(list.batches.size() == 3);
+  CHECK(list.batches[0].clip.radii == std::array<float, 4>{});
+  CHECK(list.batches[1].clip.radii == std::array<float, 4>{6, 0, 0, 0});
+  CHECK(list.batches[1].clip.rect == std::array<float, 4>{0, 0, 32, 16});
+  CHECK(list.batches[2].count == 2);
 }
 
 TEST_CASE("a stroke outside of the clip is not in the draw list") {

@@ -155,16 +155,16 @@ std::expected<void, Error> FrameSlot::Render(Pipelines& pipelines, VkFormat form
   vkCmdBeginRendering(commands_, &info);
   for (const DrawBatch& batch : list_.batches) {
     if (batch.kind == DrawBatchKind::kRect) {
-      (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, batch.scissor,
+      (*rect)->Draw(commands_, rects_.handle(), batch.first, batch.count, extent, batch.clip,
                     VK_NULL_HANDLE);
     } else if (batch.kind == DrawBatchKind::kStroke) {
-      stroke->Draw(commands_, strokes_.handle(), batch.first, batch.count, extent, batch.scissor,
+      stroke->Draw(commands_, strokes_.handle(), batch.first, batch.count, extent, batch.clip,
                    VK_NULL_HANDLE);
     } else if (batch.kind == DrawBatchKind::kPicture) {
-      picture->Draw(commands_, pictures_.handle(), batch.first, batch.count, extent, batch.scissor,
+      picture->Draw(commands_, pictures_.handle(), batch.first, batch.count, extent, batch.clip,
                     textures_->set(batch.picture));
     } else {
-      glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.scissor,
+      glyph->Draw(commands_, glyphs_.handle(), batch.first, batch.count, extent, batch.clip,
                   atlas_->set(batch.kind == DrawBatchKind::kColorGlyph));
     }
   }

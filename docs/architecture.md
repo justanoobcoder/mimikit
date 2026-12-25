@@ -396,6 +396,8 @@ image that is read back is not.
 
 - Neighbours of the same kind and clip become one instanced draw call.
 - Rounded corners, shadows and strokes are computed in the shader from the distance to the outline.
+- The edges of a clip are a scissor. Its round corners, of the innermost clip that has some, are computed in every
+  fragment shader from constants of the draw call.
 - Colors are blended in sRGB space, as browsers do.
 
 `DrawList` turns a frame into instances and draw calls, and `GlyphAtlas` knows where each glyph is. Both know no graphics

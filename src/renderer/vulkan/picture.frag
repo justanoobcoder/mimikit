@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "clip.glsl"
 
 // Premultiplied. A mask reads as (c, c, c, c), so that the tint is its color; for a color image the
 // tint is (a, a, a, a), which only fades it.
@@ -12,15 +15,10 @@ layout(location = 4) flat in float in_radius;  // 0 without a clip
 
 layout(location = 0) out vec4 out_color;
 
-// As in rect.frag.
-float RoundedBox(vec2 position, vec2 half_size, float radius) {
-  vec2 q = abs(position) - half_size + radius;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-}
-
 void main() {
-  out_color = texture(picture, in_uv) * in_tint;
+  out_color = texture(picture, in_uv) * in_tint * ClipCoverage();
   if (in_radius > 0.0) {
-    out_color *= clamp(0.5 - RoundedBox(in_position, in_half_size, in_radius), 0.0, 1.0);
+    float edge = RoundedBox(in_position, in_half_size, vec4(in_radius));
+    out_color *= clamp(0.5 - edge, 0.0, 1.0);
   }
 }

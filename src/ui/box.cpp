@@ -26,6 +26,7 @@ class BoxWidget : public Widget {
         corners_(options.corners),
         border_width_(options.border_width),
         fill_across_(options.fill_direction == GradientDirection::kRight),
+        clip_(options.clip),
         padding_(options.padding),
         horizontal_(options.horizontal),
         vertical_(options.vertical) {
@@ -46,9 +47,13 @@ class BoxWidget : public Widget {
 
   bool only_places() const override { return !fill_; }
   Constraints limits() const override { return limits_; }
+  bool clips_children() const override { return clip_; }
 
   // Beside a fixed side that was stretched, the box itself is not there.
   Widget* HitTest(Point point) override {
+    if (clip_ && !Contains(Area(), point)) {
+      return nullptr;
+    }
     Widget* hit = Widget::HitTest(point);
     return hit == this && !Contains(Area(), point) ? nullptr : hit;
   }
@@ -73,7 +78,13 @@ class BoxWidget : public Widget {
     if (borders_ != Borders()) {
       PaintBorders(painter);
     }
+    if (clip_) {
+      PushInnerClip(painter);
+    }
     Widget::Paint(painter);
+    if (clip_) {
+      painter.PopClip();
+    }
   }
 
  protected:
@@ -168,6 +179,22 @@ class BoxWidget : public Widget {
     });
   }
 
+  // Clips to what is inside of the border.
+  void PushInnerClip(Painter& painter) const {
+    const float line = border_ && border_width_ > 0 ? painter.Thickness(border_width_) : 0;
+    const Rect area = painter.Snapped(Area());
+    const auto inner = [line](float radius) { return std::max(radius - line, 0.0F); };
+    const Corners corners = corners_.value_or(Corners::All(radius_));
+    painter.PushRoundClip({.x = area.x + line,
+                           .y = area.y + line,
+                           .width = std::max(area.width - (2 * line), 0.0F),
+                           .height = std::max(area.height - (2 * line), 0.0F)},
+                          Corners{.top_left = inner(corners.top_left),
+                                  .top_right = inner(corners.top_right),
+                                  .bottom_right = inner(corners.bottom_right),
+                                  .bottom_left = inner(corners.bottom_left)});
+  }
+
   // Lines at the same corner do not overlap, which a translucent color would show.
   void PaintBorders(Painter& painter) const {
     const Rect area = painter.Snapped(Area());
@@ -204,6 +231,7 @@ class BoxWidget : public Widget {
   const std::optional<Corners> corners_;
   const float border_width_;
   const bool fill_across_;
+  const bool clip_;
   const Insets padding_;
   const Align horizontal_;
   const Align vertical_;

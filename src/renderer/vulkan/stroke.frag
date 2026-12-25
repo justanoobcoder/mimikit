@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+
+#include "clip.glsl"
 
 layout(location = 0) in vec2 in_position;
 layout(location = 1) flat in float in_half_length;
@@ -13,4 +16,5 @@ void main() {
   float distance_to_edge = length(beyond) - in_radius;
   // A line thinner than a pixel covers no more of it than its own width.
   out_color = in_color * clamp(0.5 - distance_to_edge, 0.0, min(2.0 * in_radius, 1.0));
+  out_color *= ClipCoverage();
 }

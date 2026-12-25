@@ -88,6 +88,27 @@ TEST_CASE("lines and backgrounds follow a part over its lines without the spaces
   CHECK(across[0].y < under[1].y);
 }
 
+TEST_CASE("backgrounds and the selection are as high as the lines are told to be") {
+  TestWindow window(
+    Column({}, RichText(Parts{{.text = "one\ntwo", .background = kRed}},
+                        {.text = {.line_height = LineHeight::Pixels(40), .selectable = true}})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Press(window, 1, 5);
+  Send(window, PointerAction::kMove, 199, 75);
+  Release(window, 199, 75);
+  const Frame frame = window.Paint();
+  const std::vector<Rect> backgrounds = Filled(frame, kRed);
+  const std::vector<Rect> selected = Filled(frame, kLightTheme.selection);
+  REQUIRE(backgrounds.size() == 2);
+  REQUIRE(selected.size() >= 2);
+  CHECK(backgrounds[0].y == 0);
+  CHECK(backgrounds[0].height == 40);
+  CHECK(backgrounds[1].y == 40);
+  CHECK(selected.front().height == 40);
+  CHECK(selected.back().y == 40);
+}
+
 TEST_CASE("a change of nothing but colors lays out nothing") {
   const Signal<Parts> parts(Parts{{.text = "one"}, {.text = " two", .color = kRed}});
   auto probe = std::make_unique<Probe>(RichText(parts));

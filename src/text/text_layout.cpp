@@ -429,13 +429,14 @@ TextLine PreparedText::CutLine(const Paragraph& paragraph, size_t offset,
   }
 }
 
-TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, float before) const {
+TextLayout PreparedText::Wrap(std::optional<float> max_width, const LineOptions& options) const {
   TextLayout layout;
   for (const TextStyleRun& run : styles_) {
     layout.overhang_ = std::max(layout.overhang_, kOverhang * run.style.size);
   }
   float top = 0;
-  size_t left = max_lines > 0 ? static_cast<size_t>(max_lines) : std::numeric_limits<size_t>::max();
+  size_t left = options.max_lines > 0 ? static_cast<size_t>(options.max_lines)
+                                      : std::numeric_limits<size_t>::max();
   for (const Paragraph& paragraph : paragraphs_) {
     std::vector<TextLine> lines = Break(paragraph, max_width, left);
     left -= lines.size();
@@ -444,9 +445,12 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, flo
       lines.back() = CutLine(paragraph, lines.back().begin, max_width);
     }
     for (TextLine& line : lines) {
-      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, before);
+      AlignLine(line, paragraph.text.base_level % 2 != 0, max_width, options.before);
+      if (options.height) {
+        SetHeight(line, *options.height, paragraph.text);
+      }
       line.baseline = top + line.ascent;
-      top = line.baseline + line.descent + LineGap(line, paragraph.text);
+      top = line.baseline + line.descent + (options.height ? 0 : LineGap(line, paragraph.text));
       layout.size_.width = std::max(layout.size_.width, line.width);
       layout.size_.height = line.baseline + line.descent;
       layout.lines_.push_back(std::move(line));
@@ -457,6 +461,18 @@ TextLayout PreparedText::Wrap(std::optional<float> max_width, int max_lines, flo
   }
   layout.next_top_ = top;
   return layout;
+}
+
+void PreparedText::SetHeight(TextLine& line, const LineHeight& height,
+                             const ItemizedText& paragraph) {
+  float size = line.runs.empty() ? paragraph.size : 0;
+  for (const ShapedRun& run : line.runs) {
+    size = std::max(size, run.size);
+  }
+  const float wanted = std::max((height.factor * size) + height.pixels, 0.0F);
+  const float half = (wanted - line.ascent - line.descent) / 2;
+  line.ascent += half;
+  line.descent += half;
 }
 
 float PreparedText::LineGap(const TextLine& line, const ItemizedText& paragraph) const {

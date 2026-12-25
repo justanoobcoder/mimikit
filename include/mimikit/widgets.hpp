@@ -25,6 +25,7 @@
 #include "mimikit/prop.hpp"
 #include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
+#include "mimikit/text_style.hpp"
 
 namespace mimikit {
 
@@ -54,6 +55,9 @@ struct TextOptions {
   // How many lines are shown at most; 0 for no limit. Text that needs more ends the last one with
   // an ellipsis (U+2026).
   int max_lines = 0;
+  // How high each line is, such as LineHeight::Times(1.5F). A selection and the backgrounds of a
+  // RichText fill it. Without it, a line is as high as its fonts ask for.
+  std::optional<LineHeight> line_height{};
   // Only shows where the text is wider than its longest line, as in a Column that stretches it, a
   // Grow or a Box with a width. In a Row or a Column that centers its children, it only moves the
   // shorter lines.

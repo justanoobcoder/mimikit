@@ -371,7 +371,7 @@ TextLayout Cut(std::string_view text, std::optional<float> max_width, int max_li
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, text, style);
   REQUIRE(prepared.has_value());
-  return prepared->Wrap(max_width, max_lines);
+  return prepared->Wrap(max_width, {.max_lines = max_lines});
 }
 
 // The run of the ellipsis, which shows no bytes of the text.
@@ -433,7 +433,7 @@ TEST_CASE("a width without room for a letter leaves the ellipsis alone") {
   REQUIRE(prepared.has_value());
   CHECK(prepared->EllipsisWidth() == doctest::Approx(Width("\u2026")));
   for (const float width : {0.0F, prepared->EllipsisWidth()}) {
-    const TextLayout layout = prepared->Wrap(width, 1);
+    const TextLayout layout = prepared->Wrap(width, {.max_lines = 1});
     REQUIRE(layout.lines().size() == 1);
     CHECK(layout.lines()[0].end == 0);
     REQUIRE(layout.lines()[0].runs.size() == 1);
@@ -497,7 +497,7 @@ TEST_CASE("a cut line fits every width and is cut between grapheme clusters") {
         const auto width = static_cast<float>(pixels);
         CAPTURE(width);
         CAPTURE(max_lines);
-        const TextLayout layout = prepared->Wrap(width, max_lines);
+        const TextLayout layout = prepared->Wrap(width, {.max_lines = max_lines});
         REQUIRE(layout.lines().size() <= static_cast<size_t>(max_lines));
         const TextLine& last = layout.lines().back();
         CHECK(std::ranges::binary_search(boundaries, last.end));
@@ -529,7 +529,7 @@ TextLayout LayoutStyled(std::string_view text, std::vector<TextStyleRun> styles,
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, text, std::move(styles));
   REQUIRE(prepared.has_value());
-  return prepared->Wrap(max_width, max_lines);
+  return prepared->Wrap(max_width, {.max_lines = max_lines});
 }
 
 TEST_CASE("each style has its own font and size, on one baseline") {
@@ -633,12 +633,56 @@ TEST_CASE("only the lines near the visible range have glyph runs") {
   CHECK(layout.GlyphRuns({}, Color{}, -500, -400).empty());
 }
 
+// The text in the style of Layout, laid out with `options`.
+TextLayout LayoutWith(std::string_view text, std::optional<float> max_width,
+                      const LineOptions& options) {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, text, {.size = 20});
+  REQUIRE(prepared.has_value());
+  return prepared->Wrap(max_width, options);
+}
+
+TEST_CASE("lines are as high as they are told to be, with the letters in the middle") {
+  const TextLayout plain = Layout("a\n\nb");
+  for (const LineHeight height : {LineHeight::Times(2), LineHeight::Pixels(40)}) {
+    const TextLayout high = LayoutWith("a\n\nb", std::nullopt, {.height = height});
+    REQUIRE(high.lines().size() == 3);
+    CHECK(high.size().height == doctest::Approx(120));
+    CHECK(high.next_top() == doctest::Approx(120));
+    for (size_t i = 0; i < 3; ++i) {
+      const TextLine& line = high.lines()[i];
+      const TextLine& as_is = plain.lines()[i];
+      CHECK(line.ascent + line.descent == doctest::Approx(40));
+      CHECK(line.baseline - line.ascent == doctest::Approx(40.0F * static_cast<float>(i)));
+      CHECK(line.ascent - as_is.ascent == doctest::Approx(line.descent - as_is.descent));
+    }
+  }
+  // Lower than the letters: the lines overlap, and still go down.
+  const TextLayout low = LayoutWith("a\nb", std::nullopt, {.height = LineHeight::Pixels(5)});
+  CHECK(low.size().height == doctest::Approx(10));
+  CHECK(low.lines()[1].baseline - low.lines()[0].baseline == doctest::Approx(5));
+  CHECK(LayoutWith("a\nb", std::nullopt, {.height = LineHeight::Pixels(-5)}).size().height == 0);
+}
+
+TEST_CASE("a factor for the height is of the largest letters on the line") {
+  Shaper shaper(TestFonts());
+  const auto prepared = PreparedText::Create(shaper, "ab\nc",
+                                             {{.style = {.size = 10}},
+                                              {.begin = 1, .style = {.size = 30}},
+                                              {.begin = 2, .style = {.size = 10}}});
+  REQUIRE(prepared.has_value());
+  const TextLayout layout =
+    prepared->Wrap(std::nullopt, {.height = LineHeight{.factor = 1.5F, .pixels = 1}});
+  CHECK(layout.lines()[0].ascent + layout.lines()[0].descent == doctest::Approx(46));
+  CHECK(layout.lines()[1].ascent + layout.lines()[1].descent == doctest::Approx(16));
+}
+
 TEST_CASE("lines are aligned in the width, and the spaces that end them do not count") {
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, "ab  \n\u0628\u0628", {.size = 20});
   REQUIRE(prepared.has_value());
   const auto x = [&prepared](float before, size_t line) {
-    return prepared->Wrap(200, 0, before).lines()[line].x;
+    return prepared->Wrap(200, {.before = before}).lines()[line].x;
   };
   const TextLayout start = prepared->Wrap(200);
   const float free = 200 - start.lines()[0].width;
@@ -650,13 +694,13 @@ TEST_CASE("lines are aligned in the width, and the spaces that end them do not c
   CHECK(x(0.5F, 1) == doctest::Approx(free_arabic / 2));
   CHECK(x(1, 1) == 0);
 
-  const TextLayout centered = prepared->Wrap(200, 0, 0.5F);
+  const TextLayout centered = prepared->Wrap(200, {.before = 0.5F});
   CHECK(centered.CaretX(0) == doctest::Approx(free / 2));
   CHECK(centered.OffsetAt((free / 2) - 5) == 0);
   CHECK(centered.size().width == start.size().width);
   // Without room, or without a width, a line starts where it always does.
-  CHECK(prepared->Wrap(1, 1, 0.5F).lines()[0].x == 0);
-  CHECK(prepared->Wrap(std::nullopt, 0, 0.5F).lines()[0].x == 0);
+  CHECK(prepared->Wrap(1, {.max_lines = 1, .before = 0.5F}).lines()[0].x == 0);
+  CHECK(prepared->Wrap(std::nullopt, {.before = 0.5F}).lines()[0].x == 0);
 }
 
 }  // namespace mimikit

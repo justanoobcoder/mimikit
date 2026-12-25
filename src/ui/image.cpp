@@ -324,7 +324,7 @@ class ImageWidget final : public SourceWidget {
       }
       prepared_.emplace(*std::move(prepared));
     }
-    layout_ = prepared_->Wrap(width, 1);
+    layout_ = prepared_->Wrap(width, {.max_lines = 1});
   }
 
   const std::optional<Size> size_;

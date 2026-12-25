@@ -132,8 +132,9 @@ class TextBase : public Base, public WidgetText {
                         .weight = options.weight,
                         .italic = options.italic},
                .size = options.size.value_or(style::kTextSize)},
-        max_lines_(options.max_lines),
-        before_(PartBefore(options.align)) {
+        lines_{.max_lines = options.max_lines,
+               .before = PartBefore(options.align),
+               .height = options.line_height} {
     FollowColor(*this, color_effect_, std::move(options.color), color_);
   }
 
@@ -210,8 +211,8 @@ class TextBase : public Base, public WidgetText {
     if (!prepared_) {
       return 0;
     }
-    return max_lines_ > 0 ? std::min(prepared_->EllipsisWidth(), prepared_->natural_width())
-                          : prepared_->min_width();
+    return lines_.max_lines > 0 ? std::min(prepared_->EllipsisWidth(), prepared_->natural_width())
+                                : prepared_->min_width();
   }
 
   // The width may differ from the one that was measured with.
@@ -324,14 +325,13 @@ class TextBase : public Base, public WidgetText {
   void Wrap(std::optional<float> width, LayoutContext& context) {
     Prepare(context);
     if (prepared_ && (!layout_ || width != wrapped_at_)) {
-      layout_ = prepared_->Wrap(width, max_lines_, before_);
+      layout_ = prepared_->Wrap(width, lines_);
       wrapped_at_ = width;
     }
   }
 
   const TextStyle style_;  // Where the app gives a part no other.
-  const int max_lines_;
-  const float before_;  // See PreparedText::Wrap.
+  const LineOptions lines_;
   StyledText shown_;
   std::vector<TextLink> laid_links_;
   uint64_t revision_ = 0;             // Counts the texts.

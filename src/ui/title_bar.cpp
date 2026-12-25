@@ -326,7 +326,7 @@ void TitleBar::OnArrange(LayoutContext& context) {
   if (room <= 0) {
     return;
   }
-  layout_ = prepared_->Wrap(std::min(prepared_->natural_width(), room), 1);
+  layout_ = prepared_->Wrap(std::min(prepared_->natural_width(), room), {.max_lines = 1});
   const Size size = layout_->size();
   const float centered = bounds().x + ((bounds().width - size.width) / 2);
   title_at_ = {.x = std::clamp(centered, least, std::max(least + room - size.width, least)),

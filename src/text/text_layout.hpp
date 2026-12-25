@@ -15,10 +15,23 @@
 #include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/text_style.hpp"
 #include "scene/glyph_run.hpp"
 #include "text/shaper.hpp"
 
 namespace mimikit {
+
+// How a text is broken into lines and where these go.
+struct LineOptions {
+  // Above 0, text that needs more lines ends the last one with U+2026, cut between grapheme
+  // clusters so that the line fits the width, unless the ellipsis alone is wider. The caret
+  // functions of such a layout stop where the text is cut.
+  int max_lines = 0;
+  // The part of the free width of a line that goes before its start: 0.5 centers it.
+  float before = 0;
+  // Without it, that of the fonts on the line, with their gap between two lines.
+  std::optional<LineHeight> height{};
+};
 
 // One line of a layout. Positions are relative to the layout's top left corner.
 struct TextLine {
@@ -26,8 +39,9 @@ struct TextLine {
   size_t end = 0;
   float x = 0;  // The left edge of the text, not counting spaces that hang past either edge.
   float baseline = 0;
-  float ascent = 0;
-  float descent = 0;
+  float ascent =
+    0;  // From the top of the line to the baseline: more than that of the fonts on it if
+  float descent = 0;              // the line is to be higher. From there to its bottom.
   float width = 0;                // Without the spaces that end the line.
   float advance = 0;              // With them: where a caret after the last one goes.
   float runs_x = 0;               // Where the first run starts: left of `x` if spaces hang there.
@@ -136,13 +150,9 @@ class PreparedText {
   // The narrowest width that breaks no word.
   float min_width() const { return min_width_; }
 
-  // Breaks the lines that are longer than `max_width`, if one is given. With `max_lines` above 0,
-  // text that needs more lines ends the last one with U+2026, cut between grapheme clusters so that
-  // the line fits `max_width`, unless the ellipsis alone is wider. The caret functions of such a
-  // layout stop where the text is cut. `before` is the part of the free width of a line that goes
-  // before its start: 0.5 centers it.
-  TextLayout Wrap(std::optional<float> max_width = std::nullopt, int max_lines = 0,
-                  float before = 0) const;
+  // Breaks the lines that are longer than `max_width`, if one is given.
+  TextLayout Wrap(std::optional<float> max_width = std::nullopt,
+                  const LineOptions& options = {}) const;
 
   // Returns the width of the U+2026 that ends a cut line, in the style where it is the widest.
   float EllipsisWidth() const;
@@ -174,6 +184,8 @@ class PreparedText {
   // Returns the index of the style of the byte `offset`.
   size_t StyleAt(size_t offset) const;
   float LineGap(const TextLine& line, const ItemizedText& paragraph) const;
+  // Makes `line` as high as `height` says, with its letters in the middle.
+  static void SetHeight(TextLine& line, const LineHeight& height, const ItemizedText& paragraph);
 
   Shaper* shaper_;
   std::vector<TextStyleRun> styles_;  // Never empty.

@@ -66,6 +66,8 @@ struct TextOptions {
   // Grow or a Box with a width. In a Row or a Column that centers its children, it only moves the
   // shorter lines.
   TextAlign align = TextAlign::kStart;
+  // For all paragraphs, such as from the `dir` of an HTML element.
+  TextDirection direction = TextDirection::kAuto;
   // Lets the user select the text with the pointer: by dragging, by words with a double click and
   // by paragraphs with a triple one, also with Shift to extend. The selection goes to the primary
   // selection, so that the middle button pastes it. A drag held outside of a Scroll

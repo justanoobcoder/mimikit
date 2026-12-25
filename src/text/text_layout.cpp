@@ -192,7 +192,8 @@ std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::str
 }
 
 std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::string_view text,
-                                                        std::vector<TextStyleRun> styles) {
+                                                        std::vector<TextStyleRun> styles,
+                                                        TextDirection direction) {
   const DecodedText decoded = DecodeUtf8(text);
   const std::u32string& code_points = decoded.code_points;
   PreparedText prepared(shaper, std::move(styles));
@@ -200,7 +201,7 @@ std::expected<PreparedText, Error> PreparedText::Create(Shaper& shaper, std::str
     const auto newline = std::find_if(code_points.begin() + static_cast<ptrdiff_t>(begin),
                                       code_points.end(), IsNewline);
     const auto end = static_cast<size_t>(newline - code_points.begin());
-    auto itemized = shaper.Itemize(Slice(decoded, begin, end), prepared.styles_);
+    auto itemized = shaper.Itemize(Slice(decoded, begin, end), prepared.styles_, direction);
     if (!itemized) {
       return std::unexpected(itemized.error());
     }

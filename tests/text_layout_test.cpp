@@ -728,6 +728,27 @@ TEST_CASE("the narrowest width is that of the longest word or line, or of an ell
         doctest::Approx(Width("\u2026")));
 }
 
+TEST_CASE("the app may say which way all paragraphs read") {
+  Shaper shaper(TestFonts());
+  const auto layout = [&shaper](std::string_view text, TextDirection direction) {
+    const auto prepared = PreparedText::Create(shaper, text, {{.style = {.size = 20}}}, direction);
+    REQUIRE(prepared.has_value());
+    return prepared->Wrap(200);
+  };
+  const TextLayout turned = layout("abc!\n\n12", TextDirection::kRightToLeft);
+  for (const TextLine& line : turned.lines()) {
+    CHECK(line.right_to_left);
+    CHECK(line.x + line.width == doctest::Approx(200));
+  }
+  // The mark ends the sentence, so it is at its left.
+  CHECK(turned.lines()[0].runs.front().begin == 3);
+  const TextLayout arabic = layout("\u0633\u0644!", TextDirection::kLeftToRight);
+  CHECK_FALSE(arabic.lines()[0].right_to_left);
+  CHECK(arabic.lines()[0].x == 0);
+  CHECK(arabic.lines()[0].runs.back().begin == 4);
+  CHECK_FALSE(layout("", TextDirection::kAuto).lines()[0].right_to_left);
+}
+
 TEST_CASE("lines are aligned in the width, and the spaces that end them do not count") {
   Shaper shaper(TestFonts());
   const auto prepared = PreparedText::Create(shaper, "ab  \n\u0628\u0628", {.size = 20});

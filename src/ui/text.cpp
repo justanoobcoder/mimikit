@@ -135,7 +135,8 @@ class TextBase : public Base, public WidgetText {
         lines_{.max_lines = options.max_lines,
                .before = PartBefore(options.align),
                .wrap = options.wrap,
-               .height = options.line_height} {
+               .height = options.line_height},
+        direction_(options.direction) {
     FollowColor(*this, color_effect_, std::move(options.color), color_);
   }
 
@@ -310,7 +311,7 @@ class TextBase : public Base, public WidgetText {
       laid_links_ = shown_.links;
       prepared_.reset();
       layout_.reset();
-      auto prepared = PreparedText::Create(context.shaper, shown_.text, shown_.styles);
+      auto prepared = PreparedText::Create(context.shaper, shown_.text, shown_.styles, direction_);
       if (prepared) {
         prepared_.emplace(*std::move(prepared));
       } else {
@@ -330,6 +331,7 @@ class TextBase : public Base, public WidgetText {
 
   const TextStyle style_;  // Where the app gives a part no other.
   const LineOptions lines_;
+  const TextDirection direction_;
   StyledText shown_;
   std::vector<TextLink> laid_links_;
   uint64_t revision_ = 0;             // Counts the texts.

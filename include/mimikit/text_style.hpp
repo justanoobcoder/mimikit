@@ -27,6 +27,14 @@ enum class TextWrap : uint8_t {
   kNone,      // Nowhere, so that a line may run over the edge.
 };
 
+// Which way a paragraph reads, which decides where its lines start and how parts of the other
+// direction, and the punctuation between them, are put together.
+enum class TextDirection : uint8_t {
+  kAuto,  // That of its first letter that has one, for each paragraph.
+  kLeftToRight,
+  kRightToLeft,
+};
+
 }  // namespace mimikit
 
 #endif  // MIMIKIT_TEXT_STYLE_HPP_

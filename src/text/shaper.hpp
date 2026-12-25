@@ -13,6 +13,7 @@
 #include "core/font_face.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/text_style.hpp"
 #include "text/font_provider.hpp"
 #include "text/unicode.hpp"
 
@@ -106,8 +107,8 @@ class Shaper {
   // cluster. Fails if a style matches no font. `styles` is not empty, ascends and starts at or
   // before the paragraph; its offsets are those of `text`. A cluster has the style of its start, so
   // a style that begins inside of one never takes a mark off its letter.
-  std::expected<ItemizedText, Error> Itemize(DecodedText text,
-                                             std::span<const TextStyleRun> styles);
+  std::expected<ItemizedText, Error> Itemize(DecodedText text, std::span<const TextStyleRun> styles,
+                                             TextDirection direction = TextDirection::kAuto);
 
   // Shapes every item of `text` whole, to measure it.
   ShapedItems ShapeItems(const ItemizedText& text);

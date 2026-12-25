@@ -144,9 +144,11 @@ class PreparedText {
   // result. Fails if the style matches no font.
   static std::expected<PreparedText, Error> Create(Shaper& shaper, std::string_view text,
                                                    const TextStyle& style);
-  // The same for a text of several styles, which are as Shaper::Itemize takes them, from byte 0.
+  // The same for a text of several styles, which are as Shaper::Itemize takes them, from byte 0,
+  // and with the direction of all its paragraphs.
   static std::expected<PreparedText, Error> Create(Shaper& shaper, std::string_view text,
-                                                   std::vector<TextStyleRun> styles);
+                                                   std::vector<TextStyleRun> styles,
+                                                   TextDirection direction = TextDirection::kAuto);
 
   // The width that fits every paragraph on one line.
   float natural_width() const { return natural_width_; }

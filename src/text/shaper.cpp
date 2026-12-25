@@ -133,9 +133,21 @@ struct Bidi {
   uint8_t base_level = 0;
 };
 
-Bidi AnalyzeBidi(std::u32string_view text) {
+FriBidiParType ParagraphType(TextDirection direction) {
+  switch (direction) {
+    case TextDirection::kLeftToRight:
+      return FRIBIDI_PAR_LTR;
+    case TextDirection::kRightToLeft:
+      return FRIBIDI_PAR_RTL;
+    default:
+      return FRIBIDI_PAR_ON;  // From the first letter with a direction.
+  }
+}
+
+Bidi AnalyzeBidi(std::u32string_view text, TextDirection direction) {
   Bidi bidi{.brackets = std::vector<FriBidiBracketType>(text.size()),
-            .levels = std::vector<uint8_t>(text.size())};
+            .levels = std::vector<uint8_t>(text.size()),
+            .base_level = direction == TextDirection::kRightToLeft ? uint8_t{1} : uint8_t{0}};
   if (text.empty()) {
     return bidi;
   }
@@ -145,7 +157,7 @@ Bidi AnalyzeBidi(std::u32string_view text) {
   std::vector<FriBidiLevel> levels(text.size());
   fribidi_get_bidi_types(chars, length, types.data());
   fribidi_get_bracket_types(chars, length, types.data(), bidi.brackets.data());
-  FriBidiParType base = FRIBIDI_PAR_ON;  // From the first letter with a direction.
+  FriBidiParType base = ParagraphType(direction);
   // Zero only when out of memory; everything is then left to right.
   if (fribidi_get_par_embedding_levels_ex(types.data(), bidi.brackets.data(), length, &base,
                                           levels.data()) != 0) {
@@ -214,7 +226,8 @@ Shaper::Shaper(FontProvider& provider) : provider_(provider) {
 Shaper::~Shaper() = default;
 
 std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text,
-                                                   std::span<const TextStyleRun> styles) {
+                                                   std::span<const TextStyleRun> styles,
+                                                   TextDirection direction) {
   // The last style that begins at or before the paragraph.
   auto style =
     std::prev(std::ranges::upper_bound(styles, text.offsets.front(), {}, &TextStyleRun::begin));
@@ -227,7 +240,7 @@ std::expected<ItemizedText, Error> Shaper::Itemize(DecodedText text,
   const std::u32string_view code_points = itemized.text.code_points;
   const size_t size = code_points.size();
 
-  Bidi bidi = AnalyzeBidi(code_points);
+  Bidi bidi = AnalyzeBidi(code_points, direction);
   const std::vector<uint32_t> scripts = ResolveScripts(code_points, bidi.brackets);
   itemized.levels = std::move(bidi.levels);
   itemized.base_level = bidi.base_level;

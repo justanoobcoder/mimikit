@@ -22,6 +22,7 @@
 - `TextOptions::line_height` sets how high the lines of a `Text` are
 - `TextOptions::wrap` keeps a `Text` from breaking inside of words, or anywhere
 - `TextOptions::family` and `TextPart::family` take a list, such as "Georgia, serif"
+- `TextOptions::direction` sets which way the paragraphs of a `Text` read
 - `RichText` shows a text whose parts differ in font, size, color, background or lines, and with links
 - `SelectionArea` lets the user select over several `Text` and `RichText`
 - `ThemeColor::kLink` is the color for the text of a link

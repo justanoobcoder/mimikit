@@ -177,6 +177,24 @@ TEST_CASE("rows of a table may have fewer or more cells than there are columns")
   CHECK(cells[2] == Rect{40, 14, 30, 10});
 }
 
+TEST_CASE("all of a table can be seen in a scroll to the side") {
+  const std::string words = "one two three four five six seven eight nine ten eleven twelve";
+  const auto height = [&words](std::vector<TableColumn> columns) {
+    Probed below(5, 5);
+    const Probe* after = below.probe;
+    TestWindow window(
+      Column({},
+             Scroll(Table({.columns = std::move(columns)}, TableRow(Text(words), Text("x"))),
+                    {.horizontal = true}),
+             std::move(below.element)));
+    window.Paint(200, 400);
+    return after->bounds().y;
+  };
+  // Columns that grow have room for their content, and a text wraps in a part of the width.
+  CHECK(height({{.grow = 1}, {.grow = 1}}) == LineHeight());
+  CHECK(height({{.percent = 30}, {}}) > 2 * LineHeight());
+}
+
 TEST_CASE("an empty table takes nothing") {
   Probed below(5, 5);
   const Probe* after = below.probe;

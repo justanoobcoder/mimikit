@@ -334,6 +334,16 @@ TEST_CASE("text stays in its box while they scroll at a fractional scale") {
   CHECK(view.offset() == 20);
 }
 
+TEST_CASE("a scroll to the side goes down to the end of a text in a part of the width") {
+  const std::string words = "one two three four five six seven eight nine ten eleven twelve";
+  Probed below(5, 5);
+  const Probe* after = below.probe;
+  TestWindow window(Column({}, Scroll(Column({}, Percent(Text(words), 50)), {.horizontal = true}),
+                           std::move(below.element)));
+  window.Paint(200, 400);
+  CHECK(after->bounds().y == TextSize(words, TextSize(words).width / 2).height);
+}
+
 TEST_CASE("a scrolled clip is on the same pixels as what it draws") {
   Frame frame{.scale = 1.25F};
   Painter painter(frame, {.width = 100, .height = 100}, kLightTheme, {});

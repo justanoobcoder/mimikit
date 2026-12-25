@@ -212,6 +212,18 @@ class TableWidget final : public Widget {
       return fixed ? 0 : children()[i]->Measure({}, context).width;
     });
     if (!bounded) {
+      // Wide enough that sharing this width gives each growing column at least what it wants.
+      float unit = 0;
+      for (std::size_t i = 0; i < columns.size(); ++i) {
+        if (KindOf(columns[i]) == Kind::kGrow) {
+          unit = std::max(unit, widths[i] / columns[i].grow);
+        }
+      }
+      for (std::size_t i = 0; i < columns.size(); ++i) {
+        if (KindOf(columns[i]) == Kind::kGrow) {
+          widths[i] = unit * columns[i].grow;
+        }
+      }
       return widths;
     }
 

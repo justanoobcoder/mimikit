@@ -145,7 +145,7 @@ class ScrollWidget : public Widget {
 
  protected:
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
-    return MeasureChild(bottom_ ? kUnbounded : constraints.max.width, context);
+    return bottom_ ? WideContent(context) : MeasureChild(constraints.max.width, context);
   }
 
   float OnMinWidth(LayoutContext& context) override {
@@ -155,7 +155,7 @@ class ScrollWidget : public Widget {
   void OnArrange(LayoutContext& context) override {
     content_ = {.width = bounds().width};
     if (bottom_) {
-      content_ = MeasureChild(kUnbounded, context);
+      content_ = WideContent(context);
     }
     if (content_.width <= bounds().width) {
       content_ = {.width = bounds().width, .height = MeasureChild(bounds().width, context).height};
@@ -168,6 +168,13 @@ class ScrollWidget : public Widget {
   }
 
  private:
+  // Returns the size of a child that may be as wide as it wants. Its height is that at this width:
+  // a Percent or a Table then gives a part of it to a text, which may wrap in that.
+  Size WideContent(LayoutContext& context) const {
+    const float width = MeasureChild(kUnbounded, context).width;
+    return {.width = width, .height = MeasureChild(width, context).height};
+  }
+
   Size MeasureChild(float width, LayoutContext& context) const {
     return children()[0]->Measure({.max = {.width = width, .height = kUnbounded}}, context);
   }

@@ -670,7 +670,8 @@ struct ScrollOptions {
   // that readable. Without it, a translucent gray of the theme.
   std::optional<Prop<ThemedColor>> scrollbar_color{};
   // Whether it scrolls to the side too. The child then gets the width it wants, but at least that
-  // of the Scroll, so its text wraps nowhere.
+  // of the Scroll, so its text does not wrap, unless a Percent or a Table gives it a part of that
+  // width only.
   bool horizontal = false;
 };
 
@@ -1336,7 +1337,8 @@ struct BoxOptions {
   std::optional<Corners> corners{};
   // Cuts the child off at the edges of the box and at its round corners, inside the line of
   // `border`, and with it all that reaches out of the child, such as the ring of a focused button.
-  // Where one such box is in another, only the inner one cuts at round corners.
+  // Where one such box is in another, only the inner one cuts at round corners. What is cut off is
+  // not clicked.
   bool clip = false;
   // The space around the child.
   Insets padding{};

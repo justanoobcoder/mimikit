@@ -195,7 +195,7 @@ class TextEditBase : public MenuOwner, public TextInputClient, public WidgetText
   void Changed(TextChangeCause cause);
   // Takes over what the app has set `value_` and `selection_` to.
   void FollowApp(const std::string& value, const std::optional<TextSelection>& selection);
-  void FollowValue(const std::string& value);
+  void FollowValue(const std::string& value, const std::optional<TextSelection>& selection);
   // Sets `selection_` to what is selected.
   void TellSelection();
   void FollowFocus(const FocusHandle& handle);

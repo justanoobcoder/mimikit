@@ -59,6 +59,7 @@ void TextEditBase::Start(Prop<bool> disabled, Prop<bool> invalid,
   });
   if (focus) {
     focus_ = focus;
+    focus_->SetFocused(false);  // It may come from a window that is gone.
     focus_effect_.emplace([this, handle = *focus] { FollowFocus(handle); });
   }
 }
@@ -349,7 +350,7 @@ void TextEditBase::Changed(TextChangeCause cause) {
 // The widget's own changes come back here as what it already has.
 void TextEditBase::FollowApp(const std::string& value,
                              const std::optional<TextSelection>& selection) {
-  FollowValue(value);
+  FollowValue(value, selection);
   if (selection && *selection != editor_.selection()) {
     // The app may go on with its answer to the last edit.
     const bool answering = answering_;
@@ -359,8 +360,9 @@ void TextEditBase::FollowApp(const std::string& value,
   TellSelection();
 }
 
-void TextEditBase::FollowValue(const std::string& value) {
-  if (!(answering_ ? editor_.AmendText(value) : editor_.SetText(value))) {
+void TextEditBase::FollowValue(const std::string& value,
+                               const std::optional<TextSelection>& selection) {
+  if (!(answering_ ? editor_.AmendText(value, selection) : editor_.SetText(value, selection))) {
     return;
   }
   if (password()) {

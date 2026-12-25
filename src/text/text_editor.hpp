@@ -64,12 +64,13 @@ class TextEditor {
   const std::string& preedit() const { return preedit_; }
   const std::optional<TextRange>& preedit_cursor() const { return preedit_cursor_; }
 
-  // Replaces the document, as an undo step, and drops the preedit. A caret at the end stays there.
-  // Does nothing, and returns false, if the document is `text` already.
-  bool SetText(std::string_view text);
+  // Replaces the document, as an undo step, and drops the preedit. Then selects `selection`, cut to
+  // the document and to grapheme boundaries; without one, a caret at the end stays there. Does
+  // nothing, and returns false, if the document is `text` already.
+  bool SetText(std::string_view text, const std::optional<TextSelection>& selection = {});
   // Like SetText, for an app that rewrites what the last edit, undo or redo has made: no undo step
   // of its own, but part of the steps on both sides, so that undo goes past it.
-  bool AmendText(std::string_view text);
+  bool AmendText(std::string_view text, const std::optional<TextSelection>& selection = {});
   // Makes everything up to now impossible to undo or redo.
   void ForgetHistory();
 
@@ -149,8 +150,9 @@ class TextEditor {
   // Returns the step that turns `from` into `to`, without what they have in common at both ends.
   static Step MakeStep(std::string_view from, std::string_view to, TextSelection before,
                        TextSelection after);
-  // Drops the preedit and returns the selection for when the document becomes `text`.
-  TextSelection PrepareSetText(std::string_view text);
+  // Drops the preedit and returns the selection for when the document becomes `text`: what is
+  // `wanted`, if given.
+  TextSelection PrepareSetText(std::string_view text, const std::optional<TextSelection>& wanted);
 
   // Selects all from `first` to `last`, which is before or after it, with the caret there.
   void SelectAcross(TextRange first, TextRange last);

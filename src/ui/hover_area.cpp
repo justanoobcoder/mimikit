@@ -19,6 +19,7 @@ class HoverAreaWidget final : public OneChild<Widget> {
   HoverAreaWidget(const Signal<bool>& hovered, Element child)
       : OneChild(std::move(child), Role::kGroup), hovered_(hovered) {}
 
+  bool only_places() const override { return true; }
   void OnPointerWithin(std::optional<Point> point) override {
     if (point.has_value() == within_) {
       return;

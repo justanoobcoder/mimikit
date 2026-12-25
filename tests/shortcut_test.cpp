@@ -471,6 +471,24 @@ TEST_CASE("a held key repeats a shortcut that says so, as long as it can be reac
     Letter(window, "j", true);
     CHECK(log == Log{"j", "dialog", "dialog"});
   }
+  SUBCASE("while the modifier of another one is let go") {
+    window.root.set_shortcuts({Noted(log, "ctrl j", {.control = true, .key = "j"}),
+                               Noted(log, "j", {.key = "j"}, false, true)});
+    window.root.OnKey({.modifiers = kControl, .symbol = "j"});
+    Letter(window, "j", true);
+    CHECK(log == Log{"ctrl j"});
+  }
+  SUBCASE("disabled meanwhile, before another one with the same key") {
+    window.root.set_shortcuts({Noted(log, "first", {.key = "j"}, disabled, true),
+                               Noted(log, "second", {.key = "j"}, false, true)});
+    Letter(window, "j");
+    disabled.set(true);
+    Letter(window, "j", true);
+    CHECK(log == Log{"first"});
+    window.root.set_shortcuts({});
+    Letter(window, "j", true);
+    CHECK(log == Log{"first"});
+  }
   SUBCASE("of a part that goes away") {
     Down(window, Key::kTab);
     Letter(window, "k");
@@ -522,6 +540,16 @@ TEST_CASE("Escape is a key of a shortcut of the window") {
   window.Paint();
   Down(window, Key::kEscape);
   CHECK(log == Log{"escape"});
+}
+
+TEST_CASE("a part of a dialog that keeps its keys keeps Escape too") {
+  const Signal<bool> open{true};
+  TestWindow window(Dialog(
+    {.open = open}, [] { return Shortcuts({.keep_plain_keys = true}, Button({.label = "a"})); }));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kEscape);
+  CHECK(open.Peek());
 }
 
 }  // namespace

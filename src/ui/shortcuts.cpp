@@ -21,6 +21,7 @@ class ShortcutsWidget final : public OneChild<Widget> {
         shortcuts_(std::move(options.shortcuts)),
         keep_plain_keys_(options.keep_plain_keys) {}
 
+  bool only_places() const override { return true; }
   std::span<const WindowShortcut> shortcuts() const override { return shortcuts_; }
   bool OnKey(const KeyEvent& event) override {
     return keep_plain_keys_ && event.pressed && !HasCommandModifier(event.modifiers);

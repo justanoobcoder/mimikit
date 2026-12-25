@@ -138,7 +138,7 @@ bool TextEditor::SelectionHolds(size_t offset) const {
   return range.begin != range.end && offset >= range.begin && offset <= range.end;
 }
 
-bool TextEditor::SetText(std::string_view text) {
+bool TextEditor::SetText(std::string_view text, const std::optional<TextSelection>& selection) {
   // The document is clean, so what equals it is too. That is how every edit comes back.
   if (text == text_) {
     return false;
@@ -147,14 +147,14 @@ bool TextEditor::SetText(std::string_view text) {
   if (clean == text_) {
     return false;
   }
-  const TextSelection after = PrepareSetText(clean);
+  const TextSelection after = PrepareSetText(clean, selection);
   const Step step = MakeStep(text_, clean, selection_, after);
   Replace({.begin = step.begin, .end = step.begin + step.removed.size()}, step.inserted, after,
           Kind::kAlone);
   return true;
 }
 
-bool TextEditor::AmendText(std::string_view text) {
+bool TextEditor::AmendText(std::string_view text, const std::optional<TextSelection>& selection) {
   if (text == text_) {
     return false;
   }
@@ -162,7 +162,7 @@ bool TextEditor::AmendText(std::string_view text) {
   if (clean == text_) {
     return false;
   }
-  const TextSelection after = PrepareSetText(clean);
+  const TextSelection after = PrepareSetText(clean, selection);
   if (!undo_.empty()) {
     Step& last = undo_.back();
     std::string from = text_;
@@ -215,9 +215,14 @@ TextEditor::Step TextEditor::MakeStep(std::string_view from, std::string_view to
           .after = after};
 }
 
-TextSelection TextEditor::PrepareSetText(std::string_view text) {
+TextSelection TextEditor::PrepareSetText(std::string_view text,
+                                         const std::optional<TextSelection>& wanted) {
   preedit_.clear();
   preedit_cursor_.reset();
+  if (wanted) {
+    return {.cursor = FloorGrapheme(text, wanted->cursor),
+            .anchor = FloorGrapheme(text, wanted->anchor)};
+  }
   size_t caret = text.size();
   if (selection_.cursor < text_.size()) {
     caret = FloorGrapheme(text, selection_.cursor);

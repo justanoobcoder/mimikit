@@ -188,7 +188,7 @@ class ClickHandler {
       : function_(std::move(function)) {}
 
   explicit operator bool() const { return static_cast<bool>(function_); }
-  void operator()(const Click& click) const { function_(click); }
+  void operator()(const Click& click = {}) const { function_(click); }
 
  private:
   std::function<void(const Click&)> function_;
@@ -264,7 +264,8 @@ Element Clickable(ClickableOptions options, Element child);
 // Sets `hovered` to whether the pointer is over `child`, also while it is over a button in it, such
 // as to show what can be done with a row. During a press it only counts for what was pressed.
 // `hovered` changes soon after the pointer has moved, not at once. In a Clickable or a Link it does
-// not work, so put it around those. Layout cannot tell it from `child`.
+// not work, so put it around those. It keeps its last value once the window is gone, and in a Stack
+// it does not count where `child` lets the pointer through. Layout cannot tell it from `child`.
 Element HoverArea(const Signal<bool>& hovered, Element child);
 
 struct LinkOptions {
@@ -313,7 +314,8 @@ class FocusHandle {
   // A widget that is not there yet, as in a row or a dialog that the same handler adds, gets the
   // focus once it is shown, unless the user presses a key or a button before it is made.
   void Focus() const;
-  // Whether the widget has the focus of a window that has it too. Followed like a signal.
+  // Whether the widget has the focus of a window that has it too. Followed like a signal. Once the
+  // window is gone, it stays as it was until another widget gets the handle.
   bool focused() const { return focused_.get(); }
 
   // For the library.
@@ -1231,7 +1233,8 @@ struct ShortcutsOptions {
   // Of two with the same keys the first one counts.
   std::vector<WindowShortcut> shortcuts{};
   // Whether keys without Ctrl, Alt and Super go no further than here, so that a letter does nothing
-  // behind a card that lies over the window. Tab still moves the focus.
+  // behind a card that lies over the window. Tab still moves the focus. In a dialog, Escape then
+  // needs a shortcut to close it.
   bool keep_plain_keys = false;
 };
 
@@ -1333,9 +1336,9 @@ Element Row(FlexOptions options, Children... children) {
 //
 // The pointer gets to the uppermost child that has something at its place. Where a child is only a
 // Column, a Row, a Stack or a Box without a `fill`, that is what is in it, and the rest lets the
-// pointer through to what lies below. All else takes the pointer everywhere, such as a Text or a
-// Scroll, but a Box never beyond a fixed width or height of its own. Tab goes through the children
-// in their order.
+// pointer through to what lies below, also with a Shortcuts or a HoverArea around it. All else
+// takes the pointer everywhere, such as a Text or a Scroll, but a Box never beyond a fixed width or
+// height of its own. Tab goes through the children in their order.
 //
 //   ui::Stack({.horizontal = ui::Align::kEnd, .vertical = ui::Align::kStart},
 //             ui::Image(photo), ui::Button({.label = "Remove"}))

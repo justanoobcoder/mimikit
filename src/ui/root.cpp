@@ -173,21 +173,15 @@ bool ShiftCounts(const std::string& key) {
 // Stands for the window where the id of a widget says whose shortcut ran.
 constexpr uint64_t kWindowShortcuts = 0;
 
-// Returns the first of `shortcuts` that a key press is for, or null.
-const WindowShortcut* FindShortcut(const KeyEvent& event,
-                                   std::span<const WindowShortcut> shortcuts) {
+// Whether a key press is for `shortcut`, and that does something now.
+bool IsFor(const KeyEvent& event, const WindowShortcut& shortcut) {
   const std::string_view key = ShortcutKey(event);
-  if (!event.pressed || key.empty()) {
-    return nullptr;
-  }
+  const Shortcut& keys = shortcut.keys;
   const KeyModifiers& held = event.modifiers;
-  const auto found = std::ranges::find_if(shortcuts, [&](const WindowShortcut& shortcut) {
-    const Shortcut& keys = shortcut.keys;
-    return keys.key == key && keys.control == held.control && keys.alt == held.alt &&
-           keys.super == held.super && (keys.shift == held.shift || !ShiftCounts(keys.key)) &&
-           shortcut.on_press && !shortcut.disabled.get();
-  });
-  return found == shortcuts.end() ? nullptr : &*found;
+  return event.pressed && !key.empty() && keys.key == key && keys.control == held.control &&
+         keys.alt == held.alt && keys.super == held.super &&
+         (keys.shift == held.shift || !ShiftCounts(keys.key)) && shortcut.on_press &&
+         !shortcut.disabled.get();
 }
 
 // Returns whether `widget` is `top` or below it. Unlike Root::IsWithin, not for what is in a dialog
@@ -434,11 +428,15 @@ Widget* Root::KeyTarget() const {
 
 bool Root::RunShortcut(const KeyEvent& event, std::span<const WindowShortcut> shortcuts,
                        uint64_t owner) {
-  const WindowShortcut* const found = event.repeated ? nullptr : FindShortcut(event, shortcuts);
-  if (found == nullptr) {
+  if (event.repeated) {
     return false;
   }
-  shortcut_held_ = owner;
+  const auto found = std::ranges::find_if(
+    shortcuts, [&event](const WindowShortcut& shortcut) { return IsFor(event, shortcut); });
+  if (found == shortcuts.end()) {
+    return false;
+  }
+  shortcut_held_ = {.owner = owner, .index = static_cast<size_t>(found - shortcuts.begin())};
   if (focused_ != nullptr) {
     focused_->FinishEdit();
   }
@@ -448,20 +446,23 @@ bool Root::RunShortcut(const KeyEvent& event, std::span<const WindowShortcut> sh
 
 void Root::RepeatShortcut(const KeyEvent& event) {
   std::span<const WindowShortcut> shortcuts;
-  if (shortcut_held_ == kWindowShortcuts) {
+  if (shortcut_held_->owner == kWindowShortcuts) {
     if (layers_.empty()) {
       shortcuts = shortcuts_;
     }
   } else {
     for (const Widget* widget = KeyTarget(); widget != nullptr; widget = widget->parent()) {
-      if (widget->id() == shortcut_held_) {
+      if (widget->id() == shortcut_held_->owner) {
         shortcuts = widget->shortcuts();
       }
     }
   }
-  const WindowShortcut* const found = FindShortcut(event, shortcuts);
-  if (found != nullptr && found->repeats) {
-    found->on_press();
+  if (shortcut_held_->index >= shortcuts.size()) {
+    return;
+  }
+  const WindowShortcut& shortcut = shortcuts[shortcut_held_->index];
+  if (shortcut.repeats && IsFor(event, shortcut)) {
+    shortcut.on_press();
   }
 }
 

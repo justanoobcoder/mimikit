@@ -3,6 +3,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -361,8 +362,12 @@ class Root final : public AccessibleSource {
   std::optional<uint64_t> new_focus_;           // See FocusWhenShown.
   std::optional<uint64_t> focus_request_;       // By a widget behind a layer, until the next Paint.
   std::vector<WindowShortcut> shortcuts_;
-  // Whose shortcut the key pressed last ran, see RunShortcut. None if it ran none.
-  std::optional<uint64_t> shortcut_held_;
+  // The shortcut that the key pressed last ran: whose it is, see RunShortcut, and its place there.
+  struct HeldShortcut {
+    uint64_t owner = 0;
+    size_t index = 0;
+  };
+  std::optional<HeldShortcut> shortcut_held_;
   bool tab_held_ = false;  // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
   Widget* over_ = nullptr;     // The deepest widget in `hovered_` under the pointer, see Beneath.

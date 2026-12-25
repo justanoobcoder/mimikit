@@ -1722,5 +1722,24 @@ TEST_CASE("the font of a field sets its height and its letters") {
   }
 }
 
+TEST_CASE("redo brings back the caret of what the app completed") {
+  const Signal<std::string> value{std::string("a, bob")};
+  const Signal<TextSelection> selection{TextSelection{.cursor = 1, .anchor = 1}};
+  FieldWindow f({.value = value, .selection = selection});
+  f.Click(kLeft + Width("a"));
+  REQUIRE(selection.Peek().cursor == 1);
+  {
+    const Batch batch;
+    value.set("anna, bob");
+    selection.set({.cursor = 4, .anchor = 4});
+  }
+  CHECK(f.selection().cursor == 4);
+  f.Ctrl(Key::kZ);
+  CHECK(selection.Peek().cursor == 1);
+  f.Ctrl(Key::kY);
+  CHECK(value.Peek() == "anna, bob");
+  CHECK(selection.Peek().cursor == 4);
+}
+
 }  // namespace
 }  // namespace mimikit

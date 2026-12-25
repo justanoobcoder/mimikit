@@ -131,6 +131,13 @@ TEST_CASE("a click handler is made of any function, and is empty without one") {
   CHECK(ClickHandler(DoNothing));
   CHECK(ClickHandler([] { return 1; }));
   CHECK(ClickHandler([](Click /*click*/) {}));
+  // As an app that wraps a Button may do with its options.
+  int calls = 0;
+  const ButtonOptions options{.on_click = [&calls] { ++calls; }};
+  options.on_click();
+  const std::function<void()> plain = options.on_click;
+  plain();
+  CHECK(calls == 2);
   const ClickHandler copied = ClickHandler(DoNothing);
   CHECK(ClickHandler(copied));
 }

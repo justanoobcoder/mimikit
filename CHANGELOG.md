@@ -27,7 +27,8 @@
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held
 - "Escape" can be the key of a `Shortcut`
 - `on_click` of a `Button` and a `Clickable` can take a `Click`, which tells whether Shift or Ctrl was held
-- `ClickableOptions::selected` marks a `Clickable` as chosen, and `selected_fill`, `hover_fill` and `radius` set how it looks
+- `ClickableOptions::selected` marks a `Clickable` as chosen
+- `selected_fill`, `hover_fill` and `radius` set the background of a `Clickable`
 - `HoverArea` tells the app whether the pointer is over something
 - `TextFieldOptions::shortcuts` gives keys another meaning in a `TextField`, also Tab
 - `TextFieldOptions::selection` and `TextAreaOptions::selection` are where the caret is, for the app to read and set

@@ -171,5 +171,22 @@ TEST_CASE("Tab goes through the children of a stack in their order") {
   CHECK(log == Log{"first ring", "first blur", "second ring"});
 }
 
+TEST_CASE("Shortcuts and a HoverArea let the pointer through where their child does") {
+  int clicks = 0;
+  const Signal<bool> hovered{false};
+  Element card = Column({.align = Align::kStart}, Text("card"));
+  SUBCASE("Shortcuts") { card = Shortcuts({}, std::move(card)); }
+  SUBCASE("a HoverArea") { card = HoverArea(hovered, std::move(card)); }
+  TestWindow window(
+    Stack({}, Clickable({.on_click = [&clicks] { ++clicks; }}, Text("below")), std::move(card)));
+  window.Paint();
+  Press(window, 150, 80);
+  Release(window, 150, 80);
+  CHECK(clicks == 1);
+  Press(window, 5, 5);
+  Release(window, 5, 5);
+  CHECK(clicks == 1);
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -90,7 +90,7 @@ void PaintTooltip(Painter& painter, Shaper& shaper, Widget& content, const Rect&
     std::max(std::min(style::kTooltipMaxWidth, window.width) - (2 * style::kTooltipPaddingX), 0.0F);
   LayoutContext context{.shaper = shaper};
   const Size size = content.Measure({.max = {.width = wrap, .height = kUnbounded}}, context);
-  if (context.error) {
+  if (size.height <= 0) {
     return;  // Without fonts, which the Text widgets report.
   }
   Rect box{.width = size.width + (2 * style::kTooltipPaddingX),

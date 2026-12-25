@@ -98,6 +98,9 @@ matters most, as a long address can hide it:
 }
 ```
 
+The tooltip without this function writes line breaks and characters that do not show, or that turn the direction of the
+text, as escapes such as `%0A`. What your function returns is shown as it is, so do the same there.
+
 `ui::Link` makes a link of something else than words, such as a picture, and takes the same functions:
 
 ```cpp

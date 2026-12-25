@@ -35,6 +35,7 @@ class LinkWidget final : public OneChild<MenuOwner> {
     });
   }
 
+  bool only_places() const override { return !leads(); }
   bool focusable() const override { return leads(); }
   bool has_context_menu() const override { return leads(); }
   CursorShape cursor(Point /*point*/) const override {

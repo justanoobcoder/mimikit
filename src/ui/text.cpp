@@ -436,8 +436,10 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       return std::nullopt;
     }
     LinkSpot spot{.link = *link, .target = links()[*link].target, .area = bounds()};
-    // One that wraps may have its ends far from each other.
-    for (const Rect& area : LinkAreas(laid_links()[*link])) {
+    // Only of the line under the pointer: a link may go over all of a long text.
+    std::vector<Rect> areas;
+    AddLinkAreas(laid_links()[*link], LineAt(point), areas);
+    for (const Rect& area : areas) {
       if (Contains(area, point)) {
         spot.area = area;
       }
@@ -851,19 +853,24 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   // Returns where the letters of `link` are, a rect for each stretch of a line. Needs a layout.
   std::vector<Rect> LinkAreas(const TextLink& link) const {
     std::vector<Rect> areas;
-    const std::span<const TextLine> lines = layout()->lines();
-    for (size_t i = 0; i < lines.size(); ++i) {
-      if (link.begin >= lines[i].end || link.end <= lines[i].begin) {
-        continue;
-      }
-      for (const TextSpan& span : layout()->SelectionSpans(link.begin, link.end, i)) {
-        Rect area = Strip(lines[i]);
-        area.x = bounds().x + span.left;
-        area.width = span.right - span.left;
-        areas.push_back(area);
-      }
+    for (size_t i = 0; i < layout()->lines().size(); ++i) {
+      AddLinkAreas(link, i, areas);
     }
     return areas;
+  }
+
+  // Adds those on the line at index `at`.
+  void AddLinkAreas(const TextLink& link, size_t at, std::vector<Rect>& areas) const {
+    const TextLine& line = layout()->lines()[at];
+    if (link.begin >= line.end || link.end <= line.begin) {
+      return;
+    }
+    for (const TextSpan& span : layout()->SelectionSpans(link.begin, link.end, at)) {
+      Rect area = Strip(line);
+      area.x = bounds().x + span.left;
+      area.width = span.right - span.left;
+      areas.push_back(area);
+    }
   }
 
   void OpenLink(size_t link) const {

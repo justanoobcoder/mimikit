@@ -126,9 +126,10 @@ struct RichTextOptions {
   // a Button or a Clickable.
   std::function<void(const std::string& link)> on_link{};
   // Shown as a Tooltip on a link that can be clicked, in place of one around the text. Without
-  // this, it is the link itself, so that the user sees where it leads. An app that shows links from
-  // somebody else may put the host first and make it bold, as a long address can hide it. It reads
-  // from left to right, and is cut after 8 lines.
+  // this, it is the start of the link, with escapes such as %0A for characters that do not show or
+  // could make it look like another link. An app that shows links from somebody else may put the
+  // host first and make it bold, as a long address can hide it, and has to escape those characters
+  // too. The tooltip reads from left to right, and is cut after 8 lines.
   LinkTooltip link_tooltip{};
 };
 
@@ -231,8 +232,8 @@ struct LinkOptions {
 // ring. What is in it gets no clicks and has no tooltips of its own, so it must have no controls,
 // and a selection cannot start there.
 //
-//   ui::Link({.link = "https://example.org", .on_link = Open}, ui::Image(banner, {.alt =
-//   "Example"}))
+//   ui::Link({.link = "https://example.org", .on_link = Open},
+//            ui::Image(banner, {.alt = "Example"}))
 Element Link(LinkOptions options, Element child);
 
 // When a Scroll, a ListView or a TextArea whose content does not fit shows the indicator of its

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -103,6 +105,83 @@ TEST_CASE("the tooltip of a link shows where it leads, and goes when that change
   CHECK(tips() == without + 1);
   f.link.set("second");
   CHECK(tips() == without);
+}
+
+TEST_CASE("the tooltip of a link comes before one around it") {
+  TestWindow window(Column(
+    {.align = Align::kStart},
+    Tooltip(Link({.link = "a",
+                  .on_link = [](const std::string&) {},
+                  .link_tooltip = [](const std::string&) { return std::vector<TextPart>{}; }},
+                 Box({.width = 60, .height = 20}, Text("banner"))),
+            "around")));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Send(window, PointerAction::kMove, 5, 5);
+  window.host.now += std::chrono::milliseconds(500);
+  CHECK(Filled(window.Paint(), kLightTheme.surface).empty());
+}
+
+TEST_CASE("a link in a row of a list is opened there, and is a control of its own") {
+  const Signal<std::vector<int>> items{std::vector<int>{1}};
+  const Signal<std::optional<int>> selected{std::optional<int>()};
+  Log opened;
+  const auto open = [&opened](const std::string& link) { opened.push_back(link); };
+  bool alone = false;
+  SUBCASE("beside a text") {}
+  SUBCASE("as all there is") { alone = true; }
+  TestWindow window(ListView(
+    items, [](int item) { return item; },
+    [&](const Signal<int>&) {
+      Element link = Link({.link = "a", .on_link = open, .accessible_name = "named"},
+                          Box({.width = 60, .height = 20}, Text("banner")));
+      return alone ? Tooltip(std::move(link), "tip")
+                   : Row({.align = Align::kStart}, std::move(link), Text("beside"));
+    },
+    {.selected = selected}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const std::vector<AccessibleNode> nodes = window.root.GetAccessibleTree().nodes;
+  const auto link = std::ranges::find(nodes, Role::kLink, &AccessibleNode::role);
+  const auto item = std::ranges::find(nodes, Role::kListItem, &AccessibleNode::role);
+  REQUIRE(link != nodes.end());
+  REQUIRE(item != nodes.end());
+  CHECK(link->name == "named");
+  CHECK(link->description == (alone ? "tip" : ""));
+  CHECK(item->name == (alone ? "" : "beside"));
+  CHECK(item->description.empty());
+
+  const Point middle{.x = link->bounds.x + 30, .y = link->bounds.y + 10};
+  Send(window, PointerAction::kMove, middle.x, middle.y);
+  const size_t without = Filled(window.Paint(), kLightTheme.surface).size();
+  window.host.now += std::chrono::milliseconds(500);
+  CHECK(Filled(window.Paint(), kLightTheme.surface).size() == without + 1);
+  Press(window, middle.x, middle.y);
+  Release(window, middle.x, middle.y);
+  CHECK(opened == Log{"a"});
+}
+
+TEST_CASE("a link that leads nowhere leaves the pointer to what is below it, as its content does") {
+  const Signal<std::string> link{std::string("a")};
+  int clicks = 0;
+  int opened = 0;
+  TestWindow window(Stack(
+    {}, Clickable({.on_click = [&] { ++clicks; }}, Box({.width = 60, .height = 60}, Text(""))),
+    Link({.link = link, .on_link = [&](const std::string&) { ++opened; }},
+         Column({}, Text("above")))));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  const auto click = [&] {
+    Press(window, 50, 50);
+    Release(window, 50, 50);
+  };
+  click();
+  CHECK(opened == 1);
+  link.set("");
+  window.Paint();
+  click();
+  CHECK(clicks == 1);
+  CHECK(opened == 1);
 }
 
 TEST_CASE("the context menu of a link copies it") {

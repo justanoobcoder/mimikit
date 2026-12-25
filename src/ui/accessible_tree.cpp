@@ -51,10 +51,12 @@ std::string TextIn(const Widget& widget) {
 }
 
 std::string TextOf(const Widget& widget) {
-  if (!NeedsName(widget.role())) {
+  // Not the role() of the widget: a Link is a group that may describe itself as a link.
+  AccessibleNode node = DescribeWidget(widget);
+  if (!NeedsName(node.role)) {
     return {};
   }
-  return widget.role() == Role::kGroup ? TextIn(widget) : DescribeWidget(widget).name;
+  return node.role == Role::kGroup ? TextIn(widget) : std::move(node.name);
 }
 
 void SetTooltip(AccessibleNode& node, const std::string* tooltip) {
@@ -156,7 +158,7 @@ void AccessibleTreeBuilder::AddChild(const Widget& widget, size_t child, size_t 
   Inner inner = Unwrap(held);
   item.name = TextOf(held);
   // A tooltip on a control that is all there is in the item belongs to the control.
-  if (NeedsName(inner.widget->role())) {
+  if (NeedsName(DescribeWidget(*inner.widget).role)) {
     SetTooltip(item, std::exchange(inner.tooltip, nullptr));
   }
   parent = Keep(std::move(item), held, parent);

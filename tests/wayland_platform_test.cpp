@@ -2336,6 +2336,7 @@ TEST_CASE("files that are not dropped on a window, or never come, are not told")
     session.Sync();
     close(compositor.TakeReceiveFd());
     Feed(compositor.TakeReceiveFd(), "");
+    session.Sync();  // Reads the end. The next one hears that the offer is gone.
     offers = 2;
   }
   session.Sync();

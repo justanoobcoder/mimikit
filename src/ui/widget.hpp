@@ -113,7 +113,7 @@ class Widget {
   // The share of the free space that a Column or Row gives the widget; 0 to not grow.
   float grow() const { return grow_; }
   void set_grow(float grow) { grow_ = grow; }
-  // The part of the width of its Column, Row or Stack that the widget takes, 1 for all of it.
+  // The part of the width of its Column, Row, Wrap or Stack that the widget takes, 1 for all of it.
   std::optional<float> part() const { return part_; }
   void set_part(float part) { part_ = part; }
   // The sizes that the app limits the widget to. A container that gives it more leaves the rest
@@ -167,6 +167,8 @@ class Widget {
   Rect ClipInWindow(Rect area) const;
   // Whether no child is shown outside bounds().
   virtual bool clips_children() const { return false; }
+  // For such a widget: where its children are shown, in the coordinates of bounds().
+  virtual Rect ClipArea() const { return bounds_; }
   // Scrolls as little as needed to show `area`, which is in the coordinates of the children.
   // Returns where it is then shown, in those of this widget.
   virtual Rect Reveal(const Rect& area) { return area; }

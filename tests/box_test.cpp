@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -386,6 +387,67 @@ TEST_CASE("what a box cuts off is not clicked") {
   CHECK(pressed(true, 35));
   CHECK_FALSE(pressed(true, 55));
   CHECK(pressed(false, 55));
+}
+
+TEST_CASE("what is cut at a round corner is not clicked") {
+  int clicks = 0;
+  TestWindow window(Box({.corners = Corners{.top_left = 20, .bottom_right = 1000}, .clip = true},
+                        Clickable({.on_click = [&clicks] { ++clicks; }}, Text(""))));
+  window.Paint();
+  const auto press = [&](float x, float y) {
+    clicks = 0;
+    Press(window, x, y);
+    Release(window, x, y);
+    return clicks == 1;
+  };
+  CHECK_FALSE(press(2, 2));
+  CHECK(press(7, 7));
+  CHECK(press(198, 2));
+  CHECK(press(2, 98));
+  // Half of the height is the largest radius.
+  CHECK_FALSE(press(190, 95));
+  CHECK(press(155, 95));
+}
+
+TEST_CASE("the border of a box that clips is as wide as what the clip leaves free") {
+  TestWindow window(Box({.border = kRed, .clip = true}, Text("")));
+  const Frame frame = window.Paint(200, 100, 1.5F);
+  const auto rect = std::get<RoundedRect>(frame.items.at(0));
+  CHECK(rect.border_width * 1.5F == doctest::Approx(2));
+  CHECK(Clips(frame).at(0).rect->x == doctest::Approx(rect.border_width));
+}
+
+TEST_CASE("a child is only seen in the part of a stretched box that clips it") {
+  Probed child(100, 20);
+  const Probe* inner = child.probe;
+  TestWindow window(Column({}, Box({.clip = true, .max_width = 50}, std::move(child.element))));
+  window.Paint();
+  CHECK(inner->ClipInWindow({0, 0, 200, 20}) == Rect{0, 0, 50, 20});
+}
+
+TEST_CASE("the child of a box that is wider than its place has the height it needs there") {
+  const std::string words = "one two three four five six seven eight nine ten eleven twelve";
+  for (const bool fixed : {true, false}) {
+    CAPTURE(fixed);
+    BoxOptions options;
+    (fixed ? options.width : options.min_width) = 300;
+    Probed below(5, 5);
+    const Probe* after = below.probe;
+    TestWindow window(Column({}, Box(std::move(options), Text(words)), std::move(below.element)));
+    window.Paint();
+    CHECK(after->bounds().y == TextSize(words, 200).height);
+  }
+}
+
+TEST_CASE("the effect that makes a box does not follow its sides") {
+  const Signal<std::optional<float>> width{50.0F};
+  int made = 0;
+  const Effect effect([&] {
+    ++made;
+    const Element box = Box({.width = width}, Text(""));
+  });
+  width.set(60);
+  CHECK(made == 1);
 }
 
 TEST_CASE("a box without colors draws nothing itself") {

@@ -1,6 +1,7 @@
 // Box, and the Separator that divides what is in one.
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -48,10 +49,11 @@ class BoxWidget : public Widget {
   bool only_places() const override { return !fill_; }
   Constraints limits() const override { return limits_; }
   bool clips_children() const override { return clip_; }
+  Rect ClipArea() const override { return clip_ ? Area() : bounds(); }
 
   // Beside a fixed side that was stretched, the box itself is not there.
   Widget* HitTest(Point point) override {
-    if (clip_ && !Contains(Area(), point)) {
+    if (clip_ && !InOutline(point)) {
       return nullptr;
     }
     Widget* hit = Widget::HitTest(point);
@@ -70,7 +72,8 @@ class BoxWidget : public Widget {
         rect.fill_across = fill_across_;
       }
       if (border_) {
-        rect.border_width = border_width_;
+        // The clip is on whole pixels, and must leave neither a gap nor a part of the line.
+        rect.border_width = clip_ ? LineWidth(painter) : border_width_;
         rect.border_color = Resolve(theme, *border_);
       }
       painter.DrawRect(rect);
@@ -91,9 +94,9 @@ class BoxWidget : public Widget {
   Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
     const float across = padding_.left + padding_.right;
     const float along = padding_.top + padding_.bottom;
-    const Size max{
-      .width = std::max(std::min(limits_.max.width, constraints.max.width), limits_.min.width),
-      .height = std::max(std::min(limits_.max.height, constraints.max.height), limits_.min.height)};
+    // Not a smallest side that is larger: the box is then no larger than its place either.
+    const Size max{.width = std::min(limits_.max.width, constraints.max.width),
+                   .height = std::min(limits_.max.height, constraints.max.height)};
     const Size child =
       children()[0]->Measure({.max = {.width = std::max(max.width - across, 0.0F),
                                       .height = std::max(max.height - along, 0.0F)}},
@@ -164,10 +167,10 @@ class BoxWidget : public Widget {
   }
 
   void FollowSides(Sides sides) {
-    limits_ = LimitsOf(sides);
     if (sides.width.is_constant() && sides.height.is_constant() && sides.min_width.is_constant() &&
         sides.max_width.is_constant() && sides.min_height.is_constant() &&
         sides.max_height.is_constant()) {
+      limits_ = LimitsOf(sides);
       return;
     }
     sides_effect_.emplace([this, sides = std::move(sides)] {
@@ -179,9 +182,36 @@ class BoxWidget : public Widget {
     });
   }
 
+  // Returns whether `point` is in the box and not cut off at a round corner.
+  bool InOutline(Point point) const {
+    const Rect area = Area();
+    if (!Contains(area, point)) {
+      return false;
+    }
+    const float left = point.x - area.x;
+    const float top = point.y - area.y;
+    const float right = area.width - left;
+    const float bottom = area.height - top;
+    const float largest = std::min(area.width, area.height) / 2;
+    // How far the point is from the two sides that meet in the corner.
+    const auto inside = [largest](float across, float down, float radius) {
+      radius = std::clamp(radius, 0.0F, largest);
+      return across >= radius || down >= radius ||
+             std::hypot(radius - across, radius - down) <= radius;
+    };
+    const Corners corners = corners_.value_or(Corners::All(radius_));
+    return inside(left, top, corners.top_left) && inside(right, top, corners.top_right) &&
+           inside(right, bottom, corners.bottom_right) && inside(left, bottom, corners.bottom_left);
+  }
+
+  // Returns the width of the border in whole pixels, or 0 without one.
+  float LineWidth(const Painter& painter) const {
+    return border_ && border_width_ > 0 ? painter.Thickness(border_width_) : 0;
+  }
+
   // Clips to what is inside of the border.
   void PushInnerClip(Painter& painter) const {
-    const float line = border_ && border_width_ > 0 ? painter.Thickness(border_width_) : 0;
+    const float line = LineWidth(painter);
     const Rect area = painter.Snapped(Area());
     const auto inner = [line](float radius) { return std::max(radius - line, 0.0F); };
     const Corners corners = corners_.value_or(Corners::All(radius_));

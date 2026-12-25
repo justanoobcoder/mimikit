@@ -152,7 +152,7 @@ Rect Widget::PlaceInWindow(const Rect& area) const {
 Rect Widget::ClipInWindow(Rect area) const {
   for (const Widget* above = parent_; above != nullptr; above = above->parent_) {
     if (above->clips_children()) {
-      area = Intersect(area, above->PlaceInWindow(above->bounds_));
+      area = Intersect(area, above->PlaceInWindow(above->ClipArea()));
     }
   }
   return area;

@@ -144,6 +144,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   for resizing. The 5 before them do.
 - **The shortcuts of a window cannot change while it is open.**
 - **A `ShortcutField` cannot record** what the compositor uses itself, nor Tab, Insert, media keys and those beyond F12.
+  It does not tell the app when one is pressed.
 - **A `ShortcutField` does not tell the app that a recording was given up**, such as by Escape, so a message from
   `accept` or `on_missing_modifier` stays until the app clears it for another reason.
 

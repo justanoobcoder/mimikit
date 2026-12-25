@@ -339,9 +339,9 @@ struct ShortcutFieldOptions {
   // refuse one, such as one that is taken; the field then waits on for another. Without it, all are
   // taken.
   std::function<bool(const Shortcut&)> accept{};
-  // Called on the UI thread for each press that is no shortcut as it lacks Ctrl, Alt or Super, such
-  // as K alone, to tell the user what is missing. The field waits on. Not called for a modifier
-  // alone, nor for a key that cannot be recorded at all.
+  // Called on the UI thread while the field records, once for each press that is no shortcut as it
+  // lacks Ctrl, Alt or Super, such as K alone, however long it is held. The field waits on. Not
+  // called for a modifier alone, nor for a key that cannot be recorded at all.
   std::function<void()> on_missing_modifier{};
   // Shown while it waits for the keys.
   Prop<std::string> prompt{std::string("Press a shortcut")};

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -255,6 +257,26 @@ void AppCore::Post(std::move_only_function<void()> task) {
     const Batch batch;
     task();
   });
+}
+
+Timer AppCore::PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task) {
+  auto waiting = std::make_shared<std::move_only_function<void()>>(std::move(task));
+  const Timer timer(waiting);
+  platform_->PostAt(std::chrono::steady_clock::now() + delay, [waiting = std::move(waiting)] {
+    // Taken out first, as it may cancel its own timer.
+    if (std::move_only_function<void()> due = std::exchange(*waiting, nullptr)) {
+      const Batch batch;
+      due();
+    }
+  });
+  return timer;
+}
+
+void Timer::Cancel() const {
+  if (const std::shared_ptr<Task> task = task_.lock()) {
+    // Emptied first, as the end of the task may come back here.
+    const Task cancelled = std::exchange(*task, nullptr);
+  }
 }
 
 void AppCore::ShowFileDialog(const FileDialogOptions& options, FileDialogDone done) {

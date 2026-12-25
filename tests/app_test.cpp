@@ -543,6 +543,44 @@ TEST_CASE("a posted task is one batch, whose effects run before the next task") 
   CHECK(between == std::vector{0, 2});
 }
 
+TEST_CASE("a task after a delay is one batch, and can be cancelled until it runs") {
+  Fixture fixture;
+  const Signal<int> first{0};
+  const Signal<int> second{0};
+  std::vector<int> sums;
+  const Effect effect([&] { sums.push_back(first.get() + second.get()); });
+  const auto held = std::make_shared<int>(0);
+  Timer timer;
+  timer.Cancel();  // Of no task.
+  const auto before = std::chrono::steady_clock::now();
+  timer = fixture.app->PostAfter(std::chrono::seconds(2), [&, held] {
+    timer.Cancel();  // Too late.
+    first.set(1);
+    second.set(2);
+  });
+  REQUIRE(fixture.platform->timers.size() == 1);
+  CHECK(fixture.platform->timers[0].first >= before + std::chrono::seconds(2));
+  CHECK(held.use_count() == 2);
+
+  SUBCASE("it runs, once the Timer is dropped too") {
+    const Timer copy = std::exchange(timer, Timer());
+    fixture.platform->timers[0].second();
+    CHECK(sums == std::vector<int>{0, 3});
+    copy.Cancel();
+  }
+  SUBCASE("cancelled, its task is destroyed at once") {
+    timer.Cancel();
+    CHECK(held.use_count() == 1);
+    fixture.platform->timers[0].second();
+    CHECK(sums == std::vector<int>{0});
+  }
+  SUBCASE("it is gone with the app") {
+    fixture.app.reset();
+    CHECK(held.use_count() == 1);
+    timer.Cancel();
+  }
+}
+
 TEST_CASE("build runs at once, in a batch, and subscribes nothing") {
   Fixture f;
   const Signal<bool> open(false);

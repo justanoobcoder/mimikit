@@ -1,5 +1,6 @@
 #include "mimikit/app.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <optional>
@@ -72,6 +73,10 @@ int App::Run() { return core_->Run(); }
 void App::Quit() { core_->Quit(); }
 
 void App::Post(std::move_only_function<void()> task) { core_->Post(std::move(task)); }
+
+Timer App::PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task) {
+  return core_->PostAfter(delay, std::move(task));
+}
 
 void App::OpenUrl(const std::string& url,
                   std::move_only_function<void(std::expected<void, Error>)> done) {

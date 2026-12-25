@@ -45,6 +45,7 @@ class AppCore {
   int Run();
   void Quit();
   void Post(std::move_only_function<void()> task);
+  Timer PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task);
   void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   void OpenUrl(const std::string& url, OpenUrlDone done);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }

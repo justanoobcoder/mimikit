@@ -23,6 +23,7 @@
 - `ImageOptions::animated` keeps an animated image at its first frame
 - A tooltip shows where a link in a `RichText` leads, and `RichTextOptions::link_tooltip` replaces its text
 - `Link` makes a link of a picture or any other content
+- `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
 - `Shortcuts` gives keys a meaning in a part of a window
 - `WindowShortcut::disabled` turns a shortcut off, and `repeats` runs it again while its keys are held
 - "Escape" can be the key of a `Shortcut`

@@ -3,6 +3,7 @@
 
 // The application: the connection to the window system, its windows and the event loop.
 
+#include <chrono>
 #include <concepts>
 #include <cstdint>
 #include <expected>
@@ -247,6 +248,25 @@ struct SaveFileOptions {
   std::optional<Signal<int>> filter{};
 };
 
+// A task that App::PostAfter runs later. Dropping the Timer does not cancel it, and copies are the
+// same task. UI thread only.
+class Timer {
+ public:
+  // Of no task.
+  Timer() = default;
+
+  // Destroys the task without running it. Does nothing once it has run, also from inside it, or
+  // once the App is gone.
+  void Cancel() const;
+
+ private:
+  friend AppCore;
+  using Task = std::move_only_function<void()>;
+  explicit Timer(const std::shared_ptr<Task>& task) : task_(task) {}
+
+  std::weak_ptr<Task> task_;  // Owned by the App until it runs. Empty once cancelled.
+};
+
 // An application and its windows. The thread that creates it is the UI thread: it must be the main
 // thread, and apart from Post only it may use the App, its signals and its Elements. A moved-from
 // App may only be assigned to or destroyed.
@@ -294,6 +314,14 @@ class App {
   // never runs is destroyed with the App. A task posted by another thread must not hold the last
   // copy of a signal, which belongs to the UI thread.
   void Post(std::move_only_function<void()> task);
+
+  // As Post, but runs `task` once `delay` has passed, or soon after. UI thread only, also before
+  // Run. Time that the computer sleeps may not count. It does not keep Run from returning.
+  //
+  //   copied.set(true);
+  //   timer.Cancel();  // Of the copy before this one.
+  //   timer = app.PostAfter(std::chrono::seconds(2), [copied] { copied.set(false); });
+  Timer PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task);
 
   // Runs `work` on a worker thread, and then `done` on the UI thread with what `work` returned, or
   // without arguments if it returned void. UI thread only, also before Run. There are a few

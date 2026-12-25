@@ -643,6 +643,14 @@ app.Spawn([path] { return Read(path); },
 A thread of your own hands its results back with `App::Post`, the only function that other threads may call. The `App`
 must outlive that thread.
 
+`App::PostAfter` runs a task on the UI thread after a delay. The `Timer` that it returns can cancel it until then:
+
+```cpp
+opened = app.PostAfter(std::chrono::seconds(2), [seen] { seen.set(true); });
+// When the user moves on before that:
+opened.Cancel();
+```
+
 ### Choosing files
 
 `OpenFile` and `SaveFile` show the file dialog of the desktop and return at once. The result comes later: a path,

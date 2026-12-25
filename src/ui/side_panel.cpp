@@ -25,7 +25,7 @@ namespace {
 constexpr std::chrono::milliseconds kSlideTime{200};
 // How far a floating panel bounces past its place as it comes out, for Transition::MoveTo.
 constexpr float kOvershoot = 0.8F;
-// A longer panel bounces no further than one of this length, which stays within
+// A panel that slides in from further away bounces no further than from here, which stays within
 // style::kFloatingPanelMargin, so that one that fills the window is not cut off.
 constexpr float kBounceLength = 250;
 // How long the pointer may be away before the panel hides, as when it only strays from it.

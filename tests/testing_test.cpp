@@ -559,6 +559,42 @@ TEST_CASE("a zoomed window is used where it is shown") {
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("the pointer stays where it is on the screen while the zoom changes") {
+  const Signal<float> zoom(1.0F);
+  const Signal<bool> first(false);
+  const Signal<bool> second(false);
+  Fixture f({.zoom = zoom});
+  const TestWindow window = f.Open([first, second] {
+    return Column({}, HoverArea(first, Box({.height = 100}, Text("first"))),
+                  HoverArea(second, Box({.height = 100}, Text("second"))));
+  });
+  window.Hover({.name = "second"});
+  CHECK(!first.Peek());
+  CHECK(second.Peek());
+  zoom.set(2);
+  f.test.Advance(0ms);
+  CHECK(first.Peek());
+  CHECK(!second.Peek());
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("what is posted runs before a timer that is due, as in a window") {
+  Fixture f;
+  std::vector<std::string> ran;
+  f.test.app().PostAfter(0ms, [&ran] { ran.emplace_back("timer"); });
+  f.test.app().Post([&ran] { ran.emplace_back("task"); });
+  f.test.Advance(0ms);
+  CHECK(ran == std::vector<std::string>{"task", "timer"});
+}
+
+TEST_CASE("a test may wait without a limit") {
+  Fixture f;
+  bool done = false;
+  f.test.app().Post([&done] { done = true; });
+  CHECK(f.test.WaitUntil([&done, calls = 0]() mutable { return done && ++calls > 1; },
+                         std::chrono::milliseconds::max()));
+}
+
 TEST_CASE("a TestApp may be moved, and its App stays") {
   Fixture f;
   App& app = f.test.app();

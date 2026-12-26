@@ -320,6 +320,14 @@ void Root::OnPointer(const PointerEvent& event) {
   }
 }
 
+void Root::ScalePointer(float factor) {
+  for (std::optional<Point>* const place : {&pointer_, &files_, &press_at_}) {
+    if (*place) {
+      **place = {.x = (*place)->x * factor, .y = (*place)->y * factor};
+    }
+  }
+}
+
 bool Root::OnFilesOver(std::optional<Point> position) {
   const Batch batch;
   files_ = position;

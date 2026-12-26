@@ -45,6 +45,9 @@ class Root final : public AccessibleSource {
   void OnPointer(const PointerEvent& event);
   // Where the pointer is while a popup is open. Nothing is told about it, and nothing is hovered.
   void TrackPointer(Point position) { pointer_ = position; }
+  // Everything is about to be shown in pixels of another size: the places that the pointer was at
+  // are `factor` times as far from the corner of the window as they were.
+  void ScalePointer(float factor);
   // Goes to the widget under the pointer, and up until one uses it. A wheel has its view glide, and
   // so do fingers that leave the touchpad while they move.
   void OnScroll(ScrollEvent event);

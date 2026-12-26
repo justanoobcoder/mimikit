@@ -1,6 +1,7 @@
 #include "testing/harness.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
@@ -16,6 +17,13 @@
 
 namespace mimikit::testing {
 namespace {
+
+// Returns a time that can be added to one of a clock without an overflow: a year is as good as
+// forever.
+std::chrono::milliseconds Limited(std::chrono::milliseconds time) {
+  return std::clamp<std::chrono::milliseconds>(time, std::chrono::milliseconds(0),
+                                               std::chrono::years(1));
+}
 
 // Draws nothing.
 class NoTarget final : public RenderTarget {
@@ -217,8 +225,7 @@ void Harness::Advance(std::chrono::milliseconds time, const Where& where) {
   if (!Settle(where)) {
     return;
   }
-  const TestPlatform::TimePoint end =
-    platform_->Now() + std::max(time, std::chrono::milliseconds(0));
+  const TestPlatform::TimePoint end = platform_->Now() + Limited(time);
   while (true) {
     std::optional<TestPlatform::TimePoint> next = platform_->NextTimer();
     if (platform_->FrameWaits()) {
@@ -239,7 +246,7 @@ void Harness::Advance(std::chrono::milliseconds time, const Where& where) {
 
 bool Harness::WaitUntil(const std::function<bool()>& done, std::chrono::milliseconds most,
                         const Where& where) {
-  const auto end = std::chrono::steady_clock::now() + most;
+  const auto end = std::chrono::steady_clock::now() + Limited(most);
   while (true) {
     if (!Settle(where)) {
       return false;

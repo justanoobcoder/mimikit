@@ -197,6 +197,8 @@ void AppCore::ApplyZoom() {
   // By id, as it paints, which may open another one.
   for (const uint64_t id : ids) {
     if (const auto it = windows_.find(id); it != windows_.end()) {
+      // The pointer rests on the screen, and nothing tells where it is until it moves.
+      it->second.root->ScalePointer(it->second.window->zoom() / zoom);
       it->second.window->SetZoom(zoom);
     }
   }
@@ -353,7 +355,8 @@ Timer AppCore::PostAfter(std::chrono::milliseconds delay, std::move_only_functio
   auto waiting = std::make_shared<std::move_only_function<void()>>(std::move(task));
   const Timer timer(waiting);
   // A year is as good as forever, and cannot overflow.
-  delay = std::min<std::chrono::milliseconds>(delay, std::chrono::years(1));
+  delay = std::clamp<std::chrono::milliseconds>(delay, std::chrono::milliseconds(0),
+                                                std::chrono::years(1));
   platform_->PostAt(platform_->Now() + delay, [waiting = std::move(waiting)] {
     // Taken out first, as it may cancel its own timer.
     if (std::move_only_function<void()> due = std::exchange(*waiting, nullptr)) {

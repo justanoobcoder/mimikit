@@ -80,19 +80,30 @@ std::move_only_function<void()> TestSurface::PrepareCommit() {
 size_t TestPlatform::RunTasks(size_t most) {
   size_t ran = 0;
   while (ran < most) {
-    std::move_only_function<void()> task;
-    if (!timers_.empty() && timers_.begin()->first <= now_) {
-      task = std::move(timers_.extract(timers_.begin()).mapped());
-    } else {
+    size_t waiting = 0;
+    {
       const std::scoped_lock lock(mutex_);
-      if (tasks_.empty()) {
-        break;
-      }
-      task = std::move(tasks_.front());
-      tasks_.pop_front();
+      waiting = tasks_.size();
     }
-    task();
-    ++ran;
+    const size_t before = ran;
+    for (; waiting > 0 && ran < most; --waiting, ++ran) {
+      std::move_only_function<void()> task;
+      {
+        const std::scoped_lock lock(mutex_);
+        task = std::move(tasks_.front());
+        tasks_.pop_front();
+      }
+      task();
+    }
+    // Those that are added meanwhile come after the ones for the same time.
+    auto due = std::distance(timers_.begin(), timers_.upper_bound(now_));
+    for (; due > 0 && ran < most; --due, ++ran) {
+      std::move_only_function<void()> task = std::move(timers_.extract(timers_.begin()).mapped());
+      task();
+    }
+    if (ran == before) {
+      break;
+    }
   }
   return ran;
 }

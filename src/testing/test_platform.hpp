@@ -90,8 +90,9 @@ class TestPlatform final : public Platform {
  public:
   using TimePoint = std::chrono::steady_clock::time_point;
 
-  // Runs the tasks that wait, those that are due by now included, and then those that came
-  // meanwhile, but no more than `most`. Returns how many it ran.
+  // Runs the tasks that wait, then those of PostAt that are due by now, as a turn of the real event
+  // loop does, and so on with those that came meanwhile, but no more than `most`. Returns how many
+  // it ran.
   size_t RunTasks(size_t most);
   bool HasTasks();
   // Returns once a task waits, or after `time`.

@@ -90,6 +90,9 @@ size_t TestPlatform::RunTasks(size_t most) {
       std::move_only_function<void()> task;
       {
         const std::scoped_lock lock(mutex_);
+        if (tasks_.empty()) {
+          break;  // A task has run them, which it must not, by settling or running the app.
+        }
         task = std::move(tasks_.front());
         tasks_.pop_front();
       }
@@ -97,7 +100,7 @@ size_t TestPlatform::RunTasks(size_t most) {
     }
     // Those that are added meanwhile come after the ones for the same time.
     auto due = std::distance(timers_.begin(), timers_.upper_bound(now_));
-    for (; due > 0 && ran < most; --due, ++ran) {
+    for (; due > 0 && ran < most && !timers_.empty(); --due, ++ran) {
       std::move_only_function<void()> task = std::move(timers_.extract(timers_.begin()).mapped());
       task();
     }

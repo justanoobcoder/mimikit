@@ -251,6 +251,10 @@ void SvgStyleSheet::AddCost(size_t first) {
     }
     later |= compound.combinator == Combinator::kLater;
   }
+  // Several go through the search for ancestors and siblings, which costs more than a comparison.
+  if (compounds_.size() - first > 1) {
+    cost *= 3;
+  }
   compare_cost_ += cost;
   sibling_cost_ += later ? cost : 0;
 }

@@ -1,5 +1,6 @@
 #include "platform/wayland/wayland_activation.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -12,6 +13,12 @@
 #include "platform/wayland/wayland_window.hpp"
 
 namespace mimikit {
+namespace {
+
+// In bytes. A compositor may close the connection over a message of more than 4096.
+constexpr size_t kMaxToken = 4000;
+
+}  // namespace
 
 ActivationRequest::ActivationRequest(Proxy<xdg_activation_token_v1> token, Done done)
     : token_(std::move(token)), done_(std::move(done)) {
@@ -48,7 +55,8 @@ std::unique_ptr<ActivationRequest> WaylandActivation::Request(ActivationRequest:
 }
 
 void WaylandActivation::Activate(wl_surface* surface, const std::string& token) const {
-  if (manager_) {
+  // The token may come from another program. No compositor made one that long.
+  if (manager_ && token.size() <= kMaxToken) {
     xdg_activation_v1_activate(manager_.get(), token.c_str(), surface);
   }
 }

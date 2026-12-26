@@ -354,6 +354,14 @@ TEST_CASE("a window is activated with the token that the app got") {
   CHECK(session.compositor.state().activations == std::vector<std::string>{"activate given 0"});
 }
 
+// It comes from other programs, and the compositor would end the connection.
+TEST_CASE("a token that is too long for a message is ignored") {
+  Session session;
+  session.window->Activate(std::string(5000, 'a'));
+  session.Sync();
+  CHECK(session.compositor.state().activations.empty());
+}
+
 TEST_CASE("without a token the compositor is asked for one, for the latest input") {
   Session session({.keymap = kKeymap});
   Recorder recorder(*session.platform);

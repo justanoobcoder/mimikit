@@ -42,6 +42,8 @@ In no order.
 - **A `DropArea` gets no files from an app in a sandbox** that hands them over through the portal (Flatpak), and nothing
   scrolls while files are dragged.
 - **An app is not told whether `WindowHandle::Activate` worked**, as compositors do not say.
+- **A `Timer` that was cancelled still wakes the app once at its time**, to do nothing. An app that starts a new one for
+  each key wakes as often. Taking it out of the event loop needs a way to do so in each platform.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**
 
 ## Text
@@ -189,7 +191,7 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **An animated `Image` keeps two frames in memory while it is out of view**, however many there are. Of other images a
   window keeps 64 MiB.
 - **A changed file is not noticed.** Make a new `ImageSource`.
-- **An `Image` without a `size` reads its file twice**, and the layout moves when it arrives. Keeping the file from the
+- **An `Image` without a `size`, or both a `width` and a `height`, reads its file twice**, and the layout moves when it arrives. Keeping the file from the
   first time would hold all images of a list in memory that are out of view.
 - **SVG filters and blend modes are not drawn**, such as shadows and blurs. The rest of the file is.
 - **An SVG marker does not take the colors of its line** by `context-fill` and `context-stroke`, and an

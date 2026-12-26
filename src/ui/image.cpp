@@ -253,7 +253,7 @@ class ImageWidget final : public SourceWidget {
 
   // Asks for the bitmap of the size that is shown, and takes it once it is there.
   void Load(detail::ImageState& state, const Painter& painter) {
-    if (!size_ && !natural_) {
+    if (!size_ && !(width_ && height_) && !natural_) {
       // The layout has to know first how large it is.
       Request(state, {.measure = true});
       return;

@@ -82,7 +82,10 @@ Picture Shown(TestWindow& window, float width = 200, float height = 100, float s
 Element InRow(Element element) { return Row({.align = Align::kStart}, std::move(element)); }
 
 TEST_CASE("an image is decoded once it is painted, and then asks for no more frames") {
-  TestWindow window(InRow(Image(Wide(), {.size = Size{.width = 40, .height = 20}})));
+  ImageOptions options{.size = Size{.width = 40, .height = 20}};
+  SUBCASE("with a size") {}
+  SUBCASE("with both sides") { options = {.width = 40, .height = 20}; }
+  TestWindow window(InRow(Image(Wide(), std::move(options))));
   CHECK(window.host.jobs.empty());
   CHECK(Pictures(window.Paint()).empty());
   CHECK(window.host.jobs.size() == 1);

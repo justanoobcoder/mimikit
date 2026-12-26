@@ -11,10 +11,12 @@ In no order.
 |---|---|
 | Input | Touch, pen |
 | Desktop | Dragging anything but files into a window, or out of one, a clipboard for more than text, icon themes |
-| Menus | Submenus, menu bars |
+| Layout | Space shared out between the children of a `Row` (put a `Grow` in between), aligning them by the baseline of their text |
+| Look | The opacity of a part, an icon that turns, a part that fades or slides in |
+| Menus | Submenus, menu bars, a check mark, a second line or a warning color for a `MenuItem` |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
-| Images | AVIF, APNG, color profiles, pausing an animation |
+| Images | AVIF, APNG, color profiles, pausing an animation, telling the app the size of a picture or that it could not be decoded |
 
 ## Windows and desktop
 

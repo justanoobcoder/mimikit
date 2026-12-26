@@ -1,6 +1,7 @@
 #include "image/svg_path.hpp"
 
 #include <cmath>
+#include <numbers>
 #include <string_view>
 #include <vector>
 
@@ -174,6 +175,15 @@ TEST_CASE("The first and the last vertex do not need those between") {
     CHECK(ends.front().Angle() == all.front().Angle());
     CHECK(ends.back().point == all.back().point);
     CHECK(ends.back().Angle() == all.back().Angle());
+  }
+}
+
+TEST_CASE("A vertex before segments of no length points where the path goes on") {
+  for (const bool between : {true, false}) {
+    const SvgPath path = SvgPath::Parse("M1 1L1 1L1 1L1 5");
+    for (const SvgVertex& vertex : SvgPathVertices(path, between)) {
+      CHECK(vertex.Angle() == doctest::Approx(std::numbers::pi / 2));
+    }
   }
 }
 

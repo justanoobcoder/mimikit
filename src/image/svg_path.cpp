@@ -558,6 +558,12 @@ std::vector<SvgVertex> SvgPathVertices(const SvgPath& path, bool between) {
     SvgVertex& last = vertices.back();
     if (out == SvgPoint{}) {
       out = in = last.in;
+    } else {
+      // Nothing went on before the segments of no length at the start, so they go where this does.
+      for (size_t i = vertices.size() - 1; i > start && vertices[i].in == SvgPoint{}; --i) {
+        vertices[i].in = out;
+        vertices[i - 1].out = out;
+      }
     }
     if (divided) {
       last.point = to;

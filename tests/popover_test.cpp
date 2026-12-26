@@ -26,11 +26,6 @@ constexpr float kMargin = style::kPopoverMargin;
 
 Frame Paint(TestWindow& window) { return window.Paint(kWidth, kHeight); }
 
-void Click(TestWindow& window, float x, float y) {
-  Press(window, x, y);
-  Release(window, x, y);
-}
-
 void Letter(TestWindow& window, const std::string& letter) {
   window.root.OnKey({.text = letter, .symbol = letter});
 }
@@ -139,7 +134,7 @@ TEST_CASE("a popover that takes the focus has all input, and gives the focus bac
     CHECK(t.inside == 11);
   }
   SUBCASE("a click in it") {
-    Click(t.window, panel.x + kPadding + 5, panel.y + kPadding + 5);
+    ClickAt(t.window, panel.x + kPadding + 5, panel.y + kPadding + 5);
     CHECK(t.inside == 1);
     CHECK(t.open.Peek());
   }
@@ -153,7 +148,7 @@ TEST_CASE("a popover that takes the focus has all input, and gives the focus bac
     CHECK(t.anchor == 1);
   }
   SUBCASE("a press beside it only closes it") {
-    Click(t.window, 10, 240);
+    ClickAt(t.window, 10, 240);
     CHECK(!t.open.Peek());
     CHECK(t.other == 0);
     Paint(t.window);
@@ -171,7 +166,7 @@ TEST_CASE("a popover that leaves the focus takes only the pointer") {
   const Rect panel = Panel(Paint(t.window)).value_or(Rect{});
 
   SUBCASE("a click in it leaves the focus in the anchor") {
-    Click(t.window, panel.x + kPadding + 5, panel.y + kPadding + 5);
+    ClickAt(t.window, panel.x + kPadding + 5, panel.y + kPadding + 5);
     CHECK(t.inside == 1);
     Paint(t.window);
     t.window.host.RunTasks();
@@ -191,12 +186,12 @@ TEST_CASE("a popover that leaves the focus takes only the pointer") {
     CHECK(t.inside == 10);
   }
   SUBCASE("a press beside it closes it and does what it does") {
-    Click(t.window, 10, 230);
+    ClickAt(t.window, 10, 230);
     CHECK(t.other == 1);
     CHECK(!t.open.Peek());
   }
   SUBCASE("a click on the anchor leaves it open") {
-    Click(t.window, 5, 5);
+    ClickAt(t.window, 5, 5);
     CHECK(t.anchor == 1);
     CHECK(t.open.Peek());
   }
@@ -297,11 +292,11 @@ TEST_CASE("a press beside a dialog closes only the card that is open in it") {
   }));
   window.root.OnFocusChange(true);
   Paint(window);
-  Click(window, 5, 5);
+  ClickAt(window, 5, 5);
   CHECK(!card.Peek());
   CHECK(dialog.Peek());
   Paint(window);
-  Click(window, 5, 5);
+  ClickAt(window, 5, 5);
   CHECK(!dialog.Peek());
 }
 
@@ -344,12 +339,12 @@ TEST_CASE("a popover is over what its dialog holds, and below a dialog that open
   const Point at{.x = panel.x + kPadding + 5, .y = panel.y + kPadding + 5};
   dialog.set(true);
   Paint(window);
-  Click(window, at.x, at.y);
+  ClickAt(window, at.x, at.y);
   CHECK(inside == 0);
   CHECK(open.Peek());
   dialog.set(false);
   Paint(window);
-  Click(window, at.x, at.y);
+  ClickAt(window, at.x, at.y);
   CHECK(inside == 1);
 }
 
@@ -396,7 +391,7 @@ TEST_CASE("a popover goes with its anchor, also with a popover and a dialog in i
   Paint(window);
   there.set(false);
   CHECK(!Panel(Paint(window)));
-  Click(window, 5, 5);
+  ClickAt(window, 5, 5);
   there.set(true);
   CHECK(Panel(Paint(window)));
 }
@@ -464,10 +459,10 @@ TEST_CASE("a press before a popover was shown does not close it") {
   TestWindow window(Popover({.open = open}, Button({.label = "a"}), [] { return Text("b"); }));
   Paint(window);
   open.set(true);
-  Click(window, 5, 5);
+  ClickAt(window, 5, 5);
   CHECK(open.Peek());
   Paint(window);
-  Click(window, 5, 5);
+  ClickAt(window, 5, 5);
   CHECK(!open.Peek());
 }
 

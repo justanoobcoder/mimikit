@@ -279,6 +279,10 @@ inline void Press(TestWindow& window, float x, float y) {
 inline void Release(TestWindow& window, float x, float y) {
   Send(window, PointerAction::kRelease, x, y, PointerButton::kPrimary);
 }
+inline void ClickAt(TestWindow& window, float x, float y) {
+  Press(window, x, y);
+  Release(window, x, y);
+}
 // Presses a key, without releasing it.
 inline void Down(TestWindow& window, Key key, KeyModifiers modifiers = {}) {
   window.root.OnKey({.key = key, .modifiers = modifiers});

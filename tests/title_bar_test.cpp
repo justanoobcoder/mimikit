@@ -48,14 +48,8 @@ void Show(TestWindow& window, const WindowFrameState& frame = Framed()) {
 
 void Move(TestWindow& window, float x, float y) { Send(window, PointerAction::kMove, x, y); }
 
-void Click(TestWindow& window, float x, float y) {
-  Move(window, x, y);
-  Press(window, x, y);
-  Release(window, x, y);
-}
-
 void DoubleClick(TestWindow& window, float x, float y) {
-  Click(window, x, y);
+  ClickAt(window, x, y);
   window.root.OnPointer({.action = PointerAction::kPress,
                          .position = {.x = x, .y = y},
                          .button = PointerButton::kPrimary,
@@ -199,11 +193,11 @@ TEST_CASE("a border is drawn along the edges that can resize the window") {
 TEST_CASE("the buttons of the title bar do what they say") {
   TestWindow window(Column({}));
   Show(window);
-  Click(window, kMinimize, kButtonY);
+  ClickAt(window, kMinimize, kButtonY);
   CHECK(window.host.minimizes == 1);
-  Click(window, kMaximize, kButtonY);
+  ClickAt(window, kMaximize, kButtonY);
   CHECK(window.host.maximize_toggles == 1);
-  Click(window, kClose, kButtonY);
+  ClickAt(window, kClose, kButtonY);
   CHECK(window.host.closes == 1);
   CHECK(window.host.moves_started == 0);
   CHECK(Cursor(window) == CursorShape::kDefault);
@@ -231,8 +225,8 @@ TEST_CASE("a title bar has only the buttons that can do something") {
   CHECK_FALSE(Node(window, "Minimize").has_value());
   CHECK_FALSE(Node(window, "Maximize").has_value());
   CHECK(Node(window, "Close").has_value());
-  Click(window, kMaximize, kButtonY);
-  Click(window, kMinimize, kButtonY);
+  ClickAt(window, kMaximize, kButtonY);
+  ClickAt(window, kMinimize, kButtonY);
   CHECK(window.host.maximize_toggles == 0);
   CHECK(window.host.minimizes == 0);
 
@@ -240,7 +234,7 @@ TEST_CASE("a title bar has only the buttons that can do something") {
   frame.can_minimize = true;
   window.root.set_frame(frame);
   Paint(window);
-  Click(window, kMaximize, kButtonY);
+  ClickAt(window, kMaximize, kButtonY);
   CHECK(window.host.minimizes == 1);
 }
 
@@ -257,7 +251,7 @@ TEST_CASE("the title bar never takes the focus from the content") {
   REQUIRE(field != nullptr);
   log.clear();
   for (const float x : {20.0F, kMinimize, kMaximize, kClose}) {
-    Click(window, x, kButtonY);
+    ClickAt(window, x, kButtonY);
     Send(window, PointerAction::kPress, x, kButtonY, PointerButton::kSecondary);
     Send(window, PointerAction::kPress, x, kButtonY, PointerButton::kMiddle);
   }
@@ -305,7 +299,7 @@ TEST_CASE("a drag of the title bar moves the window once it has gone far enough"
   Move(window, 100, kButtonY);
   CHECK(window.host.moves_started == 1);
 
-  Click(window, 50, kButtonY);
+  ClickAt(window, 50, kButtonY);
   Move(window, 100, kButtonY);
   CHECK(window.host.moves_started == 1);
 }
@@ -448,7 +442,7 @@ TEST_CASE("the edges do not resize during a press or while a popup is open") {
   Release(window, 2, kBar + 10);
   CHECK(Cursor(window) == CursorShape::kResizeHorizontal);
 
-  Click(window, 20, kBar + 30);
+  ClickAt(window, 20, kBar + 30);
   REQUIRE(window.host.popups.size() == 1);
   Move(window, 2, 100);
   CHECK(Cursor(window) == CursorShape::kDefault);
@@ -476,7 +470,7 @@ TEST_CASE("the title bar works while a dialog is open, which lies below it") {
   Paint(window);
   CHECK(probe->bounds().y == kBar + style::kDialogMargin);
   CHECK(probe->bounds().height == kHeight - kBar - (2 * style::kDialogMargin));
-  Click(window, kClose, kButtonY);
+  ClickAt(window, kClose, kButtonY);
   CHECK(window.host.closes == 1);
   Move(window, 50, kButtonY);
   Press(window, 50, kButtonY);
@@ -496,7 +490,7 @@ TEST_CASE("a popup stays by what is seen below the title bar") {
   Widget* const scroll = made.get();
   TestWindow window{Element(std::move(made))};
   Show(window);
-  Click(window, 20, kBar + 10);
+  ClickAt(window, 20, kBar + 10);
   REQUIRE(window.host.popups.size() == 1);
   CHECK(window.host.popups[0].anchor.y == kBar);
 

@@ -191,10 +191,7 @@ struct Linked {
 
   Frame Paint() { return window->Paint(300, 100); }
   // Clicks in the middle of the first line, `x` from the left.
-  void Click(float x) {
-    Press(*window, x, LineHeight() / 2);
-    Release(*window, x, LineHeight() / 2);
-  }
+  void Click(float x) { ClickAt(*window, x, LineHeight() / 2); }
   // Where the focus ring is, from the left.
   std::vector<float> Rings() {
     std::vector<float> rings;
@@ -344,12 +341,10 @@ TEST_CASE("a press on a link that is gone, but still seen, opens no other") {
   window.Paint(200, 100);
   parts.set(
     {{.text = "delete", .link = "delete"}, {.text = " or "}, {.text = "keep", .link = "keep"}});
-  Press(window, 4, LineHeight() / 2);
-  Release(window, 4, LineHeight() / 2);
+  ClickAt(window, 4, LineHeight() / 2);
   CHECK(opened.empty());
   window.Paint(200, 100);
-  Press(window, 4, LineHeight() / 2);
-  Release(window, 4, LineHeight() / 2);
+  ClickAt(window, 4, LineHeight() / 2);
   CHECK(opened == std::vector<std::string>{"delete"});
 }
 
@@ -527,12 +522,10 @@ TEST_CASE("a text with links leaves the presses beside them to its row") {
     },
     ListOptions<int, int>{.selected = selected}));
   window.Paint();
-  Press(window, 4, 1.5F * LineHeight());
-  Release(window, 4, 1.5F * LineHeight());
+  ClickAt(window, 4, 1.5F * LineHeight());
   CHECK(selected.get() == 1);
   CHECK(opened.empty());
-  Press(window, kFirst, LineHeight() / 2);
-  Release(window, kFirst, LineHeight() / 2);
+  ClickAt(window, kFirst, LineHeight() / 2);
   CHECK(opened == std::vector<std::string>{"first"});
   CHECK(selected.get() == 1);
 }

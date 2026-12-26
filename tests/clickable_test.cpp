@@ -123,6 +123,21 @@ TEST_CASE("a click tells which keys were held") {
 
 void DoNothing() {}
 
+TEST_CASE("Ctrl does not count for a click with Space") {
+  std::optional<Click> got;
+  TestWindow window(
+    Clickable({.on_click = [&got](const Click& click) { got = click; }}, Text("a")));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  Down(window, Key::kSpace);
+  window.root.OnKey(
+    {.key = Key::kSpace, .modifiers = {.shift = true, .control = true}, .pressed = false});
+  REQUIRE(got);
+  CHECK(got->shift);
+  CHECK(!got->control);
+}
+
 TEST_CASE("a click handler is made of any function, and is empty without one") {
   CHECK_FALSE(ClickHandler());
   CHECK_FALSE(ClickHandler(nullptr));

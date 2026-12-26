@@ -51,7 +51,7 @@ bool Pressable::OnKey(const KeyEvent& event) {
   space_down_ = event.pressed;
   Restyle();
   if (clicked) {
-    ClickWith(event.modifiers);
+    ClickWith({.shift = event.modifiers.shift});  // Others may be held by the release.
   }
   return true;
 }

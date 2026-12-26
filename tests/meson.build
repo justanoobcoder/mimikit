@@ -98,7 +98,8 @@ unit_tests = executable(
   ],
 )
 # The sanitizers make it several times slower.
-test('unit', unit_tests, timeout: 120)
+# The sanitizers make it several times slower.
+test('unit', unit_tests, timeout: 600)
 
 testing_tests = executable(
   'testing_tests',

@@ -100,7 +100,8 @@ size_t TestPlatform::RunTasks(size_t most) {
     }
     // Those that are added meanwhile come after the ones for the same time.
     auto due = std::distance(timers_.begin(), timers_.upper_bound(now_));
-    for (; due > 0 && ran < most && !timers_.empty(); --due, ++ran) {
+    for (; due > 0 && ran < most && !timers_.empty() && timers_.begin()->first <= now_;
+         --due, ++ran) {
       std::move_only_function<void()> task = std::move(timers_.extract(timers_.begin()).mapped());
       task();
     }

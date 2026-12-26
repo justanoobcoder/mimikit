@@ -206,7 +206,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   directions share an edge. Make both go the same way, or draw them as two elements.
 - **A very large SVG may be refused**, as a file is not trusted to end: with more than 250,000 elements, counted again
   for each `<use>`, clip path, mask and marker, a nesting of more than 256, more than 100,000 CSS selectors, too much
-  memory for its layers, or too much work.
+  memory for its layers, or too much work. A `~` in its style sheet reaches that with some 20,000 elements beside each
+  other, and more such rules with fewer.
 - **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** before it is refused, and 20 seconds at
   the largest size.
 

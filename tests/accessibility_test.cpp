@@ -1246,5 +1246,21 @@ TEST_CASE("a node is under the pointer unless it is out of view or covered") {
   CHECK_FALSE(window.root.IsUnder({.widget = 12345678}, {.x = 5, .y = 5}));
 }
 
+TEST_CASE("a menu that assistive technology opens sees what an input method was composing") {
+  const Signal<std::string> value{std::string()};
+  std::string seen;
+  TestWindow window(
+    Column({}, TextField({.value = value}), ContextMenu(Button({.label = "more"}), [&seen, value] {
+             seen = value.Peek();
+             return std::vector<MenuItem>{{.label = "Copy"}};
+           })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  CHECK(Do(window, Get(window, Role::kButton, "more"), AccessibleAction::Kind::kShowMenu));
+  CHECK(seen == "vi\u1ec7t");
+}
+
 }  // namespace
 }  // namespace mimikit

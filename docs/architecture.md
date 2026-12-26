@@ -385,7 +385,8 @@ share one `ImageState`.
 - A color bitmap lives as long as a widget has it. Of those out of view, the `PictureMemory` of the window keeps 64 MiB:
   an image that comes back after that is decoded again. Animations are not let go of, as they would start anew.
 - The mask of an icon is small and stays with its source.
-- An animation keeps the frame it shows and the next one, never all of them.
+- An animation keeps the frame it shows and the next one, never all of them. One whose frames take longer to decode than
+  they are shown stops at its last frame once it is a second behind (`DecodeDebt`).
 - **Files are untrusted.** Sizes are checked before memory is allocated.
 
 An SVG is read and drawn by mimikit itself, in `src/image/svg_*`:

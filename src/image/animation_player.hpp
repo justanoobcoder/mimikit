@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_IMAGE_ANIMATION_PLAYER_HPP_
 #define MIMIKIT_IMAGE_ANIMATION_PLAYER_HPP_
 
+#include <algorithm>
 #include <chrono>
 #include <expected>
 #include <functional>
@@ -16,6 +17,25 @@
 #include "scene/bitmap.hpp"
 
 namespace mimikit::detail {
+
+// How far the decoding of an animation has fallen behind what it shows. A file may be made so that
+// its frames cost far more than they show, which would keep a worker busy for as long as it is
+// seen.
+class DecodeDebt {
+ public:
+  // Well above what a few heavy frames among light ones owe.
+  static constexpr std::chrono::nanoseconds kMost = std::chrono::seconds(1);
+
+  // Adds a frame that took `cost` to decode and is shown for `duration`. Returns whether the
+  // animation is to go on.
+  bool Add(std::chrono::nanoseconds cost, std::chrono::nanoseconds duration) {
+    owed_ = std::max(owed_ + cost - duration, std::chrono::nanoseconds(0));
+    return owed_ <= kMost;
+  }
+
+ private:
+  std::chrono::nanoseconds owed_{0};
+};
 
 // Plays one animated image for one widget: says which frame is shown when, and has the next one
 // decoded on a worker meanwhile. Holds those two frames and no more. UI thread only.
@@ -49,7 +69,8 @@ class AnimationPlayer : public std::enable_shared_from_this<AnimationPlayer> {
   // animation goes on from where it was, without catching up. If a frame is missing, hands `run` a
   // job that decodes it as `request` says, such as for WorkerPool::Queue, unless one is on its way.
   //
-  // Once the animation is over, or a frame cannot be decoded, the last frame stays.
+  // Once the animation is over, a frame cannot be decoded, or decoding them has fallen too far
+  // behind (DecodeDebt), the last frame stays.
   template <typename Run>
   Step Advance(TimePoint now, const DecodeRequest& request, Run&& run) {
     Step step = Turn(now);
@@ -66,9 +87,11 @@ class AnimationPlayer : public std::enable_shared_from_this<AnimationPlayer> {
   Step Turn(TimePoint now);
   // Returns the job for the frame that is missing, or null if none is to be started.
   std::unique_ptr<Job> Start(const DecodeRequest& request);
-  // Takes what a job brought back. `decoder` is null if it could not be made.
+  // Takes what a job brought back. `decoder` is null if it could not be made. `cost` is the CPU
+  // time that the frame took.
   void Complete(std::unique_ptr<AnimationDecoder> decoder,
-                std::expected<std::optional<AnimationFrame>, Error> frame);
+                std::expected<std::optional<AnimationFrame>, Error> frame,
+                std::chrono::nanoseconds cost);
   // When the current frame, which there must be, has been shown for long enough.
   TimePoint Due() const { return since_ + current_->duration; }
 
@@ -77,6 +100,7 @@ class AnimationPlayer : public std::enable_shared_from_this<AnimationPlayer> {
   std::unique_ptr<AnimationDecoder> decoder_;  // Null before the first job, and while one runs.
   std::optional<AnimationFrame> current_;
   std::optional<AnimationFrame> next_;
+  DecodeDebt debt_;
   TimePoint since_;       // Since when current_ counts as shown.
   TimePoint wake_{};      // The latest of Step::wake; a timer cannot be taken back.
   bool running_ = false;  // A job is on its way.

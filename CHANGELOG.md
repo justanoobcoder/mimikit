@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- An animated image that takes longer to decode than it is shown stops, and no longer keeps a thread busy
+
 ## 0.4.0
 
 ### Breaking

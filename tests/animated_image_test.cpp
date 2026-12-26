@@ -13,6 +13,7 @@
 
 #include "core/pixel_size.hpp"
 #include "gif_builder.hpp"
+#include "image/animation_player.hpp"
 #include "image/image_state.hpp"
 #include "mimikit/image.hpp"
 #include "mimikit/signal.hpp"
@@ -167,6 +168,52 @@ TEST_CASE("an animation that is over stays at its last frame and asks for nothin
   CHECK(window.host.jobs.empty());
   CHECK(window.host.wakeups.size() == wakeups);
   CHECK(window.host.invalidations == invalidations);
+}
+
+TEST_CASE("decoding may fall behind an animation by a second, which quicker frames make up for") {
+  detail::DecodeDebt debt;
+  CHECK(debt.Add(1020ms, 20ms));
+  CHECK(debt.Add(20ms, 20ms));
+  CHECK(debt.Add(10ms, 510ms));
+  CHECK(debt.Add(520ms, 20ms));
+  CHECK_FALSE(debt.Add(21ms, 20ms));
+}
+
+TEST_CASE("quick frames save nothing up for slow ones") {
+  detail::DecodeDebt debt;
+  CHECK(debt.Add(0ms, 60'000ms));
+  CHECK_FALSE(debt.Add(1021ms, 20ms));
+}
+
+TEST_CASE("an animation that decodes slower than it is shown stops at its last frame") {
+  // One pixel after many megabytes of codes that only clear the table: 3 bits each, 100.
+  std::vector<uint8_t> data;
+  constexpr size_t kClears = size_t{16} << 20;
+  data.reserve(kClears + 3);
+  while (data.size() < kClears) {
+    data.insert(data.end(), {0x24, 0x49, 0x92});
+  }
+  const std::vector<uint8_t> pixel = PackCodes({{0, 3}, {5, 3}});
+  data.insert(data.end(), pixel.begin(), pixel.end());
+  const GifImage image{.delay = 2, .data = std::pair{2, std::move(data)}};
+  GifFile file{.images = {image, image}, .loops = 0};
+  file.palette.assign(kGifColors.begin(), kGifColors.end());
+
+  TestWindow window(Fixed(ImageSource::Bytes(MakeGif(file))));
+  int frames = 0;
+  window.Paint();
+  constexpr int kMostFrames = 200;  // At 20 ms each: far more than it may fall behind in.
+  while (frames < kMostFrames && window.host.RunJobs() > 0) {
+    ++frames;
+    window.host.now += 20ms;
+    window.Paint();
+  }
+  CHECK(frames < kMostFrames);
+  const size_t wakeups = window.host.wakeups.size();
+  window.host.now += 1000ms;
+  CHECK(Paint(window) == 'r');
+  CHECK(window.host.jobs.empty());
+  CHECK(window.host.wakeups.size() == wakeups);
 }
 
 TEST_CASE("the still image is released once the first frame is shown") {

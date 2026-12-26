@@ -302,6 +302,8 @@ class Root final : public AccessibleSource {
   // Asks the target and those above it for a context menu. Returns whether one of them opened one.
   static bool RequestContextMenu(Widget& target, ContextRequest request);
   void SetHover(Widget* widget);
+  // The same with what `over_` is then.
+  void SetHover(Widget* widget, Widget* over);
   // Returns the innermost widget that takes files at `point` of the window, or null.
   Widget* FindFileTarget(Point point) const;
   // Finds the one at `files_` again, and tells it and the one before.
@@ -405,8 +407,10 @@ class Root final : public AccessibleSource {
   std::optional<HeldShortcut> shortcut_held_;
   bool tab_held_ = false;  // The key pressed last moved the focus.
   Widget* hovered_ = nullptr;
-  Widget* over_ = nullptr;      // The deepest widget in `hovered_` under the pointer, see Beneath.
-  std::optional<Point> files_;  // Where files are dragged over the window.
+  // The deepest widget in `hovered_` under the pointer, see Beneath. When that goes away, what it
+  // was in until the next layout.
+  Widget* over_ = nullptr;
+  std::optional<Point> files_;     // Where files are dragged over the window.
   Widget* file_target_ = nullptr;  // Takes them there.
   Widget* pressed_ = nullptr;      // Gets all pointer events until the primary button is released.
   Widget* focused_ = nullptr;

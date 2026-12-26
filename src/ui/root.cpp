@@ -1114,10 +1114,15 @@ void Root::Detach(std::span<const Widget* const> tops) {
   for (const Widget* top : tops) {
     DropInput(*top);
   }
+  // The pointer is still over what these were in, at least until the next layout.
+  Widget* over = over_;
+  while (IsWithinAny(over, tops)) {
+    over = over->parent();
+  }
   if (IsWithinAny(hovered_, tops)) {
-    SetHover(nullptr);
-  } else if (IsWithinAny(over_, tops)) {
-    SetOver(hovered_);
+    SetHover(nullptr, over);
+  } else {
+    SetOver(over);
   }
   if (cards.size() != cards_.size()) {
     cards_ = std::move(cards);
@@ -1392,7 +1397,10 @@ void Root::TooltipChanged(const Widget& widget) {
 }
 
 void Root::SetHover(Widget* widget) {
-  Widget* const over = widget != nullptr ? Deepest(widget, *pointer_) : nullptr;
+  SetHover(widget, widget != nullptr ? Deepest(widget, *pointer_) : nullptr);
+}
+
+void Root::SetHover(Widget* widget, Widget* over) {
   if (widget == hovered_) {
     SetOver(over);
     return;

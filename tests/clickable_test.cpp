@@ -230,5 +230,45 @@ TEST_CASE("a HoverArea works in the rows of a list, which takes the pointer itse
   CHECK(over() == std::pair(false, false));
 }
 
+TEST_CASE("a HoverArea can change what is under the resting pointer") {
+  const Signal<bool> hovered{false};
+  int changes = 0;
+  const auto content = [hovered] {
+    return HoverArea(
+      hovered,
+      Row({},
+          If([hovered] { return !hovered.get(); },
+             [] { return Box({.width = 40, .height = 20}, Text("")); }),
+          If(hovered, [] { return Clickable({}, Box({.width = 40, .height = 20}, Text(""))); })));
+  };
+  Element root = Column({.align = Align::kStart}, content());
+  SUBCASE("in a plain layout") {}
+  SUBCASE("in a row of a list") {
+    root = ListView(Signal<std::vector<int>>(std::vector{0}), std::identity(),
+                    [content](const Signal<int>& /*item*/) { return content(); },
+                    {.selected = Signal<std::optional<int>>{std::nullopt}});
+  }
+  TestWindow window(std::move(root));
+  window.Paint();
+  const Effect count([hovered, &changes] {
+    hovered.get();
+    ++changes;
+  });
+  const auto settle = [&window] {
+    for (int i = 0; i < 5; ++i) {
+      window.Paint();
+      window.host.RunTasks();
+    }
+  };
+  Send(window, PointerAction::kMove, 20, 10);
+  settle();
+  CHECK(hovered.Peek());
+  CHECK(changes == 2);
+  Send(window, PointerAction::kMove, 20, 200);
+  settle();
+  CHECK_FALSE(hovered.Peek());
+  CHECK(changes == 3);
+}
+
 }  // namespace
 }  // namespace mimikit

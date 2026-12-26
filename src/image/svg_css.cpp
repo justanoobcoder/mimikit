@@ -421,7 +421,10 @@ std::vector<uint32_t> SvgStyleSheet::Classes(std::string_view class_list) const 
 void SvgStyleSheet::Apply(std::span<const SvgCssSubject> subjects, size_t element,
                           SvgCascade& cascade) const {
   for (const Selector& selector : selectors_) {
-    if (!Matches(selector, subjects, element)) {
+    // Most fail at the last compound, and most have only that one, so it is looked at first.
+    if (!MatchesCompound(compounds_[selector.compounds.end - 1], subjects[element]) ||
+        (selector.compounds.end - selector.compounds.begin > 1 &&
+         !Matches(selector, subjects, element))) {
       continue;
     }
     for (size_t i = selector.declarations.begin; i < selector.declarations.end; ++i) {

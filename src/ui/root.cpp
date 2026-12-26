@@ -80,6 +80,11 @@ Widget* FindIn(const std::vector<Widget*>& list, uint64_t id) {
   return found != list.end() ? *found : nullptr;
 }
 
+// Returns whether `event` is the press of a key other than a modifier alone.
+bool TypesOrActs(const KeyEvent& event) {
+  return event.pressed && (event.key != Key::kUnknown || !event.symbol.empty());
+}
+
 // Returns whether a press on `widget`, which may be null, leaves the focus where it is.
 bool KeepsFocus(const Widget* widget) {
   while (widget != nullptr && !widget->keeps_focus()) {
@@ -299,8 +304,9 @@ void Root::OnPointer(const PointerEvent& event) {
          .anchor = {.x = event.position.x, .y = event.position.y, .width = 1, .height = 1}});
     }
   }
-  if (event.action == PointerAction::kRelease && focused_ != nullptr && KeepsFocus(pressed_)) {
-    focused_->FinishEdit();  // As for a shortcut: a click may read or change the text.
+  if (event.action == PointerAction::kRelease && pressed_ != nullptr) {
+    // As for a shortcut: a click may read or change the text. Not every press moves the focus.
+    FinishEdit();
   }
   // The members are read again after each call, which may have removed widgets.
   if (Widget* target = pressed_ != nullptr ? pressed_ : hovered_) {
@@ -438,7 +444,7 @@ void Root::OnKey(const KeyEvent& event) {
     return;
   }
   // A modifier does not end the repetition of the key held with it.
-  if (event.pressed && (event.key != Key::kUnknown || !event.symbol.empty())) {
+  if (TypesOrActs(event)) {
     ExpireFocusRequests();
     shortcut_held_.reset();
     tab_held_ = tab_held_ && event.repeated;
@@ -488,7 +494,13 @@ void Root::OnKey(const KeyEvent& event) {
     return;
   }
   for (Widget* widget = target; widget != nullptr; widget = widget->parent()) {
-    if (RunShortcut(event, widget->shortcuts(), widget->id()) || widget->OnKey(event)) {
+    if (RunShortcut(event, widget->shortcuts(), widget->id())) {
+      return;
+    }
+    if (widget != target && TypesOrActs(event)) {
+      FinishEdit();  // As for a shortcut: a list may select or activate its row.
+    }
+    if (widget->OnKey(event)) {
       return;
     }
   }
@@ -1853,6 +1865,7 @@ bool Root::Perform(AccessibleId id, const AccessibleAction& action) {
       }
       break;
     case Kind::kShowMenu: {
+      FinishEdit();  // The app may read the text for the items.
       if (of_part) {
         widget->OnPartAction(part, {.kind = Kind::kFocus});
       }

@@ -369,10 +369,12 @@ TEST_CASE("an app that is asked to close a window sees what an input method was 
   const Fixture f;
   const Signal<std::string> value{std::string()};
   std::string seen;
+  bool dirty = false;
+  const Effect track([&dirty, value] { dirty = !value.get().empty(); });
   f.app->OpenWindow({.on_close =
-                       [&seen, value] {
+                       [&seen, &dirty, value] {
                          seen = value.Peek();
-                         return false;
+                         return !dirty;
                        }},
                     [value] { return TextField({.value = value}); });
   f.Show(0);
@@ -382,6 +384,9 @@ TEST_CASE("an app that is asked to close a window sees what an input method was 
   window.OnTextInput({.preedit = "vi\u1ec7t"});
   window.OnCloseRequested();
   CHECK(seen == "vi\u1ec7t");
+  CHECK(dirty);
+  f.app->Run();
+  CHECK(f.platform->quits == 0);
 }
 
 TEST_CASE("the shape a widget wants for the pointer reaches its window") {

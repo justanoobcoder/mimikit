@@ -653,9 +653,18 @@ TEST_CASE("the action of a swipe sees what an input method was composing") {
   while (row.window.host.text_input == nullptr) {
     Down(row.window, Key::kTab);
   }
-  row.window.root.OnTextInput({.preedit = "vi\u1ec7t"});
-  row.Fingers({.x = kFull});
-  row.Lift();
+  SUBCASE("over the whole width") {
+    row.window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+    row.Fingers({.x = kFull});
+    row.Lift();
+  }
+  SUBCASE("by its button") {
+    row.Fingers({.x = kOpen});
+    row.Lift();
+    row.AtRest();
+    row.window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+    ClickAt(row.window, kWidth - 5, 5);
+  }
   CHECK(seen == "vi\u1ec7t");
 }
 

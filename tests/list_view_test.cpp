@@ -1922,5 +1922,25 @@ TEST_CASE("a ListHandle has the place within a high row, and none in an empty li
   CHECK(handle.position() == ListPosition<int>{});
 }
 
+TEST_CASE("a list sees what an input method was composing in one of its rows") {
+  const Signal<std::string> value{std::string()};
+  std::string seen;
+  TestWindow window(ListView(
+    std::vector<std::string>{"a"}, [](const std::string& item) { return item; },
+    [value](const Signal<std::string>& /*item*/) { return TextField({.value = value}); },
+    {.selected = Signal<std::optional<std::string>>("a"),
+     .on_activate = [&seen, value](const std::string& /*key*/) { seen = value.Peek(); }}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  while (window.host.text_input == nullptr) {
+    Down(window, Key::kTab);
+  }
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  window.root.OnKey({.modifiers = {.shift = true}});  // Shift alone.
+  CHECK(value.Peek().empty());
+  Down(window, Key::kEnter);
+  CHECK(seen == "vi\u1ec7t");
+}
+
 }  // namespace
 }  // namespace mimikit

@@ -562,8 +562,12 @@ void AppCore::AskToClose(uint64_t id) {
   if (window.closing) {
     return;
   }
+  {
+    // The app may look for what would be lost, also by an effect, which runs at the end of this.
+    const Batch edit;
+    window.root->FinishEdit();
+  }
   const Batch batch;
-  window.root->FinishEdit();  // The app may look for what would be lost.
   if (!window.on_close || window.on_close()) {
     CloseSoon(id);
   }

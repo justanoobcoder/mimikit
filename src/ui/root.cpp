@@ -216,6 +216,10 @@ Root::Root(Shaper& shaper, RootHost& host, Element content)
 }
 
 void Root::OnPointer(const PointerEvent& event) {
+  if (event.action == PointerAction::kPress && !layers_.empty() &&
+      HitTest(event.position) == nullptr) {
+    SettleEdit();
+  }
   const Batch batch;
   if (event.action == PointerAction::kLeave) {
     pointer_.reset();
@@ -437,6 +441,9 @@ void Root::Fling(Axis axis, float velocity, Point position) {
 }
 
 void Root::OnKey(const KeyEvent& event) {
+  if (event.pressed && event.key == Key::kEscape && !layers_.empty()) {
+    SettleEdit();
+  }
   const Batch batch;
   if (event.repeated && shortcut_held_) {
     // It would go to what the shortcut has focused, which then types the key.
@@ -1017,6 +1024,11 @@ void Root::FinishEdit() const {
   if (focused_ != nullptr) {
     focused_->FinishEdit();
   }
+}
+
+void Root::SettleEdit() const {
+  const Batch batch;
+  FinishEdit();
 }
 
 bool Root::IsInUse(const Widget& top) const {

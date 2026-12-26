@@ -741,19 +741,33 @@ TEST_CASE("a dialog asks before the user closes it, by Escape or a press beside 
 }
 
 TEST_CASE("a dialog that asks before it closes has what an input method was composing") {
-  const Signal<bool> open{true};
-  const Signal<std::string> value{std::string()};
-  TestWindow window(Dialog({.open = open,
-                            .on_close = [value] { return value.Peek().empty(); },
-                            .close_on_press_outside = true},
-                           [value] { return TextField({.value = value}); }));
-  window.root.OnFocusChange(true);
-  Paint(window);
-  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
-  SUBCASE("for a press beside it") { Press(window, 5, 5); }
-  SUBCASE("for Escape") { Escape(window); }
-  CHECK(open.Peek());
-  CHECK(value.Peek() == "vi\u1ec7t");
+  // The app may read the text itself, or what an effect has noted of it.
+  for (const bool by_effect : {false, true}) {
+    for (const bool by_press : {false, true}) {
+      CAPTURE(by_effect);
+      CAPTURE(by_press);
+      const Signal<bool> open{true};
+      const Signal<std::string> value{std::string()};
+      bool dirty = false;
+      const Effect track([&dirty, value] { dirty = !value.get().empty(); });
+      TestWindow window(
+        Dialog({.open = open,
+                .on_close = [&dirty, by_effect,
+                             value] { return by_effect ? !dirty : value.Peek().empty(); },
+                .close_on_press_outside = true},
+               [value] { return TextField({.value = value}); }));
+      window.root.OnFocusChange(true);
+      Paint(window);
+      window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+      if (by_press) {
+        Press(window, 5, 5);
+      } else {
+        Escape(window);
+      }
+      CHECK(open.Peek());
+      CHECK(value.Peek() == "vi\u1ec7t");
+    }
+  }
 }
 
 }  // namespace

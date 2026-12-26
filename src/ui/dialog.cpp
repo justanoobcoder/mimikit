@@ -101,9 +101,9 @@ class DialogLayer : public Widget {
   }
 
  private:
-  // The user wants it closed, which the app may refuse.
+  // The user wants it closed, which the app may refuse. The Root has ended a composition by then,
+  // so that the app can look for what would be lost.
   void Close() const {
-    FindRoot()->FinishEdit();  // The app may look for what would be lost.
     if (!options_->on_close || options_->on_close()) {
       options_->open.set(false);
     }

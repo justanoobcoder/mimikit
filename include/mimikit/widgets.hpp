@@ -1562,11 +1562,12 @@ Element Row(FlexOptions options, Children... children) {
 // one. For a child in another place than the others, put it into a Box with a padding, or a Column
 // or a Row that aligns it. Grow does nothing on a child.
 //
-// The pointer gets to the uppermost child that has something at its place. Where a child is only a
-// Column, a Row, a Stack or a Box without a `fill`, that is what is in it, and the rest lets the
-// pointer through to what lies below, also with a Shortcuts or a HoverArea around it. All else
-// takes the pointer everywhere, such as a Text or a Scroll, but a Box never beyond a fixed width or
-// height of its own. Tab goes through the children in their order.
+// The pointer gets to the uppermost child that has something at its place. Where a child only
+// places others, as a Column, Row, Wrap, Table, Stack, Split, FirstThatFits or a Box without a
+// `fill` does, that is what is in it, and the rest lets the pointer through to what lies below. So
+// it is with a Shortcuts, HoverArea, DropArea, Popover, Toaster or a Link without a target around
+// it. All else takes the pointer everywhere, such as a Text or a Scroll, but a Box never beyond a
+// fixed width or height of its own. Tab goes through the children in their order.
 //
 //   ui::Stack({.horizontal = ui::Align::kEnd, .vertical = ui::Align::kStart},
 //             ui::Image(photo), ui::Button({.label = "Remove"}))

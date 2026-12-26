@@ -247,7 +247,8 @@ class TestApp {
   void SetReducedMotion(bool reduced);
 
   // Returns the links and files given to App::OpenUrl and App::OpenPath since the last call.
-  // Nothing is opened, and they are told that it worked.
+  // A file has its absolute path, without symbolic links. Nothing is opened, and they are told that
+  // it worked.
   std::vector<std::string> TakeOpened();
 
   // The file dialog that is open, the oldest one if there are more. Nothing shows it: the test

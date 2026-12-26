@@ -158,7 +158,8 @@ Bidi AnalyzeBidi(std::u32string_view text, TextDirection direction) {
   fribidi_get_bidi_types(chars, length, types.data());
   fribidi_get_bracket_types(chars, length, types.data(), bidi.brackets.data());
   FriBidiParType base = ParagraphType(direction);
-  // Zero only when out of memory; everything is then left to right.
+  // Zero only when out of memory; all letters are then left to right, in a paragraph of the
+  // direction that was asked for.
   if (fribidi_get_par_embedding_levels_ex(types.data(), bidi.brackets.data(), length, &base,
                                           levels.data()) != 0) {
     std::ranges::copy(levels, bidi.levels.begin());

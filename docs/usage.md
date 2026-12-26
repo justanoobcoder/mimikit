@@ -174,8 +174,9 @@ ui::Table({.columns = {{}, {.grow = 1}}, .column_gap = 12, .row_gap = 8},
           ui::TableRow(ui::TableCell(ui::Button({.label = "Save"}), 2)));  // Covers 2 columns.
 ```
 
-A column is as wide as its content, unless it has a `width`, a `percent` or a `grow`. A cell fills its place, so a `Box`
-in it can color all of it, and put its child in the middle with `.vertical = ui::Align::kCenter`.
+A column is as wide as its content, unless it has a `width`, a `percent` or a `grow`. With `expand` it also takes a part
+of what is left, by what it holds. A cell fills its place, so a `Box` in it can color all of it, and put its child in the
+middle with `.vertical = ui::Align::kCenter`.
 
 ## Widgets
 

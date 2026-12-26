@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0
+
 ### Breaking
 
 - `Grow` makes a `Box` no larger than its `width` or `height` in the direction it grows

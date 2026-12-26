@@ -312,6 +312,21 @@ TEST_CASE("a cell that cannot shrink leaves a percentage as it is") {
   CHECK(scrolled[0] + scrolled[1] == 200);
 }
 
+TEST_CASE("a table with percentages fits into the narrowest width that it asks for") {
+  Cells cells;
+  std::vector<TableRow> rows(2);
+  rows[0].cells.emplace_back(cells.Make(180, 180), 3);
+  rows[1].cells.emplace_back(cells.Make(130, 130), 2);
+  rows[1].cells.emplace_back(cells.Make(0, 0));
+  Probed next(40, 10);
+  TestWindow window(Row({},
+                        Table({.columns = {{.percent = 20}, {}, {.percent = 60}}}, std::move(rows)),
+                        std::move(next.element)));
+  window.Paint(230, 100);
+  CHECK(cells[0].width <= next.probe->bounds().x + 0.01F);
+  CHECK(cells[1].width >= 129.99F);
+}
+
 TEST_CASE("a cell over percentages does not count as room for one that shares a column with it") {
   Cells cells;
   std::vector<TableRow> rows(2);

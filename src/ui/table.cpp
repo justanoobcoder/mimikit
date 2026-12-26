@@ -274,7 +274,15 @@ class TableWidget final : public Widget {
     const bool bounded = std::isfinite(max);
     // Without the gaps. Infinite without a bound.
     const float room = std::max(max - Gaps(columns.size(), options_.column_gap), 0.0F);
-    const std::vector<float> smallest = Smallest(contents, room, context);
+    std::vector<float> smallest = Smallest(contents, room, context);
+    if (Sum(smallest) > room + style::kFitTolerance) {
+      // Where cells over several columns overlap, less may do without regard to the percentages,
+      // and OnMinWidth has promised that.
+      std::vector<float> even = Smallest(contents, kUnbounded, context);
+      if (Sum(even) < Sum(smallest)) {
+        smallest = std::move(even);
+      }
+    }
 
     std::vector<float> widths = smallest;
     for (std::size_t i = 0; i < columns.size(); ++i) {

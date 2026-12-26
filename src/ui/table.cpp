@@ -55,7 +55,7 @@ class TableWidget final : public Widget {
   }
 
   float OnMinWidth(LayoutContext& context) override {
-    const std::vector<float> smallest = Smallest(Contents(context), context);
+    const std::vector<float> smallest = Smallest(Contents(context), kUnbounded, context);
     return Sum(smallest) + Gaps(smallest.size(), options_.column_gap);
   }
 
@@ -154,13 +154,31 @@ class TableWidget final : public Widget {
     }
   }
 
+  // Widens the columns of `cell` that have a percentage up to that of `room`, by `missing` at most.
+  // Returns what is still missing.
+  float FillPercentages(const Cell& cell, float room, float missing,
+                        std::vector<float>& widths) const {
+    for (const std::size_t column :
+         ColumnsOf(cell, [](Kind kind) { return kind == Kind::kPercent; })) {
+      const float share = room * *options_.columns[column].percent / 100;
+      const float more = std::clamp(share - widths[column], 0.0F, missing);
+      widths[column] += more;
+      missing -= more;
+    }
+    return missing;
+  }
+
   // Makes the columns of `widths` at least as wide as `needed` says of each cell. What a cell over
   // several columns needs beyond them goes to those of its columns that grow, or else to those that
-  // expand, by their `contents`, or else to those as wide as their content, or else to those with a
-  // percentage, or else, with `all`, to each of them.
+  // expand, by their `contents`, or else to those without a width of their own, or else, with
+  // `all`, to each of them.
+  //
+  // In a table with a bound, whose columns have `room`, a percentage is such a width. With `all`,
+  // the columns that have one first get up to that.
   template <typename Needed>
-  void Widen(std::vector<float>& widths, const std::vector<float>& contents, bool all,
+  void Widen(std::vector<float>& widths, const std::vector<float>& contents, bool all, float room,
              Needed needed) const {
+    const bool bounded = std::isfinite(room);
     for (std::size_t i = 0; i < cells_.size(); ++i) {
       if (cells_[i].columns == 1) {
         float& width = widths[cells_[i].column];
@@ -172,7 +190,7 @@ class TableWidget final : public Widget {
       if (cell.columns == 1) {
         continue;
       }
-      const float missing = needed(i) - WidthOf(cell, widths);
+      float missing = needed(i) - WidthOf(cell, widths);
       if (missing <= 0) {
         continue;
       }
@@ -186,9 +204,14 @@ class TableWidget final : public Widget {
         }
       }
       if (takers.empty()) {
-        takers = ColumnsOf(cell, [](Kind kind) { return kind == Kind::kContent; });
+        if (bounded && all) {
+          missing = FillPercentages(cell, room, missing, widths);
+        }
+        takers = ColumnsOf(cell, [bounded](Kind kind) {
+          return kind != Kind::kFixed && (!bounded || kind != Kind::kPercent);
+        });
       }
-      if (takers.empty()) {
+      if (takers.empty() && all) {
         takers = ColumnsOf(cell, [](Kind kind) { return kind == Kind::kPercent; });
       }
       if (takers.empty() && all) {
@@ -214,10 +237,12 @@ class TableWidget final : public Widget {
     return widths;
   }
 
-  // Returns the narrowest width of each column.
-  std::vector<float> Smallest(const std::vector<float>& contents, LayoutContext& context) const {
+  // Returns the narrowest width of each column. `room` is as for Widen.
+  std::vector<float> Smallest(const std::vector<float>& contents, float room,
+                              LayoutContext& context) const {
     std::vector<float> widths(options_.columns.size());
-    Widen(widths, contents, true, [&](std::size_t i) { return children()[i]->MinWidth(context); });
+    Widen(widths, contents, true, room,
+          [&](std::size_t i) { return children()[i]->MinWidth(context); });
     return widths;
   }
 
@@ -246,10 +271,10 @@ class TableWidget final : public Widget {
   std::vector<float> Widths(float max, LayoutContext& context) const {
     const std::vector<TableColumn>& columns = options_.columns;
     const std::vector<float> contents = Contents(context);
-    const std::vector<float> smallest = Smallest(contents, context);
     const bool bounded = std::isfinite(max);
     // Without the gaps. Infinite without a bound.
     const float room = std::max(max - Gaps(columns.size(), options_.column_gap), 0.0F);
+    const std::vector<float> smallest = Smallest(contents, room, context);
 
     std::vector<float> widths = smallest;
     for (std::size_t i = 0; i < columns.size(); ++i) {
@@ -261,7 +286,7 @@ class TableWidget final : public Widget {
     }
     // What the content would like. No limit is given, so that this is the same however wide the
     // table is: a table in a table in a table is then not measured anew for each of them.
-    Widen(widths, contents, false, [&](std::size_t i) {
+    Widen(widths, contents, false, room, [&](std::size_t i) {
       const Cell& cell = cells_[i];
       const Kind kind = KindOf(columns[cell.column]);
       // A percentage is of a known width here, as a fixed one is.

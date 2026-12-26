@@ -290,6 +290,40 @@ TEST_CASE("a cell may cover several columns, with the gaps between them") {
   CHECK(widths({{.width = 30}, {.width = 30}}) == std::vector<float>{40, 40});
 }
 
+TEST_CASE("a cell that cannot shrink leaves a percentage as it is") {
+  // Returns the widths of a column with a percentage and one of the content, below a cell over
+  // both.
+  const auto widths = [](float percent, float banner, float table, bool bounded = true) {
+    Cells cells;
+    std::vector<TableRow> rows(2);
+    rows[0].cells.emplace_back(cells.Make(banner, banner), 2);
+    rows[1].cells.emplace_back(cells.Make(10, 10));
+    rows[1].cells.emplace_back(cells.Make(10, 50));
+    Element made = Table({.columns = {{.percent = percent}, {}}}, std::move(rows));
+    TestWindow window(
+      Column({}, bounded ? std::move(made) : Scroll(std::move(made), {.horizontal = true})));
+    window.Paint(table, 100);
+    return std::vector<float>{cells[1].width, cells[2].width};
+  };
+  CHECK(widths(30, 600, 600) == std::vector<float>{180, 420});
+  CHECK(widths(50, 200, 200) == std::vector<float>{100, 100});
+  CHECK(widths(60, 300, 600) == std::vector<float>{360, 50});
+  const std::vector<float> scrolled = widths(50, 200, 100, false);
+  CHECK(scrolled[0] + scrolled[1] == 200);
+}
+
+TEST_CASE("a cell over percentages does not count as room for one that shares a column with it") {
+  Cells cells;
+  std::vector<TableRow> rows(2);
+  rows[0].cells.emplace_back(cells.Make(10, 300), 2);
+  rows[1].cells.emplace_back(cells.Make(10, 10));
+  rows[1].cells.emplace_back(cells.Make(10, 230), 2);
+  TestWindow window(
+    Column({}, Table({.columns = {{.percent = 10}, {.percent = 10}, {}}}, std::move(rows))));
+  window.Paint(800, 100);
+  CHECK(cells[2].width == doctest::Approx(230));
+}
+
 TEST_CASE("rows of a table may have fewer or more cells than there are columns") {
   Cells cells;
   std::vector<TableRow> rows(3);

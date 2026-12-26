@@ -212,6 +212,50 @@ TEST_CASE("a focus that is cleared does not come back by itself") {
   CHECK(clicks == 1);
 }
 
+TEST_CASE("a focus that is cleared in a dialog comes back behind it") {
+  int clicks = 0;
+  const Signal<bool> open{false};
+  TestWindow window(Column({}, Button({.label = "a", .on_click = [&clicks] { ++clicks; }}),
+                           Dialog({.open = open}, [&clicks] {
+                             return Button({.label = "b", .on_click = [&clicks] { clicks += 10; }});
+                           })));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Tab(window);
+  open.set(true);
+  window.Paint();
+  window.root.ClearFocus();
+  window.Paint();
+  Down(window, Key::kEnter);
+  CHECK(clicks == 0);
+  open.set(false);
+  window.Paint();
+  Down(window, Key::kEnter);
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("clearing the focus ends a composition and keeps its text") {
+  const Signal<std::string> value{""};
+  TestWindow window(TextField({.value = value}));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Tab(window);
+  window.root.OnTextInput({.preedit = "việt", .preedit_cursor = TextRange{6, 6}});
+  window.root.ClearFocus();
+  CHECK(value.Peek() == "việt");
+  CHECK(window.host.text_input == nullptr);
+}
+
+TEST_CASE("a focus that was asked for before is cleared as well") {
+  const FocusHandle focus;
+  focus.Focus();
+  TestWindow window(TextField({.value = Signal<std::string>{""}, .focus = focus}));
+  window.root.OnFocusChange(true);
+  window.root.ClearFocus();
+  window.Paint();
+  CHECK(window.host.text_input == nullptr);
+}
+
 TEST_CASE("a press below a focusable widget focuses that one") {
   Log log;
   auto outer = std::make_unique<Control>(&log, "outer");

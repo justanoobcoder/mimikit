@@ -629,8 +629,9 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   }
 
   void OnFocusChange(bool focused, bool ring) override {
-    if (ring && !link_) {
-      link_ = FindLink(0, false);  // In a new dialog, which nothing but this tells.
+    // In a new dialog, which nothing but this tells. Not when the window gets the focus back.
+    if (ring && !std::exchange(had_ring_, true) && !link_) {
+      link_ = FindLink(0, false);
     }
     if (focused != focused_ || ring != ring_) {
       focused_ = focused;
@@ -1028,6 +1029,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
   std::optional<size_t> link_;          // The one of links() that Enter opens.
   std::optional<size_t> pressed_link_;  // The one that the button went down on.
   bool ring_ = false;                   // Shows which one `link_` is.
+  bool had_ring_ = false;
   TextEditor editor_{LineMode::kSeveral};
   std::optional<UnitDrag> unit_drag_;  // None for a drag by letters, and in a SelectionArea.
   bool by_unit_ = false;               // The drag is by words or paragraphs.

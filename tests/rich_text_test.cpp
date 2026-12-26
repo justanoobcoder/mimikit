@@ -446,6 +446,18 @@ TEST_CASE("selecting takes the keys from a link that was pressed") {
   CHECK(linked.opened.size() == 1);
 }
 
+TEST_CASE("a window that gets the focus back does not go to a link that selecting has left") {
+  Linked linked(true);
+  TestWindow& window = *linked.window;
+  Down(window, Key::kTab);
+  Down(window, Key::kTab);
+  Down(window, Key::kRight, {.shift = true});
+  window.root.OnFocusChange(false);
+  window.root.OnFocusChange(true);
+  Down(window, Key::kEnter);
+  CHECK(linked.opened.empty());
+}
+
 TEST_CASE("a line break of two characters in two parts is one") {
   for (const bool selectable : {false, true}) {
     CAPTURE(selectable);

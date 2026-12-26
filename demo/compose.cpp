@@ -163,15 +163,17 @@ class Compose {
       return;
     }
     later_.set(false);
-    toasts_.Show({.text = "Thư sẽ được gửi " + when,
-                  .action = "Hoàn tác",
-                  .on_action = [this, chosen = chosen_.Peek(), subject = subject_.Peek(),
-                                body = body_.Peek(), files = files_.Peek()] {
-                    chosen_.set(chosen);
-                    subject_.set(subject);
-                    body_.set(body);
-                    files_.set(files);
-                  }});
+    toasts_.Show(
+      {.text = "Thư sẽ được gửi " + when,
+       .action = "Hoàn tác",
+       .on_action = [this, chosen = chosen_.Peek(), typed = typed_.Peek(),
+                     subject = subject_.Peek(), body = body_.Peek(), files = files_.Peek()] {
+         chosen_.set(chosen);
+         typed_.set(typed);
+         subject_.set(subject);
+         body_.set(body);
+         files_.set(files);
+       }});
     Clear();
   }
 

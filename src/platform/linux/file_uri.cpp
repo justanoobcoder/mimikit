@@ -14,7 +14,8 @@ namespace mimikit {
 
 std::string PathOfUri(std::string_view uri) {
   constexpr std::string_view kScheme = "file://";
-  if (!uri.starts_with(kScheme)) {
+  // No path has a zero byte, and what opens the file would only see what is before it.
+  if (!uri.starts_with(kScheme) || uri.contains('\0')) {
     return {};
   }
   uri.remove_prefix(kScheme.size());
@@ -30,7 +31,6 @@ std::string PathOfUri(std::string_view uri) {
     uint8_t byte = 0;
     const auto [end, error] =
       std::from_chars(digits.data(), digits.data() + digits.size(), byte, 16);
-    // No path has a zero byte.
     if (digits.size() != 2 || error != std::errc() || end != digits.data() + 2 || byte == 0) {
       return {};
     }

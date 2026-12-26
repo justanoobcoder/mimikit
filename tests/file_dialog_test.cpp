@@ -282,6 +282,8 @@ TEST_CASE("the paths of a list of URIs") {
         std::vector<std::string>{"/a b", "/c"});
   CHECK(PathsOfUriList("file:///a\nfile:///b\n") == std::vector<std::string>{"/a", "/b"});
   CHECK(PathsOfUriList("").empty());
+  CHECK(PathsOfUriList(std::string_view("file:///a.txt\0.png\nfile:///b", 28)) ==
+        std::vector<std::string>{"/b"});
 }
 
 TEST_CASE("a chosen file is told, and the dialog belongs to the window") {

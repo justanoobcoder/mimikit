@@ -20,6 +20,9 @@ std::string_view TrimSvgSpace(std::string_view text);
 // Whether `text` is `lower_case`, whatever the case of its ASCII letters.
 bool EqualsSvgIgnoringCase(std::string_view text, std::string_view lower_case);
 
+// Takes what is before the next comma, or all if there is none, and returns it trimmed.
+std::string_view TakeSvgListItem(std::string_view& text);
+
 // Skips space with at most one comma in it, as between the numbers of a list.
 void SkipSvgSeparator(std::string_view& text);
 

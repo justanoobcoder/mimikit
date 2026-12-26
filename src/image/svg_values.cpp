@@ -381,6 +381,13 @@ bool EqualsSvgIgnoringCase(std::string_view text, std::string_view lower_case) {
   return std::ranges::equal(text, lower_case, {}, ToLower);
 }
 
+std::string_view TakeSvgListItem(std::string_view& text) {
+  const size_t end = std::min(text.find(','), text.size());
+  const std::string_view item = TrimSvgSpace(text.substr(0, end));
+  text.remove_prefix(std::min(end + 1, text.size()));
+  return item;
+}
+
 void SkipSvgSeparator(std::string_view& text) {
   SkipSvgSpace(text);
   if (text.starts_with(',')) {

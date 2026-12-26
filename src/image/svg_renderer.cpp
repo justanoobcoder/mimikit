@@ -39,12 +39,10 @@ SvgPath PolylinePath(std::string_view points, bool closed) {
 // is the same wherever it is drawn.
 bool HasEnglish(std::string_view languages) {
   while (!languages.empty()) {
-    const size_t end = std::min(languages.find(','), languages.size());
-    const std::string_view language = TrimSvgSpace(languages.substr(0, end));
+    const std::string_view language = TakeSvgListItem(languages);
     if (EqualsSvgIgnoringCase(language.substr(0, language.find('-')), "en")) {
       return true;
     }
-    languages.remove_prefix(std::min(end + 1, languages.size()));
   }
   return false;
 }

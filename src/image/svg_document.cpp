@@ -85,12 +85,10 @@ bool IsForScreen(std::string_view media) {
     return true;
   }
   while (!media.empty()) {
-    const size_t end = std::min(media.find(','), media.size());
-    const std::string_view name = TrimSvgSpace(media.substr(0, end));
+    const std::string_view name = TakeSvgListItem(media);
     if (EqualsSvgIgnoringCase(name, "all") || EqualsSvgIgnoringCase(name, "screen")) {
       return true;
     }
-    media.remove_prefix(std::min(end + 1, media.size()));
   }
   return false;
 }

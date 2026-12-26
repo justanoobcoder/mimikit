@@ -156,8 +156,8 @@ class TableWidget final : public Widget {
 
   // Makes the columns of `widths` at least as wide as `needed` says of each cell. What a cell over
   // several columns needs beyond them goes to those of its columns that grow, or else to those that
-  // expand, by their `contents`, or else to those without a width of their own, or else, with
-  // `all`, to each of them.
+  // expand, by their `contents`, or else to those as wide as their content, or else to those with a
+  // percentage, or else, with `all`, to each of them.
   template <typename Needed>
   void Widen(std::vector<float>& widths, const std::vector<float>& contents, bool all,
              Needed needed) const {
@@ -186,7 +186,10 @@ class TableWidget final : public Widget {
         }
       }
       if (takers.empty()) {
-        takers = ColumnsOf(cell, [](Kind kind) { return kind != Kind::kFixed; });
+        takers = ColumnsOf(cell, [](Kind kind) { return kind == Kind::kContent; });
+      }
+      if (takers.empty()) {
+        takers = ColumnsOf(cell, [](Kind kind) { return kind == Kind::kPercent; });
       }
       if (takers.empty() && all) {
         takers = ColumnsOf(cell, [](Kind /*kind*/) { return true; });
@@ -252,13 +255,18 @@ class TableWidget final : public Widget {
     for (std::size_t i = 0; i < columns.size(); ++i) {
       if (KindOf(columns[i]) == Kind::kFixed) {
         widths[i] = std::max(widths[i], *columns[i].width);
+      } else if (bounded && KindOf(columns[i]) == Kind::kPercent) {
+        widths[i] = std::max(widths[i], room * *columns[i].percent / 100);
       }
     }
     // What the content would like. No limit is given, so that this is the same however wide the
     // table is: a table in a table in a table is then not measured anew for each of them.
     Widen(widths, contents, false, [&](std::size_t i) {
       const Cell& cell = cells_[i];
-      const bool fixed = cell.columns == 1 && KindOf(columns[cell.column]) == Kind::kFixed;
+      const Kind kind = KindOf(columns[cell.column]);
+      // A percentage is of a known width here, as a fixed one is.
+      const bool fixed =
+        cell.columns == 1 && (kind == Kind::kFixed || (bounded && kind == Kind::kPercent));
       return fixed ? 0 : children()[i]->Measure({}, context).width;
     });
     if (!bounded) {

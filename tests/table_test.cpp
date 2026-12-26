@@ -282,6 +282,9 @@ TEST_CASE("a cell may cover several columns, with the gaps between them") {
   };
   CHECK(widths({}) == std::vector<float>{50, 50});
   CHECK(widths({{.width = 30}, {}}) == std::vector<float>{30, 70});
+  // The percentage is of the window, so all that is missing goes to the other one.
+  const std::vector<float> beside_percent = widths({{.percent = 5}, {}});
+  CHECK(beside_percent[0] + beside_percent[1] == doctest::Approx(100));
   CHECK(widths({{}, {.grow = 1}}) == std::vector<float>{30, 170});
   // Two fixed ones only give it what it cannot do without.
   CHECK(widths({{.width = 30}, {.width = 30}}) == std::vector<float>{40, 40});

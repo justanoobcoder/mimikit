@@ -257,8 +257,10 @@ class Root final : public AccessibleSource {
   // The same, or in the title bar.
   Widget* HitTest(Point point) const;
   // Does FinishEdit and runs the effects of that, before an event that may close a layer: the app
-  // may ask what an effect has noted, such as that there is something to save. Not in a Batch.
-  void SettleEdit() const;
+  // may ask what an effect has noted, such as that there is something to save. Not in a Batch, and
+  // only with a layer. Returns false if the effects have closed the top one or opened another: the
+  // event was for the old one, and must not reach what is there now.
+  bool SettleEdit() const;
   // Returns the edge of the window that a press where the pointer is would resize.
   std::optional<WindowEdge> EdgeUnderPointer() const;
   // Has the title bar, if there is one, show what the Root was last told.

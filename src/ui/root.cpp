@@ -217,8 +217,11 @@ Root::Root(Shaper& shaper, RootHost& host, Element content)
 
 void Root::OnPointer(const PointerEvent& event) {
   if (event.action == PointerAction::kPress && !layers_.empty() &&
-      HitTest(event.position) == nullptr) {
-    SettleEdit();
+      HitTest(event.position) == nullptr && !SettleEdit()) {
+    const Batch batch;
+    pointer_ = event.position;
+    UpdateHover();
+    return;
   }
   const Batch batch;
   if (event.action == PointerAction::kLeave) {
@@ -441,8 +444,8 @@ void Root::Fling(Axis axis, float velocity, Point position) {
 }
 
 void Root::OnKey(const KeyEvent& event) {
-  if (event.pressed && event.key == Key::kEscape && !layers_.empty()) {
-    SettleEdit();
+  if (event.pressed && event.key == Key::kEscape && !layers_.empty() && !SettleEdit()) {
+    return;
   }
   const Batch batch;
   if (event.repeated && shortcut_held_) {
@@ -1026,9 +1029,13 @@ void Root::FinishEdit() const {
   }
 }
 
-void Root::SettleEdit() const {
-  const Batch batch;
-  FinishEdit();
+bool Root::SettleEdit() const {
+  const uint64_t top = layers_.back().top->id();
+  {
+    const Batch batch;
+    FinishEdit();
+  }
+  return !layers_.empty() && layers_.back().top->id() == top;
 }
 
 bool Root::IsInUse(const Widget& top) const {

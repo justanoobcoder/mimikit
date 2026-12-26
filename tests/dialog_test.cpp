@@ -770,5 +770,33 @@ TEST_CASE("a dialog that asks before it closes has what an input method was comp
   }
 }
 
+TEST_CASE("what closes a dialog by the end of a composition does not reach what is below it") {
+  for (const bool by_press : {false, true}) {
+    CAPTURE(by_press);
+    const Signal<bool> below{true};
+    const Signal<bool> open{true};
+    const Signal<std::string> value{std::string()};
+    const Effect close([open, value] {
+      if (!value.get().empty()) {
+        open.set(false);
+      }
+    });
+    TestWindow window(Column(
+      {}, Dialog({.open = below, .close_on_press_outside = true}, [] { return Text("below"); }),
+      Dialog({.open = open, .close_on_press_outside = true},
+             [value] { return TextField({.value = value}); })));
+    window.root.OnFocusChange(true);
+    Paint(window);
+    window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+    if (by_press) {
+      ClickAt(window, 5, 5);
+    } else {
+      Escape(window);
+    }
+    CHECK(!open.Peek());
+    CHECK(below.Peek());
+  }
+}
+
 }  // namespace
 }  // namespace mimikit

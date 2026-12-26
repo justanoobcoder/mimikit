@@ -1679,6 +1679,23 @@ TEST_CASE("the app may change what is pasted") {
   CHECK(value.Peek() == "<a b>");
 }
 
+// The answer to Ctrl+V may come after the next letters.
+TEST_CASE("the app sees what was composed when it is asked about what is pasted") {
+  const Signal<std::string> value{std::string()};
+  std::string seen;
+  FieldWindow f({.value = value, .on_paste = [&seen, value](const std::string& text) {
+                   seen = value.Peek();
+                   value.set(seen + "[" + text + "]");
+                   return std::string();
+                 }});
+  f.Focus();
+  f.Ctrl(Key::kV);
+  f.Compose("vi\u1ec7t", TextRange{.begin = 6, .end = 6});
+  f.window.root.OnPaste("x");
+  CHECK(seen == "vi\u1ec7t");
+  CHECK(value.Peek() == "vi\u1ec7t[x]");
+}
+
 TEST_CASE("a handle tells whether its field has the focus of the window") {
   const FocusHandle focus;
   const Signal<bool> disabled{false};

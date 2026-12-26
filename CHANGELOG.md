@@ -88,6 +88,8 @@
 - A `transform` on the root `<svg>` was ignored
 - A `<switch>` in an SVG drew all it holds, not only the first that fits
 - An element of an SVG was drawn although its `systemLanguage` or `requiredExtensions` say not to
+- `WindowOptions::on_close` and the action of a full swipe ran before the word that an input method was composing was in
+  the `value` of its field
 
 ### Improved
 

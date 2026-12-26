@@ -642,6 +642,23 @@ TEST_CASE("a swipe over the whole width does not run an action without full_swip
   CHECK(row.AtRest() == -kOpen);
 }
 
+TEST_CASE("the action of a swipe sees what an input method was composing") {
+  const Signal<std::string> value{std::string()};
+  std::string seen;
+  const SwipeAction action{
+    .label = "T", .color = kRed, .on_action = [&seen, value] { seen = value.Peek(); }};
+  SwipeWindow row(Column({}, Swipeable({.trailing = {action}}, Colored(Text("mail"))),
+                         TextField({.value = value})));
+  Down(row.window, Key::kTab);
+  while (row.window.host.text_input == nullptr) {
+    Down(row.window, Key::kTab);
+  }
+  row.window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  row.Fingers({.x = kFull});
+  row.Lift();
+  CHECK(seen == "vi\u1ec7t");
+}
+
 TEST_CASE("the other side of a row without full_swipe runs its action all the same") {
   std::string ran;
   SwipeOptions options = Actions(ran);

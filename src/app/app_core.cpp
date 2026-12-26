@@ -560,6 +560,7 @@ void AppCore::AskToClose(uint64_t id) {
     return;
   }
   const Batch batch;
+  window.root->FinishEdit();  // The app may look for what would be lost.
   if (!window.on_close || window.on_close()) {
     CloseSoon(id);
   }

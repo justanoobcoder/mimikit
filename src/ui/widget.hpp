@@ -238,8 +238,8 @@ class Widget {
   // completes what is typed.
   virtual bool keeps_focus() const { return false; }
   // For the top of a layer or a card: a press beside what it shows, for a card also beside its
-  // owner.
-  virtual void OnPressOutside() {}
+  // owner. Returns whether that closes a card, so that the press does not also close what is below.
+  virtual bool OnPressOutside() { return false; }
   // For the same: its owner has its place now, and this one is arranged in `area` next.
   virtual void OnOwnerArranged(const Rect& /*area*/) {}
   // For the top of a card, in each Paint: the focus is where it stays now. Before that it can be

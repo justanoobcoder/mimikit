@@ -254,15 +254,17 @@ void Root::OnPointer(const PointerEvent& event) {
     }
     return;
   }
-  if (event.action == PointerAction::kPress && pressed_ == nullptr && hovered_ == nullptr &&
-      !layers_.empty() && !IsEmpty(layers_.back().top->bounds())) {  // Not before its first Paint.
-    layers_.back().top->OnPressOutside();
-  }
   if (event.action == PointerAction::kPress && pressed_ == nullptr) {
+    // From the inside out, as Escape does: a card first, and the layer by the next press.
+    bool closed = false;
     for (const Card& card : cards_) {
       if (TakesInput(card) && !IsWithin(hovered_, *card.owner)) {
-        card.top->OnPressOutside();
+        closed = card.top->OnPressOutside() || closed;
       }
+    }
+    if (!closed && hovered_ == nullptr && !layers_.empty() &&
+        !IsEmpty(layers_.back().top->bounds())) {  // Not before its first Paint.
+      layers_.back().top->OnPressOutside();
     }
   }
   // A press beside a dialog does nothing else, not even take the focus from what is in it.
@@ -282,14 +284,13 @@ void Root::OnPointer(const PointerEvent& event) {
         lost_.reset();
       }
       SetFocus(target, false, true);
+    } else if (used) {
+      FinishEdit();  // A list selects at the press, and a menu takes the input method.
     }
     if (event.button == PointerButton::kPrimary) {
       pressed_ = hovered_;
       press_at_ = event.position;
     } else if (event.button == PointerButton::kSecondary && hovered_ != nullptr && used) {
-      if (KeepsFocus(hovered_)) {
-        FinishEdit();  // The menu takes the input method from the field.
-      }
       // A point has no area, which would look like nothing to be seen.
       RequestContextMenu(
         *hovered_,
@@ -529,6 +530,7 @@ void Root::RepeatShortcut(const KeyEvent& event) {
   }
   const WindowShortcut& shortcut = shortcuts[shortcut_held_->index];
   if (shortcut.repeats && IsFor(event, shortcut)) {
+    FinishEdit();
     shortcut.on_press();
   }
 }
@@ -1652,6 +1654,9 @@ bool Root::SwipeByFingers(ScrollEvent& event) {
 
 void Root::EndSwipe(SwipePhase phase, float velocity) {
   if (const std::optional<Swipe> swipe = std::exchange(swipe_, std::nullopt)) {
+    if (phase == SwipePhase::kEnd) {
+      FinishEdit();  // As for a click: it may run an action.
+    }
     swipe->widget->OnSwipe({.phase = phase, .velocity = velocity});
   }
 }

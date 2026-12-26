@@ -94,12 +94,15 @@ class PopoverPanel : public Widget {
     }
     // A held key does not go on to what is below.
     if (!event.repeated) {
-      options_->open.set(false);
+      Close();
     }
     return true;
   }
 
-  void OnPressOutside() override { options_->open.set(false); }
+  bool OnPressOutside() override {
+    Close();
+    return !hidden_;
+  }
 
   void OnOwnerArranged(const Rect& area) override {
     const Rect place = owner_.PlaceInWindow(owner_.bounds());
@@ -190,6 +193,11 @@ class PopoverPanel : public Widget {
   }
 
  private:
+  void Close() const {
+    FindRoot()->FinishEdit();  // The app may use the text once it is closed.
+    options_->open.set(false);
+  }
+
   // Returns the part of one side of the window that a panel may take.
   static Extent Within(float start, float length) {
     const float margin = std::min(style::kPopoverMargin, length / 2);

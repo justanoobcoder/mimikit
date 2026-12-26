@@ -365,6 +365,25 @@ TEST_CASE("a window that cannot be shown any more, or never could, is not open")
   CHECK(f.errors.size() == 1);
 }
 
+TEST_CASE("an app that is asked to close a window sees what an input method was composing") {
+  const Fixture f;
+  const Signal<std::string> value{std::string()};
+  std::string seen;
+  f.app->OpenWindow({.on_close =
+                       [&seen, value] {
+                         seen = value.Peek();
+                         return false;
+                       }},
+                    [value] { return TextField({.value = value}); });
+  f.Show(0);
+  WindowDelegate& window = f.platform->delegate(0);
+  window.OnFocusChange(true);
+  window.OnKey({.key = Key::kTab});
+  window.OnTextInput({.preedit = "vi\u1ec7t"});
+  window.OnCloseRequested();
+  CHECK(seen == "vi\u1ec7t");
+}
+
 TEST_CASE("the shape a widget wants for the pointer reaches its window") {
   Log log;
   const Fixture f;

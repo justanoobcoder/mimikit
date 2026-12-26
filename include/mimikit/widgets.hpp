@@ -439,8 +439,8 @@ struct TextFieldOptions {
   // With it, a `value` that the app sets does not move the caret, but for one past the end of the
   // text. To change both, set them in one Batch.
   std::optional<Signal<TextSelection>> selection{};
-  // Called with what is pasted, on the UI thread. What it returns goes into the field in its place,
-  // or nothing if that is empty.
+  // Called with what is pasted, on the UI thread. `value` has all that was typed by then. What it
+  // returns goes into the field in its place, or nothing if that is empty.
   std::function<std::string(const std::string& text)> on_paste{};
   // Of the text and the placeholder, as in TextOptions.
   float size = 14;
@@ -1513,11 +1513,11 @@ struct PopoverOptions {
 //               ui::Button({.label = "Send later", .on_click = [later] { later.set(true); }}),
 //               [] { return ui::Column({.gap = 8}, ui::Text("When?"), Times()); })
 //
-// Without it, the popover only takes the pointer, and what is in it gets no focus: Tab passes it
-// over, and a press leaves the focus where it is. A press beside it and its anchor closes it, and
-// does what it does without a popover. It also closes when the focus leaves the anchor, and is
-// hidden while the anchor is out of sight. For the keys that choose something in it, give the
-// TextField `shortcuts`.
+// Without it, the popover only takes the pointer: Tab passes over what is in it, and a press leaves
+// the focus where it is. A press beside it and its anchor closes it, and does what it does without
+// a popover, but does not close a Dialog around it. It also closes when the focus leaves the
+// anchor, and is hidden while the anchor is out of sight. For the keys that choose something in it,
+// give the TextField `shortcuts`.
 Element Popover(PopoverOptions options, Element anchor, std::function<Element()> builder);
 
 struct WrapOptions {

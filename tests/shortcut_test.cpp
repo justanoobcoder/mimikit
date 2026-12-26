@@ -90,6 +90,23 @@ TEST_CASE("a shortcut sees the text that is being composed") {
   CHECK(f.seen == std::vector<std::string>{"việ"});
 }
 
+TEST_CASE("a repeated shortcut sees the text that is being composed") {
+  const Signal<std::string> value{std::string()};
+  std::vector<std::string> seen;
+  TestWindow window(
+    Shortcuts({.shortcuts = {{.keys = {.control = true, .key = "k"},
+                              .on_press = [&seen, value] { seen.push_back(value.Peek()); },
+                              .repeats = true}}},
+              TextField({.value = value})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  Down(window, Key::kTab);
+  window.root.OnKey({.modifiers = {.control = true}, .symbol = "k"});
+  window.root.OnTextInput({.preedit = "vi\u1ec7"});
+  window.root.OnKey({.modifiers = {.control = true}, .symbol = "k", .repeated = true});
+  CHECK(seen == std::vector<std::string>{"", "vi\u1ec7"});
+}
+
 TEST_CASE("the shortcuts of a window rest while a dialog is open") {
   Fixture f;
   f.dialog.set(true);

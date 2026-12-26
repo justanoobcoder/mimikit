@@ -54,10 +54,11 @@ class DialogLayer : public Widget {
     return true;
   }
 
-  void OnPressOutside() override {
+  bool OnPressOutside() override {
     if (options_->close_on_press_outside) {
       Close();
     }
+    return options_->close_on_press_outside;
   }
 
   void Paint(Painter& painter) override {

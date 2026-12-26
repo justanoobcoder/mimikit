@@ -234,13 +234,75 @@ TEST_CASE("a click in a popover reads what an input method was composing") {
   const Rect panel = Panel(Paint(window)).value_or(Rect{});
   window.root.OnTextInput({.preedit = "vi\u1ec7t"});
   Press(window, panel.x + kPadding + 5, panel.y + kPadding + 5);
-  CHECK(value.Peek().empty());
+  CHECK(value.Peek() == "vi\u1ec7t");
   CHECK(window.host.text_input != nullptr);
   Release(window, panel.x + kPadding + 5, panel.y + kPadding + 5);
   CHECK(read == "vi\u1ec7t");
   CHECK(value.Peek() == "taken");
   window.root.OnTextInput({.commit = "!"});
   CHECK(value.Peek() == "taken!");
+}
+
+TEST_CASE("a list in a popover selects after what an input method was composing") {
+  const Signal<std::string> value{std::string()};
+  const Signal<bool> open{true};
+  const Signal<std::optional<std::string>> selected{std::nullopt};
+  const Effect complete([value, selected] {
+    if (selected.get()) {
+      value.set(value.Peek() + "@" + *selected.Peek());
+    }
+  });
+  TestWindow window(
+    Popover({.open = open, .takes_focus = false}, TextField({.value = value}), [selected] {
+      return Box(
+        {.width = 100, .height = 60},
+        ListView(
+          std::vector<std::string>{"1", "2"}, [](const std::string& item) { return item; },
+          [](const Signal<std::string>& item) { return Text(item); }, {.selected = selected}));
+    }));
+  window.root.OnFocusChange(true);
+  Down(window, Key::kTab);
+  const Rect panel = Panel(Paint(window)).value_or(Rect{});
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  Press(window, panel.x + kPadding + 5, panel.y + kPadding + 5);
+  CHECK(value.Peek() == "vi\u1ec7t@1");
+}
+
+TEST_CASE("closing a popover ends the composition in it first") {
+  const Signal<std::string> value{std::string()};
+  const Signal<bool> open{true};
+  std::string saved;
+  const Effect save([&saved, value, open] {
+    if (!open.get()) {
+      saved = value.Peek();
+    }
+  });
+  TestWindow window(Popover({.open = open}, Probed(40, 20).element,
+                            [value] { return TextField({.value = value}); }));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  window.root.OnTextInput({.preedit = "vi\u1ec7t"});
+  SUBCASE("for a press beside it") { Press(window, 390, 290); }
+  SUBCASE("for Escape") { Down(window, Key::kEscape); }
+  CHECK(!open.Peek());
+  CHECK(saved == "vi\u1ec7t");
+}
+
+TEST_CASE("a press beside a dialog closes only the card that is open in it") {
+  const Signal<bool> dialog{true};
+  const Signal<bool> card{true};
+  TestWindow window(Dialog({.open = dialog, .close_on_press_outside = true}, [card] {
+    return Popover({.open = card, .takes_focus = false},
+                   TextField({.value = Signal<std::string>("")}), [] { return Text("x"); });
+  }));
+  window.root.OnFocusChange(true);
+  Paint(window);
+  Click(window, 5, 5);
+  CHECK(!card.Peek());
+  CHECK(dialog.Peek());
+  Paint(window);
+  Click(window, 5, 5);
+  CHECK(!dialog.Peek());
 }
 
 TEST_CASE("a popover follows its anchor in a Scroll, and hides with it") {

@@ -117,7 +117,11 @@ class TextFieldWidget : public TextEditBase {
   void OnPaste(std::string_view text) override {
     if (!on_paste_) {
       TextEditBase::OnPaste(text);
-    } else if (const std::string changed = on_paste_(std::string(text)); !changed.empty()) {
+      return;
+    }
+    // The text may come while the user types on, and the app may read or change the value.
+    FinishEdit();
+    if (const std::string changed = on_paste_(std::string(text)); !changed.empty()) {
       TextEditBase::OnPaste(changed);
     }
   }

@@ -55,8 +55,9 @@ class AppCore {
   void ShowFileDialog(const FileDialogOptions& options, FileDialogDone done);
   void OpenUrl(const std::string& url, OpenUrlDone done);
   void OpenPath(const std::string& path, OpenUrlDone done);
-  // For a WindowHandle, of a window that is in the list.
+  // For a WindowHandle, both of a window that is in the list.
   void ActivateWindow(uint64_t id, std::string token);
+  void ClearFocus(uint64_t id);
   void Spawn(std::unique_ptr<detail::Job> job) { workers_.Queue(std::move(job)); }
   // Without worker threads: see WorkerPool::RunNext.
   bool RunNextJob() { return workers_.RunNext(); }

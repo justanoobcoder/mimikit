@@ -114,6 +114,8 @@ class Root final : public AccessibleSource {
   // For a widget that has just come into the tree and is not arranged: the next Paint gives it the
   // focus as TakeFocus does, unless a layer is above it.
   void FocusWhenShown(const Widget& widget);
+  // See WindowHandle::ClearFocus.
+  void ClearFocus();
   // For the widgets: the next Paint scrolls to `widget`, if it has the focus.
   void RevealFocus(const Widget& widget);
   // For the widgets: `view` goes somewhere else than the wheel said.

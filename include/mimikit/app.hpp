@@ -211,6 +211,15 @@ class WindowHandle {
   //   app.Post([main, token] { main.Activate(token); });  // From the thread that heard of a click.
   void Activate(std::string token = {}) const;
 
+  // Takes the keyboard focus from the widget that has it, as a click beside all widgets does, so
+  // that all keys go to WindowOptions::shortcuts. For a key that moves something which has no focus
+  // itself: a button that was clicked before would else use the Enter that comes next. Tab starts
+  // at the first widget then. Does nothing while the window is not open. Behind a dialog, the
+  // widget gets the focus back once that closes.
+  //
+  //   {.keys = {.key = "j"}, .on_press = [main, next] { main.ClearFocus(); next(); }}
+  void ClearFocus() const;
+
  private:
   friend AppCore;
   struct Link {

@@ -108,6 +108,14 @@ void AppCore::ActivateWindow(uint64_t id, std::string token) {
   windows_.find(id)->second.window->Activate(std::move(token));
 }
 
+void WindowHandle::ClearFocus() const {
+  if (link_->app != nullptr) {
+    link_->app->ClearFocus(link_->window);
+  }
+}
+
+void AppCore::ClearFocus(uint64_t id) { windows_.find(id)->second.root->ClearFocus(); }
+
 const AppCore::AppWindow* AppCore::Find(const std::optional<WindowHandle>& handle) const {
   if (!handle || handle->link_->app != this) {
     return nullptr;

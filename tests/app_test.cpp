@@ -1826,6 +1826,37 @@ TEST_CASE("a handle activates its window while that is open") {
   }
 }
 
+TEST_CASE("a handle takes the focus from a button, so that its keys go to the window") {
+  auto f = std::make_unique<Fixture>();
+  const WindowHandle handle;
+  int clicks = 0;
+  int opened = 0;
+  handle.ClearFocus();  // Not open yet.
+  f->app->OpenWindow(
+    {.shortcuts = {{.keys = {.key = "Enter"}, .on_press = [&opened] { ++opened; }},
+                   {.keys = {.key = "j"},
+                    .on_press = [handle] { handle.ClearFocus(); },
+                    .repeats = true}},
+     .handle = handle},
+    [&clicks] { return Button({.label = "a", .on_click = [&clicks] { ++clicks; }}); });
+  f->Show(0);
+  const auto press = [&f](const KeyEvent& event) { f->platform->delegate(0).OnKey(event); };
+  press({.key = Key::kTab, .pressed = true});
+  press({.key = Key::kEnter, .pressed = true});
+  CHECK(clicks == 1);
+  press({.symbol = "j"});
+  press({.symbol = "j", .repeated = true});  // Without a focus to take.
+  press({.key = Key::kEnter, .pressed = true});
+  CHECK(clicks == 1);
+  CHECK(opened == 1);
+  // Tab finds the button again.
+  press({.key = Key::kTab, .pressed = true});
+  press({.key = Key::kEnter, .pressed = true});
+  CHECK(clicks == 2);
+  f.reset();
+  handle.ClearFocus();
+}
+
 TEST_CASE("files that are dropped on a window reach its widgets") {
   const Fixture f;
   std::vector<std::string> dropped;

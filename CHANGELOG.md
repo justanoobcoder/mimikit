@@ -32,6 +32,7 @@
 - `App::PostAfter` runs a task after a delay, and its `Timer` cancels it
 - `<mimikit/testing.hpp>` runs the windows of an app in its tests: it clicks, types, finds widgets by name and moves the
   clock
+- `WindowHandle::ClearFocus` takes the focus from the widget that has it, so that keys go to the window
 - `DropArea` takes files that the user drags from another app
 - `Show` hides a widget and keeps its state, unlike `If`
 - `FirstThatFits` shows the first of its children that has room, such as buttons with or without labels

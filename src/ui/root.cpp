@@ -1474,6 +1474,16 @@ Root::Place Root::PlaceOf(const Widget& widget) const {
   return place;
 }
 
+void Root::ClearFocus() {
+  const Batch batch;
+  lost_.reset();
+  new_focus_.reset();
+  focus_request_.reset();
+  if (focused_ != nullptr) {
+    SetFocus(nullptr, false);
+  }
+}
+
 void Root::LoseFocus() {
   lost_ = PlaceOf(*focused_);
   SetFocus(nullptr, false, focus_by_press_);

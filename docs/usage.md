@@ -726,6 +726,9 @@ app->OpenWindow({.title = "New message", .parent = main}, build_message);
 it. Without a token it works right after the user did something in another window of the app. Otherwise the desktop may
 only mark the window. mimikit takes the token that a launcher passes to a new app by itself.
 
+`main.ClearFocus()` takes the keyboard focus from the widget that has it. Call it in a shortcut that moves through a list
+or a picture without giving it the focus: a button that was clicked before would else take the Enter that comes next.
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

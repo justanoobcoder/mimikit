@@ -191,6 +191,27 @@ TEST_CASE("a press focuses what it is on, or nothing") {
   CHECK(pair.Take().empty());
 }
 
+TEST_CASE("a focus that is cleared does not come back by itself") {
+  const Signal<bool> disabled(false);
+  int clicks = 0;
+  TestWindow window(
+    Column({}, Button({.label = "a", .on_click = [&clicks] { ++clicks; }}),
+           Button({.label = "b", .on_click = [&clicks] { clicks += 10; }, .disabled = disabled})));
+  window.root.OnFocusChange(true);
+  window.Paint();
+  ShiftTab(window);
+  disabled.set(true);  // It would get the focus back.
+  window.Paint();
+  window.root.ClearFocus();
+  disabled.set(false);
+  window.Paint();
+  Down(window, Key::kEnter);
+  CHECK(clicks == 0);
+  Tab(window);
+  Down(window, Key::kEnter);
+  CHECK(clicks == 1);
+}
+
 TEST_CASE("a press below a focusable widget focuses that one") {
   Log log;
   auto outer = std::make_unique<Control>(&log, "outer");

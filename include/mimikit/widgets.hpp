@@ -696,9 +696,9 @@ struct ImageOptions {
 // is short of room, it shrinks down to nothing.
 //
 // An animated GIF or WebP plays on its own, as often as the file says, and then stays on its last
-// frame; if a frame cannot be decoded, on the one before. It only moves while it is painted: out of
-// view or in a hidden window it costs nothing, and goes on from where it was. Each Image plays for
-// itself, also of one source.
+// frame; if a frame cannot be decoded, or decoding has fallen a second behind what is shown, on the
+// one before. It only moves while it is painted: out of view or in a hidden window it costs
+// nothing, and goes on from where it was. Each Image plays for itself, also of one source.
 //
 // For a picture behind other widgets, make it the first child of a Stack, with a `size` of 0 by 0:
 // it then fills the Stack without making it larger.

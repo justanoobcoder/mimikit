@@ -187,8 +187,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 - **Limits**: 16384 pixels a side, 8192 x 8192 pixels in all, 64 MiB a file. Beyond 4096 x 4096 pixels, only the first
   frame of an animation is shown.
-- **An animation that decodes slower than it is shown stops** after about a second. One that is only just fast enough
-  keeps one of the workers busy while it is seen.
+- **An animation that decodes slower than it is shown stops** once it is a second behind. One that is only just fast
+  enough keeps one of the 4 workers busy while it is seen, and four of them keep other images waiting.
 - **SVG text, `<image>` and `<pattern>` are not drawn.** Convert text to paths.
 - **An animated `Image` keeps two frames in memory while it is out of view**, however many there are. Of other images a
   window keeps 64 MiB.

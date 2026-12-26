@@ -191,8 +191,8 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **An animated `Image` keeps two frames in memory while it is out of view**, however many there are. Of other images a
   window keeps 64 MiB.
 - **A changed file is not noticed.** Make a new `ImageSource`.
-- **An `Image` without a `size`, or both a `width` and a `height`, reads its file twice**, and the layout moves when it arrives. Keeping the file from the
-  first time would hold all images of a list in memory that are out of view.
+- **An `Image` without a `size`, or both a `width` and a `height`, reads its file twice**, and the layout moves when it
+  arrives. Keeping the file from the first time would hold all images of a list in memory that are out of view.
 - **SVG filters and blend modes are not drawn**, such as shadows and blurs. The rest of the file is.
 - **An SVG marker does not take the colors of its line** by `context-fill` and `context-stroke`, and an
   `opacity`, `clip-path` or `mask` on the `<marker>` itself does nothing. Set them on what is in it.

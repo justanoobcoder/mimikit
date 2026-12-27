@@ -327,6 +327,33 @@ FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text)
           .on = on};
 }
 
+Color SelectionOn(const Theme& theme, std::optional<Color> fill) {
+  // Only that it shows beside the fill: more would cost it the color of the accent.
+  constexpr float kFillContrast = 1.3F;
+
+  if (!fill) {
+    return theme.selection;
+  }
+  const Color text = ColorOn(*fill);
+  Color selection = theme.selection;
+  if (ColorOn(selection) != text) {
+    const Color field = text == kBlack ? kLightTheme.field : kDarkTheme.field;
+    selection = Tinted(field, theme.accent, 0.3F, text);
+  }
+  return Shown(selection, text, {*fill}, kFillContrast);
+}
+
+Color ReadableOn(Color fill, Color color) {
+  if (color.alpha == 0) {
+    return color;
+  }
+  Color opaque = color;
+  opaque.alpha = 1;
+  const Color seen = Mix(fill, opaque, color.alpha);
+  return Contrast(seen, fill) >= kTextContrast ? color
+                                               : Shown(seen, ColorOn(fill), {fill}, kTextContrast);
+}
+
 Color Resolve(const Theme& theme, const ThemedColor& color) {
   if (const Color* own = std::get_if<Color>(&color.value())) {
     return *own;

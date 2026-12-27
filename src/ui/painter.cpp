@@ -4,7 +4,9 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <utility>
+#include <variant>
 
 #include "ui/style.hpp"
 
@@ -104,6 +106,33 @@ OnSidebar::~OnSidebar() {
     painter_.ChooseTheme();
     painter_.set_text_color(outer_text_);
   }
+}
+
+OnFill::OnFill(Painter& painter, const std::optional<ThemedColor>& fill,
+               const std::optional<ThemedColor>& end)
+    : painter_(painter), outer_(painter.fill_), outer_on_accent_(painter.fill_on_accent_) {
+  if (!fill) {
+    return;
+  }
+  const Theme& theme = painter.theme();
+  std::optional<Color> seen;
+  // The colors of the theme suit each other.
+  if (std::holds_alternative<Color>(fill->value()) ||
+      (end && std::holds_alternative<Color>(end->value()))) {
+    Color color = Resolve(theme, *fill);
+    if (end) {
+      color = Mix(color, Resolve(theme, *end), 0.5F);
+    }
+    const float part = std::exchange(color.alpha, 1.0F);
+    seen = Mix(painter.fill().value_or(theme.background), color, part);
+  }
+  painter.fill_ = seen;
+  painter.fill_on_accent_ = painter.on_accent_;
+}
+
+OnFill::~OnFill() {
+  painter_.fill_ = outer_;
+  painter_.fill_on_accent_ = outer_on_accent_;
 }
 
 bool Painter::Visible(const Rect& rect) const {

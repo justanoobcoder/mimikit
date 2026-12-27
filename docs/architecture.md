@@ -206,6 +206,10 @@ scroll while the pointer is past their edges, as a `TextArea` does (`scrolls_at_
 `scrolls_only_past_edges()`; a `Reorderable` scrolls near the edges too); it keeps the pointer in window coordinates and
 extends the selection while it is painted, as what is under a resting pointer changes then.
 
+The color behind selected text is as light or dark as what is below it, not as the theme (`SelectionOn`): a `Box` with a
+color of the app tells it by `Painter::fill()`. The letters keep their colors, but for those that could not be read on
+it (`ReadableOn`).
+
 A `SelectionArea` makes one selection of those of the texts in it. It keeps where that starts and ends, as the ids of
 two texts with an offset in each, and gives the `TextEditor` of each text its part. The text that was pressed keeps the
 pointer and hands the drag to the area, which finds the nearest text. It goes over its texts anew each time, in the

@@ -143,8 +143,10 @@ TEST_CASE("a selection goes over the parts and stays when only their looks chang
   // Without the control character, by which the offsets of the parts are shorter too.
   CHECK(window.host.primary == "bc");
   const std::vector<GlyphRun> runs = Runs(window.Paint());
-  REQUIRE(runs.size() == 2);
-  CHECK(runs[1].glyphs.size() == 2);
+  // Pure red is hard to read on the selection, so "c" is darker there.
+  REQUIRE(runs.size() == 3);
+  CHECK(ColorsOf(runs) ==
+        std::vector{kLightTheme.text, ReadableOn(kLightTheme.selection, kRed), kRed});
 
   parts.set(Parts{{.text = "a b"}, {.text = "cd", .weight = 700}});
   CHECK(Filled(window.Paint(), kLightTheme.selection).size() == 1);

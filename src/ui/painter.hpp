@@ -50,6 +50,8 @@ class Painter {
   // back.
   Color text_color() const { return text_color_; }
   void set_text_color(Color color) { text_color_ = color; }
+  // The opaque color of the app that what is drawn lies on, see OnFill. None on those of theme().
+  std::optional<Color> fill() const { return fill_on_accent_ == on_accent_ ? fill_ : std::nullopt; }
 
   // Until the matching PopClip, draws only within `area` and the clips around it, and shows
   // everything `offset` further up and left than it says, in whole physical pixels.
@@ -103,6 +105,7 @@ class Painter {
   void DrawText(const DocumentLayout& layout, Point origin, Color color);
 
  private:
+  friend class OnFill;
   friend class OnSidebar;
 
   struct State {
@@ -141,7 +144,9 @@ class Painter {
   bool on_accent_ = false;
   std::chrono::steady_clock::time_point now_;
   Color text_color_;
-  std::vector<State> states_;  // The window, then one for each clip or offset.
+  std::optional<Color> fill_;
+  bool fill_on_accent_ = false;  // What on_accent() was for `fill_`, which a selected row covers.
+  std::vector<State> states_;    // The window, then one for each clip or offset.
   std::vector<OnTop> on_top_;
 };
 
@@ -158,6 +163,22 @@ class OnSidebar {
   Painter& painter_;
   const Color outer_text_;
   const bool changed_;
+};
+
+// While it exists, and if there is a `fill`, Painter::fill() is what that shows, also if it is
+// translucent. `end` is that of a gradient, which counts as the color in its middle.
+class OnFill {
+ public:
+  OnFill(Painter& painter, const std::optional<ThemedColor>& fill,
+         const std::optional<ThemedColor>& end);
+  OnFill(const OnFill&) = delete;
+  OnFill& operator=(const OnFill&) = delete;
+  ~OnFill();
+
+ private:
+  Painter& painter_;
+  const std::optional<Color> outer_;
+  const bool outer_on_accent_;
 };
 
 }  // namespace mimikit

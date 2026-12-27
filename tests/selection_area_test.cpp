@@ -70,6 +70,44 @@ Element Lines() {
                     {.text = {.selectable = true}})));
 }
 
+TEST_CASE("a selection goes by the fill below it and not by the theme") {
+  const Color white{1, 1, 1};
+  const Color ink{0.1F, 0.1F, 0.1F};
+  const auto line = [](Color color) {
+    return RichText(std::vector<TextPart>{{.text = "one two", .underline = true}},
+                    {.text = {.color = color, .selectable = true}});
+  };
+  Area area(SelectionArea(Box({.fill = white}, Column({}, line(ink), line(white)))));
+  area.window->root.set_theme(kDarkTheme);
+  area.Drag(0, 0, Width("one"), 1);
+  const Frame frame = area.Paint();
+  const Color selection = SelectionOn(kDarkTheme, white);
+  CHECK(Filled(frame, kDarkTheme.selection).empty());
+  CHECK(Filled(frame, selection).size() == 2);
+  // The black letters keep their color. The white ones and their line change where they are
+  // selected, and only there.
+  const std::vector<GlyphRun> runs = Runs(frame);
+  REQUIRE(runs.size() == 3);
+  CHECK(runs[0].color == ink);
+  CHECK(runs[1].color == ReadableOn(selection, white));
+  CHECK(runs[1].color != white);
+  CHECK(runs[1].glyphs.size() == 3);
+  CHECK(runs[2].color == white);
+  CHECK(Filled(frame, runs[1].color).size() == 1);
+}
+
+TEST_CASE("a fill of the theme or none leaves the selection to the theme") {
+  for (const std::optional<Prop<ThemedColor>>& fill :
+       {std::optional<Prop<ThemedColor>>(), std::optional<Prop<ThemedColor>>(ThemeColor::kCard)}) {
+    // The inner Box covers the paper.
+    Area area(Box({.fill = Color{1, 1, 1}},
+                  Box({.fill = ThemeColor::kBackground}, Box({.fill = fill}, Line("one two")))));
+    area.window->root.set_theme(kDarkTheme);
+    area.Drag(0, 0, Width("one"), 0);
+    CHECK(Filled(area.Paint(), kDarkTheme.selection).size() == 1);
+  }
+}
+
 TEST_CASE("a drag selects over several texts, in both directions") {
   Area area(Lines());
   const float one = Width("alpha o") - Width("o");

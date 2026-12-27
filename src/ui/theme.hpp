@@ -231,6 +231,13 @@ struct FillColors {
 // too.
 FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text);
 
+// Returns the color behind selected text on `fill`, a color of the app, or without one on those of
+// `theme`. It is as light or dark as `fill`, whatever the theme is.
+Color SelectionOn(const Theme& theme, std::optional<Color> fill);
+// Returns `color`, or as little closer to black or white as text needs to be readable on the opaque
+// `fill`. A text that is transparent stays so.
+Color ReadableOn(Color fill, Color color);
+
 // Returns what `color` is in `theme`.
 Color Resolve(const Theme& theme, const ThemedColor& color);
 // The same for a color of text or a mark, not of a fill: ThemeColor::kAccent is then Theme::ring,

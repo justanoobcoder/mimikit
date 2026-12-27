@@ -9,6 +9,7 @@
 ### Fixed
 
 - An animated image that takes longer to decode than it is shown stops, and no longer keeps a thread busy
+- Selected text can be read on every `fill` of a `Box`, such as on white paper in the dark theme
 
 ## 0.4.0
 

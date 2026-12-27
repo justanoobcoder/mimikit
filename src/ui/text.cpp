@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -61,16 +62,25 @@ class TextBase : public Base, public WidgetText {
       return;
     }
     PaintBackgrounds(painter);
-    PaintSelection(painter);
+    const TextRange selected = ShownSelection();
+    std::optional<Color> selection;
+    if (selected.begin < selected.end) {
+      selection = SelectionOn(painter.theme(), painter.fill());
+      PaintSelection(painter, selected, *selection);
+    }
     const Color color = color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color();
     const Point origin{.x = this->bounds().x, .y = this->bounds().y};
-    if (shown_.decorations.empty()) {
+    if (shown_.decorations.empty() && (!selection || ReadableOn(*selection, color) == color)) {
       painter.DrawText(*layout_, origin, color);
       return;
     }
-    PaintLines(painter, color, false);
-    painter.DrawText(*layout_, origin, ColorRuns(painter.theme(), color));
-    PaintLines(painter, color, true);
+    std::vector<TextColorRun> runs = ColorRuns(painter.theme(), color);
+    if (selection) {
+      runs = WithSelection(runs, selected, *selection);
+    }
+    PaintLines(painter, runs, false);
+    painter.DrawText(*layout_, origin, runs);
+    PaintLines(painter, runs, true);
   }
 
   void Describe(AccessibleNode& node) const override { node.name = shown_.text; }
@@ -172,8 +182,10 @@ class TextBase : public Base, public WidgetText {
     return JoinParts(parts, style_, clean, links);
   }
 
-  // Draws what is selected, over the backgrounds and below the letters.
-  virtual void PaintSelection(Painter& /*painter*/) const {}
+  // Returns what is selected, if that is to be seen now.
+  virtual TextRange ShownSelection() const { return {}; }
+  // Fills what is `selected` with `fill`, over the backgrounds and below the letters.
+  virtual void PaintSelection(Painter& /*painter*/, TextRange /*selected*/, Color /*fill*/) const {}
 
   // Where `line` is, over the whole width and what runs over it, in the coordinates of bounds().
   Rect Strip(const TextLine& line) const {
@@ -253,8 +265,8 @@ class TextBase : public Base, public WidgetText {
     return strip;
   }
 
-  // Calls `draw(decoration, line, left, right)` for each stretch of a line in view that has a
-  // decoration for which `wanted` is true, without the spaces that end the line.
+  // Calls `draw(decoration, line, range)` for each stretch of a line in view that has a decoration
+  // for which `wanted` is true, without the spaces that end the line. `line` is its index.
   template <typename Wanted, typename Draw>
   void ForStretches(const Painter& painter, Wanted wanted, Draw draw) const {
     if (std::ranges::none_of(shown_.decorations, wanted)) {
@@ -276,10 +288,9 @@ class TextBase : public Base, public WidgetText {
         if (!wanted(*decoration)) {
           continue;
         }
-        for (const TextSpan& span : layout_->SelectionSpans(std::max(decoration->begin, line.begin),
-                                                            std::min(decoration->end, end), i)) {
-          draw(*decoration, line, this->bounds().x + span.left, this->bounds().x + span.right);
-        }
+        draw(*decoration, i,
+             TextRange{.begin = std::max(decoration->begin, line.begin),
+                       .end = std::min(decoration->end, end)});
       }
     }
   }
@@ -287,31 +298,40 @@ class TextBase : public Base, public WidgetText {
   void PaintBackgrounds(Painter& painter) const {
     ForStretches(
       painter, [](const TextDecoration& decoration) { return decoration.background.has_value(); },
-      [&](const TextDecoration& decoration, const TextLine& line, float left, float right) {
-        const Rect strip = Strip(line);
-        painter.DrawRect(
-          {.rect = {.x = left, .y = strip.y, .width = right - left, .height = strip.height},
-           .fill = Resolve(painter.theme(), *decoration.background)});
+      [&](const TextDecoration& decoration, size_t line, TextRange range) {
+        for (const TextSpan& span : layout_->SelectionSpans(range.begin, range.end, line)) {
+          painter.DrawRect({.rect = OnLine(layout_->lines()[line], span),
+                            .fill = Resolve(painter.theme(), *decoration.background)});
+        }
       });
   }
 
-  // Draws the lines below the letters, or with `through` those across them. `color` is that of the
-  // letters without one of their own.
-  void PaintLines(Painter& painter, Color color, bool through) const {
+  // Draws the lines below the letters, or with `through` those across them, in the colors that
+  // `runs` gives the letters.
+  void PaintLines(Painter& painter, std::span<const TextColorRun> runs, bool through) const {
     ForStretches(
       painter,
       [through](const TextDecoration& decoration) {
         return through ? decoration.strikethrough : decoration.underline;
       },
-      [&](const TextDecoration& decoration, const TextLine& line, float left, float right) {
-        const float baseline = this->bounds().y + line.baseline;
+      [&](const TextDecoration& decoration, size_t line, TextRange range) {
+        const float baseline = this->bounds().y + layout_->lines()[line].baseline;
         const float place = through ? -style::kStrikethroughRise : style::kUnderlineDrop;
-        painter.DrawRect(
-          {.rect = {.x = left,
-                    .y = baseline + (place * decoration.size),
-                    .width = right - left,
-                    .height = painter.Thickness(style::kTextLineWidth * decoration.size)},
-           .fill = decoration.color ? ResolveMark(painter.theme(), *decoration.color) : color});
+        // The last run that begins at the range or before it.
+        auto run = std::prev(std::ranges::upper_bound(runs, range.begin, {}, &TextColorRun::begin));
+        while (range.begin < range.end) {
+          const Color color = run->color;
+          const size_t end = ++run == runs.end() ? range.end : std::min(run->begin, range.end);
+          for (const TextSpan& span : layout_->SelectionSpans(range.begin, end, line)) {
+            painter.DrawRect(
+              {.rect = {.x = this->bounds().x + span.left,
+                        .y = baseline + (place * decoration.size),
+                        .width = span.right - span.left,
+                        .height = painter.Thickness(style::kTextLineWidth * decoration.size)},
+               .fill = color});
+          }
+          range.begin = end;
+        }
       });
   }
 
@@ -329,6 +349,32 @@ class TextBase : public Base, public WidgetText {
       }
     }
     return runs;
+  }
+
+  // Returns `runs` with colors that can be read on `fill` where the text is `selected`.
+  static std::vector<TextColorRun> WithSelection(const std::vector<TextColorRun>& runs,
+                                                 TextRange selected, Color fill) {
+    std::vector<TextColorRun> result;
+    const auto add = [&result](size_t begin, Color color) {
+      if (result.empty() || result.back().color != color) {
+        result.push_back({.begin = begin, .color = color});
+      }
+    };
+    for (size_t i = 0; i < runs.size(); ++i) {
+      const auto [begin, color] = runs[i];
+      const size_t end =
+        i + 1 < runs.size() ? runs[i + 1].begin : std::numeric_limits<size_t>::max();
+      if (begin < selected.begin || begin >= selected.end) {
+        add(begin, color);
+      }
+      if (begin < selected.end && end > selected.begin) {
+        add(std::max(begin, selected.begin), ReadableOn(fill, color));
+        if (end > selected.end) {
+          add(selected.end, color);
+        }
+      }
+    }
+    return result;
   }
 
   // Where `span` of `line` is, in the coordinates of bounds().
@@ -679,14 +725,14 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     }
   }
 
-  void PaintSelection(Painter& painter) const override {
-    const TextRange selected = editor_.selected_range();
+  TextRange ShownSelection() const override {
     // The open menu has the focus of the window, and acts on the selection.
     const SelectionAreaWidget* const area = FindArea();
     const bool shows = area != nullptr ? area->shows() : focused_ || menu_open();
-    if (!shows || selected.begin == selected.end) {
-      return;
-    }
+    return shows ? editor_.selected_range() : TextRange{};
+  }
+
+  void PaintSelection(Painter& painter, TextRange selected, Color fill) const override {
     const std::span<const TextLine> lines = layout()->lines();
     for (size_t i = 0; i < lines.size(); ++i) {
       const TextLine& line = lines[i];
@@ -697,7 +743,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       }
       if (selected.begin < line.end) {
         for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
-          Highlight(painter, strip, span);
+          Highlight(painter, strip, span, fill);
         }
       }
       // Not after the last line in view, also where `max_lines` cut the text there.
@@ -709,7 +755,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
           std::max(std::min(left + strip.width - stub.right, 0.0F), left - stub.left);
         stub.left += shift;
         stub.right += shift;
-        Highlight(painter, strip, stub);
+        Highlight(painter, strip, stub, fill);
       }
     }
   }
@@ -1011,15 +1057,15 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     return items;
   }
 
-  // Draws the part of `span`, relative to the left of the text, that is within `strip`, a line of
+  // Fills the part of `span`, relative to the left of the text, that is within `strip`, a line of
   // bounds(): spaces that hang at the end of a line reach past it.
-  void Highlight(Painter& painter, const Rect& strip, const TextSpan& span) const {
+  void Highlight(Painter& painter, const Rect& strip, const TextSpan& span, Color fill) const {
     const float left = std::max(bounds().x + span.left, strip.x);
     const float right = std::min(bounds().x + span.right, strip.x + strip.width);
     if (left < right) {
       painter.DrawRect(
         {.rect = {.x = left, .y = strip.y, .width = right - left, .height = strip.height},
-         .fill = painter.theme().selection});
+         .fill = fill});
     }
   }
 

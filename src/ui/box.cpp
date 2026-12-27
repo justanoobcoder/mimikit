@@ -92,6 +92,7 @@ class BoxWidget : public Widget {
       PushInnerClip(painter);
     }
     {
+      const OnFill on_fill(painter, fill_, fill_end_);
       const OnSidebar on_sidebar(painter, fill_);
       Widget::Paint(painter);
     }

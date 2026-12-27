@@ -185,6 +185,33 @@ TEST_CASE("a selected row and a field on it show with an accent and a background
   }
 }
 
+TEST_CASE("selected text shows and is readable on every fill, whatever the theme") {
+  for (const Theme& base : {kLightTheme, kDarkTheme}) {
+    CHECK(SelectionOn(base, std::nullopt) == base.selection);
+    for (const Theme& theme :
+         {base, WithAccent(base, kRed), WithAccent(base, Color{}), WithAccent(base, {1, 1, 1})}) {
+      for (const Color fill : {Color{1, 1, 1}, Color{}, kRed, Color{0.5F, 0.5F, 0.5F},
+                               Color{0.1F, 0.4F, 0.8F}, theme.selection}) {
+        CAPTURE(theme.background.red);
+        CAPTURE(theme.accent.red);
+        CAPTURE(fill.red);
+        CAPTURE(fill.blue);
+        const Color selection = SelectionOn(theme, fill);
+        CHECK(Contrast(selection, fill) >= 1.29F);
+        for (const Color text : {Color{}, Color{1, 1, 1}, Color{0.5F, 0.5F, 0.5F}, kRed}) {
+          CHECK(Contrast(ReadableOn(selection, text), selection) >= 4.5F);
+        }
+      }
+    }
+  }
+  // As light or dark as the fill, so that most letters keep their colors.
+  CHECK(ColorOn(SelectionOn(kDarkTheme, Color{1, 1, 1})) == Color{});
+  CHECK(ColorOn(SelectionOn(kLightTheme, Color{})) == Color{1, 1, 1});
+  // What is readable already stays, and so does what is not to be seen.
+  CHECK(ReadableOn({1, 1, 1}, {0.2F, 0.2F, 0.2F, 0.9F}) == Color{0.2F, 0.2F, 0.2F, 0.9F});
+  CHECK(ReadableOn({1, 1, 1}, {1, 1, 1, 0}) == Color{1, 1, 1, 0});
+}
+
 TEST_CASE("text and marks show on a selected row, whatever the accent") {
   for (const Theme& base : {kLightTheme, kDarkTheme}) {
     for (const Theme& around :

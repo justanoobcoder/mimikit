@@ -50,7 +50,8 @@ class Painter {
   // back.
   Color text_color() const { return text_color_; }
   void set_text_color(Color color) { text_color_ = color; }
-  // The opaque color that is below what is drawn, also one of the theme.
+  // The opaque color that is below what is drawn, also one of the theme, as far as a Box filled it.
+  // Elsewhere, such as in a dialog or on a selected row, the background of theme().
   Color below() const {
     return fill_.on_accent == on_accent_ ? fill_.seen.value_or(theme_->background)
                                          : theme_->background;

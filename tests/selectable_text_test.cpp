@@ -302,7 +302,7 @@ TEST_CASE("a drag over cut text reaches only to the cut") {
   CHECK(selected.size() < Width("alpha beta"));
   CHECK(text.starts_with(selected));
   CHECK(selected.find("gamma") == std::string::npos);
-  CHECK(shown.Selection().size() == 1);
+  CHECK(shown.Selection().size() == 2);  // With that of the ellipsis.
   // Past the ellipsis, the last word in view.
   shown.Press(shown.width_ - 0.5F, Row(0), 2);
   shown.Release(shown.width_ - 0.5F, Row(0));
@@ -359,7 +359,7 @@ TEST_CASE("Ctrl+A takes what max_lines hides") {
   Down(*shown.window, Key::kA, kControl);
   Down(*shown.window, Key::kC, kControl);
   CHECK(shown.window->host.clipboard == text);
-  CHECK(shown.Selection().size() == 1);
+  CHECK(shown.Selection().size() == 2);  // With that of the ellipsis.
 }
 
 TEST_CASE("Shift and the arrows extend the selection, by words with Ctrl") {

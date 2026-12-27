@@ -143,6 +143,14 @@ struct RichTextOptions {
 //     {.text = "Delete "}, {.text = name, .weight = 700}, {.text = "?"}})
 Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {});
 
+struct SelectionAreaOptions {
+  // Behind the letters that are selected, on every background: a Color or a ThemeColor, or a
+  // signal, computed or function that gives one. Letters that are hard to read on it get another
+  // color while they are selected. Without it, a tint of the accent that shows on what the text
+  // lies on.
+  std::optional<Prop<ThemedColor>> color{};
+};
+
 // Gives all Text and RichText in `child` that are `selectable` a single selection, which a drag,
 // Shift with a click or with Left and Right, and Ctrl+A take from one text into the next. They are
 // in the order of the containers. A copy has each text on a line of its own. Nothing is selected
@@ -153,6 +161,7 @@ Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {}
 //   ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.selectable = true}),
 //                                ui::Text("Content", {.selectable = true})))
 Element SelectionArea(Element child);
+Element SelectionArea(SelectionAreaOptions options, Element child);
 
 enum class ButtonKind : uint8_t {
   kNormal,

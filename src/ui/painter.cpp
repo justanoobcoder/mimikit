@@ -110,30 +110,28 @@ OnSidebar::~OnSidebar() {
 
 OnFill::OnFill(Painter& painter, const std::optional<ThemedColor>& fill,
                const std::optional<ThemedColor>& end)
-    : painter_(painter), outer_(painter.fill_), outer_on_accent_(painter.fill_on_accent_) {
+    : painter_(painter), outer_(painter.fill_) {
   if (!fill) {
     return;
   }
   const Theme& theme = painter.theme();
-  std::optional<Color> seen;
-  // The colors of the theme suit each other.
-  if (std::holds_alternative<Color>(fill->value()) ||
-      (end && std::holds_alternative<Color>(end->value()))) {
-    Color color = Resolve(theme, *fill);
-    if (end) {
-      color = Mix(color, Resolve(theme, *end), 0.5F);
-    }
-    const float part = std::exchange(color.alpha, 1.0F);
-    seen = Mix(painter.fill().value_or(theme.background), color, part);
+  const auto of_app = [](const ThemedColor& color) {
+    return std::holds_alternative<Color>(color.value());
+  };
+  Color color = Resolve(theme, *fill);
+  if (end) {
+    color = Mix(color, Resolve(theme, *end), 0.5F);
   }
-  painter.fill_ = seen;
-  painter.fill_on_accent_ = painter.on_accent_;
+  const float part = std::exchange(color.alpha, 1.0F);
+  const Painter::Fill below = outer_.on_accent == painter.on_accent_ ? outer_ : Painter::Fill{};
+  painter.fill_ = {
+    .seen = Mix(below.seen.value_or(theme.background), color, part),
+    .of_app = of_app(*fill) || (end && of_app(*end)) || (part < 1 && below.of_app),
+    .on_accent = painter.on_accent_,
+  };
 }
 
-OnFill::~OnFill() {
-  painter_.fill_ = outer_;
-  painter_.fill_on_accent_ = outer_on_accent_;
-}
+OnFill::~OnFill() { painter_.fill_ = outer_; }
 
 bool Painter::Visible(const Rect& rect) const {
   return !IsEmpty(Intersect(Shown(rect), states_.back().clip));

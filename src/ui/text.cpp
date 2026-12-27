@@ -65,7 +65,7 @@ class TextBase : public Base, public WidgetText {
     const TextRange selected = ShownSelection();
     std::optional<Color> selection;
     if (selected.begin < selected.end) {
-      selection = SelectionOn(painter.theme(), painter.fill());
+      selection = SelectionColor(painter);
       PaintSelection(painter, selected, *selection);
     }
     const Color color = color_ ? ResolveMark(painter.theme(), *color_) : painter.text_color();
@@ -184,6 +184,10 @@ class TextBase : public Base, public WidgetText {
 
   // Returns what is selected, if that is to be seen now.
   virtual TextRange ShownSelection() const { return {}; }
+  // Returns the opaque color to show it with.
+  virtual Color SelectionColor(const Painter& painter) const {
+    return SelectionOn(painter.theme(), painter.fill());
+  }
   // Fills what is `selected` with `fill`, over the backgrounds and below the letters.
   virtual void PaintSelection(Painter& /*painter*/, TextRange /*selected*/, Color /*fill*/) const {}
 
@@ -732,6 +736,17 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     return shows ? editor_.selected_range() : TextRange{};
   }
 
+  Color SelectionColor(const Painter& painter) const override {
+    const SelectionAreaWidget* const area = FindArea();
+    if (area == nullptr || !area->color()) {
+      return TextBase::SelectionColor(painter);
+    }
+    const Theme& theme = painter.theme();
+    Color color = Resolve(theme, *area->color());
+    const float part = std::exchange(color.alpha, 1.0F);
+    return Mix(painter.fill().value_or(theme.background), color, part);
+  }
+
   void PaintSelection(Painter& painter, TextRange selected, Color fill) const override {
     const std::span<const TextLine> lines = layout()->lines();
     for (size_t i = 0; i < lines.size(); ++i) {
@@ -744,6 +759,10 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
       if (selected.begin < line.end) {
         for (const TextSpan& span : layout()->SelectionSpans(selected.begin, selected.end, i)) {
           Highlight(painter, strip, span, fill);
+        }
+        // The ellipsis has the color of the letter before it, so also what lies behind that.
+        if (line.cut && line.end > line.begin && selected.end >= line.end) {
+          Highlight(painter, strip, EllipsisSpan(line), fill);
         }
       }
       // Not after the last line in view, also where `max_lines` cut the text there.
@@ -1055,6 +1074,18 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
          .separator_before = true});
     }
     return items;
+  }
+
+  // Returns where the ellipsis of `line` is, a cut one. Its run stands for no byte.
+  static TextSpan EllipsisSpan(const TextLine& line) {
+    float left = line.runs_x;
+    for (const ShapedRun& run : line.runs) {
+      if (run.begin == run.end) {
+        return {.left = left, .right = left + run.advance};
+      }
+      left += run.advance;
+    }
+    return {};
   }
 
   // Fills the part of `span`, relative to the left of the text, that is within `strip`, a line of

@@ -293,8 +293,10 @@ void SelectionAreaWidget::Paint(Painter& painter) {
   OneChild::Paint(painter);
 }
 
-Element SelectionArea(Element child) {
-  return Element(std::make_unique<SelectionAreaWidget>(std::move(child)));
+Element SelectionArea(Element child) { return SelectionArea({}, std::move(child)); }
+
+Element SelectionArea(SelectionAreaOptions options, Element child) {
+  return Element(std::make_unique<SelectionAreaWidget>(std::move(options), std::move(child)));
 }
 
 }  // namespace mimikit

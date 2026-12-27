@@ -5,6 +5,7 @@
 ### Added
 
 - `Fit::kOwnSize` shows a picture at its own size, times `ImageOptions::zoom`, and cuts off what is too large
+- `SelectionAreaOptions::color` gives selected text a color of its own behind it
 
 ### Fixed
 

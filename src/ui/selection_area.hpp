@@ -9,9 +9,13 @@
 #include <vector>
 
 #include "core/text_input.hpp"
+#include "mimikit/color.hpp"
 #include "mimikit/element.hpp"
 #include "mimikit/geometry.hpp"
+#include "mimikit/signal.hpp"
+#include "mimikit/widgets.hpp"
 #include "text/text_editor.hpp"
+#include "ui/follow_color.hpp"
 #include "ui/one_child.hpp"
 #include "ui/widget.hpp"
 
@@ -40,7 +44,10 @@ enum class SelectionUnit : uint8_t { kLetters, kWords, kParagraphs };
 // of the texts, and gives each its part, which that paints and tells assistive technology of.
 class SelectionAreaWidget final : public OneChild<Widget> {
  public:
-  explicit SelectionAreaWidget(Element child) : OneChild(std::move(child), Role::kGroup) {}
+  SelectionAreaWidget(SelectionAreaOptions options, Element child)
+      : OneChild(std::move(child), Role::kGroup) {
+    FollowColor(*this, color_effect_, std::move(options.color), color_);
+  }
 
   // Selects from `offset` in `text`, with nothing selected yet but the word or paragraph there.
   void Start(AreaText& text, size_t offset, SelectionUnit unit);
@@ -65,6 +72,8 @@ class SelectionAreaWidget final : public OneChild<Widget> {
   // Whether the selection is shown: while one of the texts has the focus of the window.
   bool shows() const { return shows_; }
   void set_shows(bool shows);
+  // That of SelectionAreaOptions.
+  const std::optional<ThemedColor>& color() const { return color_; }
 
   SelectionAreaWidget* selection_area() override { return this; }
   bool scrolls_at_edges() const override { return drag_ && anchor_; }
@@ -102,6 +111,9 @@ class SelectionAreaWidget final : public OneChild<Widget> {
   SelectionUnit unit_ = SelectionUnit::kLetters;
   std::optional<PointerDrag> drag_;
   bool shows_ = false;
+  std::optional<ThemedColor> color_;
+  // Last, so that it stops before what it writes to is destroyed.
+  std::optional<Effect> color_effect_;
 };
 
 }  // namespace mimikit

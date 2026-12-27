@@ -114,6 +114,9 @@ ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selecta
                              ui::RichText(paragraph, {.text = {.selectable = true}})));
 ```
 
+What is selected has a tint of the accent behind it, which suits the `Box` that the text is in. For another color, give
+`ui::SelectionArea({.color = yellow}, ...)`. Letters that are hard to read on it change theirs while they are selected.
+
 ## Layout
 
 | | |

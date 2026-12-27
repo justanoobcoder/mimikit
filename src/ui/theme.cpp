@@ -344,14 +344,9 @@ Color SelectionOn(const Theme& theme, std::optional<Color> fill) {
 }
 
 Color ReadableOn(Color fill, Color color) {
-  if (color.alpha == 0) {
-    return color;
-  }
-  Color opaque = color;
-  opaque.alpha = 1;
-  const Color seen = Mix(fill, opaque, color.alpha);
-  return Contrast(seen, fill) >= kTextContrast ? color
-                                               : Shown(seen, ColorOn(fill), {fill}, kTextContrast);
+  Color readable = Shown(color, ColorOn(fill), {fill}, kTextContrast);
+  readable.alpha = color.alpha;
+  return readable;
 }
 
 Color Resolve(const Theme& theme, const ThemedColor& color) {

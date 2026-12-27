@@ -207,9 +207,9 @@ TEST_CASE("selected text shows and is readable on every fill, whatever the theme
   // As light or dark as the fill, so that most letters keep their colors.
   CHECK(ColorOn(SelectionOn(kDarkTheme, Color{1, 1, 1})) == Color{});
   CHECK(ColorOn(SelectionOn(kLightTheme, Color{})) == Color{1, 1, 1});
-  // What is readable already stays, and so does what is not to be seen.
+  // What is readable already stays, and so does the alpha.
   CHECK(ReadableOn({1, 1, 1}, {0.2F, 0.2F, 0.2F, 0.9F}) == Color{0.2F, 0.2F, 0.2F, 0.9F});
-  CHECK(ReadableOn({1, 1, 1}, {1, 1, 1, 0}) == Color{1, 1, 1, 0});
+  CHECK(ReadableOn({1, 1, 1}, {1, 1, 1, 0.1F}).alpha == 0.1F);
 }
 
 TEST_CASE("text and marks show on a selected row, whatever the accent") {

@@ -235,7 +235,7 @@ FillColors ColorsOfFill(Color fill, Color background, std::optional<Color> text)
 // `theme`. It is as light or dark as `fill`, whatever the theme is.
 Color SelectionOn(const Theme& theme, std::optional<Color> fill);
 // Returns `color`, or as little closer to black or white as text needs to be readable on the opaque
-// `fill`. A text that is transparent stays so.
+// `fill`. Keeps the alpha, by which an app may fade the text, and which is left out of account.
 Color ReadableOn(Color fill, Color color);
 
 // Returns what `color` is in `theme`.

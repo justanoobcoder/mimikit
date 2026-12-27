@@ -51,7 +51,9 @@ class Painter {
   Color text_color() const { return text_color_; }
   void set_text_color(Color color) { text_color_ = color; }
   // The opaque color of the app that what is drawn lies on, see OnFill. None on those of theme().
-  std::optional<Color> fill() const { return fill_on_accent_ == on_accent_ ? fill_ : std::nullopt; }
+  std::optional<Color> fill() const {
+    return fill_.on_accent == on_accent_ && fill_.of_app ? fill_.seen : std::nullopt;
+  }
 
   // Until the matching PopClip, draws only within `area` and the clips around it, and shows
   // everything `offset` further up and left than it says, in whole physical pixels.
@@ -113,6 +115,11 @@ class Painter {
     std::optional<SetClip::Round> round{};
     Point offset{};  // Of all of them together, in whole physical pixels.
   };
+  struct Fill {
+    std::optional<Color> seen{};  // Without one, the background of the theme.
+    bool of_app = false;          // Not only colors of the theme, which suit each other.
+    bool on_accent = false;       // What on_accent() was: a selected row covers what is below it.
+  };
   struct OnTop {
     bool on_sidebar = false;
     Point offset{};
@@ -144,9 +151,8 @@ class Painter {
   bool on_accent_ = false;
   std::chrono::steady_clock::time_point now_;
   Color text_color_;
-  std::optional<Color> fill_;
-  bool fill_on_accent_ = false;  // What on_accent() was for `fill_`, which a selected row covers.
-  std::vector<State> states_;    // The window, then one for each clip or offset.
+  Fill fill_;
+  std::vector<State> states_;  // The window, then one for each clip or offset.
   std::vector<OnTop> on_top_;
 };
 
@@ -177,8 +183,7 @@ class OnFill {
 
  private:
   Painter& painter_;
-  const std::optional<Color> outer_;
-  const bool outer_on_accent_;
+  const Painter::Fill outer_;
 };
 
 }  // namespace mimikit

@@ -10,6 +10,7 @@
 
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/painter.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -94,6 +95,100 @@ TEST_CASE("a selection goes by the fill below it and not by the theme") {
   CHECK(runs[1].glyphs.size() == 3);
   CHECK(runs[2].color == white);
   CHECK(Filled(frame, runs[1].color).size() == 1);
+}
+
+TEST_CASE("a selection goes by what a translucent fill or a gradient shows") {
+  const auto selection = [](const Theme& theme, BoxOptions outer, BoxOptions inner) {
+    Area area(Box(std::move(outer), Box(std::move(inner), Line("one two"))));
+    area.window->root.set_theme(theme);
+    area.Drag(0, 0, Width("one"), 0);
+    return Filled(area.Paint(), theme.selection).empty();
+  };
+  const Color faint{1, 1, 1, 0.1F};
+  // Still dark on the text color of the light theme, and still light on white.
+  CHECK(selection(kLightTheme, {.fill = ThemeColor::kText}, {.fill = faint}));
+  CHECK(selection(kDarkTheme, {.fill = Color{1, 1, 1}}, {.fill = Color{0, 0, 0, 0.1F}}));
+  CHECK_FALSE(selection(kDarkTheme, {}, {.fill = faint}));
+  CHECK(selection(kDarkTheme, {}, {.fill = Color{1, 1, 1}, .fill_end = Color{0.8F, 0.8F, 0.8F}}));
+}
+
+TEST_CASE("a SelectionArea can have a color of its own") {
+  const Color yellow{1, 0.9F, 0.2F};
+  const Signal<ThemedColor> color{ThemedColor(yellow)};
+  Area area(SelectionArea({.color = color}, Box({.fill = Color{}}, Line("one two"))));
+  area.window->root.set_theme(kDarkTheme);
+  area.Drag(0, 0, Width("one"), 0);
+  Frame frame = area.Paint();
+  CHECK(Filled(frame, yellow).size() == 1);
+  // The light letters of the dark theme.
+  CHECK(Runs(frame).front().color == ReadableOn(yellow, kDarkTheme.text));
+  CHECK(Runs(frame).back().color == kDarkTheme.text);
+
+  color.set(ThemeColor::kAccent);
+  CHECK(Filled(area.Paint(), kDarkTheme.accent).size() == 1);
+  // A translucent one counts as what it shows on the Box.
+  color.set(Color{1, 1, 1, 0.5F});
+  CHECK(Filled(area.Paint(), Color{0.5F, 0.5F, 0.5F}).size() == 1);
+}
+
+TEST_CASE("a fill below a selected row does not count on it") {
+  const Theme accent = OnAccent(kDarkTheme);
+  Frame frame;
+  frame.scale = 1;
+  const Themes themes{.window = kDarkTheme};
+  Painter painter(frame, {.width = 100, .height = 100}, themes, {});
+  const ThemedColor white(Color{1, 1, 1});
+  {
+    const OnFill paper(painter, white, std::nullopt);
+    CHECK(painter.fill() == Color{1, 1, 1});
+    painter.set_on_accent(true);
+    CHECK_FALSE(painter.fill());
+    {
+      const OnFill inner(painter, ThemedColor(Color{}), std::nullopt);
+      CHECK(painter.fill() == Color{});
+    }
+    CHECK_FALSE(painter.fill());
+    CHECK(painter.theme() == accent);
+    painter.set_on_accent(false);
+    CHECK(painter.fill() == Color{1, 1, 1});
+  }
+  CHECK_FALSE(painter.fill());
+}
+
+TEST_CASE("a selection over parts of several colors changes only those that need it") {
+  const Color white{1, 1, 1};
+  const Color ink{0.1F, 0.1F, 0.1F};
+  Area area(
+    Box({.fill = white},
+        RichText(std::vector<TextPart>{{.text = "aa", .color = white, .strikethrough = true},
+                                       {.text = "bb", .color = ink},
+                                       {.text = "cc", .color = white}},
+                 {.text = {.selectable = true}})));
+  area.window->root.set_theme(kDarkTheme);
+  area.Drag(Width("a"), 0, Width("aabbcc"), 0);
+  const Frame frame = area.Paint();
+  const Color changed = ReadableOn(SelectionOn(kDarkTheme, white), white);
+  std::vector<Color> colors;
+  for (const GlyphRun& run : Runs(frame)) {
+    colors.push_back(run.color);
+  }
+  CHECK(colors == std::vector{white, changed, ink, changed});
+  CHECK(Filled(frame, changed).size() == 1);  // The line through the second "a".
+}
+
+TEST_CASE("the ellipsis of a text that is selected lies on the selection") {
+  Area area(
+    Box({.width = 60.0F}, Text("one two three four", {.max_lines = 1, .selectable = true})));
+  area.Press(1, 0);
+  area.Release(1, 0);
+  Down(*area.window, Key::kA, kControl);
+  float right = 0;
+  for (const Rect& rect : Filled(area.Paint(), kLightTheme.selection)) {
+    right = std::max(right, rect.x + rect.width);
+  }
+  const std::vector<GlyphRun> runs = Runs(area.Paint());
+  REQUIRE(runs.size() == 2);
+  CHECK(right >= runs[1].origin.x + (Width("\u2026") / 2));
 }
 
 TEST_CASE("a fill of the theme or none leaves the selection to the theme") {

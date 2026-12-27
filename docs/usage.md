@@ -202,6 +202,7 @@ middle with `.vertical = ui::Align::kCenter`.
 | `ProgressBar` | Progress from 0 to 1; `std::nullopt` if unknown | `Prop<std::optional<double>>` |
 | `LoadingLine` | A `Separator` over which a streak runs while something loads | `Prop<bool>` |
 | `Image`, `Icon` | A picture, a small shape in the color of the text | `Prop<ImageSource>` |
+| `Video` | Live frames the app pushes, such as from a camera | `VideoStream` |
 
 Widgets that are bound to a signal work both ways: the user changes it, and setting it changes what is shown.
 
@@ -283,6 +284,27 @@ ui::Button({.label = "New", .icon = plus});
 - **Keep the `ImageSource`**: copies share the decoded image, while each call of `File` or `Bytes` decodes again.
 - Give an image a `size`, so that nothing moves when it arrives.
 - An `Icon` only uses the shape of the image, and works in light and dark. Prefer SVG, which is sharp at every scale.
+
+### Video
+
+A `Video` widget shows live frames your app pushes into a `VideoStream`. The library decodes nothing: you decode each
+frame and push its RGBA or BGRA bytes.
+
+```cpp
+const ui::VideoStream camera = ui::VideoStream::Create(*app);
+app->OpenWindow({.title = "Camera"}, [camera] {
+  return ui::Video(camera, {.fit = ui::Fit::kCover, .radius = 8, .accessible_name = "Front door"});
+});
+
+// On your decoder's thread, for each frame:
+camera.PushFrame(bytes, width, height, stride, ui::VideoFormat::kRgba8);
+```
+
+- `PushFrame` is callable from any thread. It copies the pixels there and hands the frame to the UI thread, so it never
+  blocks it and never moves the layout, whatever the frame's size. Give the `Video` a `size`, or put it in a container
+  that bounds it, such as a `Grow` in a grid.
+- The `App` must outlive the stream, and stop pushing before you destroy the `App`.
+- Before the first frame it shows `background`, or nothing. A frame pushed faster than the window draws is dropped.
 
 ## Changing structure
 

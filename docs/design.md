@@ -12,7 +12,8 @@ What mimikit wants to be, and why it is built the way it is. How the code works 
 
 The first target is utility apps: forms, lists, settings, dialogs.
 
-Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C ABI, a stable API.
+Not goals for v1: X11, rich text editing, layer-shell, video decoding and playback, CSS themes, a C ABI, a stable
+API. A `Video` widget shows frames an app decodes and pushes, but the library decodes none itself and plays no audio.
 
 ## Decisions
 
@@ -34,6 +35,7 @@ Not goals for v1: X11, rich text editing, layer-shell, video, CSS themes, a C AB
 | Dialogs, popovers, tooltips | Drawn in the window | The same everywhere, and a tooltip leaves the popup its place |
 | Light and dark | Colors are picked while painting | A new theme only repaints |
 | Title bar | The compositor's where it draws one, else mimikit's own | Windows then look like the others there; GNOME draws none |
+| Video | Frames an app pushes, each drawn as a dynamic picture | Reuses the picture path, so both renderers show it with no new shaders; the app owns decoding, which keeps the library light |
 
 ## Layers
 
@@ -166,6 +168,7 @@ Without a limit:
 | Peak memory, with Vulkan | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
 | The renderers compared (release), with `demo/text` in a headless compositor | first frame after 66 ms with OpenGL and 111 ms with Vulkan; peak memory 73 and 88 MiB |
 | CPU time of an animation (release), with `demo/boxes --animate` | about 4% of a core with either renderer |
+| CPU time of 4 `Video` widgets of 1920 x 1080, at about 25 frames a second (release) | the render thread about 11% of a core with OpenGL and 24% with Vulkan, the UI thread 1% |
 | Video memory of a window without images, with Vulkan | 11 MiB; not measured with OpenGL |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
 | Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |

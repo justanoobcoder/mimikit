@@ -27,6 +27,7 @@
 #include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/text_style.hpp"
+#include "mimikit/video.hpp"
 
 namespace mimikit {
 
@@ -747,6 +748,49 @@ struct IconOptions {
 //        </svg>)");
 //   ui::Icon(plus, {.size = 20})
 Element Icon(Prop<ImageSource> source, IconOptions options = {});
+
+struct VideoOptions {
+  // What the widget takes in the layout. Without it, the space it is offered, down to nothing in a
+  // Row that is short of room. The frames never change it, so pushing one never lays the window out
+  // again, whatever their size. Where the space offered has no limit, as in a plain Column, give a
+  // size or put the widget in one that bounds it, or it is empty.
+  std::optional<Size> size{};
+  // Without `size`: a fixed width or height in logical pixels, each in place of the space offered
+  // on that side. Unlike an Image, they do not derive the other side from the frames, which would
+  // move things as frames come and go.
+  std::optional<float> width{};
+  std::optional<float> height{};
+  // How a frame is put into the widget, as for an Image. kOwnSize shows one pixel of the frame as
+  // one logical pixel.
+  Fit fit = Fit::kContain;
+  // Where a frame sits when it does not fill the widget, such as the bars of kContain. As for an
+  // Image, kStretch counts as kStart.
+  Align horizontal = Align::kCenter;
+  Align vertical = Align::kCenter;
+  // Of the corners of the widget, where the frame and the fill are cut off; at most half of the
+  // shorter side.
+  float radius = 0;
+  // Fills the widget behind the frame, and the bars that kContain leaves. Without it, nothing is
+  // drawn there, so the window shows through until the first frame. Follows the theme like any
+  // ThemedColor.
+  std::optional<Prop<ThemedColor>> background{};
+  // What assistive technology calls the widget. Without it, and without a Tooltip around it, the
+  // widget is not told of.
+  Prop<std::string> accessible_name{};
+};
+
+// Shows the live frames of `stream`, a VideoStream the app pushes decoded frames into. It draws the
+// latest frame each time the window is painted and nothing of the stream otherwise, so an idle
+// stream costs nothing. Pushing a frame only repaints; it never lays the window out, whatever the
+// frame's size, as the widget's size is by the options alone. Before the first frame it shows the
+// `background`, or nothing. Several Video widgets may show one stream.
+//
+// The widget keeps a copy of `stream`, so the frames arrive for as long as the widget is shown. It
+// does not decode or read any file: the app decodes the frames and pushes them, see VideoStream.
+//
+//   const ui::VideoStream camera = ui::VideoStream::Create(app);
+//   ui::Video(camera, {.fit = ui::Fit::kCover, .radius = 8, .accessible_name = "Front door"})
+Element Video(VideoStream stream, VideoOptions options = {});
 
 struct SegmentedOptions {
   // What there is to choose from, from left to right.

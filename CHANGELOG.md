@@ -4,6 +4,8 @@
 
 ### Added
 
+- `Video` shows a stream of frames an app pushes in near real time, such as from a camera, fed by a `VideoStream`
+- `VideoStream::PushFrame` takes a decoded RGBA or BGRA frame from any thread, without blocking the UI thread
 - `Fit::kOwnSize` shows a picture at its own size, times `ImageOptions::zoom`, and cuts off what is too large
 - `SelectionAreaOptions::color` gives selected text a color of its own behind it
 

@@ -2,7 +2,9 @@
 
 #include "mimikit/testing.hpp"
 
+#include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -250,6 +252,28 @@ TEST_CASE("jobs run in order, and other threads can be waited for") {
   CHECK(f.test.WaitUntil([&done] { return done.size() == 4; }));
   other.join();
   CHECK_FALSE(f.test.WaitUntil([] { return false; }, 10ms));
+  CHECK(f.failures->empty());
+}
+
+TEST_CASE("another thread pushes frames into a video while it is shown") {
+  Fixture f;
+  const VideoStream stream = VideoStream::Create(f.test.app());
+  const TestWindow window =
+    f.Open([stream] { return Video(stream, {.accessible_name = "Front door"}); });
+  std::atomic<int> failed = 0;
+  std::atomic<bool> done = false;
+  std::thread decoder([&] {
+    const std::vector<std::byte> pixels(size_t{8} * 8 * 4);
+    for (int i = 0; i < 200; ++i) {
+      failed += stream.PushFrame(pixels, 8, 8, 32, VideoFormat::kBgra8) ? 0 : 1;
+    }
+    done = true;
+  });
+  CHECK(f.test.WaitUntil([&done] { return done.load(); }));
+  decoder.join();
+  f.test.Settle();
+  CHECK(failed == 0);
+  CHECK(window.Has({.role = Role::kImage, .name = "Front door"}));
   CHECK(f.failures->empty());
 }
 

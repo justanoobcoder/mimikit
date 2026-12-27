@@ -17,6 +17,7 @@ In no order.
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
 | Images | AVIF, APNG, color profiles, pausing an animation, telling the app the size of a picture or that it could not be decoded |
+| Video | Planar frames (NV12, YUV), zero-copy (DMABUF), reusing one texture per stream, hardware decoding, audio |
 
 ## Windows and desktop
 
@@ -215,6 +216,18 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
   other, and more such rules with fewer.
 - **A crafted SVG can keep a worker busy for some seconds and take about 1 GB** before it is refused, and 20 seconds at
   the largest size.
+
+## Video
+
+- **Each pushed frame uploads a new GPU texture**, which the renderer frees once no frame in flight uses it. One texture
+  per stream is not reused yet, so a grid of cameras allocates and frees a texture for every frame. The widget keeps
+  only the latest frame, so the count stays about two per stream, not a growing pile.
+- **`VideoStream::PushFrame` converts and premultiplies the pixels on the thread that calls it.** A frame of many pixels
+  is that much work there, so decode and push off the UI thread, not on it.
+- **A frame pushed faster than the window draws is converted all the same**, and then dropped for a newer one.
+- **Only packed 8-bit RGBA and BGRA are taken.** A decoder that gives YUV or NV12 must convert first.
+- **The `App` must outlive every `VideoStream`**, and the app must stop pushing before it destroys the `App`, as for
+  `App::Post`. A stream does not notice the `App` going.
 
 ## Graphics
 

@@ -13,6 +13,7 @@
 #include "mimikit/shortcut.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/text_style.hpp"
+#include "mimikit/video.hpp"
 #include "mimikit/widgets.hpp"
 
 #endif  // MIMIKIT_MIMIKIT_HPP_

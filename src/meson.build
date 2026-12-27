@@ -106,6 +106,7 @@ mimikit_sources = files(
   'ui/table.cpp',
   'ui/tooltip.cpp',
   'ui/type_ahead.cpp',
+  'ui/video.cpp',
   'ui/widget.cpp',
   'ui/wrap.cpp',
 )

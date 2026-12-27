@@ -80,6 +80,7 @@ unit_tests = executable(
   'type_ahead_test.cpp',
   'table_test.cpp',
   'unicode_test.cpp',
+  'video_widget_test.cpp',
   'wrap_test.cpp',
   'webp_builder.cpp',
   'window_test.cpp',

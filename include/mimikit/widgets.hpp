@@ -771,8 +771,8 @@ struct VideoOptions {
 };
 
 // Shows the latest frame that the app has pushed into `stream`, such as from a camera. The library
-// decodes no video and plays no sound. A new frame only repaints, and out of view not even that. In
-// a Row that is short of room, it shrinks down to nothing.
+// decodes no video and plays no sound. A new frame only repaints, and out of view it does not keep
+// the window drawing. In a Row that is short of room, it shrinks down to nothing.
 //
 //   ui::Grow(ui::Video(camera, {.fit = ui::Fit::kCover, .accessible_name = "Front door"}))
 Element Video(VideoStream stream, VideoOptions options = {});

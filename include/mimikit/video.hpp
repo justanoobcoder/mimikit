@@ -42,7 +42,7 @@ class VideoStream {
 
   // Shows a frame of `width` by `height` pixels from the next repaint on, unless a newer one is
   // there by then. `pixels` has the rows from the top, each `stride` bytes after the one before,
-  // and is not used after the call. Callable from any thread, while Run runs or before.
+  // and is not used after the call. Callable from any thread, for as long as the App is there.
   //
   // The work is done on the calling thread: the pixels are copied, and halved while they stay at
   // least as large as the largest Video shows them. So call it on the thread that decodes. The UI

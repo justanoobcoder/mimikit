@@ -224,6 +224,9 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **A video that gets larger is less sharp until the next frame**, as frames are reduced to the size they are shown at.
 - **`PushFrame` takes about 4 ms for a frame of 1920 x 1080** that is shown much smaller, most of it to halve the frame.
   A decoder that scales down itself saves that.
+- **A large `Video` that was scrolled out of view still counts for the size of the frames**, so a small one of the same
+  stream gets larger frames than it needs.
+- **An error for a frame that is too large calls it an image.**
 - **Only 8-bit RGBA and BGRA are taken**, so a decoder that gives YUV has to convert first.
 
 ## Graphics

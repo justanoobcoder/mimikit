@@ -16,10 +16,10 @@
 #include "mimikit/widgets.hpp"
 #include "text/text_layout.hpp"
 #include "ui/accessible_name.hpp"
-#include "ui/align.hpp"
 #include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
 #include "ui/picture_memory.hpp"
+#include "ui/picture_place.hpp"
 #include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
@@ -36,12 +36,6 @@ constexpr std::chrono::milliseconds kSettle{150};
 // times that for others, which are only ever halved. Its place does not limit it, so a small one
 // could else hold a huge picture. One that is larger loses sharpness.
 constexpr double kMaxOwnPixels = 8.0 * 1024 * 1024;
-
-// Returns the physical pixels of a `rect` that is on whole ones.
-PixelSize Pixels(const Rect& rect, float scale) {
-  return {.width = static_cast<uint32_t>(std::lround(rect.width * scale)),
-          .height = static_cast<uint32_t>(std::lround(rect.height * scale))};
-}
 
 // Returns `size`, or a smaller one of its shape that has no more than kMaxOwnPixels.
 PixelSize AtMostOwn(PixelSize size) {
@@ -277,12 +271,12 @@ class ImageWidget final : public SourceWidget {
       Request(state, {.measure = true});
       return;
     }
-    PixelSize wanted = Pixels(painter.Snapped(bounds()), painter.scale());
+    PixelSize wanted = PhysicalSize(painter.Snapped(bounds()), painter.scale());
     if (wanted.width == 0 || wanted.height == 0) {
       return;
     }
     if (fit_ == Fit::kOwnSize) {
-      wanted = AtMostOwn(Pixels(painter.Snapped(Place()), painter.scale()));
+      wanted = AtMostOwn(PhysicalSize(painter.Snapped(Place()), painter.scale()));
       if (wanted.width == 0 || wanted.height == 0) {
         return;
       }
@@ -338,21 +332,7 @@ class ImageWidget final : public SourceWidget {
 
   // Where the picture goes, which for kCover and kOwnSize may reach past the bounds.
   Rect Place() const {
-    if (fit_ == Fit::kFill) {
-      return bounds();
-    }
-    const float across = bounds().width / static_cast<float>(natural_->width);
-    const float down = bounds().height / static_cast<float>(natural_->height);
-    float factor = zoom_;
-    if (fit_ != Fit::kOwnSize) {
-      factor = fit_ == Fit::kContain ? std::min(across, down) : std::max(across, down);
-    }
-    const Size size{.width = static_cast<float>(natural_->width) * factor,
-                    .height = static_cast<float>(natural_->height) * factor};
-    return {.x = bounds().x + OffsetOf(horizontal_, bounds().width - size.width),
-            .y = bounds().y + OffsetOf(vertical_, bounds().height - size.height),
-            .width = size.width,
-            .height = size.height};
+    return PlacePicture(bounds(), *natural_, fit_, zoom_, horizontal_, vertical_);
   }
 
   // Makes `layout_` the alt text on one line of `width`, if it is to be shown.
@@ -411,7 +391,7 @@ class IconWidget final : public SourceWidget {
       return;
     }
     const Rect square = painter.Snapped(Centered(bounds(), {.width = size_, .height = size_}));
-    const PixelSize box = Pixels(square, painter.scale());
+    const PixelSize box = PhysicalSize(square, painter.scale());
     if (box.width == 0 || box.height == 0) {
       return;
     }

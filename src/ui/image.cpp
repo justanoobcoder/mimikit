@@ -32,10 +32,26 @@ namespace {
 // decode one for each of its frames.
 constexpr std::chrono::milliseconds kSettle{150};
 
+// How many pixels a picture at its own size is decoded for at most, 32 MiB. Its place does not
+// limit it, so a small one could else hold a huge picture. One that is larger loses sharpness.
+constexpr double kMaxOwnPixels = 8.0 * 1024 * 1024;
+
 // Returns the physical pixels of a `rect` that is on whole ones.
 PixelSize Pixels(const Rect& rect, float scale) {
   return {.width = static_cast<uint32_t>(std::lround(rect.width * scale)),
           .height = static_cast<uint32_t>(std::lround(rect.height * scale))};
+}
+
+// Returns `size`, or a smaller one of its shape that has no more than kMaxOwnPixels.
+PixelSize AtMostOwn(PixelSize size) {
+  const double excess = std::sqrt(static_cast<double>(size.width) * size.height / kMaxOwnPixels);
+  if (excess <= 1) {
+    return size;
+  }
+  const auto side = [excess](uint32_t length) {
+    return std::max(static_cast<uint32_t>(length / excess), uint32_t{1});
+  };
+  return {.width = side(size.width), .height = side(size.height)};
 }
 
 // Returns a rectangle of `size` in the middle of `around`.
@@ -265,7 +281,7 @@ class ImageWidget final : public SourceWidget {
       return;
     }
     if (fit_ == Fit::kOwnSize) {
-      wanted = Pixels(painter.Snapped(Place()), painter.scale());
+      wanted = AtMostOwn(Pixels(painter.Snapped(Place()), painter.scale()));
       if (wanted.width == 0 || wanted.height == 0) {
         return;
       }

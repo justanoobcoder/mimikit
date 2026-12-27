@@ -673,7 +673,8 @@ struct ImageOptions {
   std::optional<float> width{};
   std::optional<float> height{};
   Fit fit = Fit::kContain;
-  // With kOwnSize, how many logical pixels one of the picture is wide. The others do not use it.
+  // With kOwnSize, how many logical pixels one of the picture is wide. The others do not use it. A
+  // very large picture is then less sharp, as what is cut off costs memory too.
   float zoom = 1;
   // Where the picture is in the bounds of the image, if they have another shape or size. With
   // kCover and kOwnSize it is also the part of a larger picture that is seen. kStretch is as

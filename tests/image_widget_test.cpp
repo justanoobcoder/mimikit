@@ -208,11 +208,40 @@ TEST_CASE("a picture at its own size is not made to fit") {
   const Picture cut = place({.width = 10, .height = 8}, Align::kCenter);
   CHECK(cut.rect == Rect{.x = -15, .y = -6, .width = 40, .height = 20});
   CHECK(cut.bitmap->size() == PixelSize{.width = 40, .height = 20});
+  // At another scale of the window it has the same place, and an SVG the pixels of that.
+  const auto wide = [](float scale) {
+    TestWindow window(InRow(
+      Image(Wide(), {.size = Size{.width = 100, .height = 60}, .fit = Fit::kOwnSize, .zoom = 2})));
+    return Shown(window, 200, 100, scale);
+  };
+  CHECK(wide(1.5F).bitmap->size() == PixelSize{.width = 120, .height = 60});
+  CHECK(place(large, Align::kStart, 1, 1.5F).rect.width == 40);
   // On whole pixels, so that it stays sharp.
   CHECK(place({.width = 41, .height = 21}, Align::kCenter).rect.width == 40);
   const Rect odd = place({.width = 41, .height = 21}, Align::kCenter).rect;
   CHECK(odd.x == std::round(odd.x));
   CHECK(odd.y == std::round(odd.y));
+}
+
+TEST_CASE("a huge picture at its own size in a small place is not decoded whole") {
+  const std::string_view huge =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000"><path d="M0 0H9V9H0Z"/></svg>)";
+  TestWindow window(InRow(Image(
+    ImageSource::Bytes(huge),
+    {.size = Size{.width = 20, .height = 20}, .fit = Fit::kOwnSize, .horizontal = Align::kStart})));
+  const Picture picture = Shown(window);
+  CHECK(picture.rect.width == 8000);
+  const PixelSize size = picture.bitmap->size();
+  CHECK(uint64_t{size.width} * size.height <= uint64_t{8} * 1024 * 1024);
+  CHECK(size.width > 2000);
+}
+
+TEST_CASE("a picture at its own size without a zoom shows nothing") {
+  TestWindow window(InRow(
+    Image(Wide(), {.size = Size{.width = 20, .height = 20}, .fit = Fit::kOwnSize, .zoom = 0})));
+  for (const Picture& picture : Pictures(Settle(window))) {
+    CHECK(picture.rect.width == 0);
+  }
 }
 
 TEST_CASE("an image with a width or a height keeps its shape, also in a narrow place") {

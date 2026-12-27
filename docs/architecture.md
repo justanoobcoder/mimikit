@@ -208,7 +208,8 @@ extends the selection while it is painted, as what is under a resting pointer ch
 
 The color behind selected text is as light or dark as what is below it, not as the theme (`SelectionOn`): a `Box` with a
 color of the app tells it by `Painter::fill()`. The letters keep their colors, but for those that could not be read on
-it (`ReadableOn`). A color of the app (`SelectionAreaOptions::color`) is taken as it is, and only the letters are fitted.
+it (`ReadableOn`). A color of the app (`SelectionAreaOptions::color`) is taken as it is, and only the letters are
+fitted.
 
 A `SelectionArea` makes one selection of those of the texts in it. It keeps where that starts and ends, as the ids of
 two texts with an offset in each, and gives the `TextEditor` of each text its part. The text that was pressed keeps the

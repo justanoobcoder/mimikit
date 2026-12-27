@@ -145,9 +145,10 @@ Element RichText(Prop<std::vector<TextPart>> parts, RichTextOptions options = {}
 
 struct SelectionAreaOptions {
   // Behind the letters that are selected, on every background: a Color or a ThemeColor, or a
-  // signal, computed or function that gives one. Letters that are hard to read on it get another
-  // color while they are selected. Without it, a tint of the accent that shows on what the text
-  // lies on.
+  // signal, computed or function that gives one. With an alpha below 1, what the text lies on shows
+  // through. Letters whose color is hard to read on it get another one while they are selected,
+  // with the same alpha. Without it, a tint of the accent that shows on what the text lies on, also
+  // in a SelectionArea inside of one that has a color.
   std::optional<Prop<ThemedColor>> color{};
 };
 

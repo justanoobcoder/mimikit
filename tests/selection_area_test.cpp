@@ -131,6 +131,13 @@ TEST_CASE("a SelectionArea can have a color of its own") {
   CHECK(Filled(area.Paint(), Color{0.5F, 0.5F, 0.5F}).size() == 1);
 }
 
+TEST_CASE("a translucent color of a SelectionArea shows the fill of the theme below it") {
+  Area area(Box({.fill = ThemeColor::kAccent},
+                SelectionArea({.color = Color{1, 1, 1, 0.5F}}, Line("one two"))));
+  area.Drag(0, 0, Width("one"), 0);
+  CHECK(Filled(area.Paint(), Mix(kLightTheme.accent, {1, 1, 1}, 0.5F)).size() == 1);
+}
+
 TEST_CASE("a fill below a selected row does not count on it") {
   const Theme accent = OnAccent(kDarkTheme);
   Frame frame;

@@ -115,7 +115,8 @@ ui::SelectionArea(ui::Column({.gap = 8}, ui::Text("Title", {.size = 20, .selecta
 ```
 
 What is selected has a tint of the accent behind it, which suits the `Box` that the text is in. For another color, give
-`ui::SelectionArea({.color = yellow}, ...)`. Letters that are hard to read on it change theirs while they are selected.
+`ui::SelectionArea({.color = yellow}, ...)`. Letters whose color is hard to read on it get another one while they are
+selected.
 
 ## Layout
 

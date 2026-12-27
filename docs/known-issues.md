@@ -71,9 +71,9 @@ In no order.
   may do nothing right after a click. Put a short list in a `Scroll` with a `For` instead.
 - **Selecting with the keys from one text into the next does not scroll there.**
 - **The cells of a `Row` are copied on a line each**, like all texts in a `SelectionArea`.
-- **The color behind selected text goes by the `Box` around it**, and by the middle of its gradient. Not by an `Image` below it in a
-  `Stack`, nor by the fills of a `Clickable`. The letters can be read there too, but the color may show little beside
-  what is below.
+- **The color behind selected text goes by the `Box` around it**, and by the middle of its gradient. Not by an `Image`
+  below it in a `Stack`, nor by the fills of a `Clickable`. The letters can be read there too, but the color may show
+  little beside what is below.
 - **A copy is plain text**, also from a `RichText`.
 - **A link that has the keyboard focus does not show where it leads**, only one under the pointer. Its context menu
   copies it.

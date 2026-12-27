@@ -744,7 +744,7 @@ class InteractiveText final : public TextBase<MenuOwner>, public AreaText {
     const Theme& theme = painter.theme();
     Color color = Resolve(theme, *area->color());
     const float part = std::exchange(color.alpha, 1.0F);
-    return Mix(painter.fill().value_or(theme.background), color, part);
+    return Mix(painter.below(), color, part);
   }
 
   void PaintSelection(Painter& painter, TextRange selected, Color fill) const override {

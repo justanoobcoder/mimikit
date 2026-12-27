@@ -123,10 +123,9 @@ OnFill::OnFill(Painter& painter, const std::optional<ThemedColor>& fill,
     color = Mix(color, Resolve(theme, *end), 0.5F);
   }
   const float part = std::exchange(color.alpha, 1.0F);
-  const Painter::Fill below = outer_.on_accent == painter.on_accent_ ? outer_ : Painter::Fill{};
   painter.fill_ = {
-    .seen = Mix(below.seen.value_or(theme.background), color, part),
-    .of_app = of_app(*fill) || (end && of_app(*end)) || (part < 1 && below.of_app),
+    .seen = Mix(painter.below(), color, part),
+    .of_app = of_app(*fill) || (end && of_app(*end)) || (part < 1 && painter.fill()),
     .on_accent = painter.on_accent_,
   };
 }

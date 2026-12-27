@@ -50,6 +50,11 @@ class Painter {
   // back.
   Color text_color() const { return text_color_; }
   void set_text_color(Color color) { text_color_ = color; }
+  // The opaque color that is below what is drawn, also one of the theme.
+  Color below() const {
+    return fill_.on_accent == on_accent_ ? fill_.seen.value_or(theme_->background)
+                                         : theme_->background;
+  }
   // The opaque color of the app that what is drawn lies on, see OnFill. None on those of theme().
   std::optional<Color> fill() const {
     return fill_.on_accent == on_accent_ && fill_.of_app ? fill_.seen : std::nullopt;

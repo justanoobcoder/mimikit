@@ -154,6 +154,7 @@ class Gallery {
                                          FitItem("Whole", ui::Fit::kContain),
                                          FitItem("Filling", ui::Fit::kCover),
                                          FitItem("Stretched", ui::Fit::kFill),
+                                         FitItem("Own size", ui::Fit::kOwnSize),
                                          {.label = "Dark window",
                                           .icon = Tick(dark_.get()),
                                           .on_click = [this] { dark_.set(!dark_.Peek()); },

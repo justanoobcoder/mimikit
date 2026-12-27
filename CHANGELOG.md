@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `Fit::kOwnSize` shows a picture at its own size, times `ImageOptions::zoom`, and cuts off what is too large
+
 ### Fixed
 
 - An animated image that takes longer to decode than it is shown stops, and no longer keeps a thread busy

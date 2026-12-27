@@ -659,6 +659,7 @@ enum class Fit : uint8_t {
   kContain,  // As large as fits, in its shape.
   kCover,    // As small as covers them, in its shape; what reaches past is cut off.
   kFill,     // Stretched to them.
+  kOwnSize,  // At its own size, times `zoom`; what reaches past them is cut off.
 };
 
 struct ImageOptions {
@@ -672,8 +673,11 @@ struct ImageOptions {
   std::optional<float> width{};
   std::optional<float> height{};
   Fit fit = Fit::kContain;
-  // Where the picture is in the bounds of the image, if they have another shape. With kCover it is
-  // the part of the picture that is seen. kStretch is as kStart; to stretch it, use Fit::kFill.
+  // With kOwnSize, how many logical pixels one of the picture is wide. The others do not use it.
+  float zoom = 1;
+  // Where the picture is in the bounds of the image, if they have another shape or size. With
+  // kCover and kOwnSize it is also the part of a larger picture that is seen. kStretch is as
+  // kStart; to stretch it, use Fit::kFill.
   Align horizontal = Align::kCenter;
   Align vertical = Align::kCenter;
   // Shown instead of an image that cannot be decoded, on one line; nothing if it is empty. It is

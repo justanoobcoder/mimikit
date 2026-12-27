@@ -127,6 +127,7 @@ class ImageWidget final : public SourceWidget {
         width_(options.width),
         height_(options.height),
         fit_(options.fit),
+        zoom_(std::max(options.zoom, 0.0F)),
         horizontal_(options.horizontal),
         vertical_(options.vertical),
         radius_(options.radius) {
@@ -159,7 +160,8 @@ class ImageWidget final : public SourceWidget {
     MayLetGo();
     if (bitmap() && natural_) {
       painter.PushClip(bounds(), {});
-      const Rect place = Place();
+      // At its own size the pixels of the picture are those of the screen, if it is on whole ones.
+      const Rect place = fit_ == Fit::kOwnSize ? painter.Snapped(Place()) : Place();
       // What is seen of the picture gets the corners: the bounds, unless it is smaller.
       painter.DrawPicture(bitmap(), place, {},
                           {.rect = Intersect(place, bounds()), .radius = radius_});
@@ -253,14 +255,20 @@ class ImageWidget final : public SourceWidget {
 
   // Asks for the bitmap of the size that is shown, and takes it once it is there.
   void Load(detail::ImageState& state, const Painter& painter) {
-    if (!size_ && !(width_ && height_) && !natural_) {
-      // The layout has to know first how large it is.
+    if (!natural_ && (fit_ == Fit::kOwnSize || (!size_ && !(width_ && height_)))) {
+      // The layout, or the size to decode it at, needs to know first how large it is.
       Request(state, {.measure = true});
       return;
     }
-    const PixelSize wanted = Pixels(painter.Snapped(bounds()), painter.scale());
+    PixelSize wanted = Pixels(painter.Snapped(bounds()), painter.scale());
     if (wanted.width == 0 || wanted.height == 0) {
       return;
+    }
+    if (fit_ == Fit::kOwnSize) {
+      wanted = Pixels(painter.Snapped(Place()), painter.scale());
+      if (wanted.width == 0 || wanted.height == 0) {
+        return;
+      }
     }
     if (wanted != wanted_) {
       wanted_ = wanted;
@@ -311,14 +319,17 @@ class ImageWidget final : public SourceWidget {
     return true;
   }
 
-  // Where the picture goes, which for Cover reaches past the bounds.
+  // Where the picture goes, which for kCover and kOwnSize may reach past the bounds.
   Rect Place() const {
     if (fit_ == Fit::kFill) {
       return bounds();
     }
     const float across = bounds().width / static_cast<float>(natural_->width);
     const float down = bounds().height / static_cast<float>(natural_->height);
-    const float factor = fit_ == Fit::kContain ? std::min(across, down) : std::max(across, down);
+    float factor = zoom_;
+    if (fit_ != Fit::kOwnSize) {
+      factor = fit_ == Fit::kContain ? std::min(across, down) : std::max(across, down);
+    }
     const Size size{.width = static_cast<float>(natural_->width) * factor,
                     .height = static_cast<float>(natural_->height) * factor};
     return {.x = bounds().x + OffsetOf(horizontal_, bounds().width - size.width),
@@ -348,6 +359,7 @@ class ImageWidget final : public SourceWidget {
   const std::optional<float> width_;
   const std::optional<float> height_;
   const Fit fit_;
+  const float zoom_;
   const Align horizontal_;
   const Align vertical_;
   const float radius_;

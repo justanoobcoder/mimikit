@@ -192,6 +192,29 @@ TEST_CASE("a picture with another shape than its bounds goes where the options s
   CHECK(Shown(window).rect == Rect{0, 40, 40, 20});
 }
 
+TEST_CASE("a picture at its own size is not made to fit") {
+  const auto place = [](Size size, Align align, float zoom = 1, float scale = 1) {
+    TestWindow window(InRow(Image(
+      Png(40, 20),
+      {.size = size, .fit = Fit::kOwnSize, .zoom = zoom, .horizontal = align, .vertical = align})));
+    return Shown(window, 200, 100, scale);
+  };
+  const Size large{.width = 100, .height = 60};
+  CHECK(place(large, Align::kStart).rect == Rect{.x = 0, .y = 0, .width = 40, .height = 20});
+  CHECK(place(large, Align::kCenter).rect == Rect{.x = 30, .y = 20, .width = 40, .height = 20});
+  CHECK(place(large, Align::kEnd).rect == Rect{.x = 60, .y = 40, .width = 40, .height = 20});
+  CHECK(place(large, Align::kStart, 1.5F).rect == Rect{.x = 0, .y = 0, .width = 60, .height = 30});
+  // It reaches past the bounds on both sides, and is not reduced to them.
+  const Picture cut = place({.width = 10, .height = 8}, Align::kCenter);
+  CHECK(cut.rect == Rect{.x = -15, .y = -6, .width = 40, .height = 20});
+  CHECK(cut.bitmap->size() == PixelSize{.width = 40, .height = 20});
+  // On whole pixels, so that it stays sharp.
+  CHECK(place({.width = 41, .height = 21}, Align::kCenter).rect.width == 40);
+  const Rect odd = place({.width = 41, .height = 21}, Align::kCenter).rect;
+  CHECK(odd.x == std::round(odd.x));
+  CHECK(odd.y == std::round(odd.y));
+}
+
 TEST_CASE("an image with a width or a height keeps its shape, also in a narrow place") {
   const auto shown = [](ImageOptions options, float width) {
     Probed below(5, 5);

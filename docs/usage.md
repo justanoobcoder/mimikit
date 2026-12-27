@@ -275,6 +275,7 @@ ui::Button({.label = "New", .icon = plus});
   unless `animated` is false, as a setting of your app may say.
 - `size` is kept in any place. `width` and `height`, or one of them, shrink where there is less room.
 - For a picture behind other widgets, put an `Image` with `.size = ui::Size{}` first in a `Stack`: it fills it.
+  With `Fit::kOwnSize` it is not made to fit, as a background of CSS without a `background-size`.
 - **Keep the `ImageSource`**: copies share the decoded image, while each call of `File` or `Bytes` decodes again.
 - Give an image a `size`, so that nothing moves when it arrives.
 - An `Icon` only uses the shape of the image, and works in light and dark. Prefer SVG, which is sharp at every scale.

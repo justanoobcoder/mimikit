@@ -32,8 +32,9 @@ namespace {
 // decode one for each of its frames.
 constexpr std::chrono::milliseconds kSettle{150};
 
-// How many pixels a picture at its own size is decoded for at most, 32 MiB. Its place does not
-// limit it, so a small one could else hold a huge picture. One that is larger loses sharpness.
+// How many pixels a picture at its own size is decoded for at most: 32 MiB for an SVG, and up to 4
+// times that for others, which are only ever halved. Its place does not limit it, so a small one
+// could else hold a huge picture. One that is larger loses sharpness.
 constexpr double kMaxOwnPixels = 8.0 * 1024 * 1024;
 
 // Returns the physical pixels of a `rect` that is on whole ones.

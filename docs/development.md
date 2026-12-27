@@ -78,6 +78,7 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 | `compose` | A message window with suggestions, a popover, an undo toast, dropped files and a second window |
 | `themes` | A page to choose the colors of the app, as a template |
 | `files DIR`, `gallery DIR` | A file browser with background jobs, an image browser |
+| `video` | A grid of videos, with frames from another thread |
 | `boxes`, `text` | The internals, without widgets |
 
 `boxes` and `text` print the number of frames, the peak memory and the CPU time when they end. Their options:

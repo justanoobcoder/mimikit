@@ -6,121 +6,125 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <utility>
-#include <vector>
 
 #include "core/pixel_size.hpp"
+#include "image/decoder.hpp"
+#include "image/raster.hpp"
 #include "mimikit/app.hpp"
 #include "mimikit/color.hpp"
 #include "mimikit/error.hpp"
 #include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
-#include "scene/bitmap.hpp"
 #include "ui/accessible_name.hpp"
-#include "ui/align.hpp"
-#include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
 #include "ui/painter.hpp"
+#include "ui/picture_place.hpp"
 #include "ui/theme.hpp"
 #include "ui/video_state.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
 namespace detail {
-namespace {
 
-// The most pixels a side of a frame may have, as for an image. It keeps the sizes below within an
-// int. A GPU may take less, which the renderer then tells on_warning.
-constexpr int kMaxSide = 16384;
-
-// Returns `c` multiplied by the straight alpha `a`, rounded, as the premultiplied form needs. The
-// identity for an opaque pixel, so an opaque frame keeps its colors.
-uint8_t Premultiply(uint8_t c, uint8_t a) {
-  return static_cast<uint8_t>(((uint32_t{c} * a) + 127) / 255);
-}
-
-}  // namespace
-
-std::expected<std::shared_ptr<const Bitmap>, Error> MakeVideoBitmap(
-  std::span<const std::byte> pixels, int width, int height, int stride, VideoFormat format) {
+std::expected<VideoFrame, Error> MakeVideoFrame(std::span<const std::byte> pixels, int width,
+                                                int height, int stride, VideoFormat format,
+                                                std::optional<PixelSize> wanted) {
   if (width <= 0 || height <= 0) {
     return std::unexpected(Error{"a video frame has no size"});
   }
-  if (width > kMaxSide || height > kMaxSide) {
-    return std::unexpected(Error{"a video frame is larger than 16384 pixels on a side"});
+  const PixelSize natural{.width = static_cast<uint32_t>(width),
+                          .height = static_cast<uint32_t>(height)};
+  if (auto fits = CheckSize(natural.width, natural.height); !fits) {
+    return std::unexpected(std::move(fits).error());
   }
-  const int row_bytes = width * 4;
-  if (stride < row_bytes) {
-    return std::unexpected(Error{"the stride of a video frame is below one row"});
+  const std::size_t row = std::size_t{natural.width} * 4;
+  if (std::cmp_less(stride, row)) {
+    return std::unexpected(Error{"the stride of a video frame is shorter than a row"});
   }
-  const std::size_t needed =
-    (std::size_t{static_cast<uint32_t>(stride)} * (height - 1)) + row_bytes;
-  if (pixels.size() < needed) {
-    return std::unexpected(Error{"a video frame has fewer pixels than its size needs"});
+  const auto step = static_cast<std::size_t>(stride);
+  if (pixels.size() < (step * (natural.height - 1)) + row) {
+    return std::unexpected(Error{"a video frame has fewer bytes than its size needs"});
   }
-  const bool swap = format == VideoFormat::kBgra8;
-  std::vector<uint8_t> out(std::size_t{static_cast<uint32_t>(width)} * height * 4);
-  for (int y = 0; y < height; ++y) {
-    const std::size_t from = std::size_t{static_cast<uint32_t>(stride)} * y;
-    const std::size_t to = std::size_t{static_cast<uint32_t>(row_bytes)} * y;
-    for (int x = 0; x < width; ++x) {
-      const std::size_t in = from + (std::size_t{static_cast<uint32_t>(x)} * 4);
-      const auto c0 = std::to_integer<uint8_t>(pixels[in]);
-      const auto c1 = std::to_integer<uint8_t>(pixels[in + 1]);
-      const auto c2 = std::to_integer<uint8_t>(pixels[in + 2]);
-      const auto alpha = std::to_integer<uint8_t>(pixels[in + 3]);
-      uint8_t red = swap ? c2 : c0;
-      uint8_t green = c1;
-      uint8_t blue = swap ? c0 : c2;
-      if (alpha != 255) {
-        red = Premultiply(red, alpha);
-        green = Premultiply(green, alpha);
-        blue = Premultiply(blue, alpha);
-      }
-      const std::size_t at = to + (std::size_t{static_cast<uint32_t>(x)} * 4);
-      out[at] = red;
-      out[at + 1] = green;
-      out[at + 2] = blue;
-      out[at + 3] = alpha;
+  Raster raster{.size = natural};
+  raster.pixels.resize(row * natural.height);
+  for (std::size_t y = 0; y < natural.height; ++y) {
+    std::memcpy(&raster.pixels[y * row], &pixels[y * step], row);
+  }
+  if (format == VideoFormat::kBgra8) {
+    for (std::size_t at = 0; at < raster.pixels.size(); at += 4) {
+      std::swap(raster.pixels[at], raster.pixels[at + 2]);
     }
   }
-  return std::make_shared<const Bitmap>(
-    PixelSize{static_cast<uint32_t>(width), static_cast<uint32_t>(height)}, BitmapFormat::kRgba,
-    std::move(out));
+  Finish(raster.pixels, false);
+  return VideoFrame{
+    .bitmap = ToBitmap(Reduce(std::move(raster), ReducedSize(natural, wanted), false), false),
+    .natural = natural};
+}
+
+bool VideoState::Offer(VideoFrame frame) {
+  // The frame that is replaced goes with `frame`, after the lock.
+  const std::scoped_lock lock(mutex_);
+  std::swap(waiting_, frame);
+  return !std::exchange(due_, true);
+}
+
+std::optional<PixelSize> VideoState::wanted() const {
+  const std::scoped_lock lock(mutex_);
+  std::optional<PixelSize> largest;
+  for (const Viewer& viewer : viewers_) {
+    if (viewer.wanted) {
+      const PixelSize before = largest.value_or(PixelSize{});
+      largest = PixelSize{.width = std::max(before.width, viewer.wanted->width),
+                          .height = std::max(before.height, viewer.wanted->height)};
+    }
+  }
+  return largest;
+}
+
+void VideoState::ShowWaiting() {
+  VideoFrame frame;
+  {
+    const std::scoped_lock lock(mutex_);
+    frame = std::exchange(waiting_, {});
+    due_ = false;
+  }
+  shown_ = std::move(frame);
+  for (const Viewer& viewer : viewers_) {
+    viewer.widget->OnFrame();
+  }
+}
+
+void VideoState::Add(VideoViewer& viewer) {
+  const std::scoped_lock lock(mutex_);
+  viewers_.push_back({.widget = &viewer});
+}
+
+void VideoState::Remove(const VideoViewer& viewer) {
+  const std::scoped_lock lock(mutex_);
+  std::erase_if(viewers_, [&viewer](const Viewer& one) { return one.widget == &viewer; });
+}
+
+void VideoState::SetWanted(const VideoViewer& viewer, PixelSize size) {
+  const std::scoped_lock lock(mutex_);
+  const auto it = std::ranges::find(viewers_, &viewer, &Viewer::widget);
+  if (it != viewers_.end()) {
+    it->wanted = size;
+  }
 }
 
 }  // namespace detail
 
 namespace {
 
-// Where the frame of `natural` physical pixels goes in `bounds`, by the fit and the alignment. For
-// kCover and kOwnSize it may reach past the bounds, which the clip cuts off.
-Rect Place(const Rect& bounds, PixelSize natural, Fit fit, Align horizontal, Align vertical) {
-  const auto width = static_cast<float>(natural.width);
-  const auto height = static_cast<float>(natural.height);
-  if (fit == Fit::kFill || width == 0 || height == 0) {
-    return bounds;
-  }
-  float factor = 1;  // kOwnSize: one logical pixel for one of the frame.
-  if (fit == Fit::kContain) {
-    factor = std::min(bounds.width / width, bounds.height / height);
-  } else if (fit == Fit::kCover) {
-    factor = std::max(bounds.width / width, bounds.height / height);
-  }
-  const Size size{.width = width * factor, .height = height * factor};
-  return {.x = bounds.x + OffsetOf(horizontal, bounds.width - size.width),
-          .y = bounds.y + OffsetOf(vertical, bounds.height - size.height),
-          .width = size.width,
-          .height = size.height};
-}
-
-// Shows the frames of a VideoStream. See the Video factory in widgets.hpp.
-class VideoWidget final : public Widget {
+class VideoWidget final : public Widget, private detail::VideoViewer {
  public:
   VideoWidget(VideoStream stream, VideoOptions options)
       : Widget(Role::kImage),
@@ -134,24 +138,34 @@ class VideoWidget final : public Widget {
         radius_(options.radius) {
     name_.Start(*this, std::move(options.accessible_name));
     FollowColor(*this, background_effect_, std::move(options.background), background_);
-    if (const detail::VideoState* const state = stream_.state()) {
-      FollowShown(*this, frame_effect_, Prop<std::shared_ptr<const Bitmap>>(state->frame()),
-                  shown_);
+    if (detail::VideoState* const state = stream_.state()) {
+      state->Add(*this);
+    }
+  }
+  VideoWidget(const VideoWidget&) = delete;
+  VideoWidget& operator=(const VideoWidget&) = delete;
+  ~VideoWidget() override {
+    if (detail::VideoState* const state = stream_.state()) {
+      state->Remove(*this);
     }
   }
 
   void Paint(Painter& painter) override {
-    if (!background_ && !shown_) {
-      return;
-    }
+    asked_ = false;
     painter.PushClip(bounds(), {});
     if (background_) {
       painter.DrawRect(
         {.rect = bounds(), .radius = radius_, .fill = Resolve(painter.theme(), *background_)});
     }
-    if (shown_) {
-      const Rect place = Place(bounds(), shown_->size(), fit_, horizontal_, vertical_);
-      painter.DrawPicture(shown_, place, {},
+    if (detail::VideoState* const state = stream_.state();
+        state != nullptr && state->shown().bitmap) {
+      const Rect place =
+        PlacePicture(bounds(), state->shown().natural, fit_, 1, horizontal_, vertical_);
+      const PixelSize pixels = PhysicalSize(painter.Snapped(place), painter.scale());
+      if (pixels.width > 0 && pixels.height > 0) {
+        state->SetWanted(*this, pixels);
+      }
+      painter.DrawPicture(state->shown().bitmap, place, {},
                           {.rect = Intersect(place, bounds()), .radius = radius_});
     }
     painter.PopClip();
@@ -165,19 +179,22 @@ class VideoWidget final : public Widget {
       return *size_;
     }
     const auto side = [](std::optional<float> fixed, float offered) {
-      if (fixed) {
-        return *fixed;
-      }
-      return std::isfinite(offered) ? offered : 0.0F;
+      return fixed.value_or(std::isfinite(offered) ? offered : 0);
     };
     return {.width = side(width_, constraints.max.width),
             .height = side(height_, constraints.max.height)};
   }
 
-  // Lets the widget shrink to nothing in a Row that is short of room, as an Image does.
   float OnMinWidth(LayoutContext& /*context*/) override { return 0; }
 
  private:
+  // Out of view there is no Paint, so that it asks only once and the window rests.
+  void OnFrame() override {
+    if (!std::exchange(asked_, true)) {
+      RequestPaint();
+    }
+  }
+
   const VideoStream stream_;
   const std::optional<Size> size_;
   const std::optional<float> width_;
@@ -187,11 +204,10 @@ class VideoWidget final : public Widget {
   const Align vertical_;
   const float radius_;
   AccessibleName name_;
-  std::optional<ThemedColor> background_;  // The fill behind the frame, if the app gave one.
-  std::shared_ptr<const Bitmap> shown_;    // The latest frame, null until the first arrives.
-  // Last, so that they stop before what they write to is destroyed.
+  std::optional<ThemedColor> background_;
+  bool asked_ = false;  // For a repaint, since the last one.
+  // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> background_effect_;
-  std::optional<Effect> frame_effect_;
 };
 
 }  // namespace
@@ -206,11 +222,11 @@ std::expected<void, Error> VideoStream::PushFrame(std::span<const std::byte> pix
   if (!state_) {
     return std::unexpected(Error{"the video stream is empty"});
   }
-  auto bitmap = detail::MakeVideoBitmap(pixels, width, height, stride, format);
-  if (!bitmap) {
-    return std::unexpected(std::move(bitmap).error());
+  auto frame = detail::MakeVideoFrame(pixels, width, height, stride, format, state_->wanted());
+  if (!frame) {
+    return std::unexpected(std::move(frame).error());
   }
-  if (!state_->Offer(*std::move(bitmap))) {
+  if (!state_->Offer(*std::move(frame))) {
     return {};
   }
   if (App* const app = state_->app()) {

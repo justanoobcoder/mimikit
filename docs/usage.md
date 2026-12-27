@@ -287,24 +287,23 @@ ui::Button({.label = "New", .icon = plus});
 
 ### Video
 
-A `Video` widget shows live frames your app pushes into a `VideoStream`. The library decodes nothing: you decode each
-frame and push its RGBA or BGRA bytes.
+A `Video` shows the frames that you push into a `VideoStream`. You decode them; mimikit has no codecs and plays no sound.
 
 ```cpp
 const ui::VideoStream camera = ui::VideoStream::Create(*app);
 app->OpenWindow({.title = "Camera"}, [camera] {
-  return ui::Video(camera, {.fit = ui::Fit::kCover, .radius = 8, .accessible_name = "Front door"});
+  return ui::Video(camera, {.fit = ui::Fit::kCover, .accessible_name = "Front door"});
 });
 
-// On your decoder's thread, for each frame:
-camera.PushFrame(bytes, width, height, stride, ui::VideoFormat::kRgba8);
+// On the thread that decodes, for each frame:
+camera.PushFrame(pixels, width, height, stride, ui::VideoFormat::kBgra8);
 ```
 
-- `PushFrame` is callable from any thread. It copies the pixels there and hands the frame to the UI thread, so it never
-  blocks it and never moves the layout, whatever the frame's size. Give the `Video` a `size`, or put it in a container
-  that bounds it, such as a `Grow` in a grid.
-- The `App` must outlive the stream, and stop pushing before you destroy the `App`.
-- Before the first frame it shows `background`, or nothing. A frame pushed faster than the window draws is dropped.
+- `PushFrame` copies the pixels on the thread that calls it, and the UI thread only repaints. If frames come faster than
+  the window draws, the latest one is shown.
+- A frame never changes the layout. Without a `size` a video takes the room there is, so put it into a `Grow` in a
+  `Column`.
+- **End the threads that push before the `App` is destroyed**, for example by a `std::jthread` that is made after it.
 
 ## Changing structure
 

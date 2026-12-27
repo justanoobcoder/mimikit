@@ -4,9 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <span>
+#include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -46,6 +47,12 @@ std::vector<std::byte> Solid(int width, int height, std::array<uint8_t, 4> color
   return Bytes(std::move(values));
 }
 
+void Push(const VideoStream& stream, int width, int height) {
+  const auto pushed = stream.PushFrame(Solid(width, height, {1, 2, 3, 255}), width, height,
+                                       width * 4, VideoFormat::kRgba8);
+  REQUIRE(pushed.has_value());
+}
+
 std::vector<Picture> Pictures(const Frame& frame) {
   std::vector<Picture> pictures;
   for (const FrameItem& item : frame.items) {
@@ -61,36 +68,36 @@ std::span<const uint8_t> Pixels(const Picture& picture) { return picture.bitmap-
 TEST_CASE("a frame's bytes become a premultiplied RGBA bitmap") {
   SUBCASE("RGBA is kept as it is when opaque") {
     const std::vector<std::byte> data = Bytes({10, 20, 30, 255, 40, 50, 60, 255});
-    const auto bitmap = detail::MakeVideoBitmap(data, 2, 1, 8, VideoFormat::kRgba8);
-    REQUIRE(bitmap.has_value());
-    CHECK((*bitmap)->size() == PixelSize{2, 1});
-    CHECK((*bitmap)->format() == BitmapFormat::kRgba);
-    const std::span<const uint8_t> pixels = (*bitmap)->pixels();
+    const auto frame = detail::MakeVideoFrame(data, 2, 1, 8, VideoFormat::kRgba8, {});
+    REQUIRE(frame.has_value());
+    CHECK(frame->bitmap->size() == PixelSize{2, 1});
+    CHECK(frame->bitmap->format() == BitmapFormat::kRgba);
+    const std::span<const uint8_t> pixels = frame->bitmap->pixels();
     const std::vector<uint8_t> got(pixels.begin(), pixels.end());
     CHECK(got == std::vector<uint8_t>{10, 20, 30, 255, 40, 50, 60, 255});
   }
   SUBCASE("BGRA swaps red and blue") {
     const std::vector<std::byte> data = Bytes({30, 20, 10, 255});
-    const auto bitmap = detail::MakeVideoBitmap(data, 1, 1, 4, VideoFormat::kBgra8);
-    REQUIRE(bitmap.has_value());
-    const std::span<const uint8_t> pixels = (*bitmap)->pixels();
+    const auto frame = detail::MakeVideoFrame(data, 1, 1, 4, VideoFormat::kBgra8, {});
+    REQUIRE(frame.has_value());
+    const std::span<const uint8_t> pixels = frame->bitmap->pixels();
     CHECK(std::vector<uint8_t>(pixels.begin(), pixels.end()) ==
           std::vector<uint8_t>{10, 20, 30, 255});
   }
   SUBCASE("a translucent pixel is premultiplied") {
     const std::vector<std::byte> data = Bytes({200, 100, 50, 128});
-    const auto bitmap = detail::MakeVideoBitmap(data, 1, 1, 4, VideoFormat::kRgba8);
-    REQUIRE(bitmap.has_value());
-    const std::span<const uint8_t> pixels = (*bitmap)->pixels();
+    const auto frame = detail::MakeVideoFrame(data, 1, 1, 4, VideoFormat::kRgba8, {});
+    REQUIRE(frame.has_value());
+    const std::span<const uint8_t> pixels = frame->bitmap->pixels();
     CHECK(std::vector<uint8_t>(pixels.begin(), pixels.end()) ==
           std::vector<uint8_t>{100, 50, 25, 128});
   }
   SUBCASE("a stride wider than a row skips the padding") {
     // Two rows of one pixel, with four bytes of padding after each.
     const std::vector<std::byte> data = Bytes({1, 2, 3, 255, 9, 9, 9, 9, 4, 5, 6, 255, 9, 9, 9, 9});
-    const auto bitmap = detail::MakeVideoBitmap(data, 1, 2, 8, VideoFormat::kRgba8);
-    REQUIRE(bitmap.has_value());
-    const std::span<const uint8_t> pixels = (*bitmap)->pixels();
+    const auto frame = detail::MakeVideoFrame(data, 1, 2, 8, VideoFormat::kRgba8, {});
+    REQUIRE(frame.has_value());
+    const std::span<const uint8_t> pixels = frame->bitmap->pixels();
     CHECK(std::vector<uint8_t>(pixels.begin(), pixels.end()) ==
           std::vector<uint8_t>{1, 2, 3, 255, 4, 5, 6, 255});
   }
@@ -98,13 +105,13 @@ TEST_CASE("a frame's bytes become a premultiplied RGBA bitmap") {
 
 TEST_CASE("a frame that cannot be taken is an error") {
   const std::vector<std::byte> one = Bytes({0, 0, 0, 0});
-  CHECK_FALSE(detail::MakeVideoBitmap(one, 0, 1, 4, VideoFormat::kRgba8).has_value());
-  CHECK_FALSE(detail::MakeVideoBitmap(one, 1, -1, 4, VideoFormat::kRgba8).has_value());
-  CHECK_FALSE(detail::MakeVideoBitmap(one, 1, 1, 3, VideoFormat::kRgba8).has_value());
-  CHECK_FALSE(detail::MakeVideoBitmap(one, 2, 1, 8, VideoFormat::kRgba8).has_value());
-  CHECK_FALSE(detail::MakeVideoBitmap(one, 20000, 1, 80000, VideoFormat::kRgba8).has_value());
+  CHECK_FALSE(detail::MakeVideoFrame(one, 0, 1, 4, VideoFormat::kRgba8, {}).has_value());
+  CHECK_FALSE(detail::MakeVideoFrame(one, 1, -1, 4, VideoFormat::kRgba8, {}).has_value());
+  CHECK_FALSE(detail::MakeVideoFrame(one, 1, 1, 3, VideoFormat::kRgba8, {}).has_value());
+  CHECK_FALSE(detail::MakeVideoFrame(one, 2, 1, 8, VideoFormat::kRgba8, {}).has_value());
+  CHECK_FALSE(detail::MakeVideoFrame(one, 20000, 1, 80000, VideoFormat::kRgba8, {}).has_value());
   // A whole row is enough even if the last one is not padded.
-  CHECK(detail::MakeVideoBitmap(one, 1, 1, 4, VideoFormat::kRgba8).has_value());
+  CHECK(detail::MakeVideoFrame(one, 1, 1, 4, VideoFormat::kRgba8, {}).has_value());
 }
 
 TEST_CASE("an empty stream pushes nothing") {
@@ -219,19 +226,87 @@ TEST_CASE("one stream feeds several widgets the same frame") {
 TEST_CASE("only the latest frame waits for the UI thread") {
   detail::VideoState state(nullptr);
   const auto frame = [](uint8_t red) {
-    return *detail::MakeVideoBitmap(Solid(1, 1, {red, 0, 0, 255}), 1, 1, 4, VideoFormat::kRgba8);
+    return *detail::MakeVideoFrame(Solid(1, 1, {red, 0, 0, 255}), 1, 1, 4, VideoFormat::kRgba8, {});
   };
-  std::shared_ptr<const Bitmap> first = frame(1);
-  const std::weak_ptr<const Bitmap> dropped = first;
-  const std::shared_ptr<const Bitmap> second = frame(2);
+  detail::VideoFrame first = frame(1);
+  const std::weak_ptr<const Bitmap> dropped = first.bitmap;
+  const detail::VideoFrame second = frame(2);
   CHECK(state.Offer(std::move(first)));
   // One call is due already, and the first frame is not kept for it.
   CHECK_FALSE(state.Offer(second));
   CHECK(dropped.expired());
-  CHECK(state.frame().Peek() == nullptr);
+  CHECK(state.shown().bitmap == nullptr);
   state.ShowWaiting();
-  CHECK(state.frame().Peek() == second);
+  CHECK(state.shown().bitmap == second.bitmap);
   CHECK(state.Offer(frame(3)));
+}
+
+TEST_CASE("another thread may drop the last copy of a stream") {
+  VideoStream stream = TestStream();
+  Push(stream, 4, 4);
+  std::thread([last = std::exchange(stream, {})] { CHECK(last.state() != nullptr); }).join();
+}
+
+TEST_CASE("a video out of view asks for one repaint, and shows the latest frame once it is seen") {
+  const VideoStream stream = TestStream();
+  TestWindow window(
+    Scroll(Column({.align = Align::kStart}, Probed(10, 300).element,
+                  Video(stream, {.size = Size{.width = 40, .height = 40}, .fit = Fit::kFill}))));
+  window.Paint();
+  const int before = window.host.invalidations;
+  for (int i = 1; i <= 3; ++i) {
+    Push(stream, 4 * i, 4 * i);
+    CHECK(Pictures(window.Paint()).empty());
+  }
+  CHECK(window.host.invalidations == before + 1);
+  window.root.OnScroll({.position = {.x = 5, .y = 5}, .delta = {.y = 1000}});
+  const std::vector<Picture> pictures = Pictures(window.Paint());
+  REQUIRE(pictures.size() == 1);
+  CHECK(pictures.front().bitmap->size() == PixelSize{12, 12});
+  // In view, each frame is asked for again.
+  const int seen = window.host.invalidations;
+  Push(stream, 4, 4);
+  CHECK(window.host.invalidations == seen + 1);
+}
+
+TEST_CASE("frames are halved for the largest video that shows them") {
+  const VideoStream stream = TestStream();
+  const Signal<bool> large(false);
+  TestWindow window(Column(
+    {.align = Align::kStart}, Video(stream, {.size = Size{.width = 40, .height = 20}}),
+    If(large, [stream] { return Video(stream, {.size = Size{.width = 100, .height = 50}}); })));
+  const auto shown = [&] {
+    Push(stream, 160, 80);
+    return Pictures(window.Paint()).at(0);
+  };
+  // Not known before the first paint of a frame.
+  CHECK(shown().bitmap->size() == PixelSize{160, 80});
+  const Picture small = shown();
+  CHECK(small.bitmap->size() == PixelSize{40, 20});
+  CHECK(small.rect == Rect{.width = 40, .height = 20});
+  // At twice the scale it covers twice the pixels.
+  Push(stream, 160, 80);
+  window.Paint(200, 100, 2);
+  Push(stream, 160, 80);
+  CHECK(Pictures(window.Paint(200, 100, 2)).at(0).bitmap->size() == PixelSize{80, 40});
+  large.set(true);
+  shown();
+  CHECK(shown().bitmap->size() == PixelSize{160, 80});
+  large.set(false);
+  window.Paint();
+  CHECK(shown().bitmap->size() == PixelSize{40, 20});
+}
+
+TEST_CASE("a reduced frame has the place of a whole one") {
+  const VideoStream stream = TestStream();
+  TestWindow window(
+    Row({.align = Align::kStart}, Video(stream, {.size = Size{.width = 30, .height = 30}})));
+  Push(stream, 241, 121);
+  const Picture whole = Pictures(window.Paint()).at(0);
+  Push(stream, 241, 121);
+  const Picture reduced = Pictures(window.Paint()).at(0);
+  CHECK(reduced.bitmap->size() == PixelSize{31, 16});
+  CHECK(reduced.rect == whole.rect);
 }
 
 TEST_CASE("a new frame replaces the one shown") {

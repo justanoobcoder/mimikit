@@ -414,23 +414,17 @@ past the limit the drawing is an `Error`.
 
 ## Video
 
-A `Video` widget shows frames an app pushes into a `VideoStream`. The library decodes nothing: the app decodes each
-frame and gives its packed RGBA or BGRA bytes to `VideoStream::PushFrame`.
+The app decodes, and gives each frame to `VideoStream::PushFrame` on a thread of its own. `VideoState` is what the copies
+of a stream and its widgets share.
 
-- `PushFrame` runs on the thread that calls it, often a decoder's. It copies the pixels into a premultiplied-RGBA
-  `Bitmap`, the immutable form that images also decode to, then hands it to the UI thread with `App::Post`. So it never
-  blocks the UI thread and never lays the window out, whatever the frame's size.
-- On the UI thread the frame is the value of a signal that the widget follows. A new one only repaints, and the widget's
-  size is by its options alone, so a frame never relayouts the window. An idle or hidden window, or one with no new
-  frame, draws nothing.
-- Each frame is a new `Bitmap`, drawn as a `Picture` like any image. The renderers upload it through the picture cache
-  and let it go through the deletion queue (Vulkan) or by deleting the texture (OpenGL) once no frame in flight uses it,
-  as [Drawing](#drawing) describes. The widget keeps only the latest frame, so a stream holds about two bitmaps at a
-  time, not a growing pile.
-- Between the threads there is room for one frame, under a lock. A newer one replaces it, so a UI thread that is behind
-  never has a queue of frames to work off, and memory does not grow.
-
-A fresh texture for each frame is simple and correct, but not the lightest; see [known-issues.md](known-issues.md).
+- **The pushing thread does the work**: it makes a `Bitmap` of the frame, halved like a photo for the largest size that a
+  widget shows it at. Each widget tells its size while it paints.
+- **One frame waits** for the UI thread, under a lock, and a newer one replaces it. So memory does not grow while the UI
+  thread is behind.
+- `App::Post` then has the widgets repaint. Each asks once until it was painted, so a video out of view does not keep the
+  window drawing.
+- `VideoState` has no signal, which only the UI thread could destroy: a decoder may drop the last copy of a stream.
+- A frame is drawn as any other `Picture`, so its texture goes with its bitmap, see [Drawing](#drawing).
 
 ## Renderers
 

@@ -219,15 +219,12 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 
 ## Video
 
-- **Each pushed frame uploads a new GPU texture**, which the renderer frees once no frame in flight uses it. One texture
-  per stream is not reused yet, so a grid of cameras allocates and frees a texture for every frame. The widget keeps
-  only the latest frame, so the count stays about two per stream, not a growing pile.
-- **`VideoStream::PushFrame` converts and premultiplies the pixels on the thread that calls it.** A frame of many pixels
-  is that much work there, so decode and push off the UI thread, not on it.
-- **A frame pushed faster than the window draws is converted all the same**, and then dropped for a newer one.
-- **Only packed 8-bit RGBA and BGRA are taken.** A decoder that gives YUV or NV12 must convert first.
-- **The `App` must outlive every `VideoStream`**, and the app must stop pushing before it destroys the `App`, as for
-  `App::Post`. A stream does not notice the `App` going.
+- **Each frame gets a new texture**, rather than the one of the frame before. What that costs is in
+  [design.md](design.md#budgets).
+- **A video that gets larger is less sharp until the next frame**, as frames are reduced to the size they are shown at.
+- **`PushFrame` takes about 4 ms for a frame of 1920 x 1080** that is shown much smaller, most of it to halve the frame.
+  A decoder that scales down itself saves that.
+- **Only 8-bit RGBA and BGRA are taken**, so a decoder that gives YUV has to convert first.
 
 ## Graphics
 

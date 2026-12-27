@@ -5,11 +5,13 @@
 #include <expected>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <utility>
+#include <vector>
 
+#include "core/pixel_size.hpp"
 #include "mimikit/error.hpp"
-#include "mimikit/signal.hpp"
 #include "mimikit/video.hpp"
 #include "scene/bitmap.hpp"
 
@@ -19,13 +21,33 @@ class App;
 
 namespace detail {
 
-// Converts one pushed frame to a premultiplied-RGBA Bitmap, the form the renderers draw. Validates
-// the size and the buffer as PushFrame describes. Reads nothing but `pixels`, so it runs on any
-// thread. `stride` is the bytes between rows, from the top.
-std::expected<std::shared_ptr<const Bitmap>, Error> MakeVideoBitmap(
-  std::span<const std::byte> pixels, int width, int height, int stride, VideoFormat format);
+struct VideoFrame {
+  std::shared_ptr<const Bitmap> bitmap{};  // Null for no frame.
+  PixelSize natural{};                     // As it was pushed; the bitmap may be smaller.
+};
 
-// What the copies of a VideoStream and the widgets that show it share.
+// Makes a frame of what was given to VideoStream::PushFrame, reduced for a place of `wanted`
+// physical pixels as an image is, see ReducedSize. Any thread.
+std::expected<VideoFrame, Error> MakeVideoFrame(std::span<const std::byte> pixels, int width,
+                                                int height, int stride, VideoFormat format,
+                                                std::optional<PixelSize> wanted);
+
+// A widget that shows a stream. UI thread only.
+class VideoViewer {
+ public:
+  VideoViewer() = default;
+  VideoViewer(const VideoViewer&) = delete;
+  VideoViewer& operator=(const VideoViewer&) = delete;
+
+  // VideoState::shown has changed. Must not add or remove viewers.
+  virtual void OnFrame() = 0;
+
+ protected:
+  ~VideoViewer() = default;
+};
+
+// What the copies of a VideoStream and the widgets that show it share. It holds no signal, so any
+// thread may drop the last copy.
 //
 // A pushed frame waits in one place until the UI thread takes it, and a newer one replaces it
 // there. So however far the UI thread is behind, no more than one frame waits.
@@ -38,39 +60,40 @@ class VideoState {
 
   App* app() const { return app_; }
 
-  // Has `bitmap` wait for ShowWaiting. Returns whether that must be called on the UI thread for it;
+  // Has `frame` wait for ShowWaiting. Returns whether that must be called on the UI thread for it;
   // not if a call for an older frame is still due. Any thread.
-  bool Offer(std::shared_ptr<const Bitmap> bitmap) {
-    // The frame that is replaced goes with `bitmap`, after the lock.
-    const std::scoped_lock lock(mutex_);
-    std::swap(waiting_, bitmap);
-    return !std::exchange(due_, true);
-  }
+  bool Offer(VideoFrame frame);
+  // The size that the largest viewer shows a frame at; nothing before one was painted. Any thread.
+  std::optional<PixelSize> wanted() const;
 
-  // Shows the frame that waits. UI thread only.
-  void ShowWaiting() {
-    std::shared_ptr<const Bitmap> bitmap;
-    {
-      const std::scoped_lock lock(mutex_);
-      bitmap = std::move(waiting_);
-      due_ = false;
-    }
-    frame_.set(std::move(bitmap));
-  }
+  // The rest is for the UI thread only.
 
-  // The frame that is shown; null before the first one. UI thread only.
-  const Signal<std::shared_ptr<const Bitmap>>& frame() const { return frame_; }
+  // Shows the frame that waits.
+  void ShowWaiting();
+  const VideoFrame& shown() const { return shown_; }
+
+  // `viewer` must be removed before it is destroyed.
+  void Add(VideoViewer& viewer);
+  void Remove(const VideoViewer& viewer);
+  // `viewer` shows a whole frame in `size` physical pixels, for the frames from now on.
+  void SetWanted(const VideoViewer& viewer, PixelSize size);
 
   static VideoStream Wrap(std::shared_ptr<VideoState> state) {
     return VideoStream(std::move(state));
   }
 
  private:
+  struct Viewer {
+    VideoViewer* widget = nullptr;
+    std::optional<PixelSize> wanted{};  // Once it was painted.
+  };
+
   App* const app_;
-  Signal<std::shared_ptr<const Bitmap>> frame_{nullptr};
-  std::mutex mutex_;  // Guards what follows.
-  std::shared_ptr<const Bitmap> waiting_;
-  bool due_ = false;  // ShowWaiting will be called.
+  VideoFrame shown_;
+  mutable std::mutex mutex_;  // Guards what follows.
+  VideoFrame waiting_;
+  bool due_ = false;             // ShowWaiting will be called.
+  std::vector<Viewer> viewers_;  // Only the UI thread writes it, so it reads it without the lock.
 };
 
 }  // namespace detail

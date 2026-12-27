@@ -8,6 +8,7 @@
 #include <expected>
 #include <memory>
 #include <span>
+#include <utility>
 
 #include "mimikit/error.hpp"
 
@@ -19,48 +20,40 @@ namespace detail {
 class VideoState;
 }  // namespace detail
 
-// How the bytes of a pushed frame are laid out: eight bits a channel, packed, one frame a call.
-// More layouts, such as planar NV12 or a zero-copy handle, can be added without changing the ones
-// here or the way PushFrame is called.
+// How the bytes of a pushed frame are laid out. Both have four bytes a pixel, with straight alpha.
 enum class VideoFormat : uint8_t {
   kRgba8,  // Red, green, blue, alpha, in that order in memory.
   kBgra8,  // Blue, green, red, alpha; swizzled to RGBA when the frame is taken.
 };
 
-// A live source of frames for one or more Video widgets. A cheap shared handle like Signal: copies
-// share one stream, so the widget and the code that pushes frames each keep their own.
+// Takes the frames that a Video shows. A cheap handle: copies are the same stream, any thread may
+// have and drop them, and several widgets may show one stream.
 //
-// The frames need not be pushed on the UI thread: PushFrame copies and converts the pixels on the
-// thread that calls it, then hands the ready frame to the UI thread through App::Post. So it never
-// blocks the UI thread, never lays the window out again, and only repaints the widgets that show
-// the stream. Several streams can run at once, each shown by one or more Video widgets.
-//
-// Thread-safety: PushFrame is callable from any thread. The App given to Create must outlive the
-// stream, and the app must stop pushing before it destroys the App (as for App::Post). Keep at
-// least one copy of the stream on the UI thread, which a Video widget that shows it does, for as
-// long as frames are pushed.
+//   const ui::VideoStream camera = ui::VideoStream::Create(app);
+//   std::jthread decoder([camera](std::stop_token stop) { ... camera.PushFrame(...); });
 class VideoStream {
  public:
   // An empty stream, which shows nothing and whose PushFrame fails.
   VideoStream() = default;
 
-  // Creates a stream whose frames reach the UI thread through `app`. `app` is kept by reference, so
-  // it must outlive the stream and must not be moved meanwhile (as for App::Post).
+  // `app` must be there and stay where it is whenever PushFrame is called, as for App::Post. So end
+  // the threads that push before the App is destroyed.
   static VideoStream Create(App& app);
 
-  // Takes one decoded frame and shows it on the next frame of every Video widget that has this
-  // stream. `pixels` holds `height` rows of `format`, each `stride` bytes wide, from the top; a row
-  // is `width` pixels, so `stride` is at least `width * 4`. The alpha is kept as given, which an
-  // opaque frame leaves at 255. The pixels are copied, so the caller may reuse the buffer at once.
+  // Shows a frame of `width` by `height` pixels from the next repaint on, unless a newer one is
+  // there by then. `pixels` has the rows from the top, each `stride` bytes after the one before,
+  // and is not used after the call. Callable from any thread, while Run runs or before.
   //
-  // Callable from any thread. Returns an error, and shows nothing, for an empty stream, a width or
-  // height that is not positive or larger than 16384, a `stride` below one row, or `pixels` shorter
-  // than the rows need. A frame pushed while no widget shows the stream is kept as the latest one.
+  // The work is done on the calling thread: the pixels are copied, and halved while they stay at
+  // least as large as the largest Video shows them. So call it on the thread that decodes. The UI
+  // thread only repaints, and lays out nothing.
+  //
+  // Fails for an empty stream, a frame without pixels, of more than 16384 pixels a side or 8192 x
+  // 8192 in all, a `stride` shorter than a row, or too few `pixels`.
   std::expected<void, Error> PushFrame(std::span<const std::byte> pixels, int width, int height,
                                        int stride, VideoFormat format) const;
 
-  // Compares which stream it is, not what it holds, like ImageSource: two calls of Create give
-  // different streams.
+  // Whether both are the same stream.
   bool operator==(const VideoStream&) const = default;
 
   // For the widgets of the library; null for an empty stream.

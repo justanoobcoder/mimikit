@@ -150,8 +150,10 @@ class Root final : public AccessibleSource {
   // For a SidePanel. Whether `top` must come in sight: for a popup of a widget there, or the focus
   // on one, but not on what was only clicked, unless it takes text.
   bool MustShow(const Widget& top) const;
-  // The same, or whether a press on `top` or below, a layer of a widget there, or a layer that
-  // gives such a focus back once it is closed, keeps it in sight.
+  // Whether something on `top` or below is held, or has a popup, a dialog or a popover open.
+  bool IsBusy(const Widget& top) const;
+  // The same as MustShow, or whether a press on `top` or below, a layer of a widget there, or a
+  // layer that gives such a focus back once it is closed, keeps it in sight.
   bool HoldsOpen(const Widget& top) const;
   // As DropInput, but what had the focus does not get it back, also not once a layer above is
   // closed. The layers of widgets in `top` keep their input.

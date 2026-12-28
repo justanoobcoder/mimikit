@@ -973,6 +973,94 @@ TEST_CASE("pictures keep their order among rectangles and text") {
   CheckPixel(image, 1, 62, kRedPixel);
 }
 
+TEST_CASE("what overlaps in a group is translucent as one") {
+  const TestRenderer renderer;
+  const RoundedRect red{.rect = {8, 8, 32, 32}, .fill = kRed};
+  const RoundedRect green{.rect = {24, 8, 32, 32}, .fill = kGreen};
+  const Snapshot image =
+    renderer.Draw(TextFrame({GroupStart{0.5F}, red, green, GroupEnd{}}, kWhite));
+  CheckPixel(image, 10, 10, {255, 128, 128, 255});
+  CheckPixel(image, 30, 10, {128, 255, 128, 255});
+  CheckPixel(image, 50, 39, {128, 255, 128, 255});
+  CheckPixel(image, 7, 10, kWhitePixel);
+  CheckPixel(image, 30, 40, kWhitePixel);
+  // On a translucent window too.
+  const Snapshot clear = renderer.Draw(TextFrame({GroupStart{0.5F}, red, green, GroupEnd{}}));
+  CheckPixel(clear, 30, 10, {0, 128, 0, 128});
+}
+
+TEST_CASE("a group at full opacity is as without one") {
+  const TestRenderer renderer;
+  const auto font = LoadTestFont("DejaVuSans.ttf");
+  const auto emoji = LoadTestFont("NotoColorEmoji.ttf");
+  const std::vector<FrameItem> items = {
+    RoundedRect{.rect = {4, 4, 40, 30}, .radius = 6, .fill = {1, 0, 0, 0.5F}, .blur = 3},
+    Stroke{.from = {5, 40}, .to = {50, 20}, .width = 3, .color = kBlue},
+    Run(font, kDejaVuM, 24, {8, 30}, {0, 0, 0, 0.8F}), Run(emoji, kEmojiGrinning, 20, {30, 60}),
+    Picture{.bitmap = Solid({4, 4}, {0, 100, 0, 200}), .rect = {40, 30, 20, 20}, .color = kWhite}};
+  std::vector<FrameItem> grouped = {GroupStart{1}};
+  grouped.insert(grouped.end(), items.begin(), items.end());
+  grouped.emplace_back(GroupEnd{});
+  const Snapshot plain = renderer.Draw(TextFrame(items, kWhite));
+  const Snapshot group = renderer.Draw(TextFrame(grouped, kWhite));
+  for (uint32_t y = 0; y < 64; ++y) {
+    for (uint32_t x = 0; x < 64; ++x) {
+      // Rounded to 8 bits a few times more.
+      const Pixel one = At(plain, x, y);
+      const Pixel other = At(group, x, y);
+      for (std::size_t channel = 0; channel < one.size(); ++channel) {
+        CHECK(std::abs(one.at(channel) - other.at(channel)) <= 3);
+      }
+    }
+  }
+}
+
+TEST_CASE("groups follow each other and are in each other") {
+  const TestRenderer renderer;
+  const RoundedRect red{.rect = {0, 0, 64, 64}, .fill = kRed};
+  const RoundedRect green{.rect = {0, 0, 32, 64}, .fill = kGreen};
+  const RoundedRect white{.rect = {0, 0, 16, 16}, .fill = kWhite};
+  // The same layer is used again, and has nothing of the group before.
+  const Snapshot row = renderer.Draw(
+    TextFrame({GroupStart{0.5F}, red, GroupEnd{}, GroupStart{0.5F}, green, GroupEnd{}, white}));
+  CheckPixel(row, 40, 40, {128, 0, 0, 128});
+  CheckPixel(row, 20, 40, {64, 128, 0, 192});
+  CheckPixel(row, 8, 8, kWhitePixel);
+  // The outer one goes on after the inner one.
+  const Snapshot nested = renderer.Draw(TextFrame(
+    {GroupStart{0.5F}, red, GroupStart{0.5F}, green, GroupEnd{}, white, GroupEnd{}}, kClear));
+  CheckPixel(nested, 40, 40, {128, 0, 0, 128});
+  CheckPixel(nested, 20, 40, {64, 64, 0, 128});
+  CheckPixel(nested, 8, 8, {128, 128, 128, 128});
+}
+
+TEST_CASE("a group is cut by its clip, at any scale, and frames of any size have one") {
+  const TestRenderer renderer;
+  for (const uint32_t side : {64U, 32U, 128U}) {
+    CAPTURE(side);
+    for (const float scale : {1.0F, 2.0F}) {
+      CAPTURE(scale);
+      const Rect clip{4 / scale, 6 / scale, 20 / scale, 16 / scale};
+      Frame frame = TextFrame(
+        {SetClip{.rect = clip,
+                 .round = SetClip::Round{.rect = clip, .corners = {.top_left = 8 / scale}}},
+         GroupStart{0.5F}, RoundedRect{.rect = {0, 0, 200, 200}, .fill = kRed}, GroupEnd{},
+         SetClip{}},
+        kWhite, side, side);
+      frame.scale = scale;
+      const Snapshot image = renderer.Draw(frame);
+      CheckPixel(image, 4, 6, kWhitePixel);
+      CheckPixel(image, 3, 20, kWhitePixel);
+      CheckPixel(image, 4, 21, {255, 128, 128, 255});
+      CheckPixel(image, 23, 6, {255, 128, 128, 255});
+      CheckPixel(image, 24, 6, kWhitePixel);
+      CheckPixel(image, 10, 22, kWhitePixel);
+    }
+    // The layers go with a frame without a group.
+    CheckPixel(renderer.Draw(TextFrame({}, kWhite, side, side)), 5, 20, kWhitePixel);
+  }
+}
+
 TEST_CASE("many pictures are drawn, and their textures go with their bitmaps") {
   const TestRenderer renderer;
   for (int round = 0; round < 4; ++round) {

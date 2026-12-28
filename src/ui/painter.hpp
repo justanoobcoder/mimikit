@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -68,6 +69,10 @@ class Painter {
   // only the corners of the innermost one cut.
   void PushRoundClip(const Rect& area, const Corners& corners);
   void PopClip();
+  // Until the matching PopOpacity, draws only within `area` as PushClip does, and shows all of it
+  // as one, translucent by `opacity`. See GroupStart for what it costs.
+  void PushOpacity(const Rect& area, float opacity);
+  void PopOpacity();
   // Until the matching PopOffset, shows everything `offset` further down and right than it says, in
   // whole physical pixels, within the same clip.
   void PushOffset(Point offset);
@@ -75,8 +80,11 @@ class Painter {
   // Has `paint` called by PaintOnTop, with the offset of now but without the clips: for what is
   // drawn over the widgets around it.
   void AddOnTop(std::function<void(Painter&)> paint);
-  // Draws what was added since the last call. For the Root, after each tree.
-  void PaintOnTop();
+  // Draws what was added after the first `kept`. For the Root, after each tree, and for a part that
+  // is translucent as one, whose lifted widgets are too.
+  void PaintOnTop(std::size_t kept = 0);
+  // How many were added and are not drawn yet.
+  std::size_t on_top() const { return on_top_.size(); }
   // Physical pixels per logical one.
   float scale() const { return frame_.scale; }
   // Whether anything drawn within `rect` could be seen.

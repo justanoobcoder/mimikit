@@ -22,6 +22,7 @@ unit_tests = executable(
   'document_layout_test.cpp',
   'draw_list_test.cpp',
   'drop_area_test.cpp',
+  'fade_test.cpp',
   'focus_test.cpp',
   'font_face_test.cpp',
   'font_provider_test.cpp',

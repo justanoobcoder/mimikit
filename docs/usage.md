@@ -190,7 +190,7 @@ middle with `.vertical = ui::Align::kCenter`.
 | `RichText` | A text whose parts differ in font, size or color | `Prop<std::vector<TextPart>>` |
 | `Button`, `MenuButton` | An action, a menu | |
 | `Clickable` | Any content that acts as a button | |
-| `HoverArea` | Knowing whether the pointer is over something | `Signal<bool>` |
+| `HoverArea` | Knowing whether the pointer is over something, and is moved | `Signal<bool>` |
 | `DropArea` | Taking files that are dragged from another app | |
 | `Link` | A picture or other content that is a link | `Prop<std::string>` |
 | `Checkbox`, `Switch` | A choice for later, a setting that applies at once | `Signal<bool>` |
@@ -321,6 +321,23 @@ camera.PushFrame(pixels, width, height, stride, ui::VideoFormat::kBgra8);
   `Column`.
 - **End the threads that push before the `App` is destroyed**, for example by a `std::jthread` that is made after it.
 
+### Controls that hide
+
+A `Fade` shows its child while a signal is true. While it is hidden, the pointer gets to what lies below it in a `Stack`.
+A `HoverArea` with `idle_after` says when the pointer is used:
+
+```cpp
+const ui::Signal<bool> used{false};
+ui::HoverArea({.hovered = used, .idle_after = std::chrono::seconds(3)},
+              ui::Stack({.vertical = ui::Align::kEnd}, ui::Video(feed), ui::Fade(used, Controls())));
+```
+
+- `used` stays true while a button or a slider in the area is held, and while a menu or a dialog of it is open.
+- For who uses the keyboard, show the controls after a key too, such as with a shortcut of the window. A `Fade` that
+  hides takes the focus from what is in it.
+- With 3 seconds, the controls hide together with the pointer of a fullscreen window that has `.hide_idle_pointer`.
+- A `Fade` costs an extra image of the size of the window while it changes, and nothing before and after.
+
 ## Changing structure
 
 `If` shows its content while a condition is true. `For` has a row for each item of a list:
@@ -335,7 +352,8 @@ ui::Column({.gap = 8},
 ```
 
 `If` destroys the content when it hides it. `Show(shown, child)` keeps it, with the text, the caret and the scroll position
-in it. Use it to switch between a few views, and `If` for what is rarely seen.
+in it. Use it to switch between a few views, and `If` for what is rarely seen. `Fade(shown, child)` does the same but
+keeps the place of the child free, and has it fade in and out, see [Controls that hide](#controls-that-hide).
 
 The second argument of `For` gives the key of an item. Rows with the same key stay when the list changes, and keep their
 state and the focus. A row reads its item through the signal it gets.

@@ -122,16 +122,29 @@ inline constexpr std::array<InstanceField, 5> kPictureFields = {{
   {1, offsetof(PictureInstance, radius)},
 }};
 
-// A mask that is in the glyph atlas is a coverage glyph.
-enum class DrawBatchKind { kRect, kStroke, kCoverageGlyph, kColorGlyph, kPicture };
+// A mask that is in the glyph atlas is a coverage glyph. What is between a `kGroupStart` and its
+// `kGroupEnd` is drawn into a layer, an empty image as large as the frame, and the end draws the
+// layer over what was drawn before.
+enum class DrawBatchKind {
+  kRect,
+  kStroke,
+  kCoverageGlyph,
+  kColorGlyph,
+  kPicture,
+  kGroupStart,
+  kGroupEnd
+};
 
 // Neighbouring instances of one kind, clip and texture, drawn with one call.
 struct DrawBatch {
   DrawBatchKind kind = DrawBatchKind::kRect;
-  uint32_t first = 0;  // In `rects`, `strokes`, `glyphs` or `pictures`, depending on `kind`.
+  // In `rects`, `strokes`, `glyphs` or `pictures`, depending on `kind`. A `kGroupEnd` has the
+  // picture that shows its layer; a `kGroupStart` has none.
+  uint32_t first = 0;
   uint32_t count = 0;
   BatchClip clip{};      // Its scissor is never empty.
   uint64_t picture = 0;  // The id of the bitmap whose texture is drawn, for `kPicture`.
+  uint32_t layer = 0;    // Of a group: how many groups it is in.
 };
 
 // A frame as instances, with the batches back to front.
@@ -141,6 +154,7 @@ struct DrawList {
   std::vector<GlyphInstance> glyphs{};
   std::vector<PictureInstance> pictures{};
   std::vector<DrawBatch> batches{};
+  uint32_t layers = 0;  // How many the groups need at once.
 };
 
 // Returns `color` with its channels multiplied by its alpha.

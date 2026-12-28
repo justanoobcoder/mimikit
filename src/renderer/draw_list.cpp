@@ -218,6 +218,36 @@ std::expected<bool, Error> AddPicture(const Frame& frame, const Picture& picture
   return true;
 }
 
+// Begins the group in as many others as there are `groups`, which it joins.
+void StartGroup(const GroupStart& start, const BatchClip& clip, std::vector<float>& groups,
+                DrawList& list) {
+  list.batches.push_back({.kind = DrawBatchKind::kGroupStart,
+                          .clip = {.scissor = clip.scissor},
+                          .layer = static_cast<uint32_t>(groups.size())});
+  groups.push_back(std::clamp(start.opacity, 0.0F, 1.0F));
+}
+
+// Ends the innermost one, or drops it if there is nothing in it.
+void EndGroup(const Frame& frame, const BatchClip& clip, std::vector<float>& groups,
+              DrawList& list) {
+  const float opacity = groups.back();
+  groups.pop_back();
+  if (list.batches.back().kind == DrawBatchKind::kGroupStart) {
+    list.batches.pop_back();
+    return;
+  }
+  list.pictures.push_back({.size = {static_cast<float>(frame.pixel_size.width),
+                                    static_cast<float>(frame.pixel_size.height)},
+                           .tint = {opacity, opacity, opacity, opacity}});
+  // The corners of the clip have cut what is in the layer.
+  list.batches.push_back({.kind = DrawBatchKind::kGroupEnd,
+                          .first = static_cast<uint32_t>(list.pictures.size() - 1),
+                          .count = 1,
+                          .clip = {.scissor = clip.scissor},
+                          .layer = static_cast<uint32_t>(groups.size())});
+  list.layers = std::max(list.layers, static_cast<uint32_t>(groups.size() + 1));
+}
+
 // Returns false as `AddPicture` does.
 std::expected<bool, Error> AddRun(const Frame& frame, const GlyphRun& run, const BatchClip& clip,
                                   GlyphAtlas& atlas, DrawList& list) {
@@ -306,10 +336,20 @@ std::expected<void, Error> BuildDrawList(const Frame& frame, GlyphAtlas& atlas,
     list.glyphs.clear();
     list.pictures.clear();
     list.batches.clear();
+    list.layers = 0;
+    std::vector<float> groups;  // The opacity of each that has begun.
     BatchClip clip = ToBatchClip(frame, {});
     for (const FrameItem& item : frame.items) {
       if (const auto* set = std::get_if<SetClip>(&item)) {
         clip = ToBatchClip(frame, *set);
+        continue;
+      }
+      if (const auto* start = std::get_if<GroupStart>(&item)) {
+        StartGroup(*start, clip, groups, list);
+        continue;
+      }
+      if (std::holds_alternative<GroupEnd>(item)) {
+        EndGroup(frame, clip, groups, list);
         continue;
       }
       if (clip.scissor.width == 0 || clip.scissor.height == 0) {

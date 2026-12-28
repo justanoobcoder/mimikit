@@ -415,6 +415,9 @@ class Widget {
   // Paints `child`, one of the children, unless neither it nor anything below it is where the
   // painter draws.
   static void PaintChild(Painter& painter, Widget& child);
+  // Paints `child`, which is a child or one that this widget holds, see Hold, all of it translucent
+  // by `opacity`. Costs more than PaintChild unless that is 1.
+  static void PaintFaded(Painter& painter, Widget& child, float opacity);
   // Adds a child after the others.
   void Append(std::unique_ptr<Widget> child);
   // Takes out `child`, which must be one of the children, and returns it. The only way for a widget

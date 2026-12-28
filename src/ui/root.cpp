@@ -1101,14 +1101,16 @@ bool Root::MustShow(const Widget& top) const {
   return IsBelow(popup_owner_, top) || (IsBelow(focused_, top) && FocusMustShow());
 }
 
+bool Root::IsBusy(const Widget& top) const {
+  const auto within = [&](const auto& shown) { return IsWithin(shown.owner, top); };
+  return IsBelow(popup_owner_, top) || IsBelow(pressed_, top) ||
+         std::ranges::any_of(layers_, within) || std::ranges::any_of(cards_, within);
+}
+
 bool Root::HoldsOpen(const Widget& top) const {
-  return MustShow(top) || IsBelow(pressed_, top) ||
-         std::ranges::any_of(layers_,
-                             [&](const Layer& layer) {
-                               return IsWithin(layer.owner, top) ||
-                                      (layer.below.must_show && HasId(top, layer.below.place->id));
-                             }) ||
-         std::ranges::any_of(cards_, [&](const Card& card) { return IsWithin(card.owner, top); });
+  return MustShow(top) || IsBusy(top) || std::ranges::any_of(layers_, [&](const Layer& layer) {
+           return layer.below.must_show && HasId(top, layer.below.place->id);
+         });
 }
 
 void Root::ReleaseInput(const Widget& top) {

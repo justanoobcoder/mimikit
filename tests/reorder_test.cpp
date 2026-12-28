@@ -59,6 +59,20 @@ struct ListWindow {
     return {.red = static_cast<float>(name[0] - 'a') / 8, .green = 0.25F, .blue = 0.75F};
   }
 
+  // Whether the row is painted between the start and the end of a group.
+  static bool InGroup(const Frame& frame, const std::string& name) {
+    bool inside = false;
+    for (const FrameItem& item : frame.items) {
+      const auto* rect = std::get_if<RoundedRect>(&item);
+      if (rect != nullptr && rect->fill == ColorOf(name)) {
+        return inside;
+      }
+      inside = std::holds_alternative<GroupStart>(item) ||
+               (inside && !std::holds_alternative<GroupEnd>(item));
+    }
+    FAIL("no row " << name);
+    return false;
+  }
   // Where the row is painted now.
   Point At(const std::string& name) {
     const Frame frame = window.Paint();
@@ -544,6 +558,44 @@ TEST_CASE("a handle outside of a Reorderable does nothing") {
   Release(window, 50, 50);
   Down(window, Key::kDown, {.alt = true});
   CHECK_FALSE(HasShadow(window.Paint()));
+}
+
+TEST_CASE("a lifted row fades with the list, and may shape text meanwhile") {
+  const Signal<bool> shown{true};
+  ListWindow list({"a", "b"}, {}, true,
+                  [shown](Element rows) { return Column({}, Fade(shown, std::move(rows))); });
+  Press(list.window, 10, 10);
+  Send(list.window, PointerAction::kMove, 10, 22);
+  list.window.host.now += std::chrono::milliseconds(50);
+  list.window.Paint();
+  shown.set(false);
+  CHECK(list.window.Paint().items.size() > 2);  // Still opaque.
+  list.window.host.now += std::chrono::milliseconds(50);
+  const Frame frame = list.window.Paint();
+  CHECK(ListWindow::InGroup(frame, "a"));
+  CHECK(ListWindow::InGroup(frame, "b"));
+}
+
+TEST_CASE("a lifted row with an empty field is painted while it vanishes") {
+  const Signal<bool> shown{true};
+  const Signal<Names> names{Names{"a", "b"}};
+  TestWindow window(Column(
+    {}, Fade(shown, Reorderable(
+                      names, [](const std::string& name) { return name; },
+                      [](const Signal<std::string>&) {
+                        return Row({}, DragHandle(Box({.width = 20, .height = 20}, Text("="))),
+                                   TextField({.placeholder = "empty"}));
+                      },
+                      {}))));
+  window.Paint();
+  Press(window, 10, 10);
+  Send(window, PointerAction::kMove, 10, 25);
+  shown.set(false);
+  for (int i = 0; i < 4; ++i) {
+    window.Paint(200 - static_cast<float>(i));
+    window.host.now += std::chrono::milliseconds(30);
+  }
+  CHECK(window.host.errors.empty());
 }
 
 }  // namespace

@@ -76,8 +76,18 @@ struct SetClip {
   std::optional<Round> round{};
 };
 
-// One thing to draw, or the clip for what follows.
-using FrameItem = std::variant<RoundedRect, Stroke, GlyphRun, Picture, SetClip>;
+// The items until the matching GroupEnd are drawn as one: what covers something in the group does
+// so also where the whole of it is translucent. They stay within the clip there is at the start.
+// Groups may be in each other. Costs the renderer an image as large as the frame, so it is for what
+// is about to change, such as while something fades.
+struct GroupStart {
+  float opacity = 1;
+};
+struct GroupEnd {};
+
+// One thing to draw, or how what follows is drawn.
+using FrameItem =
+  std::variant<RoundedRect, Stroke, GlyphRun, Picture, SetClip, GroupStart, GroupEnd>;
 
 // Everything needed to draw one window once. The UI thread builds it and never touches it again,
 // so the render thread reads it without a lock.

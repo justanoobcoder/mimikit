@@ -555,6 +555,41 @@ TEST_CASE("the mouse and a key are held until they are released") {
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("controls over a video hide while the mouse rests") {
+  Fixture f;
+  const VideoStream feed = VideoStream::Create(f.test.app());
+  const Signal<bool> used(false);
+  int below = 0;
+  const TestWindow window = f.Open([&feed, used, &below] {
+    return HoverArea({.hovered = used, .idle_after = 3s},
+                     Stack({.horizontal = Align::kStart, .vertical = Align::kStart}, Video(feed),
+                           Clickable({.on_click = [&below] { ++below; }},
+                                     Box({.width = 300, .height = 200}, Text("below"))),
+                           Fade(used, Button({.label = "Play"}))));
+  });
+  CHECK_FALSE(window.Has({.name = "Play"}));
+  window.Click({.role = Role::kButton, .name = "below"});
+  CHECK(below == 1);
+  CHECK(window.Has({.name = "Play"}));
+  window.Click({.name = "Play"});
+  CHECK(below == 1);
+  f.test.Advance(2900ms);
+  CHECK(window.Has({.name = "Play"}));
+  window.MoveMouse({.x = 1});
+  f.test.Advance(2900ms);
+  CHECK(window.Has({.name = "Play"}));
+  // It stays while it is held.
+  window.HoldMouse({.name = "Play"});
+  f.test.Advance(10s);
+  CHECK(window.Has({.name = "Play"}));
+  window.ReleaseMouse();
+  f.test.Advance(3s);
+  CHECK_FALSE(window.Has({.name = "Play"}));
+  window.MoveMouse({.x = 1});
+  CHECK(window.Has({.name = "Play"}));
+  CHECK(f.failures->empty());
+}
+
 TEST_CASE("files are dropped where they are taken") {
   Fixture f;
   Texts dropped;

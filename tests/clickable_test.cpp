@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -16,6 +18,8 @@
 
 namespace mimikit {
 namespace {
+
+using std::chrono_literals::operator""ms;
 
 // A clickable text in a column, which does not stretch it.
 struct Fixture {
@@ -243,6 +247,133 @@ TEST_CASE("a HoverArea works in the rows of a list, which takes the pointer itse
   CHECK(over() == std::pair(false, true));
   items.set({});
   CHECK(over() == std::pair(false, false));
+}
+
+// A HoverArea with an `idle_after` of a second, around a slider and a menu button in a player.
+struct IdleFixture {
+  IdleFixture()
+      : window(Column(
+          {.align = Align::kStart},
+          HoverArea(
+            {.hovered = hovered, .idle_after = 1000ms},
+            Row({}, Box({.width = 40, .height = 20}, Text("")), Button({.label = "Hold"}),
+                MenuButton(
+                  {.label = "Menu", .items = [] { return std::vector<MenuItem>{{.label = "x"}}; }}),
+                Dialog({.open = dialog, .accessible_name = "d"}, [] { return Text("d"); }))))) {
+    window.root.OnFocusChange(true);
+    window.host.now += 5000ms;
+    window.Paint(400, 200);
+  }
+
+  bool Move(float x, float y) {
+    Send(window, PointerAction::kMove, x, y);
+    return Settle();
+  }
+  // Lets the time pass, with a frame whenever one is due as the event loop has it.
+  bool Wait(std::chrono::milliseconds time) {
+    const auto end = window.host.now + time;
+    std::vector<std::chrono::steady_clock::time_point>& due = window.host.wakeups;
+    while (!due.empty() && std::ranges::min(due) <= end) {
+      const auto next = std::ranges::min_element(due);
+      window.host.now = std::max(window.host.now, *next);
+      due.erase(next);
+      ++frames;
+      Settle();
+    }
+    window.host.now = end;
+    return hovered.Peek();
+  }
+  bool Settle() {
+    window.Paint(400, 200);
+    window.host.RunTasks();
+    return hovered.Peek();
+  }
+
+  Signal<bool> hovered{false};
+  Signal<bool> dialog{false};
+  int frames = 0;  // Those that a timer asked for.
+  TestWindow window;
+};
+
+TEST_CASE("a HoverArea can tell that the pointer rests") {
+  IdleFixture f;
+  CHECK_FALSE(f.Wait(5000ms));
+  CHECK(f.frames == 0);
+  CHECK(f.Move(5, 5));
+  CHECK(f.Wait(999ms));
+  CHECK_FALSE(f.Wait(1ms));
+  CHECK(f.frames == 1);
+  // It wakes nobody while nothing moves, whatever is painted meanwhile.
+  CHECK_FALSE(f.Settle());
+  CHECK_FALSE(f.Wait(60'000ms));
+  CHECK(f.frames == 1);
+  CHECK(f.Move(6, 5));
+  // Many moves need no more than a frame for each `idle_after`.
+  for (int i = 0; i < 50; ++i) {
+    CHECK(f.Wait(100ms));
+    CHECK(f.Move(5 + static_cast<float>(i % 7), 5));
+  }
+  CHECK(f.frames <= 7);
+  CHECK(f.Wait(900ms));
+  CHECK_FALSE(f.Wait(100ms));
+  CHECK(f.Move(6, 5));
+  CHECK_FALSE(f.Move(5, 150));
+  CHECK(f.Move(6, 5));
+  Send(f.window, PointerAction::kLeave, 0, 0);
+  CHECK_FALSE(f.Settle());
+}
+
+TEST_CASE("the pointer does not rest while something is held or open") {
+  IdleFixture f;
+  f.Move(60, 10);
+  SUBCASE("a button") {
+    Press(f.window, 60, 10);
+    CHECK(f.Wait(10'000ms));
+    CHECK(f.Move(60, 150));
+    CHECK(f.frames <= 1);
+    Release(f.window, 60, 150);
+  }
+  SUBCASE("a menu") {
+    f.Move(110, 10);
+    ClickAt(f.window, 110, 10);
+    REQUIRE(f.window.host.popups.size() == 1);
+    // The window system has the pointer in the popup.
+    Send(f.window, PointerAction::kLeave, 0, 0);
+    CHECK(f.Wait(10'000ms));
+    f.window.root.OnPopupClosed();
+  }
+  SUBCASE("a dialog") {
+    f.dialog.set(true);
+    f.Settle();
+    CHECK(f.Wait(10'000ms));
+    f.dialog.set(false);
+  }
+  // Then the time starts anew, also if the pointer does not come back.
+  CHECK(f.Settle());
+  CHECK(f.Wait(900ms));
+  CHECK_FALSE(f.Wait(100ms));
+  const int frames = f.frames;
+  CHECK_FALSE(f.Wait(10'000ms));
+  CHECK(f.frames == frames);
+}
+
+TEST_CASE("an area that goes while the pointer is elsewhere leaves nothing behind") {
+  const Signal<bool> shown{true};
+  const Signal<bool> hovered{false};
+  TestWindow window(Column({.align = Align::kStart}, If(shown, [hovered] {
+                             return HoverArea({.hovered = hovered, .idle_after = 1000ms},
+                                              Button({.label = "x"}));
+                           })));
+  window.Paint();
+  Press(window, 5, 5);
+  Send(window, PointerAction::kMove, 5, 80);
+  Release(window, 5, 80);
+  window.Paint();
+  window.host.RunTasks();
+  CHECK(hovered.Peek());  // For a moment.
+  shown.set(false);
+  window.host.RunTasks();
+  CHECK_FALSE(hovered.Peek());
 }
 
 TEST_CASE("a HoverArea can change what is under the resting pointer") {

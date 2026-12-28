@@ -288,6 +288,23 @@ Element Clickable(ClickableOptions options, Element child);
 // it does not count where `child` lets the pointer through. Layout cannot tell it from `child`.
 Element HoverArea(const Signal<bool>& hovered, Element child);
 
+struct HoverAreaOptions {
+  // Set as `hovered` above.
+  Signal<bool> hovered{false};
+  // Makes it false also once the pointer has not moved for this long, until it moves again, such as
+  // for controls that hide. As long as something in the child is held or has a menu, a dialog or
+  // another popup open, it stays true, also if the pointer is elsewhere, and the time starts anew
+  // when that ends. The focus of the keyboard does not count: have a key show the controls too.
+  // WindowOptions::hide_idle_pointer hides the pointer after 3 seconds.
+  std::optional<std::chrono::milliseconds> idle_after{};
+};
+
+// The same with options.
+//
+//   ui::HoverArea({.hovered = shown, .idle_after = std::chrono::seconds(3)},
+//                 ui::Stack({}, ui::Video(feed), ui::Fade(shown, Controls())))
+Element HoverArea(HoverAreaOptions options, Element child);
+
 struct DropAreaOptions {
   // Gets the absolute paths of the files that were dropped, at least one and in the order that the
   // other app gives them. One can be a directory. Read them in a job of App::Spawn.
@@ -1279,6 +1296,18 @@ Element DragHandle(Element child);
 //   ui::Show([open] { return !open.get(); }, ui::Grow(MailList()))
 Element Show(Prop<bool> shown, Element child);
 
+// Shows `child` while `shown` is true, and has it fade in and out as that changes; at once if the
+// user wants less motion. Unlike with a Show, the child keeps its place while it is hidden. What
+// covers something in the child does so also while it fades: it is translucent as one.
+//
+// The child can be used as soon as it starts to appear, and no longer once it starts to vanish: it
+// then loses the focus, ends its presses and closes its dialogs and popups, and in a Stack the
+// pointer gets to what lies below. It keeps its state as with a Show. For controls over a Video:
+//
+//   ui::Stack({.vertical = ui::Align::kEnd}, ui::Video(feed),
+//             ui::Fade([hovered] { return hovered.get(); }, Controls()))
+Element Fade(Prop<bool> shown, Element child);
+
 // What a Swipeable offers beside its child.
 struct SwipeAction {
   // The text on the action: a string, or a signal, computed or function that gives one. A row that
@@ -1619,9 +1648,9 @@ Element Row(FlexOptions options, Children... children) {
 // The pointer gets to the uppermost child that has something at its place. Where a child only
 // places others, as a Column, Row, Wrap, Table, Stack, Split, FirstThatFits or a Box without a
 // `fill` does, that is what is in it, and the rest lets the pointer through to what lies below. So
-// it is with a Shortcuts, HoverArea, DropArea, Popover, Toaster or a Link without a target around
-// it. All else takes the pointer everywhere, such as a Text or a Scroll, but a Box never beyond a
-// fixed width or height of its own. Tab goes through the children in their order.
+// it is with a Shortcuts, HoverArea, Fade, DropArea, Popover, Toaster or a Link without a target
+// around it. All else takes the pointer everywhere, such as a Text or a Scroll, but a Box never
+// beyond a fixed width or height of its own. Tab goes through the children in their order.
 //
 //   ui::Stack({.horizontal = ui::Align::kEnd, .vertical = ui::Align::kStart},
 //             ui::Image(photo), ui::Button({.label = "Remove"}))

@@ -12,11 +12,11 @@ In no order.
 | Input | Touch, pen |
 | Desktop | Dragging anything but files into a window, or out of one, a clipboard for more than text, icon themes |
 | Layout | Space shared out between the children of a `Row` (put a `Grow` in between), aligning them by the baseline of their text |
-| Look | The opacity of a part, an icon that turns, a part that fades or slides in |
+| Look | The opacity of a part (a `Fade` only shows or hides one), an icon that turns, a part that slides in |
 | Menus | Submenus, menu bars, a second line for a `MenuItem` |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
-| Fullscreen | Choosing the screen, telling the app when the pointer is hidden, to hide controls with it |
+| Fullscreen | Choosing the screen |
 | Images | AVIF, APNG, color profiles, pausing an animation, telling the app the size of a picture or that it could not be decoded |
 | Video | Planar frames (NV12, YUV), zero-copy (DMABUF), reusing one texture per stream, hardware decoding, audio |
 

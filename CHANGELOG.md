@@ -13,6 +13,8 @@
 - `MenuItem::checked` shows a check mark, and `MenuItem::destructive` the color of errors
 - `MenuButtonOptions::arrow` leaves out the arrow, such as for a button with only three dots
 - `ButtonOptions::pressed` tells for how long a button is held
+- `Fade` has a part fade in and out, such as controls over a `Video`
+- `HoverAreaOptions::idle_after` tells when the pointer rests, to hide controls then
 - `HoldMouse`, `ReleaseMouse`, `MoveMouse`, `LeaveMouse`, `HoldKey` and `ReleaseKey` of `TestWindow` test what happens
   while something is held
 

@@ -49,7 +49,9 @@ class TextureCache final : public PictureTextures {
   // Forgets the pending copies, once the commands that hold them were submitted.
   void CommitUploads();
 
-  // Valid once a bitmap was found.
+  // Makes the set layout, if it is not there, for something else that is drawn as a texture.
+  std::expected<void, Error> CreateLayout();
+  // Valid once a bitmap was found, or it was made.
   VkDescriptorSetLayout set_layout() const { return set_layout_.get(); }
 
   TextureStats stats() const;
@@ -69,8 +71,6 @@ class TextureCache final : public PictureTextures {
   };
 
   std::expected<Entry, Error> Create(const std::shared_ptr<const Bitmap>& bitmap);
-  // Makes the sampler and the set layout, if they are not there.
-  std::expected<void, Error> CreateLayout();
 
   Device* device_;
   UniqueSampler sampler_;  // Built into the layout, so it goes after it.

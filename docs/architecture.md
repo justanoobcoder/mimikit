@@ -143,7 +143,8 @@ that the end of a `ListView` is near, goes to them through `RootHost::Post`.
 - `Widget::limits` tells a container how small and how large the app lets a widget be, so that `Grow` gives the rest to
   the others.
 - What `Show` and `FirstThatFits` hide is out of the tree, so that nothing else needs to know of hidden widgets.
-  `FirstThatFits` measures it all the same: a change in it reaches the widget through `Widget::Hold`.
+  `FirstThatFits` measures it all the same: a change in it reaches the widget through `Widget::Hold`. So does a `Fade`,
+  whose child leaves the tree as soon as it starts to vanish, but is painted until it has: `Widget::PaintFaded`.
 - `If`, `Show`, `For` and `Dialog` are *transparent*: the `Column`, `Row` or `Stack` around them sees through them.
 - A `Stack` hands the pointer to a child further down where the upper ones hold only what `Widget::only_places`, such as
   the empty room of a `Column`.
@@ -457,13 +458,18 @@ image that is read back is not.
 
 ## Drawing
 
-`Frame` is a list of rounded rectangles, strokes, glyph runs, pictures and clips, back to front, in logical pixels.
+`Frame` is a list of rounded rectangles, strokes, glyph runs, pictures, clips and groups, back to front, in logical
+pixels.
 
 - Neighbours of the same kind and clip become one instanced draw call.
 - Rounded corners, shadows and strokes are computed in the shader from the distance to the outline.
 - The edges of a clip are a scissor. Its round corners, of the innermost clip that has some, are computed in every
   fragment shader from constants of the draw call.
 - Colors are blended in sRGB space, as browsers do.
+- A group is translucent as one. It is drawn into a layer, an image as large as the frame, which is then drawn as a
+  picture. Groups in each other need one layer each. A layer is made for the first frame with a group, and freed with the
+  first one without: in OpenGL the windows share them, in Vulkan each frame in flight has its own, so the last one may
+  stay until the window draws again. That is why widgets have groups only while something fades.
 
 `DrawList` turns a frame into instances and draw calls, and `GlyphAtlas` knows where each glyph is. Both know no graphics
 API: the backend owns the images and copies the pixels into them.

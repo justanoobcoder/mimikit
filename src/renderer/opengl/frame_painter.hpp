@@ -4,10 +4,13 @@
 #include <array>
 #include <expected>
 #include <optional>
+#include <vector>
 
+#include "core/pixel_size.hpp"
 #include "mimikit/error.hpp"
 #include "renderer/draw_list.hpp"
 #include "renderer/opengl/context.hpp"
+#include "renderer/opengl/handle.hpp"
 #include "renderer/opengl/opengl_atlas.hpp"
 #include "renderer/opengl/picture_cache.hpp"
 #include "renderer/opengl/quad_program.hpp"
@@ -39,10 +42,22 @@ class FramePainter {
   // Makes the programs that the list needs and gives them their instances.
   std::expected<void, Error> UploadInstances();
 
+  // Makes the images that the groups of the list are drawn into, or destroys those that are left
+  // from a frame that had some.
+  std::expected<void, Error> PrepareLayers(PixelSize size);
+
+  // The framebuffer goes before its image.
+  struct Layer {
+    UniqueTexture texture{};
+    UniqueFramebuffer framebuffer{};
+  };
+
   OpenGlAtlas atlas_;
   PictureCache pictures_;
   std::array<std::optional<QuadProgram>, 4> programs_;
   DrawList list_;
+  std::vector<Layer> layers_;
+  PixelSize layer_size_{};
 };
 
 }  // namespace mimikit

@@ -104,6 +104,30 @@ void Widget::PaintChild(Painter& painter, Widget& child) {
   }
 }
 
+void Widget::PaintFaded(Painter& painter, Widget& child, float opacity) {
+  // What is painted may ask its Root for something, such as what shapes text, which one that is
+  // held does not find by its parents.
+  const bool held = child.parent_ == nullptr && child.holder_ != nullptr;
+  if (held) {
+    child.root_ = child.holder_->FindRoot();
+  }
+  const std::size_t on_top = painter.on_top();
+  if (opacity >= 1) {
+    PaintChild(painter, child);
+    if (held) {
+      painter.PaintOnTop(on_top);
+    }
+  } else if (opacity > 0 && painter.Visible(child.extent_)) {
+    painter.PushOpacity(child.extent_, opacity);
+    child.Paint(painter);
+    painter.PaintOnTop(on_top);
+    painter.PopOpacity();
+  }
+  if (held) {
+    child.root_ = nullptr;
+  }
+}
+
 void Widget::Enclose() {
   if (!transparent()) {
     return;

@@ -44,6 +44,16 @@ void Painter::PopClip() {
   frame_.items.emplace_back(outer);
 }
 
+void Painter::PushOpacity(const Rect& area, float opacity) {
+  PushClip(area, {});
+  frame_.items.emplace_back(GroupStart{.opacity = opacity});
+}
+
+void Painter::PopOpacity() {
+  frame_.items.emplace_back(GroupEnd{});
+  PopClip();
+}
+
 void Painter::PushOffset(Point offset) {
   const State& outer = states_.back();
   // Less the pixels rather than the pixels of less, so that all offsets are rounded alike.
@@ -74,19 +84,27 @@ void Painter::AddOnTop(std::function<void(Painter&)> paint) {
     {.on_sidebar = on_sidebar_, .offset = states_.back().offset, .paint = std::move(paint)});
 }
 
-void Painter::PaintOnTop() {
+void Painter::PaintOnTop(size_t kept) {
+  if (on_top_.size() == kept) {
+    return;
+  }
+  const bool outer_sidebar = on_sidebar_;
+  const Color outer_text = text_color_;
+  // What the frame is limited to now: that of a group, or the window.
+  const State outer = states_.back();
   // By index: what is drawn may add more.
-  for (size_t i = 0; i < on_top_.size(); ++i) {  // NOLINT(modernize-loop-convert)
+  for (size_t i = kept; i < on_top_.size(); ++i) {
     const OnTop item = std::move(on_top_[i]);
-    states_.push_back({.clip = states_.front().clip, .offset = item.offset});
+    states_.push_back({.clip = outer.clip, .round = outer.round, .offset = item.offset});
     on_sidebar_ = item.on_sidebar;
     ChooseTheme();
     item.paint(*this);
     states_.pop_back();
   }
-  on_top_.clear();
-  on_sidebar_ = false;
+  on_top_.resize(kept);
+  on_sidebar_ = outer_sidebar;
   ChooseTheme();
+  text_color_ = outer_text;
 }
 
 OnSidebar::OnSidebar(Painter& painter, const std::optional<ThemedColor>& fill)

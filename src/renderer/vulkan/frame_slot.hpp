@@ -1,8 +1,11 @@
 #ifndef MIMIKIT_RENDERER_VULKAN_FRAME_SLOT_HPP_
 #define MIMIKIT_RENDERER_VULKAN_FRAME_SLOT_HPP_
 
+#include <array>
 #include <cstdint>
 #include <expected>
+#include <optional>
+#include <vector>
 
 #include <vulkan/vulkan.h>
 
@@ -69,6 +72,21 @@ class FrameSlot {
   FrameSlot(Device& device, VulkanAtlas& atlas, TextureCache& textures)
       : device_(&device), atlas_(&atlas), textures_(&textures) {}
 
+  // What a group is drawn into. The view goes before its image.
+  struct Layer {
+    GpuImage image{};
+    UniqueImageView view{};
+    ImageSet descriptor{};
+  };
+
+  // Makes the layers that the list needs, or destroys those that are left from a frame that had
+  // some. The slots do not share them, so the GPU is done with them.
+  std::expected<void, Error> PrepareLayers(VkFormat format, VkExtent2D extent);
+  // Records the start of drawing into `view`, which is emptied to `clear` in `area` or else keeps
+  // what is in it.
+  void BeginRendering(VkImageView view, const VkRect2D& area,
+                      const std::optional<std::array<float, 4>>& clear) const;
+
   Device* device_;
   VulkanAtlas* atlas_;
   TextureCache* textures_;
@@ -80,6 +98,9 @@ class FrameSlot {
   GpuBuffer glyphs_;
   GpuBuffer pictures_;
   GpuBuffer staging_;
+  std::vector<Layer> layers_;
+  VkFormat layer_format_ = VK_FORMAT_UNDEFINED;
+  VkExtent2D layer_extent_{};
   uint64_t submitted_ = 0;
 };
 

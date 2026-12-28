@@ -159,6 +159,53 @@ TEST_CASE("the round corners of a clip are in physical pixels, and start a batch
   CHECK(list.batches[2].count == 2);
 }
 
+TEST_CASE("a group is drawn into a layer, unless there is nothing in it") {
+  Warnings warnings;
+  FakeAtlas atlas(warnings);
+  FakeTextures textures;
+  const RoundedRect box{.rect = {0, 0, 8, 8}, .fill = kRed};
+  using enum DrawBatchKind;
+  DrawList list;
+  const auto kinds = [&list] {
+    std::vector<DrawBatchKind> all;
+    all.reserve(list.batches.size());
+    for (const DrawBatch& batch : list.batches) {
+      all.push_back(batch.kind);
+    }
+    return all;
+  };
+  // Empty, also where the clip or another group is.
+  Frame frame =
+    TextFrame({box, GroupStart{0.5F}, GroupEnd{}, GroupStart{0.5F}, GroupStart{0.5F}, GroupEnd{},
+               GroupEnd{}, SetClip{Rect{}}, GroupStart{0.5F}, box, GroupEnd{}, SetClip{}, box});
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
+  CHECK(kinds() == std::vector{kRect});
+  CHECK(list.layers == 0);
+
+  frame.items = {SetClip{Rect{4, 4, 8, 8}},
+                 GroupStart{0.5F},
+                 box,
+                 GroupStart{0.25F},
+                 box,
+                 GroupEnd{},
+                 GroupEnd{},
+                 GroupStart{1},
+                 box,
+                 GroupEnd{}};
+  REQUIRE(BuildDrawList(frame, atlas, textures, list).has_value());
+  CHECK(kinds() == std::vector{kGroupStart, kRect, kGroupStart, kRect, kGroupEnd, kGroupEnd,
+                               kGroupStart, kRect, kGroupEnd});
+  CHECK(list.layers == 2);
+  CHECK(list.batches[2].layer == 1);
+  CHECK(list.batches[4].layer == 1);
+  CHECK(list.batches[5].layer == 0);
+  CHECK(list.batches[5].clip.scissor == PixelArea{.x = 4, .y = 4, .width = 8, .height = 8});
+  REQUIRE(list.pictures.size() == 3);
+  CHECK(list.pictures[0].tint[3] == 0.25F);
+  CHECK(list.pictures[1].tint[3] == 0.5F);
+  CHECK(list.pictures[0].size == std::array<float, 2>{64, 64});
+}
+
 TEST_CASE("a stroke outside of the clip is not in the draw list") {
   const Stroke stroke{{4, 4}, {28, 28}, 6, kRed};
   Warnings warnings;

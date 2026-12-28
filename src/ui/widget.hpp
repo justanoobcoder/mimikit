@@ -310,6 +310,9 @@ class Widget {
   // `focused` says whether the widget has the focus of a window that has it too, `ring` whether
   // to show that. Also called when neither changed.
   virtual void OnFocusChange(bool /*focused*/, bool /*ring*/) {}
+  // The release of a key that is down may not come here, though this widget keeps the focus: the
+  // keys go to a popup from now on, or the app quits.
+  virtual void OnKeysLost() {}
   // The pointer, a press or the focus came to this widget or one below it, or left one: IsInUse may
   // have changed. May ask for a repaint, but not for a layout.
   virtual void OnUseChange() {}

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -88,7 +89,7 @@ class AppCore {
     void ShowWindowMenu(Point position) override;
     void CloseWindow() override { app_.AskToClose(id_); }
     void RunJob(std::unique_ptr<detail::Job> job) override { app_.Spawn(std::move(job)); }
-    void Post(std::move_only_function<void()> task) override { app_.Post(std::move(task)); }
+    void Post(std::move_only_function<void()> task) override { app_.PostNotice(std::move(task)); }
     void OnError(const Error& error) override;
 
    private:
@@ -129,6 +130,11 @@ class AppCore {
   void ChangeFocus(uint64_t id, bool focused);
   // The user wants the window with this id closed, which the app may refuse.
   void AskToClose(uint64_t id);
+  // Posts what a widget tells the app.
+  void PostNotice(std::move_only_function<void()> task);
+  // The app quits: ends what is held in the windows, and tells it all that the widgets have for it,
+  // or it would never hear that a button is let go of.
+  void EndHolds();
   // Closes the window in a task of its own, because a window must not be destroyed from inside its
   // callbacks.
   void CloseSoon(uint64_t id);
@@ -166,6 +172,8 @@ class AppCore {
   Shaper shaper_;
   std::unique_ptr<RenderThread> render_thread_;
   std::unordered_map<uint64_t, AppWindow> windows_;
+  // What the widgets tell the app next, of which each has a posted task.
+  std::deque<std::move_only_function<void()>> notices_;
   // Gives the windows their theme and the choice of motion. Last, so that it stops before they are
   // destroyed.
   std::optional<Effect> theme_effect_;

@@ -239,11 +239,18 @@ void TestPlatform::UpdateFocus() {
 
 void TestPlatform::MovePointer(TestSurface& surface, Point point, const KeyModifiers& modifiers) {
   const uint64_t before = std::exchange(under_pointer_, surface.id());
+  pointer_ = point;
   if (const TestSurface* const left = Find(before); left != nullptr && left != &surface) {
     left->delegate().OnPointer({.action = PointerAction::kLeave});
   }
   surface.delegate().OnPointer(
     {.action = PointerAction::kMove, .position = point, .modifiers = modifiers});
+}
+
+void TestPlatform::LeavePointer() {
+  if (const TestSurface* const left = Find(std::exchange(under_pointer_, 0))) {
+    left->delegate().OnPointer({.action = PointerAction::kLeave});
+  }
 }
 
 void TestPlatform::SetSettings(const SystemSettings& settings) {

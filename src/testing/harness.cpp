@@ -512,9 +512,31 @@ void Harness::MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Wher
 
 void Harness::SendButton(const Spot& spot, PointerEvent event, const Where& where) {
   event.position = spot.point;
+  if (event.button == PointerButton::kPrimary) {
+    mouse_held_ = event.action == PointerAction::kPress;
+  }
   if (const TestSurface* const surface = platform_->Find(spot.surface)) {
     surface->delegate().OnPointer(event);
   }
+  Settle(where);
+}
+
+std::optional<Harness::Spot> Harness::MouseIn(const TestWindow& window, const Where& where) const {
+  const TestSurface* const surface = Open(window, where);
+  if (surface == nullptr) {
+    return std::nullopt;
+  }
+  const TestSurface* const under = platform_->under_pointer();
+  if (under == nullptr || (under != surface && under->parent() != surface->id())) {
+    Fail(std::format("the mouse is not in the window \"{}\"", surface->title()), where);
+    return std::nullopt;
+  }
+  return Spot{.surface = under->id(), .point = platform_->pointer()};
+}
+
+void Harness::LeaveMouse(const Where& where) {
+  mouse_held_ = false;
+  platform_->LeavePointer();
   Settle(where);
 }
 
@@ -549,7 +571,7 @@ TestSurface* Harness::KeyTarget(const TestWindow& window, const Where& where) co
   return focused;
 }
 
-void Harness::Stroke(const TestWindow& window, KeyEvent event, const Where& where) {
+void Harness::HoldKey(const TestWindow& window, KeyEvent event, const Where& where) {
   const TestSurface* const target = KeyTarget(window, where);
   if (target == nullptr) {
     return;
@@ -560,12 +582,22 @@ void Harness::Stroke(const TestWindow& window, KeyEvent event, const Where& wher
   event.pressed = false;
   event.text.clear();
   event.symbol.clear();
+  held_key_ = {.surface = id, .event = std::move(event)};
+}
+
+void Harness::ReleaseKey(const Where& where) {
+  const std::optional<HeldKey> key = std::exchange(held_key_, std::nullopt);
   // As the window system does, the release goes to what has the focus by then.
   if (const TestSurface* const after = platform_->focused();
-      after != nullptr && after->id() == id) {
-    after->delegate().OnKey(event);
+      key && after != nullptr && after->id() == key->surface) {
+    after->delegate().OnKey(key->event);
   }
   Settle(where);
+}
+
+void Harness::Stroke(const TestWindow& window, KeyEvent event, const Where& where) {
+  HoldKey(window, std::move(event), where);
+  ReleaseKey(where);
 }
 
 void Harness::SendTextInput(const TestWindow& window, const TextInputEdit& edit,

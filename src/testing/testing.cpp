@@ -200,6 +200,43 @@ void TestWindow::Scroll(const Query& over, Point by, const std::source_location&
   }
 }
 
+void TestWindow::HoldMouse(const Query& query, const std::source_location& where) const {
+  SetActive(true, where);
+  const auto spot = is_open() ? harness_->GoTo(*this, query, true, {}, where) : std::nullopt;
+  if (spot) {
+    harness_->SendButton(
+      *spot, {.action = PointerAction::kPress, .button = PointerButton::kPrimary, .clicks = 1},
+      where);
+  }
+}
+
+void TestWindow::ReleaseMouse(const std::source_location& where) const {
+  if (const auto spot = harness_->MouseIn(*this, where)) {
+    harness_->SendButton(
+      *spot, {.action = PointerAction::kRelease, .button = PointerButton::kPrimary}, where);
+  }
+}
+
+void TestWindow::MoveMouse(Point by, const std::source_location& where) const {
+  const auto spot = harness_->MouseIn(*this, where);
+  if (!spot) {
+    return;
+  }
+  const Point to{.x = spot->point.x + by.x, .y = spot->point.y + by.y};
+  const Size size = harness_->platform().Find(spot->surface)->size();
+  if (Contains({.width = size.width, .height = size.height}, to) || harness_->mouse_held()) {
+    harness_->MoveTo({.surface = spot->surface, .point = to}, {}, where);
+  } else {
+    LeaveMouse(where);
+  }
+}
+
+void TestWindow::LeaveMouse(const std::source_location& where) const {
+  if (harness_->MouseIn(*this, where)) {
+    harness_->LeaveMouse(where);
+  }
+}
+
 void TestWindow::DropFiles(const Query& on, const std::vector<std::string>& paths,
                            const std::source_location& where) const {
   const auto spot = harness_->Aim(*this, on, false, where);
@@ -247,6 +284,18 @@ void TestWindow::Press(const Shortcut& keys, int times, const std::source_locati
   for (int i = 0; i < times; ++i) {
     harness_->Stroke(*this, *event, where);
   }
+}
+
+void TestWindow::HoldKey(const Shortcut& keys, const std::source_location& where) const {
+  if (const std::optional<KeyEvent> event = KeyPress(keys)) {
+    harness_->HoldKey(*this, *event, where);
+  } else {
+    harness_->Fail(std::format("there is no key \"{}\"", keys.key), where);
+  }
+}
+
+void TestWindow::ReleaseKey(const std::source_location& where) const {
+  harness_->ReleaseKey(where);
 }
 
 void TestWindow::Compose(const std::string& text, const std::source_location& where) const {

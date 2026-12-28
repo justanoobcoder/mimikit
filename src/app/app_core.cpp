@@ -94,8 +94,11 @@ AppCore::~AppCore() {
   for (const auto& [id, window] : windows_) {
     window.handle.link_->app = nullptr;
   }
+  // What the widgets tell the app as they go, it hears once all of them are gone.
+  const Batch batch;
   // A popup goes before its window, as the window system wants it.
   windows_.erase(popup_);
+  windows_.clear();
 }
 
 void WindowHandle::Activate(std::string token) const {
@@ -329,6 +332,9 @@ int AppCore::Run() {
     running_ = true;
     const auto run = platform_->Run();
     running_ = false;
+    if (!run || quit_) {
+      EndHolds();
+    }
     if (!run) {
       Report(run.error());
       break;
@@ -362,6 +368,30 @@ void AppCore::Post(std::move_only_function<void()> task) {
     const Batch batch;
     task();
   });
+}
+
+void AppCore::PostNotice(std::move_only_function<void()> task) {
+  notices_.push_back(std::move(task));
+  Post([this] {
+    if (!notices_.empty()) {
+      std::move_only_function<void()> next = std::move(notices_.front());
+      notices_.pop_front();
+      next();
+    }
+  });
+}
+
+void AppCore::EndHolds() {
+  const Batch batch;
+  for (const auto& [id, window] : windows_) {
+    window.root->GiveUpHolds();
+  }
+  // Swapped out first, as each may lead to others.
+  std::deque<std::move_only_function<void()>> notices;
+  notices.swap(notices_);
+  for (std::move_only_function<void()>& notice : notices) {
+    notice();
+  }
 }
 
 Timer AppCore::PostAfter(std::chrono::milliseconds delay, std::move_only_function<void()> task) {

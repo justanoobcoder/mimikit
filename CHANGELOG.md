@@ -12,6 +12,9 @@
 - `SelectionAreaOptions::color` gives selected text a color of its own behind it
 - `MenuItem::checked` shows a check mark, and `MenuItem::destructive` the color of errors
 - `MenuButtonOptions::arrow` leaves out the arrow, such as for a button with only three dots
+- `ButtonOptions::pressed` tells for how long a button is held
+- `HoldMouse`, `ReleaseMouse`, `MoveMouse`, `LeaveMouse`, `HoldKey` and `ReleaseKey` of `TestWindow` test what happens
+  while something is held
 
 ### Fixed
 

@@ -992,8 +992,7 @@ bool Root::OpenPopup(Widget& owner, Size size, Element content, const std::optio
   if (popup_owner_ != nullptr) {
     return false;
   }
-  // Its release will not come here.
-  CancelPress();
+  GiveUpHolds();
   Invalidate();  // Nothing is hovered from now on.
   popup_owner_ = &owner;
   UpdateTextInput();
@@ -1004,6 +1003,14 @@ bool Root::OpenPopup(Widget& owner, Size size, Element content, const std::optio
   host_.OpenPopup(IsEmpty(popup_anchor_) ? PlaceOfArea(owner, anchor) : popup_anchor_, size,
                   std::move(content));
   return true;
+}
+
+void Root::GiveUpHolds() {
+  const Batch batch;
+  CancelPress();
+  if (focused_ != nullptr) {
+    focused_->OnKeysLost();
+  }
 }
 
 void Root::ClosePopup(const Widget& owner) {

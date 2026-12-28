@@ -67,6 +67,11 @@ void Pressable::OnFocusChange(bool focused, bool ring) {
   Restyle();
 }
 
+void Pressable::OnKeysLost() {
+  space_down_ = false;
+  Restyle();
+}
+
 void Pressable::Describe(AccessibleNode& node) const {
   node.name = name_.text();
   node.states.disabled = disabled_;
@@ -116,9 +121,15 @@ Pressable::Look Pressable::CurrentLook() const {
 
 void Pressable::Restyle() {
   const Look look = CurrentLook();
-  if (look != look_) {
-    look_ = look;
-    RequestPaint();
+  if (look == look_) {
+    return;
+  }
+  const bool pressed = look.state == State::kPressed;
+  const bool was_pressed = look_.state == State::kPressed;
+  look_ = look;
+  RequestPaint();
+  if (pressed != was_pressed) {
+    OnPressChange(pressed);
   }
 }
 

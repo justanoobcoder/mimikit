@@ -128,6 +128,11 @@ class TestPlatform final : public Platform {
 
   // Moves the mouse to `point` of `surface`.
   void MovePointer(TestSurface& surface, Point point, const KeyModifiers& modifiers);
+  // Moves it out of all surfaces.
+  void LeavePointer();
+  // The surface that the mouse is over, or null, and where.
+  TestSurface* under_pointer() const { return Find(under_pointer_); }
+  Point pointer() const { return pointer_; }
 
   void SetSettings(const SystemSettings& settings);
   const SystemSettings& settings() const { return settings_; }
@@ -175,6 +180,7 @@ class TestPlatform final : public Platform {
   std::vector<uint64_t> used_;  // The open windows that were active, the latest last.
   uint64_t focused_ = 0;        // As the surfaces were told.
   uint64_t under_pointer_ = 0;
+  Point pointer_{};  // In that surface.
   SystemSettings settings_;
   std::function<void(const SystemSettings&)> on_settings_;
   std::multimap<TimePoint, std::move_only_function<void()>> timers_;

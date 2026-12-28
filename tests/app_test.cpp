@@ -856,6 +856,35 @@ TEST_CASE("Quit ends Run and leaves the windows open") {
   CHECK(f.Frames() == 1);
 }
 
+TEST_CASE("a held button is let go of when Run ends, before the app is destroyed") {
+  Fixture f;
+  const Signal<bool> pressed(false);
+  f.Open([pressed] { return Button({.label = "text", .pressed = pressed}); });
+  f.Show(0);
+  std::vector<bool> told;
+  const Effect follow([&told, pressed] { told.push_back(pressed.get()); });
+  WindowDelegate& window = f.platform->delegate(0);
+  const auto send = [&window](PointerAction action) {
+    window.OnPointer(
+      {.action = action, .position = {.x = 50, .y = 40}, .button = PointerButton::kPrimary});
+  };
+  send(PointerAction::kPress);
+  CHECK(f.app->Run() == EXIT_SUCCESS);
+  REQUIRE(pressed.Peek());
+  SUBCASE("while it is held") {
+    f.app->Post([&f] { f.app->Quit(); });
+  }
+  SUBCASE("released in the same turn of the loop") {
+    f.app->Post([&f, &send] {
+      f.app->Quit();
+      send(PointerAction::kRelease);
+    });
+  }
+  SUBCASE("the connection is lost") { f.platform->lose_connection = true; }
+  static_cast<void>(f.app->Run());
+  CHECK(told == std::vector{false, true, false});
+}
+
 TEST_CASE("Run goes on when a window is opened just after the last one closed") {
   Fixture f;
   f.Open();

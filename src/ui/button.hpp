@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_UI_BUTTON_HPP_
 #define MIMIKIT_UI_BUTTON_HPP_
 
+#include <memory>
 #include <optional>
 
 #include "mimikit/color.hpp"
@@ -17,12 +18,16 @@ namespace mimikit {
 class ButtonWidget : public Pressable {
  public:
   explicit ButtonWidget(ButtonOptions options);
+  ButtonWidget(const ButtonWidget&) = delete;
+  ButtonWidget& operator=(const ButtonWidget&) = delete;
+  ~ButtonWidget() override;
 
   void Paint(Painter& painter) override;
   void Describe(AccessibleNode& node) const override;
 
  protected:
   void OnClick() override;
+  void OnPressChange(bool pressed) override;
   bool clicks_on_enter() const override { return true; }
   // Whether it looks pressed, whatever the pointer and the keys do.
   virtual bool held() const { return false; }
@@ -50,7 +55,15 @@ class ButtonWidget : public Pressable {
   std::optional<FillColors> Filled(const Theme& theme) const;
   Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;
 
+  // What tells the app whether the button is held. Shared with the tasks that do, which may run
+  // after the button is gone.
+  struct Hold {
+    const Signal<bool> signal;
+    bool pressed = false;
+  };
+
   const ClickHandler on_click_;
+  const std::shared_ptr<Hold> hold_;  // Null if the app does not ask.
   const ButtonKind kind_;
   const bool selectable_;  // The app says whether it is selected.
   bool selected_ = false;

@@ -130,6 +130,8 @@ class Root final : public AccessibleSource {
   void RequestPaste(const Widget& widget, ClipboardKind kind);
   bool OpenPopup(Widget& owner, Size size, Element content, const std::optional<Rect>& anchor);
   void ClosePopup(const Widget& owner);
+  // Ends what the pointer or a key holds, as their release will not come here.
+  void GiveUpHolds();
   // For the widgets: see Widget::AccessibleChanged.
   void AccessibleChanged() { host_.AccessibleChanged(); }
   // For the widgets: the text of the tooltip of `widget` changed.

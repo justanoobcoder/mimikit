@@ -80,11 +80,20 @@ class Harness {
   void MoveTo(const Spot& spot, const KeyModifiers& modifiers, const Where& where);
   // Sends a press or a release there, unless the surface was closed meanwhile.
   void SendButton(const Spot& spot, PointerEvent event, const Where& where);
+  // Returns where the pointer is in the window or its popup. Fails if it is in neither.
+  std::optional<Spot> MouseIn(const TestWindow& window, const Where& where) const;
+  // Moves the pointer out of all windows, which gives up what it holds.
+  void LeaveMouse(const Where& where);
+  // Whether SendButton has pressed the primary button and not let go of it.
+  bool mouse_held() const { return mouse_held_; }
   // Drags from `from`, where the pointer is.
   void Drag(const Spot& from, Point to, const Where& where);
 
   // Returns what gets the keys. Fails if `window` is not active.
   TestSurface* KeyTarget(const TestWindow& window, const Where& where) const;
+  void HoldKey(const TestWindow& window, KeyEvent event, const Where& where);
+  // Lets go of the key that was held last, if there is one.
+  void ReleaseKey(const Where& where);
   // Presses and releases a key.
   void Stroke(const TestWindow& window, KeyEvent event, const Where& where);
   void SendTextInput(const TestWindow& window, const TextInputEdit& edit, const Where& where);
@@ -107,6 +116,13 @@ class Harness {
   std::optional<Spot> SpotOn(uint64_t surface, AccessibleId id,
                              std::optional<Point> now = std::nullopt) const;
 
+  struct HeldKey {
+    uint64_t surface = 0;
+    KeyEvent event{};  // Of its release.
+  };
+
+  bool mouse_held_ = false;
+  std::optional<HeldKey> held_key_;
   std::function<void(const Failure&)> on_failure_;
   // In the App, which they live as long as.
   TestPlatform* platform_ = nullptr;

@@ -236,6 +236,14 @@ struct ButtonOptions {
   // that is the label, or else the text of a Tooltip on the button. Give one to a button that only
   // has an icon, unless its tooltip is as good.
   Prop<std::string> accessible_name{};
+  // Is made true while the button is held, and false once it no longer is, for something that lasts
+  // as long as that: follow it with an Effect. Held is the primary pointer button that went down on
+  // the button, while the pointer is over it, or Space. So it is false again after the release,
+  // while the pointer is dragged off the button, and in all the cases in which a press is given up;
+  // see Button. It also is if the window or the button goes, or a dialog, a menu or another popup
+  // opens. Enter, which clicks at once, and a click by assistive technology hold nothing.
+  // `on_click` is called as without this.
+  std::optional<Signal<bool>> pressed{};
 };
 
 // A button with its icon and label in the middle. It is clicked by a press and release of the

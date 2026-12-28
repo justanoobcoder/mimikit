@@ -263,6 +263,22 @@ ui::TextField({.value = to,
 
 `Accept` sets `to` and `caret` in one `Batch`, or in a handler, which is one.
 
+### Buttons that are held
+
+`on_click` tells of a whole click. For what lasts as long as the button is held, such as rewinding, give it a signal and
+follow that:
+
+```cpp
+const ui::Signal<bool> rewinding{false};
+ui::Button({.label = "Rewind", .pressed = rewinding});
+// Kept by the app for as long as the window:
+const ui::Effect follow([rewinding, player] { player->SetRewinding(rewinding.get()); });
+```
+
+It is true for a press of the pointer and for Space. It becomes false whichever way that ends: also if the pointer is
+dragged off the button or leaves the window, the button is disabled or removed, the window loses the focus or closes, or
+a dialog or a menu opens, and before `App::Run` returns. Enter only clicks.
+
 ### Images
 
 ```cpp

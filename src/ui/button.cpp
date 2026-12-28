@@ -7,6 +7,7 @@
 
 #include "ui/follow.hpp"
 #include "ui/follow_color.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 
 namespace mimikit {
@@ -14,6 +15,7 @@ namespace mimikit {
 ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
       on_click_(std::move(options.on_click)),
+      hold_(options.pressed ? std::make_shared<Hold>(Hold{.signal = *options.pressed}) : nullptr),
       kind_(options.kind),
       selectable_(IsGiven(options.selected)) {
   Append(Text(std::move(options.label)).Take());
@@ -24,6 +26,14 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
   FollowShown(*this, selected_effect_, std::move(options.selected), selected_);
   FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
   FollowColor(*this, color_effect_, std::move(options.color), color_);
+}
+
+ButtonWidget::~ButtonWidget() {
+  // Such as when the window is closed, which gives up no presses before.
+  if (hold_ != nullptr) {
+    hold_->pressed = false;
+    hold_->signal.set(false);
+  }
 }
 
 void ButtonWidget::Paint(Painter& painter) {
@@ -63,6 +73,16 @@ void ButtonWidget::OnClick() {
   if (on_click_) {
     on_click_(click());
   }
+}
+
+void ButtonWidget::OnPressChange(bool pressed) {
+  Root* const root = FindRoot();
+  if (hold_ == nullptr || root == nullptr) {
+    return;
+  }
+  hold_->pressed = pressed;
+  // Not at once: this may be a Paint, which effects of the app must not run into.
+  root->Post([hold = hold_] { hold->signal.set(hold->pressed); });
 }
 
 Size ButtonWidget::OnMeasure(const Constraints& constraints, LayoutContext& context) {

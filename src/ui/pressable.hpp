@@ -29,6 +29,7 @@ class Pressable : public Widget {
   bool OnKey(const KeyEvent& event) override;
   void OnHover(bool hovered) override;
   void OnFocusChange(bool focused, bool ring) override;
+  void OnKeysLost() override;
   // As something that a click does something to.
   void Describe(AccessibleNode& node) const override;
   bool OnAction(const AccessibleAction& action) override;
@@ -59,6 +60,8 @@ class Pressable : public Widget {
   const Click& click() const { return click_; }
   // May destroy the widget through signals, though only after the handler returned.
   virtual void OnClick() = 0;
+  // It looks pressed from now on, or no longer. As for Widget::OnHover, this may be in a Paint.
+  virtual void OnPressChange(bool /*pressed*/) {}
   // Whether Enter clicks too; if not, it goes to the parent.
   virtual bool clicks_on_enter() const { return false; }
 

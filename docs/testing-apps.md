@@ -44,6 +44,15 @@ find either.
 `Click`, `Drag`, `Type`, `Press` and the others go the same way as the input of a user. What a user could not reach is
 a failure: a disabled button, or one behind a dialog. `Compose` and `Commit` write as an input method does.
 
+What lasts for as long as something is held is tested in two steps: `HoldMouse` and `ReleaseMouse`, or `HoldKey` and
+`ReleaseKey`. `MoveMouse` moves the mouse a little from where it is, also in between, and `LeaveMouse` out of the window:
+
+```cpp
+window.HoldMouse({.name = "Rewind"});
+test.Advance(2s);
+window.ReleaseMouse();
+```
+
 A call that cannot be done tells `TestOptions::on_failure` what is wrong, with all that the window has. Without
 `on_failure`, it is printed and the process ends. The handler must not throw: use `FAIL_CHECK`, not `FAIL`.
 

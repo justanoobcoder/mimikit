@@ -501,6 +501,60 @@ TEST_CASE("a slider is dragged by a distance, and a tooltip comes after a while"
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("the mouse and a key are held until they are released") {
+  Fixture f;
+  int clicks = 0;
+  const Signal<bool> hovered(false);
+  const Signal<bool> pressed(false);
+  const TestWindow window = f.Open([&clicks, hovered, pressed] {
+    return Column(
+      {}, HoverArea(
+            hovered,
+            Button({.label = "Send", .on_click = [&clicks] { ++clicks; }, .pressed = pressed})));
+  });
+  window.MoveMouse({.x = 1});
+  CHECK(f.TakeFailure() == "the mouse is not in the window \"test\"");
+  window.HoldMouse({.name = "Send"});
+  CHECK(clicks == 0);
+  CHECK(pressed.Peek());
+  f.test.Advance(5s);
+  CHECK(pressed.Peek());
+  window.ReleaseMouse();
+  CHECK_FALSE(pressed.Peek());
+  CHECK(clicks == 1);
+  // Back on it before it is let go, and then not.
+  window.HoldMouse({.name = "Send"});
+  window.MoveMouse({.y = 10000});
+  CHECK_FALSE(hovered.Peek());
+  window.MoveMouse({.y = -10000});
+  window.ReleaseMouse();
+  CHECK(clicks == 2);
+  window.HoldMouse({.name = "Send"});
+  window.MoveMouse({.y = 100});
+  window.ReleaseMouse();
+  CHECK(clicks == 2);
+  window.HoldMouse({.name = "Send"});
+  window.LeaveMouse();
+  CHECK_FALSE(hovered.Peek());
+  window.Hover({.name = "Send"});
+  CHECK(hovered.Peek());
+  window.MoveMouse({.y = 10000});  // Out of the window.
+  CHECK_FALSE(hovered.Peek());
+  window.ReleaseMouse();
+  CHECK_FALSE(f.TakeFailure().empty());
+  CHECK(clicks == 2);
+  // Space clicks once it is up.
+  window.HoldKey({.key = " "});
+  CHECK(clicks == 2);
+  CHECK(pressed.Peek());
+  window.ReleaseKey();
+  CHECK(clicks == 3);
+  CHECK_FALSE(pressed.Peek());
+  window.ReleaseKey();
+  CHECK(clicks == 3);
+  CHECK(f.failures->empty());
+}
+
 TEST_CASE("files are dropped where they are taken") {
   Fixture f;
   Texts dropped;

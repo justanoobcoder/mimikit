@@ -134,6 +134,18 @@ class TestWindow {
   // further right or down. It also swipes a Swipeable.
   void Scroll(const Query& over, Point by,
               const std::source_location& where = std::source_location::current()) const;
+  // Moves the mouse there and presses the left button, which ReleaseMouse lets go of where the
+  // mouse is then, for what happens in between.
+  void HoldMouse(const Query& query,
+                 const std::source_location& where = std::source_location::current()) const;
+  void ReleaseMouse(const std::source_location& where = std::source_location::current()) const;
+  // Moves the mouse further right and down from where it is, which must be in the window. Past the
+  // edge it leaves the window, unless the button is held.
+  void MoveMouse(Point by,
+                 const std::source_location& where = std::source_location::current()) const;
+  // Takes the mouse out of the window, also while the button is held, as a desktop does that locks
+  // the screen.
+  void LeaveMouse(const std::source_location& where = std::source_location::current()) const;
   // Drops files of another app on a DropArea.
   void DropFiles(const Query& on, const std::vector<std::string>& paths,
                  const std::source_location& where = std::source_location::current()) const;
@@ -148,6 +160,10 @@ class TestWindow {
   // and also "Tab" and "Menu".
   void Press(const Shortcut& keys, int times = 1,
              const std::source_location& where = std::source_location::current()) const;
+  // Presses a key as Press does, which ReleaseKey lets go of. It does not repeat meanwhile.
+  void HoldKey(const Shortcut& keys,
+               const std::source_location& where = std::source_location::current()) const;
+  void ReleaseKey(const std::source_location& where = std::source_location::current()) const;
   // As an input method, such as one for Vietnamese or Chinese: shows `text` as being written in the
   // text field, in place of what it showed before, and `Commit` writes `text` instead of it. Not
   // with `digits_only`, which takes no input method.

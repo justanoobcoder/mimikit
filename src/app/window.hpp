@@ -193,7 +193,8 @@ class Window final : public WindowDelegate {
   std::unique_ptr<TextInputClient> zoomed_text_input_;
   std::unique_ptr<AccessibleSource> zoomed_source_;
 
-  // Lets an error posted by the render thread notice that the window is gone.
+  // Lets a task that was posted, such as for an error of the render thread, notice that the window
+  // is gone.
   std::shared_ptr<Window*> self_ = std::make_shared<Window*>(this);
 };
 

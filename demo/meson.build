@@ -2,7 +2,7 @@ foreach name : ['boxes', 'text']
   executable(name, name + '.cpp', 'demo.cpp', dependencies: [mimikit_dep, dependency('fontconfig')])
 endforeach
 # As apps outside of this repository: the public headers and the library only.
-foreach name : ['compose', 'files', 'form', 'gallery', 'hello', 'mail_settings', 'preferences', 'settings', 'themes', 'video']
+foreach name : ['compose', 'files', 'form', 'gallery', 'hello', 'mail_settings', 'player', 'preferences', 'settings', 'themes', 'video']
   executable(
     name,
     name + '.cpp',

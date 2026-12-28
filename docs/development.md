@@ -79,6 +79,7 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 | `themes` | A page to choose the colors of the app, as a template |
 | `files DIR`, `gallery DIR` | A file browser with background jobs, an image browser |
 | `video` | A grid of videos, with frames from another thread |
+| `player` | Controls over a video that fade out while the pointer rests, a timeline, a button to hold, a menu with a check mark |
 | `boxes`, `text` | The internals, without widgets |
 
 `boxes` and `text` print the number of frames, the peak memory and the CPU time when they end. Their options:
@@ -135,6 +136,7 @@ every request with its time. An idle window must use no CPU.
 | Demo | Check |
 |---|---|
 | `boxes --validate`, also with `--opengl` | Resize it, hide it on another workspace, change the scale |
+| `player`, also with Vulkan | Play with P and let the pointer rest: the controls fade out as one, in fullscreen (F11) together with the pointer, and a move brings them back. They stay while the menu is open. Hold the rewind button, slide off it and let go elsewhere, also in another app: the time then goes on or stands still. Paused, nothing uses the CPU |
 | `settings` | Open a `Select` by key and by click, also at the bottom of the window. Close it with Escape, a click beside it and a click into another app. Hold an arrow key in the long list |
 | `form`, on a compositor without xdg-decoration, such as Mutter | Move the window by its title bar, resize it by each edge and corner, and make it as small as it gets. Double click the bar, minimize, maximize and restore it, and open the window menu with the right button. Type with a preedit and close the window |
 | `preferences` | Table columns line up. A row keeps its text when it is scrolled away while you type in it. Record a shortcut, one that is taken, and give one up with Escape and Tab. Edit a word in its row, and add a replacement: its field has the focus. Save a wrong delay, and revert. Close the window with unsaved changes. Open the link |

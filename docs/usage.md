@@ -321,6 +321,17 @@ camera.PushFrame(pixels, width, height, stride, ui::VideoFormat::kBgra8);
   `Column`.
 - **End the threads that push before the `App` is destroyed**, for example by a `std::jthread` that is made after it.
 
+### Timelines
+
+A `Slider` can have a track of your own, which is as wide as its range. `hovered` has the value under the pointer:
+
+```cpp
+const ui::Signal<std::optional<double>> over{std::nullopt};
+ui::Slider({.value = hour, .max = 24, .accessible_name = "Time of the day", .hovered = over},
+           ui::Box({.fill = ui::ThemeColor::kCard, .height = 24}, Recordings()));
+ui::Text([over] { return over.get() ? Clock(*over.get()) : std::string(); });
+```
+
 ### Controls that hide
 
 A `Fade` shows its child while a signal is true. While it is hidden, the pointer gets to what lies below it in a `Stack`.

@@ -247,6 +247,37 @@ TEST_CASE("the marks of a slider match the golden images") {
   }
 }
 
+// A slider on a track of the app, with its line on a dark, a light and a colored part of that, with
+// the focus ring, and disabled.
+TEST_CASE("sliders on a track of the app match the golden images") {
+  const TestRenderer renderer;
+  if (renderer.get() == nullptr) {
+    return;
+  }
+  constexpr Size kSize{.width = 200, .height = 150};
+  const auto slider = [](double value, bool disabled = false) {
+    const auto part = [](Color color) {
+      return Grow(Box({.fill = color, .height = 24}, Text("")));
+    };
+    return Slider({.value = Signal(value), .disabled = disabled},
+                  Row({}, part({0, 0, 0, 1}), part({1, 1, 1, 1}), part({0.9F, 0.3F, 0.1F, 1})));
+  };
+  TestWindow window(
+    Column({.gap = 2, .padding = 6}, slider(0.5), slider(0), slider(0.8), slider(0.8, true)));
+  window.root.OnFocusChange(true);
+  window.root.OnKey({.key = Key::kTab});
+  for (const auto& [theme, colors] :
+       {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
+    window.root.set_theme(*colors);
+    for (const auto& [suffix, scale] : {std::pair{"-1.00", 1.0F}, std::pair{"-1.25", 1.25F}}) {
+      Frame frame = window.Paint(kSize.width, kSize.height, scale);
+      frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
+                          static_cast<uint32_t>(std::lround(kSize.height * scale))};
+      CheckGolden(renderer.Draw(frame), std::string("own-track-") + theme + suffix);
+    }
+  }
+}
+
 // The streak in the middle of the line, and leaving it at the right.
 TEST_CASE("a loading line matches the golden images") {
   const TestRenderer renderer;

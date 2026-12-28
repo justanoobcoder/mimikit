@@ -1,4 +1,5 @@
-// Slider: a knob on a track that chooses a number of a range.
+// Slider: a knob on a track that chooses a number of a range. The app may draw the track, which
+// then has a line in place of the knob.
 
 #include <algorithm>
 #include <cmath>
@@ -7,10 +8,15 @@
 #include <utility>
 
 #include "core/input.hpp"
+#include "mimikit/color.hpp"
+#include "mimikit/element.hpp"
+#include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
+#include "ui/painter.hpp"
 #include "ui/pressable.hpp"
+#include "ui/root.hpp"
 #include "ui/style.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -18,6 +24,11 @@
 namespace mimikit {
 namespace {
 
+constexpr float kSpace = style::kToggleRingSpace;
+// The line on a track of the app, with its border of one on each side.
+constexpr float kLineWidth = 4;
+// How much of the color below lies over a disabled track of the app.
+constexpr float kDisabledCover = 0.6F;
 // The knob with that room.
 constexpr float kSlot = style::kSliderKnobSize + (2 * style::kToggleRingSpace);
 // Of a step: less than this is rounding.
@@ -27,13 +38,18 @@ constexpr double kKeyParts = 100;
 
 class SliderWidget final : public Pressable {
  public:
-  explicit SliderWidget(SliderOptions options)
+  // `track` is null for a track that the slider draws.
+  SliderWidget(SliderOptions options, std::unique_ptr<Widget> track)
       : Pressable(Role::kSlider, std::move(options.disabled)),
         value_(options.value),
         min_(options.min),
         max_(options.max),
         step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0),
-        marks_(options.marks) {
+        marks_(options.marks),
+        hovered_(std::move(options.hovered)) {
+    if (track != nullptr) {
+      Append(std::move(track));
+    }
     FollowName(std::move(options.accessible_name));
     Follow(value_effect_, Prop<double>(value_), [this](double value) {
       // Not by the place of the knob, which may be the same for two values.
@@ -50,6 +66,9 @@ class SliderWidget final : public Pressable {
     Pressable::OnPointer(event);
     const bool primary = event.button == PointerButton::kPrimary;
     const bool dragged = dragging_;
+    if (event.action != PointerAction::kLeave) {
+      pointer_ = event.position;  // A press that is given up has none.
+    }
     if (event.action == PointerAction::kPress && primary) {
       dragging_ = look().state != State::kDisabled;
     }
@@ -67,6 +86,16 @@ class SliderWidget final : public Pressable {
     if (dragging_ != dragged) {
       RequestPaint();
     }
+    TellHovered();
+  }
+
+  void OnPointerWithin(std::optional<Point> point) override {
+    within_ = point.has_value();
+    // During a drag it is told by OnPointer, wherever the pointer is.
+    if (point && !dragging_) {
+      pointer_ = *point;
+    }
+    TellHovered();
   }
 
   bool OnKey(const KeyEvent& event) override {
@@ -107,8 +136,13 @@ class SliderWidget final : public Pressable {
   }
 
   void Paint(Painter& painter) override {
+    TellHovered();  // It may have been disabled.
+    if (!children().empty()) {
+      PaintOnOwnTrack(painter);
+      return;
+    }
     const Theme& theme = painter.theme();
-    const float travel = std::max(bounds().width - kSlot, 0.0F);
+    const float travel = std::max(Travel(), 0.0F);
     const Rect knob = painter.Snapped(
       {.x = bounds().x + style::kToggleRingSpace + (WayOf(shown_) * travel),
        .y = bounds().y + std::max((bounds().height - kSlot) / 2, 0.0F) + style::kToggleRingSpace,
@@ -157,12 +191,81 @@ class SliderWidget final : public Pressable {
  protected:
   void OnClick() override {}
 
-  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
-    return {.width = style::kSliderWidth, .height = kSlot};
+  Size OnMeasure(const Constraints& constraints, LayoutContext& context) override {
+    if (children().empty()) {
+      return {.width = style::kSliderWidth, .height = kSlot};
+    }
+    const Size track = MeasureTrack(constraints.max, context);
+    return {.width = std::max(track.width + (2 * kSpace), style::kSliderWidth),
+            .height = track.height + (2 * kSpace)};
+  }
+  // The track gets all of the width that the values are on, and the height it wants.
+  void OnArrange(LayoutContext& context) override {
+    if (children().empty()) {
+      return;
+    }
+    const float height =
+      MeasureTrack({.width = bounds().width, .height = bounds().height}, context).height;
+    children()[0]->Arrange({.x = bounds().x + kSpace,
+                            .y = bounds().y + ((bounds().height - height) / 2),
+                            .width = std::max(bounds().width - (2 * kSpace), 0.0F),
+                            .height = height},
+                           context);
   }
   float OnMinWidth(LayoutContext& /*context*/) override { return style::kFieldMinWidth; }
 
  private:
+  Size MeasureTrack(Size room, LayoutContext& context) const {
+    return children()[0]->Measure({.max = {.width = std::max(room.width - (2 * kSpace), 0.0F),
+                                           .height = std::max(room.height - (2 * kSpace), 0.0F)}},
+                                  context);
+  }
+
+  // Where the start of the range is, and how far from it the end.
+  float Start() const { return bounds().x + (children().empty() ? kSlot / 2 : kSpace); }
+  float Travel() const { return bounds().width - (children().empty() ? kSlot : 2 * kSpace); }
+
+  void PaintOnOwnTrack(Painter& painter) const {
+    Widget& own = *children()[0];
+    PaintChild(painter, own);
+    const Rect track = painter.Snapped(own.bounds());
+    const bool disabled = look().state == State::kDisabled;
+    if (disabled) {
+      Color cover = painter.below();
+      cover.alpha = kDisabledCover;
+      painter.DrawRect({.rect = track, .fill = cover});
+    }
+    const float middle = Start() + (WayOf(shown_) * std::max(Travel(), 0.0F));
+    // White in black shows on any track, whatever the theme.
+    painter.DrawRect({.rect = {.x = middle - (kLineWidth / 2),
+                               .y = track.y,
+                               .width = kLineWidth,
+                               .height = track.height},
+                      .radius = kLineWidth / 2,
+                      .fill = disabled ? painter.theme().disabled_text : Color{1, 1, 1, 1},
+                      .border_width = disabled ? 0 : painter.Thickness(1),
+                      .border_color = {0, 0, 0, 1}});
+    if (look().ring) {
+      painter.DrawRingAround(track, 0);
+    }
+  }
+
+  // Tells the app which value the pointer is at, if that changed.
+  void TellHovered() {
+    if (!hovered_) {
+      return;
+    }
+    const bool shown = (within_ || dragging_) && look().state != State::kDisabled;
+    const std::optional<double> value = shown ? ValueAt(pointer_.x) : std::nullopt;
+    Root* const root = FindRoot();
+    if (value == told_ || root == nullptr) {
+      return;
+    }
+    told_ = value;
+    // Not at once: this may be a Paint, which effects of the app must not run into.
+    root->Post([hovered = *hovered_, value] { hovered.set(value); });
+  }
+
   // Whether there is a range to choose from. Not with an end that is NaN or infinite, or ends so
   // far apart that their distance is.
   bool usable() const { return std::isfinite(max_ - min_) && max_ > min_; }
@@ -235,7 +338,7 @@ class SliderWidget final : public Pressable {
       if (value < max_ && close(max_ - value)) {
         continue;
       }
-      const float middle = bounds().x + (kSlot / 2) + (WayOf(value) * travel);
+      const float middle = Start() + (WayOf(value) * travel);
       // From a whole pixel, so that all are equally wide.
       const float left = painter.Snapped({.x = middle - (size / 2)}).x;
       painter.DrawRect({.rect = {.x = left, .y = filled.y + inset, .width = size, .height = size},
@@ -247,14 +350,20 @@ class SliderWidget final : public Pressable {
     }
   }
 
-  // Chooses the value whose place on the track is at `x`.
-  void DragTo(float x) {
-    const float travel = bounds().width - kSlot;
+  // Returns the value whose place on the track is at `x`, or nothing if there is no track.
+  std::optional<double> ValueAt(float x) const {
+    const float travel = Travel();
     if (!usable() || travel <= 0) {
-      return;
+      return std::nullopt;
     }
-    const float way = std::clamp((x - bounds().x - (kSlot / 2)) / travel, 0.0F, 1.0F);
-    value_.set(Nearest(way >= 1 ? max_ : min_ + (static_cast<double>(way) * (max_ - min_))));
+    const float way = std::clamp((x - Start()) / travel, 0.0F, 1.0F);
+    return Nearest(way >= 1 ? max_ : min_ + (static_cast<double>(way) * (max_ - min_)));
+  }
+
+  void DragTo(float x) {
+    if (const std::optional<double> value = ValueAt(x)) {
+      value_.set(*value);
+    }
   }
 
   Color KnobColor(const Theme& theme) const {
@@ -275,6 +384,11 @@ class SliderWidget final : public Pressable {
   const bool marks_;
   double shown_ = 0;  // The value within the range; 0 without one.
   bool dragging_ = false;
+  // What the pointer is over, for the app.
+  const std::optional<Signal<std::optional<double>>> hovered_;
+  std::optional<double> told_;
+  Point pointer_{};  // Where it was last, during a drag also outside.
+  bool within_ = false;
   // Last, so that it stops before what it writes to is destroyed.
   std::optional<Effect> value_effect_;
 };
@@ -282,7 +396,11 @@ class SliderWidget final : public Pressable {
 }  // namespace
 
 Element Slider(SliderOptions options) {
-  return Element(std::make_unique<SliderWidget>(std::move(options)));
+  return Element(std::make_unique<SliderWidget>(std::move(options), nullptr));
+}
+
+Element Slider(SliderOptions options, Element track) {
+  return Element(std::make_unique<SliderWidget>(std::move(options), std::move(track).Take()));
 }
 
 }  // namespace mimikit

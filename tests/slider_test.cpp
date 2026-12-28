@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -69,6 +70,133 @@ TEST_CASE("a press moves the knob there, and a drag moves it, also outside") {
   CHECK(value.Peek() == doctest::Approx(75));
   Send(slider.window, PointerAction::kMove, At(0.1F), kMiddle);
   CHECK(value.Peek() == doctest::Approx(75));
+}
+
+// A slider on a track of the app, which is 20 high. The window is 200 wide, and around the track
+// there is a room of 4.
+struct OwnTrack {
+  explicit OwnTrack(double max = 192) : OwnTrack(SliderOptions{.max = max}) {}
+  explicit OwnTrack(SliderOptions options) : value(options.value) {
+    options.hovered = hovered;
+    options.disabled = disabled;
+    probe = track.probe;
+    window.emplace(Column({}, Slider(std::move(options), std::move(track.element))));
+    window->root.OnFocusChange(true);
+    window->Paint();
+  }
+
+  std::optional<double> Hovered() {
+    window->Paint();
+    window->host.RunTasks();
+    return hovered.Peek();
+  }
+  // The rectangle that is drawn last.
+  RoundedRect Last() { return Rects(window->Paint()).back(); }
+
+  Signal<double> value;
+  Signal<std::optional<double>> hovered{std::nullopt};
+  Signal<bool> disabled{false};
+  Probed track{0, 20};
+  Probe* probe = nullptr;
+  std::optional<TestWindow> window;
+};
+
+TEST_CASE("the track of the app is as wide as the range, with a line over its height") {
+  OwnTrack slider;
+  CHECK(slider.probe->bounds() == Rect{4, 4, 192, 20});
+  CHECK(slider.Last().rect == Rect{2, 4, 4, 20});
+  slider.value.set(96);
+  CHECK(slider.Last().rect == Rect{98, 4, 4, 20});
+  CHECK(slider.Last().fill == Color{1, 1, 1, 1});
+  CHECK(slider.Last().border_color == Color{0, 0, 0, 1});
+  slider.value.set(500);
+  CHECK(slider.Last().rect == Rect{194, 4, 4, 20});
+  // One for each pixel, up to the edges.
+  Press(*slider.window, 4, 10);
+  CHECK(slider.value.Peek() == 0);
+  Send(*slider.window, PointerAction::kMove, 5, 10);
+  CHECK(slider.value.Peek() == doctest::Approx(1));
+  Send(*slider.window, PointerAction::kMove, 195, 90);
+  CHECK(slider.value.Peek() == doctest::Approx(191));
+  Release(*slider.window, 196, 10);
+  CHECK(slider.value.Peek() == 192);
+  // The keys and the ring as for any slider.
+  Down(*slider.window, Key::kTab);
+  Down(*slider.window, Key::kHome);
+  Down(*slider.window, Key::kRight);
+  CHECK(slider.value.Peek() == doctest::Approx(1.92));
+  CHECK(slider.Last().border_color == kLightTheme.ring);
+  CHECK(slider.Last().rect == Rect{0, 0, 200, 28});
+}
+
+TEST_CASE("a disabled slider covers the track of the app") {
+  OwnTrack slider;
+  slider.disabled.set(true);
+  const std::vector<RoundedRect> rects = Rects(slider.window->Paint());
+  // After what the track draws.
+  REQUIRE(rects.size() >= 2);
+  const RoundedRect& cover = rects[rects.size() - 2];
+  CHECK(cover.rect == slider.probe->bounds());
+  CHECK(cover.fill.alpha < 1);
+  CHECK(rects.back().fill == kLightTheme.disabled_text);
+  Press(*slider.window, 100, 10);
+  CHECK(slider.value.Peek() == 0);
+}
+
+TEST_CASE("a slider tells the value under the pointer") {
+  OwnTrack slider(SliderOptions{.max = 192, .step = 10});
+  CHECK_FALSE(slider.Hovered());
+  Send(*slider.window, PointerAction::kMove, 57, 10);
+  CHECK(slider.Hovered() == 50);
+  CHECK(slider.value.Peek() == 0);
+  Send(*slider.window, PointerAction::kMove, 196, 10);
+  CHECK(slider.Hovered() == 192);
+  Send(*slider.window, PointerAction::kMove, 57, 80);
+  CHECK_FALSE(slider.Hovered());
+  SUBCASE("a drag goes on outside") {
+    Press(*slider.window, 57, 10);
+    CHECK(slider.Hovered() == 50);
+    Send(*slider.window, PointerAction::kMove, 108, 80);
+    CHECK(slider.Hovered() == 100);
+    CHECK(slider.value.Peek() == 100);
+    Release(*slider.window, 108, 80);
+    CHECK_FALSE(slider.Hovered());
+  }
+  SUBCASE("a drag ends over it") {
+    Press(*slider.window, 57, 10);
+    Release(*slider.window, 77, 10);
+    CHECK(slider.Hovered() == 70);
+  }
+  SUBCASE("it is disabled") {
+    Send(*slider.window, PointerAction::kMove, 57, 10);
+    CHECK(slider.Hovered() == 50);
+    slider.disabled.set(true);
+    CHECK_FALSE(slider.Hovered());
+    slider.disabled.set(false);
+    CHECK(slider.Hovered() == 50);
+  }
+  SUBCASE("a drag is given up") {
+    Press(*slider.window, 57, 10);
+    CHECK(slider.Hovered() == 50);
+    std::vector<double> told;
+    const Effect follow([&] { told.push_back(slider.hovered.get().value_or(-1)); });
+    slider.window->root.OnFocusChange(false);
+    slider.Hovered();
+    CHECK(told == std::vector<double>{50});
+  }
+  SUBCASE("the pointer leaves the window") {
+    Press(*slider.window, 57, 10);
+    Send(*slider.window, PointerAction::kLeave, 0, 0);
+    CHECK_FALSE(slider.Hovered());
+  }
+}
+
+TEST_CASE("the value under the pointer is also that of a slider with a knob") {
+  const Signal<std::optional<double>> hovered{std::nullopt};
+  SliderWindow slider({.max = 100, .hovered = hovered});
+  Send(slider.window, PointerAction::kMove, At(0.25F), kMiddle);
+  slider.window.host.RunTasks();
+  CHECK(hovered.Peek().value_or(-1) == doctest::Approx(25));
 }
 
 TEST_CASE("a drag asks for a frame only when the knob moves") {

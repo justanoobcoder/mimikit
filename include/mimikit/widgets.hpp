@@ -654,6 +654,10 @@ struct SliderOptions {
   Prop<bool> disabled{false};
   // As for a Button. Without it, the text of a Tooltip on the slider.
   Prop<std::string> accessible_name{};
+  // Set to the value that a press would choose where the pointer is, and to none when it leaves,
+  // such as to show the time there. During a drag it goes on outside of the slider. As with a
+  // HoverArea, that is soon after the pointer has moved, not at once.
+  std::optional<Signal<std::optional<double>>> hovered{};
 };
 
 // A knob on a track, to choose a number. A press anywhere on it moves the knob there, and a drag
@@ -664,6 +668,14 @@ struct SliderOptions {
 //   const ui::Signal<double> volume{50.0};
 //   ui::Slider({.value = volume, .max = 100, .step = 1})
 Element Slider(SliderOptions options);
+
+// The same on a track that the app draws, such as a day with a mark for each thing that happened:
+// `min` is at the left edge of `track` and `max` at the right one. The track is as high as it wants
+// to be, and what is in it gets no input. In place of the knob there is a line over all of its
+// height, which shows on any color. There are no `marks`.
+//
+//   ui::Slider({.value = hour, .max = 24, .hovered = over}, ui::Box({.height = 24}, Day()))
+Element Slider(SliderOptions options, Element track);
 
 struct ProgressBarOptions {
   // How much is done, from 0 to 1; values outside are shown at the nearer end. std::nullopt, the

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -88,6 +89,20 @@ TEST_CASE("a menu button is a button with room for an arrow") {
     strokes += std::holds_alternative<Stroke>(item) ? 1 : 0;
   }
   CHECK(strokes == 2);
+}
+
+TEST_CASE("a menu button without an arrow is as large as a button, also with only an icon") {
+  const ImageSource dots = ImageSource::Bytes("<svg/>");
+  const auto fill = [](Element element) {
+    TestWindow window(Column({.align = Align::kStart}, std::move(element)));
+    const Frame frame = window.Paint();
+    CHECK(std::ranges::none_of(
+      frame.items, [](const FrameItem& item) { return std::holds_alternative<Stroke>(item); }));
+    return std::get<RoundedRect>(frame.items.front()).rect;
+  };
+  CHECK(fill(MenuButton({.icon = dots, .arrow = false})) == fill(Button({.icon = dots})));
+  CHECK(fill(MenuButton({.label = "File", .icon = dots, .arrow = false})) ==
+        fill(Button({.label = "File", .icon = dots})));
 }
 
 TEST_CASE("the arrow of a menu button has the color of the label") {

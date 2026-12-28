@@ -106,6 +106,8 @@ class Painter {
   void DrawRingAround(const Rect& rect, float radius);
   // Draws the arrow of a Select or a MenuButton, which points down to `tip`.
   void DrawDownArrow(Point tip, Color color);
+  // Draws a tick that fits into `box`, such as that of a Checkbox.
+  void DrawTick(const Rect& box, Color color);
   // Draws `layout` with its top left corner at `origin`, which is not moved: the renderer puts the
   // glyphs on pixels itself. Lines far outside of the clip are left out.
   void DrawText(const TextLayout& layout, Point origin, Color color);

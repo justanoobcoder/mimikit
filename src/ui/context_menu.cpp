@@ -17,6 +17,7 @@
 #include "ui/one_child.hpp"
 #include "ui/popup_panel.hpp"
 #include "ui/style.hpp"
+#include "ui/theme.hpp"
 #include "ui/widget.hpp"
 
 namespace mimikit {
@@ -28,7 +29,10 @@ struct MenuRow {
   std::string label{};
   ImageSource icon{};
   std::string shortcut{};  // As it is shown.
-  bool icon_room = false;  // Whether an item of the menu has an icon.
+  std::optional<bool> checked{};
+  bool icon_room = false;   // Whether an item of the menu has an icon.
+  bool check_room = false;  // Likewise for a check mark.
+  bool destructive = false;
   bool disabled = false;
   bool separator = false;
 };
@@ -50,17 +54,41 @@ class SeparatorLine : public Widget {
   }
 };
 
-// Greys out the icon and the label of a disabled item.
-class Greyed : public OneChild<Widget> {
+// Gives what is in an item another color: the mark, the icon and the label.
+class Tinted : public OneChild<Widget> {
  public:
-  explicit Greyed(Element child) : OneChild(std::move(child), Role::kGroup) {}
+  Tinted(ThemeColor color, Element child)
+      : OneChild(std::move(child), Role::kGroup), color_(color) {}
 
   void Paint(Painter& painter) override {
     const Color outer = painter.text_color();
-    painter.set_text_color(painter.theme().disabled_text);
+    painter.set_text_color(Resolve(painter.theme(), color_));
     Widget::Paint(painter);
     painter.set_text_color(outer);
   }
+
+ private:
+  const ThemeColor color_;
+};
+
+// The room for the check mark of an item, with the mark if it is checked.
+class CheckMark : public Widget {
+ public:
+  explicit CheckMark(bool checked) : Widget(Role::kGroup), checked_(checked) {}
+
+  void Paint(Painter& painter) override {
+    if (checked_) {
+      painter.DrawTick(bounds(), painter.text_color());
+    }
+  }
+
+ protected:
+  Size OnMeasure(const Constraints& /*constraints*/, LayoutContext& /*context*/) override {
+    return {.width = style::kIconSize, .height = style::kIconSize};
+  }
+
+ private:
+  const bool checked_;
 };
 
 Element BuildRow(const MenuRow& row) {
@@ -72,6 +100,11 @@ Element BuildRow(const MenuRow& row) {
     content = Row({.gap = style::kIconGap, .align = Align::kCenter},
                   Icon(row.icon, {.size = style::kIconSize}), std::move(content));
   }
+  if (row.check_room) {
+    content =
+      Row({.gap = style::kIconGap, .align = Align::kCenter},
+          Element(std::make_unique<CheckMark>(row.checked.value_or(false))), std::move(content));
+  }
   if (!row.shortcut.empty()) {
     // In a disabled item it is as grey as the label.
     const TextOptions secondary =
@@ -80,7 +113,11 @@ Element BuildRow(const MenuRow& row) {
                   Grow(std::move(content)), Text(row.shortcut, secondary));
   }
   content = Column({.padding = style::kOptionPadding}, std::move(content));
-  return row.disabled ? Element(std::make_unique<Greyed>(std::move(content))) : std::move(content);
+  if (row.disabled || row.destructive) {
+    const ThemeColor color = row.disabled ? ThemeColor::kDisabledText : ThemeColor::kError;
+    return Element(std::make_unique<Tinted>(color, std::move(content)));
+  }
+  return content;
 }
 
 // The rows of an open menu. A choice sets `chosen` and closes the menu by `open`.
@@ -106,6 +143,7 @@ class MenuRows final : public detail::ListRows {
   bool enabled(std::size_t index) const override {
     return !rows_[index].disabled && !rows_[index].separator;
   }
+  std::optional<bool> checked(std::size_t index) const override { return rows_[index].checked; }
 
   bool has_text() const override { return true; }
   std::string Text(std::size_t index) const override { return rows_[index].label; }
@@ -154,6 +192,8 @@ class ContextMenuWidget : public OneChild<MenuOwner> {
 void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
   const bool icon_room =
     std::ranges::any_of(items, [](const MenuItem& item) { return item.icon != ImageSource(); });
+  const bool check_room =
+    std::ranges::any_of(items, [](const MenuItem& item) { return item.checked.has_value(); });
   std::vector<MenuRow> rows;
   for (size_t i = 0; i < items.size(); ++i) {
     if (items[i].separator_before && i > 0) {
@@ -163,7 +203,10 @@ void MenuOwner::OpenMenu(std::vector<MenuItem> items, const Rect& anchor) {
                     .label = items[i].label,
                     .icon = items[i].icon,
                     .shortcut = items[i].shortcut ? ShortcutLabel(*items[i].shortcut) : "",
+                    .checked = items[i].checked,
                     .icon_room = icon_room,
+                    .check_room = check_room,
+                    .destructive = items[i].destructive,
                     .disabled = items[i].disabled});
   }
   LayoutContext context{.shaper = *shaper()};  // There is one, as the request came through a Root.

@@ -327,6 +327,66 @@ TEST_CASE("a menu shows the shortcuts of its items at its end, in room of their 
   CHECK(runs[3].color == kLightTheme.disabled_text);
 }
 
+TEST_CASE("a check mark has room before all labels once an item can be checked") {
+  const auto ticks = [](const Frame& frame) {
+    std::vector<Stroke> strokes;
+    for (const FrameItem& item : frame.items) {
+      if (const auto* stroke = std::get_if<Stroke>(&item)) {
+        strokes.push_back(*stroke);
+      }
+    }
+    return strokes;
+  };
+  Fixture f;
+  f.Open();
+  const float left = Runs(f.PaintPopup())[0].origin.x;
+  CHECK(ticks(f.PaintPopup()).empty());
+  f.window.root.OnPopupClosed();
+  f.items[0].checked = false;
+  f.items[1].checked = true;
+  TestWindow& popup = f.Open();
+  const Frame frame = f.PaintPopup();
+  const std::vector<GlyphRun> runs = Runs(frame);
+  REQUIRE(runs.size() == 3);
+  for (const GlyphRun& run : runs) {
+    CHECK(run.origin.x == left + style::kIconSize + style::kIconGap);
+  }
+  // The two lines of a tick, in the second row.
+  const std::vector<Stroke> tick = ticks(frame);
+  REQUIRE(tick.size() == 2);
+  CHECK(tick[0].color == kLightTheme.text);
+  CHECK(tick[0].from.y > RowMiddle(0) + (RowHeight() / 2));
+  CHECK(tick[0].from.y < RowMiddle(2) - (RowHeight() / 2));
+  // It is only shown: the app changes it.
+  Click(popup, RowMiddle(1));
+  CHECK(f.chosen == std::vector<std::string>{"two"});
+  CHECK(f.items[1].checked == true);
+}
+
+TEST_CASE("a destructive item has the color of an error, unless it is marked or disabled") {
+  Fixture f;
+  f.items[1].destructive = true;
+  f.items[1].checked = true;
+  f.items[1].shortcut = Shortcut{.key = "Delete"};
+  f.items[2].destructive = true;
+  f.items[2].disabled = true;
+  TestWindow& popup = f.Open();
+  Frame frame = f.PaintPopup();
+  std::vector<GlyphRun> runs = Runs(frame);
+  REQUIRE(runs.size() == 4);
+  CHECK(runs[0].color == kLightTheme.text);
+  CHECK(runs[1].color == kLightTheme.error);
+  CHECK(runs[2].color == kLightTheme.secondary_text);
+  CHECK(runs[3].color == kLightTheme.disabled_text);
+  Down(popup, Key::kDown);
+  Down(popup, Key::kDown);
+  frame = f.PaintPopup();
+  CHECK(Marked(frame).height > 0);
+  runs = Runs(frame);
+  CHECK(runs[1].color == kLightTheme.on_accent);
+  CHECK(runs[2].color == kLightTheme.on_accent);
+}
+
 TEST_CASE("nothing runs for a menu whose widget has gone") {
   Fixture f;
   TestWindow& popup = f.Open();

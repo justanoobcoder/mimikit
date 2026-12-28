@@ -1121,6 +1121,8 @@ class ListRows {
   // Whether the item at `index` can be selected and activated: not every row of a menu can, nor a
   // heading in a list.
   virtual bool enabled(std::size_t /*index*/) const { return true; }
+  // For the items of a menu that can be checked: whether the one at `index` is.
+  virtual std::optional<bool> checked(std::size_t /*index*/) const { return std::nullopt; }
 
   // Where the app asks the list to go.
   struct Request {
@@ -2187,6 +2189,12 @@ struct MenuItem {
   bool disabled = false;
   // Draws a line above the item, unless it is the first one.
   bool separator_before = false;
+  // Whether there is a check mark before the item, for one that turns something on and off or is
+  // one of several to choose from. As soon as one item of a menu has a value here, the labels of
+  // all of them make room for the mark. A click does not change it: that is up to `on_click`.
+  std::optional<bool> checked{};
+  // Shows the label and the icon in ThemeColor::kError, for what loses something, such as deleting.
+  bool destructive = false;
 };
 
 // Shows `child` as it is, with a menu on it. A press of the secondary button on it opens the menu
@@ -2226,6 +2234,9 @@ struct MenuButtonOptions {
   ButtonKind kind = ButtonKind::kNormal;
   // As for a Button.
   Prop<std::string> accessible_name{};
+  // Whether there is an arrow after the label. Without it and with nothing but an icon, such as
+  // three dots, the button is as large as a Button with one.
+  bool arrow = true;
 };
 
 // A button with a small arrow after its label, which opens a menu below itself. It looks and is

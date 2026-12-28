@@ -322,6 +322,11 @@ TEST_CASE("states and roles follow the node") {
   tree.nodes[2] = Node(5, 1, Role::kList);
   tree.nodes[2].states = {.multiselectable = true, .current = true};
   CHECK(AtspiTree(tree, false).states(2) == (kBit(30) | kBit(8) | kBit(24) | kBit(18)));
+  tree.nodes[2] = Node(5, 1, Role::kMenuItem);
+  CHECK(AtspiTree(tree, false).role(2).number == 35);
+  tree.nodes[2].states = {.checkable = true, .checked = true};
+  CHECK(AtspiTree(tree, false).role(2).number == 8);
+  CHECK(AtspiTree(tree, false).states(2) == (kBit(30) | kBit(8) | kBit(24) | kBit(41) | kBit(4)));
   CHECK(AtspiTree(tree, false).role(0).number == 23);
   CHECK(AtspiTree(tree, true).role(0).number == 69);
 }

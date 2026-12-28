@@ -563,6 +563,11 @@ ui::ContextMenu(ui::Text(name), [name] {
 `.shortcut = {{.control = true, .key = "c"}}` shows the keys beside the label. They only work if the window has that
 shortcut too.
 
+`.checked = loud.Peek()` puts a check mark before an item, for one that turns something on and off or is one of several.
+As the items are asked for each time the menu opens, it is always up to date. `.destructive = true` shows an item in the
+color of errors, for one that deletes something. A `MenuButton` with only an icon, such as three dots, looks best with
+`.arrow = false`.
+
 For a menu on each row of a `ListView`, return a `ContextMenu` from the builder of the row.
 
 A `Toaster` around the content of a window shows what just happened, for a few seconds. Its `ToastHandle` shows a

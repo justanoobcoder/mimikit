@@ -10,6 +10,8 @@
 - `TestWindow::fullscreen` and `SetFullscreen` test that
 - `WindowOptions::hide_idle_pointer` hides the pointer while it rests over a fullscreen window
 - `SelectionAreaOptions::color` gives selected text a color of its own behind it
+- `MenuItem::checked` shows a check mark, and `MenuItem::destructive` the color of errors
+- `MenuButtonOptions::arrow` leaves out the arrow, such as for a button with only three dots
 
 ### Fixed
 

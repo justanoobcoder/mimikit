@@ -201,22 +201,15 @@ class CheckboxWidget final : public ToggleWidget {
     }
     painter.DrawRect(OnRect(theme, rect, 1));
     const Color mark = look().state == State::kDisabled ? theme.button_disabled : theme.on_accent;
-    // The tick or the dash, in parts of the box.
-    const auto at = [&rect](float x, float y) {
-      return Point{.x = rect.x + (rect.width * x), .y = rect.y + (rect.height * y)};
-    };
-    if (mixed_) {
-      painter.DrawStroke({.from = at(0.25F, 0.50F),
-                          .to = at(0.75F, 0.50F),
-                          .width = style::kTickWidth,
-                          .color = mark});
+    if (!mixed_) {
+      painter.DrawTick(rect, mark);
       return;
     }
-    const Point corner = at(0.42F, 0.70F);
-    painter.DrawStroke(
-      {.from = at(0.22F, 0.50F), .to = corner, .width = style::kTickWidth, .color = mark});
-    painter.DrawStroke(
-      {.from = corner, .to = at(0.78F, 0.32F), .width = style::kTickWidth, .color = mark});
+    const float middle = rect.y + (rect.height / 2);
+    painter.DrawStroke({.from = {.x = rect.x + (rect.width * 0.25F), .y = middle},
+                        .to = {.x = rect.x + (rect.width * 0.75F), .y = middle},
+                        .width = style::kTickWidth,
+                        .color = mark});
   }
 
  private:

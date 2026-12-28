@@ -269,7 +269,7 @@ AtspiRole AtspiTree::role(size_t node) const {
     case Role::kMenu:
       return {33, "menu"};
     case Role::kMenuItem:
-      return {35, "menu item"};
+      return states.checkable ? AtspiRole{8, "check menu item"} : AtspiRole{35, "menu item"};
     case Role::kSeparator:
       return {50, "separator"};
     case Role::kScrollView:

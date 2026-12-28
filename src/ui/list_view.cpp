@@ -260,6 +260,9 @@ class ListWidget : public Widget {
     if (role() == Role::kMenu) {
       node.role = Role::kMenuItem;
       node.states.disabled = !enabled;
+      const std::optional<bool> checked = rows_->checked(index);
+      node.states.checkable = checked.has_value();
+      node.states.checked = checked.value_or(false);
     } else {
       node.role = Role::kListItem;
       node.index = static_cast<int64_t>(index);

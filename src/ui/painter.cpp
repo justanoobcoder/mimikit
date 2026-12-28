@@ -186,6 +186,15 @@ void Painter::DrawDownArrow(Point tip, Color color) {
   }
 }
 
+void Painter::DrawTick(const Rect& box, Color color) {
+  const auto at = [&box](float x, float y) {
+    return Point{.x = box.x + (box.width * x), .y = box.y + (box.height * y)};
+  };
+  const Point corner = at(0.42F, 0.70F);
+  DrawStroke({.from = at(0.22F, 0.50F), .to = corner, .width = style::kTickWidth, .color = color});
+  DrawStroke({.from = corner, .to = at(0.78F, 0.32F), .width = style::kTickWidth, .color = color});
+}
+
 void Painter::DrawText(const TextLayout& layout, Point origin, Color color) {
   DrawGlyphRuns(layout, origin, color);
 }

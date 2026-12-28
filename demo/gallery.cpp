@@ -76,7 +76,6 @@ struct Icons {
   ui::ImageSource picture = Svg("M2 3h12v10H2zM3.5 4.5v5.5l3-3 2.5 2.5 1.5-1.5 2 2V4.5z");
   ui::ImageSource previous = Svg("M10 3L5 8l5 5 1.2-1.2L7.4 8l3.8-3.8z");
   ui::ImageSource next = Svg("M6 3l5 5-5 5-1.2-1.2L8.6 8 4.8 4.2z");
-  ui::ImageSource tick = Svg("M6.5 12.5L2.5 8.5l1.2-1.2 2.8 2.8 5.8-5.8 1.2 1.2z");
 };
 
 // What the window shows. Outlives the App, as handlers refer to it.
@@ -156,9 +155,9 @@ class Gallery {
                                          FitItem("Stretched", ui::Fit::kFill),
                                          FitItem("Own size", ui::Fit::kOwnSize),
                                          {.label = "Dark window",
-                                          .icon = Tick(dark_.get()),
                                           .on_click = [this] { dark_.set(!dark_.Peek()); },
-                                          .separator_before = true}};
+                                          .separator_before = true,
+                                          .checked = dark_.get()}};
                                      }}),
                    ui::Grow(ui::TextField({.value = filter_, .placeholder = "Filter"})),
                    ui::Tooltip(ui::Slider({.value = thumbnail_, .min = 32, .max = 128, .step = 32}),
@@ -167,12 +166,10 @@ class Gallery {
   }
 
   ui::MenuItem FitItem(std::string label, ui::Fit fit) const {
-    return {.label = std::move(label), .icon = Tick(fit_.get() == fit), .on_click = [this, fit] {
-              fit_.set(fit);
-            }};
+    return {.label = std::move(label),
+            .on_click = [this, fit] { fit_.set(fit); },
+            .checked = fit_.get() == fit};
   }
-
-  ui::ImageSource Tick(bool shown) const { return shown ? icons_.tick : ui::ImageSource(); }
 
   ui::Element List() {
     // Built again for another size, which an Image cannot change.

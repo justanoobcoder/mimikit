@@ -17,7 +17,8 @@
 namespace mimikit {
 namespace {
 
-// The button of a MenuButton, which owns the menu: a Button with an arrow after its label.
+// The button of a MenuButton, which owns the menu: a Button, by default with an arrow
+// after its label.
 class MenuButtonWidget : public OneChild<MenuOwner> {
  public:
   explicit MenuButtonWidget(MenuButtonOptions options)
@@ -50,7 +51,8 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
                         .disabled = options.disabled,
                         .kind = options.kind,
                         .accessible_name = options.accessible_name}),
-          owner_(owner) {}
+          owner_(owner),
+          arrow_(options.arrow) {}
 
     void Describe(AccessibleNode& node) const override {
       ButtonWidget::Describe(node);
@@ -61,8 +63,13 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
    protected:
     void OnClick() override { owner_.Open(); }
     bool held() const override { return owner_.menu_open(); }
-    float trailing_width() const override { return style::kArrowGap + (2 * style::kArrowSize); }
+    float trailing_width() const override {
+      return arrow_ ? style::kArrowGap + (2 * style::kArrowSize) : 0;
+    }
     void PaintTrailing(Painter& painter) override {
+      if (!arrow_) {
+        return;
+      }
       const Rect& label = children()[0]->bounds();
       painter.DrawDownArrow({.x = label.x + label.width + style::kArrowGap + style::kArrowSize,
                              .y = bounds().y + ((bounds().height + style::kArrowSize) / 2)},
@@ -71,6 +78,7 @@ class MenuButtonWidget : public OneChild<MenuOwner> {
 
    private:
     MenuButtonWidget& owner_;  // The parent.
+    const bool arrow_;
   };
 
   // Opens the menu below the button, unless it has no items.

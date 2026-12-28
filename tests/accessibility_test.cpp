@@ -619,7 +619,8 @@ TEST_CASE("a menu has its items and separators") {
   TestWindow window(MenuButton({.label = "File", .items = [] {
                                   return std::vector<MenuItem>{
                                     {.label = "Open", .icon = kIcon},
-                                    {.label = "Close", .disabled = true, .separator_before = true}};
+                                    {.label = "Close", .disabled = true, .separator_before = true},
+                                    {.label = "Pin", .checked = true}};
                                 }}));
   CHECK(Outline(window) == Log{"button File"});
   CHECK(Get(window, Role::kButton).states.expandable);
@@ -627,9 +628,12 @@ TEST_CASE("a menu has its items and separators") {
   Release(window, 200, 150);
   CHECK(Get(window, Role::kButton).states.expanded);
   PopupWindow popup(window);
-  CHECK(Outline(popup) == Log{"menu", "  item Open", "  separator", "  item Close"});
+  CHECK(Outline(popup) == Log{"menu", "  item Open", "  separator", "  item Close", "  item Pin"});
   CHECK(Get(popup, Role::kMenuItem, "Open").clickable);
   CHECK(Get(popup, Role::kMenuItem, "Close").states.disabled);
+  CHECK_FALSE(Get(popup, Role::kMenuItem, "Open").states.checkable);
+  CHECK(Get(popup, Role::kMenuItem, "Pin").states.checkable);
+  CHECK(Get(popup, Role::kMenuItem, "Pin").states.checked);
 }
 
 TEST_CASE("the app names a widget, before anything else does") {

@@ -101,6 +101,10 @@ nothing. Two kinds of `xdg_surface.configure` are no answer, although they have 
 - One without fullscreen before the first frame of the window was shown, as some compositors wait for that. The next one
   may come right after the frame callback, so another `sync` follows that before "no" counts.
 
+**The pointer over a fullscreen window** is hidden by `Window`, not by `Root`, which goes on saying which shape it should
+have. One task waits at a time: when it runs, it hides the pointer, or waits again if there was a movement meanwhile. So
+a pointer at rest costs a single wakeup, and moving it does not add a task for each event.
+
 **Closing a window** does not wait for the GPU. The render thread destroys its target first, then the UI thread destroys
 the platform window. So the platform must outlive the render thread, which must outlive every `Window`.
 

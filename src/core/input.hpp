@@ -82,6 +82,7 @@ enum class CursorShape : uint8_t {
   kResizeVertical,      // The top and bottom edges.
   kResizeDiagonalDown,  // The top left and bottom right corners.
   kResizeDiagonalUp,    // The top right and bottom left corners.
+  kHidden,              // None. Not for widgets: a Window hides the pointer while it rests.
 };
 
 // The keys that widgets act on, after the keyboard layout was applied.

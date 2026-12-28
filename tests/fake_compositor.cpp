@@ -483,7 +483,16 @@ struct FakeCompositor::Handlers {
 
   // wl_seat
 
-  static constexpr struct wl_pointer_interface kPointer = {.release = &Destroy};
+  static void SetCursor(wl_client* /*client*/, wl_resource* resource, uint32_t serial,
+                        wl_resource* surface, int32_t /*x*/, int32_t /*y*/) {
+    if (surface == nullptr) {
+      Self(resource)->Update(
+        [serial](FakeState& state) { state.cursor_shapes.emplace_back(serial, 0); });
+    }
+  }
+
+  static constexpr struct wl_pointer_interface kPointer = {.set_cursor = &SetCursor,
+                                                           .release = &Destroy};
   static constexpr struct wl_keyboard_interface kKeyboard = {.release = &Destroy};
 
   static void GetPointer(wl_client* client, wl_resource* resource, uint32_t id) {

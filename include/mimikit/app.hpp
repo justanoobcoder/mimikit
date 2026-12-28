@@ -280,6 +280,9 @@ struct WindowOptions {
   //   {.shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { full.set(!full.Peek()); }}},
   //    .fullscreen = full}
   Signal<bool> fullscreen{false};
+  // Hides the pointer after it has rested for 3 seconds over the window, but only while that is
+  // fullscreen, such as for a video. It comes back when it moves, clicks or scrolls.
+  bool hide_idle_pointer = false;
 };
 
 // What the user chose in a file dialog: the absolute path of a file or directory, std::nullopt if

@@ -908,6 +908,13 @@ TEST_CASE("a window's cursor is set while it has the pointer, and on every entry
   session.window->SetCursor(CursorShape::kPointer);
   session.Sync();
   CHECK(session.compositor.state().cursor_shapes.back() == std::pair{second, 4U});
+
+  session.window->SetCursor(CursorShape::kHidden);
+  session.Sync();
+  CHECK(session.compositor.state().cursor_shapes.back() == std::pair{second, 0U});
+  session.window->SetCursor(CursorShape::kPointer);
+  session.Sync();
+  CHECK(session.compositor.state().cursor_shapes.back() == std::pair{second, 4U});
 }
 
 TEST_CASE("without cursor-shape the pointer works and no cursor is set") {
@@ -915,6 +922,7 @@ TEST_CASE("without cursor-shape the pointer works and no cursor is set") {
   session.compositor.PointerEnter(1, 1);
   session.Frame();
   session.window->SetCursor(CursorShape::kText);
+  session.window->SetCursor(CursorShape::kHidden);  // It could not be shown again.
   session.Sync();
   CHECK(session.pointer().size() == 1);
   CHECK(session.compositor.state().cursor_shapes.empty());

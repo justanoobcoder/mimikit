@@ -150,7 +150,7 @@ class PlatformWindow {
   virtual void SetLimits(const WindowLimits& limits) = 0;
 
   // The shape of the pointer over this window, now if it is there and every time it comes back.
-  // kDefault until told.
+  // kDefault until told. kHidden does nothing where the platform could not show it again.
   virtual void SetCursor(CursorShape shape) = 0;
 
   // What the parts of a title bar that the app draws do. All do nothing for a popup.

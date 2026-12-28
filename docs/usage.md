@@ -751,7 +751,8 @@ app->OpenWindow({.shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { ful
 ```
 
 The desktop decides, and may also start or end it by a key binding of its own. The signal follows, so let the content
-depend on it and not on the key.
+depend on it and not on the key. With `.hide_idle_pointer = true` the pointer disappears after it has rested for 3
+seconds over the fullscreen window, until it is used again.
 
 A `WindowHandle` names a window for what comes later. `handle.active()` tells whether the user is in it, and `parent`
 keeps a window above another one, such as that of a message being written:

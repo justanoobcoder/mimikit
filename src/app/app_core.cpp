@@ -162,6 +162,9 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   root->set_title_bar_labels(options_.title_bar);
   root->set_shortcuts(std::move(options.shortcuts));
   (*window)->SetAccessibleSource(root.get());  // Which outlives the window.
+  if (options.hide_idle_pointer) {
+    (*window)->HideIdlePointer();
+  }
   std::optional<Effect> title_effect;
   if (!options.title.is_constant()) {
     title_effect.emplace(

@@ -75,6 +75,8 @@ uint32_t ToShape(CursorShape shape) {
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE;
     case CursorShape::kResizeDiagonalUp:
       return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE;
+    case CursorShape::kHidden:
+      break;  // Not one of the protocol: see SendCursorShape.
   }
   return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
 }
@@ -172,7 +174,13 @@ void WaylandSeat::SendCursorShape(CursorShape shape) {
     cursor_shape_.reset(
       wp_cursor_shape_manager_v1_get_pointer(cursor_shape_manager_, pointer_.get()));
   }
-  if (cursor_shape_) {
+  // Not hidden without the protocol either, as nothing could bring the pointer back.
+  if (!cursor_shape_) {
+    return;
+  }
+  if (shape == CursorShape::kHidden) {
+    wl_pointer_set_cursor(pointer_.get(), enter_serial_, nullptr, 0, 0);
+  } else {
     wp_cursor_shape_device_v1_set_shape(cursor_shape_.get(), enter_serial_, ToShape(shape));
   }
 }

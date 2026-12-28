@@ -404,6 +404,19 @@ TEST_CASE("a window is fullscreen as its signal says, which follows the window s
   }
 }
 
+TEST_CASE("a window hides a pointer that rests only if its options say so") {
+  for (const bool hide : {false, true}) {
+    CAPTURE(hide);
+    Fixture f;
+    f.app->OpenWindow({.fullscreen = Signal<bool>(true), .hide_idle_pointer = hide},
+                      [] { return Text("text"); });
+    f.Show(0);
+    f.platform->timers.clear();
+    f.platform->delegate(0).OnPointer({.action = PointerAction::kMove, .position = {1, 1}});
+    CHECK(f.platform->timers.size() == (hide ? 1 : 0));
+  }
+}
+
 TEST_CASE("a window can open fullscreen, and its signal does nothing once it is closed") {
   Fixture f;
   const Signal<bool> fullscreen(true);

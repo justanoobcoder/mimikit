@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <doctest/doctest.h>
@@ -372,6 +373,114 @@ TEST_CASE("a window with a zoom converts everything between the widgets and the 
   painted = {};
   delegate.OnFrameDone();
   CHECK(painted == WindowMetrics{});
+}
+
+// A window under a pointer, on a clock that the test moves.
+struct PointerFixture : Fixture {
+  PointerFixture() { platform.now.emplace(); }
+
+  void Send(PointerAction action, Point position) {
+    platform.delegate().OnPointer({.action = action, .position = position});
+  }
+  void Advance(std::chrono::milliseconds time) {
+    *platform.now += time;
+    for (auto& [when, task] : std::exchange(platform.timers, {})) {
+      if (when <= *platform.now) {
+        task();
+      } else {
+        platform.timers.emplace_back(when, std::move(task));
+      }
+    }
+  }
+  bool hidden() const {
+    return !platform.cursors().empty() && platform.cursors().back() == CursorShape::kHidden;
+  }
+};
+
+TEST_CASE("a pointer that rests over a fullscreen window is hidden until it is used") {
+  using std::chrono::milliseconds;
+  PointerFixture f;
+  f.window->HideIdlePointer();
+  f.window->SetFullscreen(true);
+  CHECK(f.platform.timers.empty());  // There is no pointer.
+  f.Send(PointerAction::kMove, {1, 1});
+  f.window->SetCursor(CursorShape::kText);
+  f.Advance(milliseconds(2000));
+  f.Send(PointerAction::kMove, {2, 1});
+  CHECK(f.platform.timers.size() == 1);
+  f.Advance(milliseconds(1000));
+  CHECK_FALSE(f.hidden());  // It moved a second ago.
+  f.Advance(milliseconds(1999));
+  CHECK_FALSE(f.hidden());
+  f.Advance(milliseconds(1));
+  CHECK(f.hidden());
+  CHECK(f.platform.timers.empty());
+
+  SUBCASE("a movement") {
+    f.Send(PointerAction::kMove, {3, 1});
+    CHECK(f.platform.cursors().back() == CursorShape::kText);
+    f.Advance(milliseconds(3000));
+    CHECK(f.hidden());
+  }
+  SUBCASE("the same position again is no movement") {
+    f.Send(PointerAction::kMove, {2, 1});
+    CHECK(f.hidden());
+  }
+  SUBCASE("a click") {
+    f.Send(PointerAction::kPress, {2, 1});
+    CHECK_FALSE(f.hidden());
+  }
+  SUBCASE("the wheel") {
+    f.platform.delegate().OnScroll({.position = {2, 1}});
+    CHECK_FALSE(f.hidden());
+  }
+  SUBCASE("another shape shows only once it moves") {
+    f.window->SetCursor(CursorShape::kPointer);
+    CHECK(f.hidden());
+    f.Send(PointerAction::kMove, {3, 1});
+    CHECK(f.platform.cursors().back() == CursorShape::kPointer);
+  }
+  SUBCASE("it leaves the window") {
+    f.Send(PointerAction::kLeave, {});
+    CHECK_FALSE(f.hidden());
+    CHECK(f.platform.timers.empty());
+  }
+  SUBCASE("the app ends fullscreen") {
+    f.window->SetFullscreen(false);
+    CHECK_FALSE(f.hidden());
+    CHECK(f.platform.timers.empty());
+  }
+  SUBCASE("the window system ends fullscreen") {
+    f.platform.delegate().OnFullscreen(false);
+    CHECK_FALSE(f.hidden());
+  }
+}
+
+TEST_CASE("a pointer that rests is hidden only where it is asked for") {
+  constexpr std::chrono::seconds kLong(10);
+  PointerFixture f;
+  SUBCASE("not by default") {
+    f.window->SetFullscreen(true);
+    f.Send(PointerAction::kMove, {1, 1});
+    CHECK(f.platform.timers.empty());
+  }
+  SUBCASE("not before the window is fullscreen") {
+    f.window->HideIdlePointer();
+    f.Send(PointerAction::kMove, {1, 1});
+    CHECK(f.platform.timers.empty());
+    f.window->SetFullscreen(true);
+    f.Advance(kLong);
+    CHECK(f.hidden());
+  }
+  SUBCASE("not after the window is fullscreen, or gone") {
+    f.window->HideIdlePointer();
+    f.window->SetFullscreen(true);
+    f.Send(PointerAction::kMove, {1, 1});
+    SUBCASE("ended") { f.window->SetFullscreen(false); }
+    SUBCASE("gone") { f.window.reset(); }
+    f.Advance(kLong);
+    CHECK_FALSE(f.hidden());
+  }
 }
 
 }  // namespace

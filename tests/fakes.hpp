@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -179,6 +180,9 @@ class FakePlatform final : public Platform {
     tasks_.push_back(std::move(task));
     posted_.notify_one();
   }
+  std::chrono::steady_clock::time_point Now() const override {
+    return now.value_or(std::chrono::steady_clock::now());
+  }
   // The test runs them itself.
   void PostAt(std::chrono::steady_clock::time_point when,
               std::move_only_function<void()> task) override {
@@ -211,6 +215,7 @@ class FakePlatform final : public Platform {
     OpenUrlDone done;
   };
 
+  std::optional<std::chrono::steady_clock::time_point> now;  // Without it, the real time.
   std::vector<PopupOptions> popups;
   std::vector<FileDialog> file_dialogs;
   std::vector<Link> links;

@@ -1,6 +1,7 @@
 #ifndef MIMIKIT_APP_WINDOW_HPP_
 #define MIMIKIT_APP_WINDOW_HPP_
 
+#include <chrono>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -68,6 +69,9 @@ struct WindowCallbacks {
 // render thread is gone.
 class Window final : public WindowDelegate {
  public:
+  // How long the pointer rests before it is hidden, see HideIdlePointer.
+  static constexpr std::chrono::seconds kIdleBeforeHiding{3};
+
   // `render_thread` must outlive the window, and `platform` must outlive `render_thread`. `zoom` is
   // as for SetZoom.
   static std::expected<std::unique_ptr<Window>, Error> Create(Platform& platform,
@@ -105,8 +109,11 @@ class Window final : public WindowDelegate {
   // asked for it. Not for a popup.
   void SetFullscreen(bool fullscreen);
 
-  // Passes the shape of the pointer over this window on to the platform.
+  // Gives the pointer this shape over the window, once it is not hidden.
   void SetCursor(CursorShape shape);
+
+  // From now on hides the pointer while it rests over the window and that is fullscreen.
+  void HideIdlePointer();
 
   // For a popup: moves it next to `anchor`; see PlatformWindow::Reposition.
   bool Reposition(const Rect& anchor);
@@ -153,6 +160,13 @@ class Window final : public WindowDelegate {
   std::expected<void, Error> Adopt(std::expected<std::unique_ptr<PlatformWindow>, Error> made);
   void DrawIfNeeded();
 
+  // The pointer did something, or the window began or ended to be fullscreen: shows the pointer,
+  // and hides it after a while if it is to be.
+  void WakePointer();
+  // Has the pointer hidden once it has rested for long enough.
+  void WatchPointer();
+  void SetPointerHidden(bool hidden);
+
   Platform& platform_;
   RenderThread& render_thread_;
   WindowCallbacks callbacks_;
@@ -165,6 +179,13 @@ class Window final : public WindowDelegate {
   bool configured_ = false;
   bool dirty_ = false;
   bool frame_in_flight_ = false;
+
+  bool hides_idle_pointer_ = false;
+  std::optional<Point> pointer_;  // While it is over the window, in the pixels of the platform.
+  std::chrono::steady_clock::time_point pointer_woke_;
+  bool pointer_watched_ = false;  // A task of WatchPointer waits. There is one at most.
+  bool pointer_hidden_ = false;
+  CursorShape cursor_ = CursorShape::kDefault;  // Of the pointer when it is not hidden.
 
   // What the platform has of the text field and the content of this window. A new field gets a new
   // object, as the platform tells them apart by that.

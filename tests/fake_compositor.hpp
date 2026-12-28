@@ -75,7 +75,8 @@ struct FakeState {
   // of each group.
   std::vector<std::string> text_input;
   uint32_t text_input_commits = 0;
-  std::vector<std::pair<uint32_t, uint32_t>> cursor_shapes;  // Serial and shape of each.
+  // Serial and shape of each; the shape is 0 when the pointer was hidden.
+  std::vector<std::pair<uint32_t, uint32_t>> cursor_shapes;
   int data_devices = 0;
   std::vector<std::string> source_types;    // Offered by the newest wl_data_source.
   std::vector<uint32_t> selection_serials;  // Of each wl_data_device.set_selection.

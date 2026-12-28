@@ -16,7 +16,7 @@ In no order.
 | Menus | Submenus, menu bars, a check mark, a second line or a warning color for a `MenuItem` |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
-| Fullscreen | Choosing the screen, hiding the pointer while it rests |
+| Fullscreen | Choosing the screen, telling the app when the pointer is hidden, to hide controls with it |
 | Images | AVIF, APNG, color profiles, pausing an animation, telling the app the size of a picture or that it could not be decoded |
 | Video | Planar frames (NV12, YUV), zero-copy (DMABUF), reusing one texture per stream, hardware decoding, audio |
 
@@ -31,7 +31,8 @@ In no order.
 - **The buttons of that title bar cannot be reached with Tab**, as the shortcuts of the desktop do the same.
 - **Blurry on compositors without fractional-scale-v1 and viewporter**: the scale is then 1.
 - **No cursor is set on compositors without cursor-shape-v1.** Over a window the pointer keeps whatever image it had,
-  also over a text field or an edge that resizes.
+  also over a text field or an edge that resizes. `WindowOptions::hide_idle_pointer` does nothing there, as the pointer
+  could not be shown again.
 - **The clipboard is lost when the app exits**, unless a clipboard manager keeps it. A paste is cut at 1 MiB.
 - **A copy that the compositor refuses may still be what the app itself pastes.** It refuses one that the app makes
   on its own, without new input, after another program has copied. The app notices once the clipboard changes or

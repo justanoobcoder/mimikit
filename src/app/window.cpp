@@ -193,6 +193,7 @@ void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(
 void Window::SetFullscreen(bool fullscreen) {
   if (std::exchange(fullscreen_, fullscreen) != fullscreen) {
     platform_window_->SetFullscreen(fullscreen);
+    WakePointer();
   }
 }
 
@@ -208,7 +209,50 @@ void Window::Activate(std::string token) { platform_window_->Activate(std::move(
 
 void Window::ShowMenu(Point position) { platform_window_->ShowMenu(Zoomed(position, zoom_)); }
 
-void Window::SetCursor(CursorShape shape) { platform_window_->SetCursor(shape); }
+void Window::SetCursor(CursorShape shape) {
+  cursor_ = shape;
+  if (!pointer_hidden_) {
+    platform_window_->SetCursor(shape);
+  }
+}
+
+void Window::HideIdlePointer() {
+  hides_idle_pointer_ = true;
+  WakePointer();
+}
+
+void Window::WakePointer() {
+  pointer_woke_ = platform_.Now();
+  SetPointerHidden(false);
+  WatchPointer();
+}
+
+void Window::WatchPointer() {
+  if (!hides_idle_pointer_ || !fullscreen_ || !pointer_ || pointer_watched_) {
+    return;
+  }
+  pointer_watched_ = true;
+  // Not one task for each movement: it looks whether there was one meanwhile, and then waits again.
+  platform_.PostAt(pointer_woke_ + kIdleBeforeHiding, [weak = std::weak_ptr<Window*>(self_)] {
+    const auto self = weak.lock();
+    if (!self) {
+      return;
+    }
+    Window& window = **self;
+    window.pointer_watched_ = false;
+    if (window.platform_.Now() < window.pointer_woke_ + kIdleBeforeHiding) {
+      window.WatchPointer();
+    } else if (window.fullscreen_ && window.pointer_) {
+      window.SetPointerHidden(true);
+    }
+  });
+}
+
+void Window::SetPointerHidden(bool hidden) {
+  if (std::exchange(pointer_hidden_, hidden) != hidden) {
+    platform_window_->SetCursor(hidden ? CursorShape::kHidden : cursor_);
+  }
+}
 
 bool Window::Reposition(const Rect& anchor) {
   return platform_window_->Reposition(Zoomed(anchor, zoom_));
@@ -279,7 +323,11 @@ void Window::OnCloseRequested() { callbacks_.on_close_requested(); }
 
 void Window::OnFullscreen(bool fullscreen) {
   // Kept first, so that an owner who passes it back asks for nothing.
-  if (std::exchange(fullscreen_, fullscreen) != fullscreen && callbacks_.on_fullscreen) {
+  if (std::exchange(fullscreen_, fullscreen) == fullscreen) {
+    return;
+  }
+  WakePointer();
+  if (callbacks_.on_fullscreen) {
     callbacks_.on_fullscreen(fullscreen);
   }
 }
@@ -289,6 +337,13 @@ void Window::OnPointer(const PointerEvent& event) {
     PointerEvent zoomed = event;
     zoomed.position = Zoomed(event.position, 1 / zoom_);
     callbacks_.on_pointer(zoomed);
+  }
+  // Last, so that a hidden pointer comes back with the shape for where it is now.
+  const std::optional<Point> before = pointer_;
+  pointer_ = event.action == PointerAction::kLeave ? std::nullopt : std::optional(event.position);
+  // A window system may repeat the position of a pointer that rests.
+  if (event.action != PointerAction::kMove || pointer_ != before) {
+    WakePointer();
   }
 }
 
@@ -300,6 +355,7 @@ void Window::OnScroll(const ScrollEvent& event) {
     zoomed.velocity = Zoomed(event.velocity, 1 / zoom_);
     callbacks_.on_scroll(zoomed);
   }
+  WakePointer();
 }
 
 bool Window::OnFilesOver(std::optional<Point> position) {

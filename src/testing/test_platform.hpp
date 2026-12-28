@@ -39,6 +39,7 @@ class TestSurface final : public PlatformWindow {
   uint64_t parent() const { return parent_; }
   const std::string& title() const { return title_; }
   Size size() const { return size_; }
+  bool fullscreen() const { return fullscreen_; }
   WindowDelegate& delegate() const { return *delegate_; }
   AccessibleSource* accessible() const { return accessible_; }
   TextInputClient* text_input() const { return text_input_; }
@@ -56,6 +57,8 @@ class TestSurface final : public PlatformWindow {
   void StartResize(WindowEdge /*edge*/) override {}
   void Minimize() override {}
   void ToggleMaximized() override {}
+  // For the app, which always gets what it asks for, and for a test, as the window system.
+  void SetFullscreen(bool fullscreen) override;
   void Activate(std::string token) override;
   void ShowMenu(Point /*position*/) override {}
   bool Reposition(const Rect& anchor) override;
@@ -75,6 +78,8 @@ class TestSurface final : public PlatformWindow {
   const uint64_t parent_;
   std::string title_;
   Size size_;
+  Size former_size_{};  // From before it was fullscreen.
+  bool fullscreen_ = false;
   WindowLimits limits_;
   WindowDelegate* delegate_;
   AccessibleSource* accessible_ = nullptr;

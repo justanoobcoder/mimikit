@@ -247,6 +247,9 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   if (sent_min_size_ != LogicalSize{.width = 0, .height = 0}) {
     xdg_toplevel_set_min_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
   }
+  if (options.fullscreen) {
+    xdg_toplevel_set_fullscreen(toplevel_.get(), nullptr);
+  }
   return true;
 }
 
@@ -401,6 +404,38 @@ void WaylandWindow::ToggleMaximized() {
   }
 }
 
+void WaylandWindow::SetFullscreen(bool fullscreen) {
+  static constexpr wl_callback_listener kSyncListener = {.done = &HandleFullscreenSync};
+  if (!toplevel_) {
+    return;
+  }
+  // Before the request: a compositor may answer that at once or later, but in either case after
+  // this. The answer to an earlier request does not matter any more.
+  SyncFullscreen(kSyncListener);
+  if (fullscreen) {
+    xdg_toplevel_set_fullscreen(toplevel_.get(), nullptr);
+  } else {
+    xdg_toplevel_unset_fullscreen(toplevel_.get());
+  }
+}
+
+void WaylandWindow::SyncFullscreen(const wl_callback_listener& listener) {
+  fullscreen_sync_.reset(wl_display_sync(display_));
+  if (fullscreen_sync_) {
+    wl_callback_add_listener(fullscreen_sync_.get(), &listener, this);
+  }
+}
+
+void WaylandWindow::TellFullscreen() {
+  const bool fullscreen = (states_ & Bit(XDG_TOPLEVEL_STATE_FULLSCREEN)) != 0;
+  // Some compositors, such as sway, only make a window fullscreen once it is on the screen, and
+  // send another configure before. So "no" is no answer until then.
+  const bool answered = !fullscreen_sync_ && (shown_ || fullscreen);
+  if (toplevel_ && answered && delegate_ != nullptr) {
+    delegate_->OnFullscreen(fullscreen);
+  }
+}
+
 void WaylandWindow::Activate(std::string token) {
   if (!token.empty()) {
     activation_->Activate(surface_.get(), token);
@@ -511,6 +546,8 @@ void WaylandWindow::HandleSurfaceConfigure(void* data, xdg_surface* /*surface*/,
   auto* window = static_cast<WaylandWindow*>(data);
   window->ApplyConfigure();
   window->serial_ = serial;
+  // First, so that the app has changed the content when it is painted in the new size.
+  window->TellFullscreen();
   window->Configure();
 }
 
@@ -614,12 +651,36 @@ void WaylandWindow::HandlePreferredScale(void* data, wp_fractional_scale_v1* /*o
   }
 }
 
+void WaylandWindow::HandleFullscreenSync(void* data, wl_callback* /*callback*/,
+                                         uint32_t /*serial*/) {
+  auto* window = static_cast<WaylandWindow*>(data);
+  window->fullscreen_sync_.reset();
+  // The next configure is the answer, but a compositor that has no fullscreen windows ignores the
+  // request.
+  if ((window->pending_capabilities_ & Bit(XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN)) == 0) {
+    window->TellFullscreen();
+  }
+}
+
+void WaylandWindow::HandleShownSync(void* data, wl_callback* /*callback*/, uint32_t /*serial*/) {
+  auto* window = static_cast<WaylandWindow*>(data);
+  window->fullscreen_sync_.reset();
+  window->TellFullscreen();
+}
+
 void WaylandWindow::HandleFrameDone(void* data, wl_callback* callback, uint32_t /*time*/) {
+  static constexpr wl_callback_listener kShownListener = {.done = &HandleShownSync};
+
   auto* window = static_cast<WaylandWindow*>(data);
   {
     const std::scoped_lock lock(window->frame_mutex_);
     std::erase_if(window->frame_callbacks_,
                   [callback](const Proxy<wl_callback>& owned) { return owned.get() == callback; });
+  }
+  // The configure that makes a new window fullscreen may come right behind this. A request that
+  // waits is answered after it anyway.
+  if (!std::exchange(window->shown_, true) && window->toplevel_ && !window->fullscreen_sync_) {
+    window->SyncFullscreen(kShownListener);
   }
   if (window->delegate_ != nullptr) {
     window->delegate_->OnFrameDone();

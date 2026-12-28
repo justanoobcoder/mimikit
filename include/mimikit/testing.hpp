@@ -101,6 +101,7 @@ class TestWindow {
   std::string title() const;
   bool active() const;  // It has the keyboard focus, itself or by its menu.
   Size size() const;
+  bool fullscreen() const;
 
   // Whether there is anything like this, also out of view or behind a dialog.
   bool Has(const Query& query) const;
@@ -155,10 +156,16 @@ class TestWindow {
   void Commit(const std::string& text,
               const std::source_location& where = std::source_location::current()) const;
 
+  // While the window is fullscreen, it gets this size afterwards.
   void Resize(Size size, const std::source_location& where = std::source_location::current()) const;
   // Brings the window to the front, or has the user go to another app.
   void SetActive(bool active,
                  const std::source_location& where = std::source_location::current()) const;
+  // Makes the window fullscreen or ends that, as the desktop does for a key binding of its own.
+  // With false after the app has asked for it, as a desktop that refuses. A fullscreen window has
+  // 1920 x 1080 pixels.
+  void SetFullscreen(bool fullscreen,
+                     const std::source_location& where = std::source_location::current()) const;
   // Closes the window as the user does, so WindowOptions::on_close may keep it open.
   void Close(const std::source_location& where = std::source_location::current()) const;
 

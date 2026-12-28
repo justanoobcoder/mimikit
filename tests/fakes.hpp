@@ -74,6 +74,9 @@ class FakePlatformWindow final : public PlatformWindow {
   void StartResize(WindowEdge /*edge*/) override { events_->Add("resize"); }
   void Minimize() override { events_->Add("minimize"); }
   void ToggleMaximized() override { events_->Add("toggle maximized"); }
+  void SetFullscreen(bool fullscreen) override {
+    events_->Add(fullscreen ? "fullscreen" : "no fullscreen");
+  }
   void Activate(std::string token) override { events_->Add("activate " + token); }
   void ShowMenu(Point /*position*/) override { events_->Add("menu"); }
   bool Reposition(const Rect& anchor) override {

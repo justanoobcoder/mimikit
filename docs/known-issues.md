@@ -16,6 +16,7 @@ In no order.
 | Menus | Submenus, menu bars, a check mark, a second line or a warning color for a `MenuItem` |
 | Lists | Reordering in a `ListView`, scrolling a `ListView` or a `TextArea` to the side |
 | Text | Tab stops, synthetic bold and italic, pictures between the letters of a `RichText`, the language of a text, COLRv1 and SVG color glyphs |
+| Fullscreen | Choosing the screen, hiding the pointer while it rests |
 | Images | AVIF, APNG, color profiles, pausing an animation, telling the app the size of a picture or that it could not be decoded |
 | Video | Planar frames (NV12, YUV), zero-copy (DMABUF), reusing one texture per stream, hardware decoding, audio |
 
@@ -43,6 +44,8 @@ In no order.
 - **A `DropArea` gets no files from an app in a sandbox** that hands them over through the portal (Flatpak), and nothing
   scrolls while files are dragged.
 - **An app is not told whether `WindowHandle::Activate` worked**, as compositors do not say.
+- **`WindowOptions::fullscreen` stays true if the compositor ignores the request without a word**, until it next says
+  something of the window, such as when the focus changes. The protocol demands an answer, so nothing waits for it.
 - **A `Timer` that was cancelled still wakes the app once at its time**, to do nothing. An app that starts a new one for
   each key wakes as often. Taking it out of the event loop needs a way to do so in each platform.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**

@@ -168,6 +168,13 @@ struct FakeCompositor::Handlers {
     Request(resource, "minimize");
   }
 
+  static void SetFullscreen(wl_client* /*client*/, wl_resource* resource, wl_resource* output) {
+    Request(resource, output == nullptr ? "fullscreen" : "fullscreen on an output");
+  }
+  static void UnsetFullscreen(wl_client* /*client*/, wl_resource* resource) {
+    Request(resource, "unfullscreen");
+  }
+
   static void SetParent(wl_client* /*client*/, wl_resource* resource, wl_resource* parent) {
     FakeCompositor* self = Self(resource);
     const int window = parent != nullptr ? self->Find(&Window::toplevel, parent) : -1;
@@ -184,6 +191,8 @@ struct FakeCompositor::Handlers {
                                                               .set_min_size = &SetMinSize,
                                                               .set_maximized = &SetMaximized,
                                                               .unset_maximized = &UnsetMaximized,
+                                                              .set_fullscreen = &SetFullscreen,
+                                                              .unset_fullscreen = &UnsetFullscreen,
                                                               .set_minimized = &SetMinimized};
 
   static void GetToplevel(wl_client* client, wl_resource* resource, uint32_t id) {

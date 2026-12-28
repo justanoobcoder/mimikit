@@ -42,6 +42,7 @@ struct PlatformWindowOptions {
   Size size{};  // Of the content. Used when the platform lets the window choose.
   WindowLimits limits{};
   PlatformWindow* parent = nullptr;  // Kept above it. Only used while the window is made.
+  bool fullscreen = false;           // As if `SetFullscreen` were called at once.
 };
 
 // A popup of a window: below `anchor` and starting at its left edge if there is room, otherwise
@@ -96,6 +97,12 @@ class WindowDelegate {
   virtual void OnFrameDone() = 0;
 
   virtual void OnCloseRequested() = 0;
+
+  // Whether the window is fullscreen, which the window system decides: the answer to
+  // `SetFullscreen`, or its own doing. Right before the `OnConfigure` with the size for it, if one
+  // follows, and also when nothing changed. Never while a request waits for its answer, whatever
+  // the metrics say meanwhile. Not for a popup.
+  virtual void OnFullscreen(bool fullscreen) = 0;
 
   // Input, in the order it happened. Never before the first `OnConfigure`.
   virtual void OnPointer(const PointerEvent& event) = 0;
@@ -155,6 +162,9 @@ class PlatformWindow {
   virtual void Minimize() = 0;
   // Maximizes the window, or restores it if it is maximized.
   virtual void ToggleMaximized() = 0;
+  // Asks for the whole screen, or for the former size. `OnFullscreen` follows with what came of the
+  // latest request, never before this returns. Not for a popup.
+  virtual void SetFullscreen(bool fullscreen) = 0;
   // Brings the window to the front and gives it the focus, if the window system agrees; else it may
   // only mark the window as wanting attention. `token` comes from the program that the user used
   // for it. Without one, the latest input of this app counts. Not for a popup.

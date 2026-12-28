@@ -356,6 +356,72 @@ TEST_CASE("an app can keep a window open that the user closes, and close it itse
   open.set(false);
 }
 
+TEST_CASE("a window is fullscreen as its signal says, which follows the window system") {
+  Fixture f;
+  const Signal<bool> fullscreen(false);
+  std::vector<bool> seen;
+  f.app->OpenWindow({.fullscreen = fullscreen}, [] { return Text("text"); });
+  const Effect watch([&seen, fullscreen] { seen.push_back(fullscreen.get()); });
+  const auto requests = [&f] {
+    std::vector<std::string> taken = f.log.events.Take();
+    std::erase_if(taken, [](const std::string& event) { return !event.contains("fullscreen"); });
+    return taken;
+  };
+  using Requests = std::vector<std::string>;
+  CHECK_FALSE(f.platform->windows()[0].fullscreen);
+  f.Show(0);
+  CHECK(requests().empty());
+
+  WindowDelegate& system = f.platform->delegate(0);
+  fullscreen.set(true);
+  CHECK(requests() == Requests{"fullscreen"});
+  SUBCASE("granted, then left by the app") {
+    system.OnFullscreen(true);
+    fullscreen.set(false);
+    system.OnFullscreen(false);
+    CHECK(requests() == Requests{"no fullscreen"});
+    CHECK(seen == std::vector{false, true, false});
+  }
+  SUBCASE("refused, without asking again") {
+    system.OnFullscreen(false);
+    CHECK(requests().empty());
+    CHECK(seen == std::vector{false, true, false});
+  }
+  SUBCASE("ended and started by the window system") {
+    system.OnFullscreen(true);
+    system.OnFullscreen(false);
+    system.OnFullscreen(true);
+    CHECK(requests().empty());
+    CHECK(seen == std::vector{false, true, false, true});
+  }
+  SUBCASE("a change back in the same update asks for nothing") {
+    {
+      const Batch batch;
+      fullscreen.set(false);
+      fullscreen.set(true);
+    }
+    CHECK(requests().empty());
+  }
+}
+
+TEST_CASE("a window can open fullscreen, and its signal does nothing once it is closed") {
+  Fixture f;
+  const Signal<bool> fullscreen(true);
+  const Signal<bool> open(true);
+  f.app->OpenWindow({.open = open, .fullscreen = fullscreen}, [] { return Text("text"); });
+  CHECK(f.platform->windows()[0].fullscreen);
+  // Such as an app that leaves it when the window closes.
+  const Effect leave([open, fullscreen] {
+    if (!open.get()) {
+      fullscreen.set(false);
+    }
+  });
+  open.set(false);
+  f.app->Run();
+  fullscreen.set(true);
+  CHECK(f.errors.empty());
+}
+
 TEST_CASE("a window that cannot be shown any more, or never could, is not open") {
   Fixture f;
   const Signal<bool> open(true);

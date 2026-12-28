@@ -65,6 +65,7 @@ class Recorder final : public WindowDelegate {
     }
     platform_.Quit();
   }
+  void OnFullscreen(bool fullscreen) override { told_fullscreen.push_back(fullscreen); }
   void OnPointer(const PointerEvent& event) override {
     pointer_events.push_back(event);
     platform_.Quit();
@@ -116,6 +117,7 @@ class Recorder final : public WindowDelegate {
   std::vector<WindowMetrics> configures;
   int frames_done = 0;
   int close_requests = 0;
+  std::vector<bool> told_fullscreen;
   std::vector<PointerEvent> pointer_events;
   std::vector<ScrollEvent> scroll_events;
   std::vector<std::optional<Point>> files_over;  // Taken in the left half.
@@ -3070,6 +3072,126 @@ TEST_CASE("a window that is too small for its new limits grows, unless it is tol
   CHECK(session.recorder->configures.size() == seen + 1);
 }
 
+constexpr uint32_t kFullscreen = XDG_TOPLEVEL_STATE_FULLSCREEN;
+
+TEST_CASE("a window asks for the whole screen and is told what comes of it") {
+  using Requests = std::vector<std::string>;
+  using Told = std::vector<bool>;
+  BarSession session;
+  CHECK(session.Next(300, 200).size == Size{300, 200});
+  session.compositor.FinishFrames();
+  session.Sync();
+  session.Sync();
+  Told& told = session.recorder->told_fullscreen;
+  told.clear();
+
+  session.window->SetFullscreen(true);
+  session.Sync();
+  CHECK(session.compositor.state().window_requests == Requests{"fullscreen"});
+  CHECK(told.empty());
+  SUBCASE("it gets it, and its size back") {
+    CHECK(session.Next(1000, 700, {kFullscreen}).size == Size{1000, 700});
+    CHECK(told == Told{true});
+    session.window->SetFullscreen(false);
+    session.Sync();
+    CHECK(session.compositor.state().window_requests.back() == "unfullscreen");
+    CHECK(session.Next().size == Size{300, 200});
+    CHECK(told == Told{true, false});
+  }
+  SUBCASE("the compositor refuses") {
+    session.Next(300, 200);
+    CHECK(told == Told{false});
+    CHECK(session.compositor.state().window_requests == Requests{"fullscreen"});
+  }
+  SUBCASE("the compositor ends it") {
+    session.Next(1000, 700, {kFullscreen});
+    session.Next();
+    CHECK(told == Told{true, false});
+    CHECK(session.compositor.state().window_requests == Requests{"fullscreen"});
+  }
+}
+
+TEST_CASE("a configure from before a request for fullscreen is no answer to it") {
+  using Told = std::vector<bool>;
+  BarSession session;
+  session.Next(300, 200);
+  session.compositor.FinishFrames();
+  session.Sync();
+  session.Sync();
+  Told& told = session.recorder->told_fullscreen;
+  told.clear();
+
+  SUBCASE("asking once") {
+    session.compositor.Configure(300, 200);
+    session.window->SetFullscreen(true);
+  }
+  SUBCASE("asking again and again") {
+    session.window->SetFullscreen(true);
+    session.window->SetFullscreen(false);
+    session.Flush();
+    REQUIRE(session.compositor.WaitFor(
+      [](const FakeState& state) { return state.window_requests.size() == 2; }));
+    session.compositor.Configure(1000, 700, {kFullscreen});
+    session.compositor.Configure(300, 200);
+    session.window->SetFullscreen(true);
+  }
+  session.Sync();
+  CHECK(told.empty());
+  session.Next(1000, 700, {kFullscreen});
+  CHECK(told == Told{true});
+}
+
+TEST_CASE("a compositor without fullscreen windows ignores the request, which is no") {
+  BarSession session({.wm_base_version = 5, .decoration = false});
+  session.compositor.Capabilities({XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE});
+  session.Next(300, 200);
+  session.compositor.FinishFrames();
+  session.Sync();
+  session.Sync();
+  session.recorder->told_fullscreen.clear();
+  session.window->SetFullscreen(true);
+  session.Sync();
+  session.Sync();
+  CHECK(session.recorder->told_fullscreen == std::vector{false});
+}
+
+TEST_CASE("a window that opens fullscreen is told no only once it is on the screen") {
+  using Told = std::vector<bool>;
+  BarSession session;
+  Recorder recorder(*session.platform);
+  const auto window =
+    session.platform->CreateWindow({.size = {50, 100}, .fullscreen = true}, &recorder);
+  REQUIRE(window);
+  session.Sync();
+  CHECK(session.compositor.state().window_requests == std::vector<std::string>{"fullscreen"});
+  SUBCASE("a compositor that does it at once") {
+    session.compositor.Configure(1000, 700, {kFullscreen});
+    session.Sync();
+    CHECK(recorder.told_fullscreen == Told{true});
+  }
+  SUBCASE("a compositor that waits for the first frame") {
+    session.compositor.Configure(0, 0);
+    session.Sync();
+    session.Present((*window)->PrepareCommit(), window->get());
+    session.Sync();
+    CHECK(recorder.told_fullscreen.empty());
+    SUBCASE("and does it") {
+      // The order of sway.
+      session.compositor.FinishFrames();
+      session.compositor.Configure(1000, 700, {kFullscreen});
+      session.Sync();
+      session.Sync();  // For the answer to what the first one made the window ask.
+      CHECK(recorder.told_fullscreen == Told{true});
+    }
+    SUBCASE("and refuses") {
+      session.compositor.FinishFrames();
+      session.Sync();
+      session.Sync();
+      CHECK(recorder.told_fullscreen == Told{false});
+    }
+  }
+}
+
 TEST_CASE("the window manager can do everything until it says what it can") {
   BarSession session({.wm_base_version = 5, .decoration = false});
   WindowFrameState frame = session.Next().frame;
@@ -3130,6 +3252,7 @@ TEST_CASE("a popup has no title bar and its requests do nothing") {
   popup.window->StartResize(WindowEdge::kRight);
   popup.window->Minimize();
   popup.window->ToggleMaximized();
+  popup.window->SetFullscreen(true);
   popup.window->ShowMenu({1, 1});
   session.Sync();
   CHECK(session.compositor.state().window_requests.empty());

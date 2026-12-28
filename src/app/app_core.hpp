@@ -107,6 +107,8 @@ class AppCore {
     std::function<bool()> on_close{};  // See WindowOptions.
     // Gives the window and its Root the title. Empty if that never changes. Destroyed before them.
     std::optional<Effect> title_effect{};
+    // Asks for what WindowOptions::fullscreen says. None for a popup. Destroyed likewise.
+    std::optional<Effect> fullscreen_effect{};
     // Of WindowOptions, with the effect that follows it. None for a popup.
     std::optional<Signal<bool>> open{};
     std::optional<Effect> open_effect{};

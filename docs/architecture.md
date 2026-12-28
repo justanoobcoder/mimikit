@@ -93,6 +93,14 @@ xdg-decoration the app draws the bar; with it the compositor does until it says 
 of the content: the platform adds the bar's height, and remembers the content's size while the window floats, to go
 back to it when the compositor leaves the size open.
 
+**Fullscreen** is the choice of the compositor: `WindowOptions::fullscreen` asks for it, and `OnFullscreen` sets the
+signal to what came of it. A `Window` remembers what it last asked for or was told, so passing the answer on asks for
+nothing. Two kinds of `xdg_surface.configure` are no answer, although they have a state too:
+
+- One from before the request. A `wl_display.sync` is sent right before it, and only what comes after its `done` counts.
+- One without fullscreen before the first frame of the window was shown, as some compositors wait for that. The next one
+  may come right after the frame callback, so another `sync` follows that before "no" counts.
+
 **Closing a window** does not wait for the GPU. The render thread destroys its target first, then the UI thread destroys
 the platform window. So the platform must outlive the render thread, which must outlive every `Window`.
 

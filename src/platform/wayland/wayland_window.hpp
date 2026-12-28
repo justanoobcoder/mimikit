@@ -94,6 +94,7 @@ class WaylandWindow final : public PlatformWindow {
   void StartResize(WindowEdge edge) override;
   void Minimize() override;
   void ToggleMaximized() override;
+  void SetFullscreen(bool fullscreen) override;
   void Activate(std::string token) override;
   void ShowMenu(Point position) override;
   bool Reposition(const Rect& anchor) override;
@@ -122,6 +123,8 @@ class WaylandWindow final : public PlatformWindow {
                                    int32_t width, int32_t height);
   static void HandlePopupDone(void* data, xdg_popup* popup);
   static void HandlePreferredScale(void* data, wp_fractional_scale_v1* object, uint32_t scale);
+  static void HandleFullscreenSync(void* data, wl_callback* callback, uint32_t serial);
+  static void HandleShownSync(void* data, wl_callback* callback, uint32_t serial);
   static void HandleFrameDone(void* data, wl_callback* callback, uint32_t time);
 
   // What both kinds of window have, then the role of one of them, then `Commit`.
@@ -149,6 +152,12 @@ class WaylandWindow final : public PlatformWindow {
   // Returns the serial of the latest button press for a request that takes over the pointer, which
   // ends a row of clicks. 0 if no request can be made.
   uint32_t TakeButtonPress();
+  // Tells the delegate whether the latest configure has the window fullscreen, unless that may be
+  // from before the answer to a request.
+  void TellFullscreen();
+  // Has `listener` called once all that the compositor has sent until it hears of this is here.
+  // Until then nothing is an answer to `SetFullscreen`. Replaces the one before.
+  void SyncFullscreen(const wl_callback_listener& listener);
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size);
 
@@ -191,6 +200,8 @@ class WaylandWindow final : public PlatformWindow {
   CursorShape cursor_ = CursorShape::kDefault;
   TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;
+  Proxy<wl_callback> fullscreen_sync_;             // Of `SyncFullscreen`. Null once it was called.
+  bool shown_ = false;                             // The first frame was.
   std::unique_ptr<ActivationRequest> activating_;  // The latest one of `Activate`, or null.
   bool dismissed_ = false;                         // The compositor has closed the popup.
   int32_t pending_width_ = 0;  // From the role's configure; 0 leaves the choice to the window.

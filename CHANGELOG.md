@@ -6,6 +6,8 @@
 
 - `Video` shows frames that the app pushes into a `VideoStream` from any thread, such as those of a camera
 - `Fit::kOwnSize` shows a picture at its own size, times `ImageOptions::zoom`, and cuts off what is too large
+- `WindowOptions::fullscreen` shows a window on the whole screen, and follows what the desktop does
+- `TestWindow::fullscreen` and `SetFullscreen` test that
 - `SelectionAreaOptions::color` gives selected text a color of its own behind it
 
 ### Fixed

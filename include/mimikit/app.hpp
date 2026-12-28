@@ -271,6 +271,15 @@ struct WindowOptions {
   // this one stays above it, and a tiling compositor lets it float. Both can be used. It must be on
   // the screen already, and has no effect otherwise. If it closes, this one stays open.
   std::optional<WindowHandle> parent{};
+  // Whether the window covers the whole screen, without a title bar: true asks the window system
+  // for it, also when the window opens, and false gives the window its former size back. The window
+  // system decides. When it refuses, or does either by itself, such as for a key binding of the
+  // desktop, this follows, so that the app can show what goes with it. A key such as Escape does
+  // nothing by itself. Give each window a signal of its own.
+  //
+  //   {.shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { full.set(!full.Peek()); }}},
+  //    .fullscreen = full}
+  Signal<bool> fullscreen{false};
 };
 
 // What the user chose in a file dialog: the absolute path of a file or directory, std::nullopt if

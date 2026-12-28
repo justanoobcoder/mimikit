@@ -134,6 +134,11 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
   const AppWindow* parent = Find(options.parent);
   const std::string title = Untracked([&options] { return options.title.get(); });
+  WindowCallbacks callbacks = CallbacksFor(id);
+  callbacks.on_fullscreen = [fullscreen = options.fullscreen](bool now) {
+    const Batch update;
+    fullscreen.set(now);
+  };
   auto window =
     Window::Create(*platform_, *render_thread_,
                    {.app_id = options_.id,
@@ -142,8 +147,9 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                     .limits = {.min_size = options.min_size,
                                .title_bar_height = style::kTitleBarHeight,
                                .title_bar_min_width = style::kTitleBarMinWidth},
-                    .parent = parent != nullptr ? parent->window->platform_window() : nullptr},
-                   zoom_.Peek(), CallbacksFor(id));
+                    .parent = parent != nullptr ? parent->window->platform_window() : nullptr,
+                    .fullscreen = options.fullscreen.Peek()},
+                   zoom_.Peek(), std::move(callbacks));
   if (!window) {
     options.open.set(false);
     Report(window.error());
@@ -165,12 +171,16 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
         bar->set_title(now);
       });
   }
+  Effect fullscreen_effect([source = std::move(options.fullscreen), shown = window->get()] {
+    shown->SetFullscreen(source.get());
+  });
   AppWindow& added = windows_
                        .emplace(id, AppWindow{.host = std::move(host),
                                               .root = std::move(root),
                                               .window = std::move(*window),
                                               .on_close = std::move(options.on_close),
                                               .title_effect = std::move(title_effect),
+                                              .fullscreen_effect = std::move(fullscreen_effect),
                                               .open = options.open,
                                               .handle = std::move(options.handle)})
                        .first->second;

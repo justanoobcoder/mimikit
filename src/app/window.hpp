@@ -32,6 +32,10 @@ struct WindowCallbacks {
   // The window system has said something new of the window. A frame follows once one can be drawn.
   std::function<void(const WindowMetrics&)> on_configure{};
 
+  // The window system has made the window fullscreen or ended that, by itself or against what
+  // SetFullscreen asked for.
+  std::function<void(bool fullscreen)> on_fullscreen{};
+
   // Input. Each may be empty.
   std::function<void(const PointerEvent&)> on_pointer{};
   std::function<void(const ScrollEvent&)> on_scroll{};
@@ -97,6 +101,10 @@ class Window final : public WindowDelegate {
   // Not for a popup.
   void SetTitle(std::string title);
 
+  // Asks for the whole screen or the former size, unless the window has that already or was last
+  // asked for it. Not for a popup.
+  void SetFullscreen(bool fullscreen);
+
   // Passes the shape of the pointer over this window on to the platform.
   void SetCursor(CursorShape shape);
 
@@ -127,6 +135,7 @@ class Window final : public WindowDelegate {
   void OnConfigure(const WindowMetrics& metrics) override;
   void OnFrameDone() override;
   void OnCloseRequested() override;
+  void OnFullscreen(bool fullscreen) override;
   void OnPointer(const PointerEvent& event) override;
   void OnScroll(const ScrollEvent& event) override;
   bool OnFilesOver(std::optional<Point> position) override;
@@ -150,8 +159,9 @@ class Window final : public WindowDelegate {
   std::unique_ptr<PlatformWindow> platform_window_;
   RenderThread::TargetId target_ = 0;
   float zoom_;
-  WindowLimits limits_{};  // In the pixels of the widgets.
-  WindowMetrics metrics_;  // Likewise.
+  WindowLimits limits_{};    // In the pixels of the widgets.
+  WindowMetrics metrics_;    // Likewise.
+  bool fullscreen_ = false;  // As last asked for or told.
   bool configured_ = false;
   bool dirty_ = false;
   bool frame_in_flight_ = false;

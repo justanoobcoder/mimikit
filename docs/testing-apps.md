@@ -70,6 +70,16 @@ test.AnswerFileDialog(std::vector<std::string>{"/tmp/a.pdf"});
 CHECK(window.Has({.name = "a.pdf"}));
 ```
 
+An app that sets `WindowOptions::fullscreen` gets a screen of 1920 x 1080. `SetFullscreen` does what a key binding of the
+desktop does, or a desktop that refuses:
+
+```cpp
+window.Press({.key = "F11"});
+CHECK(window.fullscreen());
+window.SetFullscreen(false);
+CHECK(window.Has({.name = "All videos"}));
+```
+
 ## Limits
 
 - Nothing is drawn, so a test cannot check how something looks.

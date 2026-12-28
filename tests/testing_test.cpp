@@ -400,6 +400,48 @@ TEST_CASE("what is out of view is scrolled to") {
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("a window is fullscreen when the app or the desktop wants it") {
+  Fixture f;
+  const Signal<bool> full(false);
+  const auto build = [full] { return Text([full] { return full.get() ? "video" : "list"; }); };
+  const WindowOptions options = {
+    .size = {300, 200},
+    .shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { full.set(!full.Peek()); }}},
+    .fullscreen = full};
+  SUBCASE("the app") {
+    const TestWindow window = f.Open(build, options);
+    CHECK_FALSE(window.fullscreen());
+    window.Press({.key = "F11"});
+    CHECK(window.fullscreen());
+    CHECK(window.size() == Size{1920, 1080});
+    CHECK(window.Has({.name = "video"}));
+    window.Press({.key = "F11"});
+    CHECK_FALSE(window.fullscreen());
+    CHECK(window.size() == Size{300, 200});
+  }
+  SUBCASE("the desktop") {
+    const TestWindow window = f.Open(build, options);
+    window.SetFullscreen(true);
+    CHECK(full.Peek());
+    CHECK(window.Has({.name = "video"}));
+    window.Resize({400, 250});
+    CHECK(window.size() == Size{1920, 1080});
+    window.SetFullscreen(false);
+    CHECK_FALSE(full.Peek());
+    CHECK(window.Has({.name = "list"}));
+    CHECK(window.size() == Size{400, 250});
+  }
+  SUBCASE("from the start, and refused") {
+    full.set(true);
+    const TestWindow window = f.Open(build, options);
+    CHECK(window.size() == Size{1920, 1080});
+    window.SetFullscreen(false);
+    CHECK_FALSE(full.Peek());
+    CHECK(window.size() == Size{300, 200});
+  }
+  CHECK(f.failures->empty());
+}
+
 TEST_CASE("a click on a row does not hit the button in it") {
   Fixture f;
   const Signal<Texts> names(Texts{"a", "b", "c"});

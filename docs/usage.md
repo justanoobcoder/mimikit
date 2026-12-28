@@ -739,6 +739,20 @@ ui::Dialog({.open = asking, .title = "Discard the changes?"}, [open, asking] {
 });
 ```
 
+`fullscreen` is a signal that shows the window on the whole screen, such as for a video:
+
+```cpp
+const ui::Signal<bool> full(false);
+const auto leave = [full] { full.set(false); };
+app->OpenWindow({.shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { full.set(!full.Peek()); }},
+                               {.keys = {.key = "Escape"}, .on_press = leave}},
+                 .fullscreen = full},
+                build);
+```
+
+The desktop decides, and may also start or end it by a key binding of its own. The signal follows, so let the content
+depend on it and not on the key.
+
 A `WindowHandle` names a window for what comes later. `handle.active()` tells whether the user is in it, and `parent`
 keeps a window above another one, such as that of a message being written:
 

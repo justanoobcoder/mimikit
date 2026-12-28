@@ -100,6 +100,7 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
   // Not make_unique: the constructor is private.
   std::unique_ptr<Window> window(new Window(platform, render_thread, zoom, std::move(callbacks)));
   window->limits_ = options.limits;
+  window->fullscreen_ = options.fullscreen;
   PlatformWindowOptions zoomed = options;
   zoomed.size = ZoomedUp(options.size, zoom);
   zoomed.limits = Zoomed(options.limits, zoom);
@@ -189,6 +190,12 @@ void Window::SetZoom(float zoom) {
 
 void Window::SetTitle(std::string title) { platform_window_->SetTitle(std::move(title)); }
 
+void Window::SetFullscreen(bool fullscreen) {
+  if (std::exchange(fullscreen_, fullscreen) != fullscreen) {
+    platform_window_->SetFullscreen(fullscreen);
+  }
+}
+
 void Window::StartMove() { platform_window_->StartMove(); }
 
 void Window::StartResize(WindowEdge edge) { platform_window_->StartResize(edge); }
@@ -269,6 +276,13 @@ void Window::OnFrameDone() {
 }
 
 void Window::OnCloseRequested() { callbacks_.on_close_requested(); }
+
+void Window::OnFullscreen(bool fullscreen) {
+  // Kept first, so that an owner who passes it back asks for nothing.
+  if (std::exchange(fullscreen_, fullscreen) != fullscreen && callbacks_.on_fullscreen) {
+    callbacks_.on_fullscreen(fullscreen);
+  }
+}
 
 void Window::OnPointer(const PointerEvent& event) {
   if (callbacks_.on_pointer) {

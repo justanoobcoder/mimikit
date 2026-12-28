@@ -8,6 +8,11 @@
 #include <utility>
 
 namespace mimikit::testing {
+namespace {
+
+constexpr Size kScreen = {.width = 1920, .height = 1080};
+
+}  // namespace
 
 TestSurface::TestSurface(TestPlatform& platform, uint64_t id, uint64_t parent, std::string title,
                          Size size, const WindowLimits& limits, WindowDelegate* delegate)
@@ -21,6 +26,9 @@ TestSurface::TestSurface(TestPlatform& platform, uint64_t id, uint64_t parent, s
 
 void TestSurface::Configure() {
   configured_ = true;
+  if (parent_ == 0) {
+    delegate_->OnFullscreen(fullscreen_);
+  }
   const bool active = platform_.active() == (parent_ != 0 ? parent_ : id_);
   delegate_->OnConfigure(
     {.size = size_,
@@ -30,9 +38,31 @@ void TestSurface::Configure() {
 }
 
 void TestSurface::Resize(Size size) {
+  if (fullscreen_) {
+    former_size_ = size;
+    return;
+  }
   size_ = {.width = std::max(size.width, limits_.min_size.width),
            .height = std::max(size.height, limits_.min_size.height)};
   Configure();
+}
+
+void TestSurface::SetFullscreen(bool fullscreen) {
+  if (std::exchange(fullscreen_, fullscreen) == fullscreen) {
+    return;
+  }
+  if (fullscreen) {
+    former_size_ = std::exchange(size_, kScreen);
+  } else {
+    size_ = {.width = std::max(former_size_.width, limits_.min_size.width),
+             .height = std::max(former_size_.height, limits_.min_size.height)};
+  }
+  // In a task, as this may come from an effect.
+  platform_.Post([&platform = platform_, id = id_] {
+    if (TestSurface* const surface = platform.Find(id)) {
+      surface->Configure();
+    }
+  });
 }
 
 void TestSurface::DetachDelegate() {
@@ -42,7 +72,7 @@ void TestSurface::DetachDelegate() {
 
 void TestSurface::SetLimits(const WindowLimits& limits) {
   limits_ = limits;
-  if (configured_ &&
+  if (configured_ && !fullscreen_ &&
       (size_.width < limits.min_size.width || size_.height < limits.min_size.height)) {
     Resize(size_);
   }
@@ -250,8 +280,12 @@ void TestPlatform::Remove(const TestSurface& surface) {
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> TestPlatform::CreateWindow(
   const PlatformWindowOptions& options, WindowDelegate* delegate) {
-  return Add(std::make_unique<TestSurface>(*this, ++last_id_, 0, options.title, options.size,
-                                           options.limits, delegate));
+  auto window = Add(std::make_unique<TestSurface>(*this, ++last_id_, 0, options.title, options.size,
+                                                  options.limits, delegate));
+  if (options.fullscreen) {
+    window->SetFullscreen(true);
+  }
+  return window;
 }
 
 std::expected<std::unique_ptr<PlatformWindow>, Error> TestPlatform::CreatePopup(

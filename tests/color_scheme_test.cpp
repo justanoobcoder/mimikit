@@ -115,6 +115,7 @@ class Delegate final : public WindowDelegate {
   }
   void OnFrameDone() override {}
   void OnCloseRequested() override {}
+  void OnFullscreen(bool /*fullscreen*/) override {}
   void OnPointer(const PointerEvent& /*event*/) override {}
   void OnScroll(const ScrollEvent& /*event*/) override {}
   bool OnFilesOver(std::optional<Point> /*position*/) override { return false; }

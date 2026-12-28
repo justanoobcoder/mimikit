@@ -319,6 +319,9 @@ camera.PushFrame(pixels, width, height, stride, ui::VideoFormat::kBgra8);
   the window draws, the latest one is shown.
 - A frame never changes the layout. Without a `size` a video takes the room there is, so put it into a `Grow` in a
   `Column`.
+- `.aspect_ratio = 16.0F / 9` has it keep the shape of the frames: it takes the largest size of that shape in the room
+  there is. In a `Box` that centers it, that leaves no bars, and a caption beside it in a `Stack` lies on the picture.
+  For one at each side, give the `Stack` two: a `Row` with a `Grow` in between would be as wide as the room.
 - **End the threads that push before the `App` is destroyed**, for example by a `std::jthread` that is made after it.
 
 ### Timelines

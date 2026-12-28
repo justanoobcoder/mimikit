@@ -132,6 +132,10 @@ class VideoWidget final : public Widget, private detail::VideoViewer {
         size_(options.size),
         width_(options.width),
         height_(options.height),
+        ratio_(options.aspect_ratio && std::isfinite(*options.aspect_ratio) &&
+                   *options.aspect_ratio > 0
+                 ? options.aspect_ratio
+                 : std::nullopt),
         fit_(options.fit),
         horizontal_(options.horizontal),
         vertical_(options.vertical),
@@ -178,11 +182,18 @@ class VideoWidget final : public Widget, private detail::VideoViewer {
     if (size_) {
       return *size_;
     }
-    const auto side = [](std::optional<float> fixed, float offered) {
-      return fixed.value_or(std::isfinite(offered) ? offered : 0);
-    };
-    return {.width = side(width_, constraints.max.width),
-            .height = side(height_, constraints.max.height)};
+    // Measure limits a side to the room anyway, but the other one must follow that.
+    Size size{.width = std::min(width_.value_or(kUnbounded), constraints.max.width),
+              .height = std::min(height_.value_or(kUnbounded), constraints.max.height)};
+    if (ratio_ && !(width_ && height_)) {
+      if (size.width <= size.height * *ratio_) {
+        size.height = size.width / *ratio_;
+      } else {
+        size.width = size.height * *ratio_;
+      }
+    }
+    const auto finite = [](float side) { return std::isfinite(side) ? side : 0; };
+    return {.width = finite(size.width), .height = finite(size.height)};
   }
 
   float OnMinWidth(LayoutContext& /*context*/) override { return 0; }
@@ -199,6 +210,7 @@ class VideoWidget final : public Widget, private detail::VideoViewer {
   const std::optional<Size> size_;
   const std::optional<float> width_;
   const std::optional<float> height_;
+  const std::optional<float> ratio_;  // Of the width to the height, above 0.
   const Fit fit_;
   const Align horizontal_;
   const Align vertical_;

@@ -805,6 +805,13 @@ struct VideoOptions {
   std::optional<Prop<ThemedColor>> background{};
   // What assistive technology calls the video, which without it or a Tooltip is not told of it.
   Prop<std::string> accessible_name{};
+  // The width divided by the height, such as 16.0F / 9 for the shape of the frames. The video then
+  // takes the largest size of that shape in the room there is, of which `width` or `height`
+  // replaces one side. In a direction without a limit, the other side decides. It does nothing with
+  // `size`, with `width` and `height` both, or if it is not a finite number above 0.
+  //
+  // A container that stretches the video, or a Grow, still gives it more: have a Box center it.
+  std::optional<float> aspect_ratio{};
 };
 
 // Shows the latest frame that the app has pushed into `stream`, such as from a camera. The library
@@ -812,6 +819,13 @@ struct VideoOptions {
 // the window drawing. In a Row that is short of room, it shrinks down to nothing.
 //
 //   ui::Grow(ui::Video(camera, {.fit = ui::Fit::kCover, .accessible_name = "Front door"}))
+//
+// A Stack is as large as its largest child, so on a video with an `aspect_ratio` a caption lies on
+// the picture. It must not be wider than that: a Row with a Grow takes all the room there is.
+//
+//   ui::Box({.horizontal = ui::Align::kCenter, .vertical = ui::Align::kCenter},
+//           ui::Stack({.vertical = ui::Align::kEnd},
+//                     ui::Video(camera, {.aspect_ratio = 16.0F / 9}), ui::Text("Front door")))
 Element Video(VideoStream stream, VideoOptions options = {});
 
 struct SegmentedOptions {

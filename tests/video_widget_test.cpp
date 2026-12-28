@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <span>
 #include <thread>
@@ -320,6 +321,143 @@ TEST_CASE("a new frame replaces the one shown") {
   const std::shared_ptr<const Bitmap> second = Pictures(window.Paint()).front().bitmap;
   CHECK(first != second);
   CHECK(Pixels(Pictures(window.Paint()).front()).front() == 2);
+}
+
+// The place of a video, by its background, in a window of 200 by 100 or as given.
+Rect PlaceOf(TestWindow& window, float width = 200, float height = 100) {
+  const std::vector<Rect> places = Filled(window.Paint(width, height), kRed);
+  REQUIRE(places.size() == 1);
+  return places.front();
+}
+
+constexpr Color kCaption{0, 0, 1, 1};
+
+// A video that shows its place, with a caption at its bottom, in the middle of the first of two
+// cells beside each other above another row.
+struct Tile {
+  explicit Tile(float ratio)
+      : window(Column(
+          {},
+          Grow(Row({},
+                   Grow(Box({.horizontal = Align::kCenter, .vertical = Align::kCenter},
+                            Clickable({.on_click = [this] { ++clicks; }},
+                                      Stack({.vertical = Align::kEnd},
+                                            Video(TestStream(), {.background = ThemedColor(kRed),
+                                                                 .aspect_ratio = ratio}),
+                                            Box({.fill = kCaption, .height = 10}, Row({})))))),
+                   Grow(Row({})))),
+          Grow(Row({})))) {}
+
+  bool Hits(float x, float y) {
+    const int before = clicks;
+    ClickAt(window, x, y);
+    return clicks > before;
+  }
+
+  int clicks = 0;
+  TestWindow window;
+};
+
+TEST_CASE("a tile with an aspect ratio is as large as the picture, in the middle of its cell") {
+  Tile tile(2);
+  SUBCASE("in a cell that is too high") {
+    // Of 100 by 150.
+    CHECK(PlaceOf(tile.window, 200, 300) == Rect{0, 50, 100, 50});
+    CHECK(Filled(tile.window.Paint(200, 300), kCaption) == std::vector{Rect{0, 90, 100, 10}});
+    CHECK(tile.Hits(1, 51));
+    CHECK(tile.Hits(99, 99));
+    CHECK_FALSE(tile.Hits(50, 49));
+    CHECK_FALSE(tile.Hits(50, 101));
+  }
+  SUBCASE("in a cell that is too wide") {
+    // Of 200 by 50.
+    CHECK(PlaceOf(tile.window, 400, 100) == Rect{50, 0, 100, 50});
+    CHECK(Filled(tile.window.Paint(400, 100), kCaption) == std::vector{Rect{50, 40, 100, 10}});
+    CHECK(tile.Hits(51, 1));
+    CHECK(tile.Hits(149, 49));
+    CHECK_FALSE(tile.Hits(49, 25));
+    CHECK_FALSE(tile.Hits(151, 25));
+  }
+  SUBCASE("in a cell of its shape") {
+    CHECK(PlaceOf(tile.window, 200, 100) == Rect{0, 0, 100, 50});
+  }
+}
+
+TEST_CASE("captions at both sides of a picture leave the tile as large as that") {
+  Probed left(30, 10);
+  Probed right(10, 10);
+  TestWindow window(
+    Box({.horizontal = Align::kCenter, .vertical = Align::kCenter},
+        Stack({.vertical = Align::kEnd},
+              Video(TestStream(), {.background = ThemedColor(kRed), .aspect_ratio = 1}),
+              Row({}, std::move(left.element)),
+              Row({.justify = Justify::kEnd}, std::move(right.element)))));
+  CHECK(PlaceOf(window) == Rect{50, 0, 100, 100});
+  CHECK(left.probe->bounds() == Rect{50, 90, 30, 10});
+  CHECK(right.probe->bounds() == Rect{140, 90, 10, 10});
+}
+
+TEST_CASE("a video with an aspect ratio needs only one side") {
+  const auto place = [](VideoOptions options, bool in_column = true) {
+    options.background = ThemedColor(kRed);
+    Element video = Video(TestStream(), std::move(options));
+    TestWindow window(in_column ? Column({.align = Align::kStart}, std::move(video))
+                                : Row({.align = Align::kStart}, std::move(video)));
+    return PlaceOf(window);
+  };
+  // A Column does not limit the height.
+  CHECK(place({.aspect_ratio = 4}) == Rect{0, 0, 200, 50});
+  CHECK(place({.aspect_ratio = 0.5F}) == Rect{0, 0, 200, 400});
+  CHECK(place({.aspect_ratio = 0.5F}, false) == Rect{0, 0, 50, 100});
+  CHECK(place({.width = 80, .aspect_ratio = 2}) == Rect{0, 0, 80, 40});
+  CHECK(place({.height = 40, .aspect_ratio = 2}) == Rect{0, 0, 80, 40});
+  // Within the room.
+  CHECK(place({.width = 300, .aspect_ratio = 4}) == Rect{0, 0, 200, 50});
+  CHECK(place({.height = 300, .aspect_ratio = 0.5F}, false) == Rect{0, 0, 50, 100});
+  CHECK(place({.width = 80, .aspect_ratio = 0.5F}, false) == Rect{0, 0, 50, 100});
+  CHECK(place({.height = 90, .aspect_ratio = 4}) == Rect{0, 0, 200, 50});
+  // Without a choice it does nothing.
+  CHECK(place({.width = 80, .height = 70, .aspect_ratio = 2}) == Rect{0, 0, 80, 70});
+  CHECK(place({.size = Size{80, 70}, .aspect_ratio = 2}) == Rect{0, 0, 80, 70});
+}
+
+TEST_CASE("a video with an aspect ratio keeps it in a Row that is short of room") {
+  TestWindow window(Row({.align = Align::kStart}, Box({.width = 140}, Text("")),
+                        Video(TestStream(), {.background = ThemedColor(kRed), .aspect_ratio = 2})));
+  CHECK(PlaceOf(window) == Rect{140, 0, 60, 30});
+}
+
+TEST_CASE("an aspect ratio that is none is as without one") {
+  for (const float ratio : {0.0F, -2.0F, std::numeric_limits<float>::quiet_NaN(),
+                            std::numeric_limits<float>::infinity()}) {
+    CAPTURE(ratio);
+    TestWindow window(
+      Row({}, Video(TestStream(), {.background = ThemedColor(kRed), .aspect_ratio = ratio})));
+    CHECK(PlaceOf(window) == Rect{0, 0, 200, 100});
+  }
+  // One that divides to an endless height is as without a limit.
+  for (const float ratio : {1e-40F, 1e38F}) {
+    CAPTURE(ratio);
+    Probed below(10, 10);
+    TestWindow window(
+      Column({}, Video(TestStream(), {.aspect_ratio = ratio}), std::move(below.element)));
+    window.Paint();
+    CHECK(below.probe->bounds().y < 1);
+  }
+}
+
+TEST_CASE("a frame does not lay out a video with an aspect ratio") {
+  const VideoStream stream = TestStream();
+  Probed below(10, 10);
+  TestWindow window(
+    Column({.align = Align::kStart}, Video(stream, {.aspect_ratio = 4}), std::move(below.element)));
+  window.Paint();
+  CHECK(below.probe->bounds().y == 50);
+  const int arranges = below.probe->arranges();
+  Push(stream, 8, 8);
+  // Of another shape, it is placed as `fit` says.
+  CHECK(Pictures(window.Paint()).at(0).rect == Rect{75, 0, 50, 50});
+  CHECK(below.probe->arranges() == arranges);
 }
 
 }  // namespace

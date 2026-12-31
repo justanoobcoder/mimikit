@@ -110,6 +110,8 @@ class AppCore {
     std::optional<Effect> title_effect{};
     // Asks for what WindowOptions::fullscreen says. None for a popup. Destroyed likewise.
     std::optional<Effect> fullscreen_effect{};
+    // The same for WindowOptions::maximized.
+    std::optional<Effect> maximized_effect{};
     // Of WindowOptions, with the effect that follows it. None for a popup.
     std::optional<Signal<bool>> open{};
     std::optional<Effect> open_effect{};

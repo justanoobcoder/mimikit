@@ -285,6 +285,12 @@ struct WindowOptions {
   //   {.shortcuts = {{.keys = {.key = "F11"}, .on_press = [full] { full.set(!full.Peek()); }}},
   //    .fullscreen = full}
   Signal<bool> fullscreen{false};
+  // Whether the window is maximized, in the same way: true asks for it, also when the window opens,
+  // and this follows what the window system or the user does, such as with the title bar. Some
+  // compositors ignore it while the window opens. Keeps its value while the window is fullscreen,
+  // unless the window system says that it is maximized too. Save it, to open the window in the same
+  // way next time. Give each window a signal of its own.
+  Signal<bool> maximized{false};
   // Hides the pointer after it has rested for 3 seconds over the window, but only while that is
   // fullscreen, such as for a video. It comes back when it moves, clicks or scrolls.
   bool hide_idle_pointer = false;

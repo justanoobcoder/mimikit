@@ -112,6 +112,11 @@ bool TestWindow::fullscreen() const {
   return surface != nullptr && surface->fullscreen();
 }
 
+bool TestWindow::maximized() const {
+  const TestSurface* const surface = harness_->platform().Find(id_);
+  return surface != nullptr && surface->maximized();
+}
+
 bool TestWindow::Has(const Query& query) const {
   return harness_->FindAll(*this, query).size() > query.nth.value_or(0);
 }
@@ -331,6 +336,13 @@ void TestWindow::SetActive(bool active, const std::source_location& where) const
 void TestWindow::SetFullscreen(bool fullscreen, const std::source_location& where) const {
   if (TestSurface* const surface = harness_->Open(*this, where)) {
     surface->SetFullscreen(fullscreen);
+    harness_->Settle(where);
+  }
+}
+
+void TestWindow::SetMaximized(bool maximized, const std::source_location& where) const {
+  if (TestSurface* const surface = harness_->Open(*this, where)) {
+    surface->SetMaximized(maximized);
     harness_->Settle(where);
   }
 }

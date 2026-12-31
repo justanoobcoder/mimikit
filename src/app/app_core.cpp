@@ -142,6 +142,10 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
     const Batch update;
     fullscreen.set(now);
   };
+  callbacks.on_maximized = [maximized = options.maximized](bool now) {
+    const Batch update;
+    maximized.set(now);
+  };
   auto window =
     Window::Create(*platform_, *render_thread_,
                    {.app_id = options_.id,
@@ -152,7 +156,8 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                                .title_bar_height = style::kTitleBarHeight,
                                .title_bar_min_width = style::kTitleBarMinWidth},
                     .parent = parent != nullptr ? parent->window->platform_window() : nullptr,
-                    .fullscreen = options.fullscreen.Peek()},
+                    .fullscreen = options.fullscreen.Peek(),
+                    .maximized = options.maximized.Peek()},
                    zoom_.Peek(), std::move(callbacks));
   if (!window) {
     options.open.set(false);
@@ -181,6 +186,9 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   Effect fullscreen_effect([source = std::move(options.fullscreen), shown = window->get()] {
     shown->SetFullscreen(source.get());
   });
+  Effect maximized_effect([source = std::move(options.maximized), shown = window->get()] {
+    shown->SetMaximized(source.get());
+  });
   AppWindow& added = windows_
                        .emplace(id, AppWindow{.host = std::move(host),
                                               .root = std::move(root),
@@ -188,6 +196,7 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
                                               .on_close = std::move(options.on_close),
                                               .title_effect = std::move(title_effect),
                                               .fullscreen_effect = std::move(fullscreen_effect),
+                                              .maximized_effect = std::move(maximized_effect),
                                               .open = options.open,
                                               .handle = std::move(options.handle)})
                        .first->second;

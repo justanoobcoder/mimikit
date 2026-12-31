@@ -816,6 +816,17 @@ The desktop decides, and may also start or end it by a key binding of its own. T
 depend on it and not on the key. With `.hide_idle_pointer = true` the pointer disappears after it has rested for 3
 seconds over the fullscreen window, until it is used again.
 
+`maximized` is a signal of the same kind, which also follows the title bar. An app that saves it can open its window as
+it was left:
+
+```cpp
+const ui::Signal<bool> maximized(saved.maximized);
+app->OpenWindow({.maximized = maximized}, build);
+```
+
+`size` is then what the window gets once it is restored. Some compositors ignore the request while a window opens, and
+the signal becomes false.
+
 A `WindowHandle` names a window for what comes later. `handle.active()` tells whether the user is in it, and `parent`
 keeps a window above another one, such as that of a message being written:
 

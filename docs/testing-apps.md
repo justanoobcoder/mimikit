@@ -89,6 +89,8 @@ window.SetFullscreen(false);
 CHECK(window.Has({.name = "All videos"}));
 ```
 
+`maximized` and `SetMaximized` do the same for `WindowOptions::maximized`.
+
 ## Limits
 
 - Nothing is drawn, so a test cannot check how something looks.

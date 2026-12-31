@@ -404,6 +404,35 @@ TEST_CASE("a window is fullscreen as its signal says, which follows the window s
   }
 }
 
+TEST_CASE("a window is maximized as its signal says, which follows the window system") {
+  Fixture f;
+  const Signal<bool> maximized(true);
+  f.app->OpenWindow({.maximized = maximized}, [] { return Text("text"); });
+  const auto requests = [&f] {
+    std::vector<std::string> taken = f.log.events.Take();
+    std::erase_if(taken, [](const std::string& event) { return !event.contains("maximized"); });
+    return taken;
+  };
+  using Requests = std::vector<std::string>;
+  CHECK(f.platform->windows()[0].maximized);
+  f.Show(0);
+  CHECK(requests().empty());
+
+  WindowDelegate& system = f.platform->delegate(0);
+  system.OnMaximized(false);
+  CHECK_FALSE(maximized.Peek());
+  system.OnMaximized(true);
+  CHECK(maximized.Peek());
+  CHECK(requests().empty());
+  maximized.set(false);
+  CHECK(requests() == Requests{"not maximized"});
+  maximized.set(true);
+  CHECK(requests() == Requests{"maximized"});
+  system.OnMaximized(false);  // It refuses.
+  CHECK_FALSE(maximized.Peek());
+  CHECK(requests().empty());
+}
+
 TEST_CASE("a window hides a pointer that rests only if its options say so") {
   for (const bool hide : {false, true}) {
     CAPTURE(hide);

@@ -46,8 +46,9 @@ In no order.
 - **A `DropArea` gets no files from an app in a sandbox** that hands them over through the portal (Flatpak), and nothing
   scrolls while files are dragged.
 - **An app is not told whether `WindowHandle::Activate` worked**, as compositors do not say.
-- **`WindowOptions::fullscreen` stays true if the compositor ignores the request without a word**, until it next says
-  something of the window, such as when the focus changes. The protocol demands an answer, so nothing waits for it.
+- **`WindowOptions::fullscreen` and `maximized` stay true if the compositor ignores the request without a word**, until
+  it next says something of the window, such as when the focus changes. The protocol demands an answer, so nothing waits
+  for it.
 - **A `Timer` that was cancelled still wakes the app once at its time**, to do nothing. An app that starts a new one for
   each key wakes as often. Taking it out of the event loop needs a way to do so in each platform.
 - **A color scheme or a choice for less motion that changes after the session bus was lost is not noticed.**

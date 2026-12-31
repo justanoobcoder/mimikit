@@ -40,6 +40,7 @@ class TestSurface final : public PlatformWindow {
   const std::string& title() const { return title_; }
   Size size() const { return size_; }
   bool fullscreen() const { return fullscreen_; }
+  bool maximized() const { return maximized_; }
   WindowDelegate& delegate() const { return *delegate_; }
   AccessibleSource* accessible() const { return accessible_; }
   TextInputClient* text_input() const { return text_input_; }
@@ -56,9 +57,10 @@ class TestSurface final : public PlatformWindow {
   void StartMove() override {}
   void StartResize(WindowEdge /*edge*/) override {}
   void Minimize() override {}
-  void ToggleMaximized() override {}
+  void ToggleMaximized() override { SetMaximized(!maximized_); }
   // For the app, which always gets what it asks for, and for a test, as the window system.
   void SetFullscreen(bool fullscreen) override;
+  void SetMaximized(bool maximized) override;
   void Activate(std::string token) override;
   void ShowMenu(Point /*position*/) override {}
   bool Reposition(const Rect& anchor) override;
@@ -75,14 +77,18 @@ class TestSurface final : public PlatformWindow {
 
   // Returns the size that the limits make of `size`.
   Size Fit(Size size) const;
+  bool fills_screen() const { return fullscreen_ || maximized_; }
+  // Sets `state`, which is one of the two that fill the screen, and tells the delegate.
+  void SetState(bool& state, bool value);
 
   TestPlatform& platform_;
   const uint64_t id_;
   const uint64_t parent_;
   std::string title_;
   Size size_;
-  Size former_size_{};  // From before it was fullscreen.
+  Size former_size_{};  // From before it filled the screen.
   bool fullscreen_ = false;
+  bool maximized_ = false;
   WindowLimits limits_;
   WindowDelegate* delegate_;
   AccessibleSource* accessible_ = nullptr;

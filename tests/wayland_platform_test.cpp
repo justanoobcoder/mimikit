@@ -66,6 +66,7 @@ class Recorder final : public WindowDelegate {
     platform_.Quit();
   }
   void OnFullscreen(bool fullscreen) override { told_fullscreen.push_back(fullscreen); }
+  void OnMaximized(bool maximized) override { told_maximized.push_back(maximized); }
   void OnPointer(const PointerEvent& event) override {
     pointer_events.push_back(event);
     platform_.Quit();
@@ -118,6 +119,7 @@ class Recorder final : public WindowDelegate {
   int frames_done = 0;
   int close_requests = 0;
   std::vector<bool> told_fullscreen;
+  std::vector<bool> told_maximized;
   std::vector<PointerEvent> pointer_events;
   std::vector<ScrollEvent> scroll_events;
   std::vector<std::optional<Point>> files_over;  // Taken in the left half.
@@ -3241,6 +3243,97 @@ TEST_CASE("a window that opens fullscreen is told no only once it is on the scre
   }
 }
 
+constexpr uint32_t kMaximized = XDG_TOPLEVEL_STATE_MAXIMIZED;
+
+TEST_CASE("a window asks to be maximized and is told what comes of it") {
+  using Requests = std::vector<std::string>;
+  using Told = std::vector<bool>;
+  BarSession session;
+  session.Next(300, 200);
+  session.compositor.FinishFrames();
+  session.Sync();
+  session.Sync();
+  Told& told = session.recorder->told_maximized;
+  told.clear();
+
+  // One from before the request is no answer.
+  session.compositor.Configure(300, 200);
+  session.window->SetMaximized(true);
+  session.Sync();
+  CHECK(session.compositor.state().window_requests == Requests{"maximize"});
+  CHECK(told.empty());
+  SUBCASE("it is, and gets its size back") {
+    CHECK(session.Next(800, 600, {kMaximized}).size == Size{800, 600});
+    CHECK(told == Told{true});
+    session.window->SetMaximized(false);
+    session.Sync();
+    CHECK(session.compositor.state().window_requests.back() == "unmaximize");
+    CHECK(session.Next().size == Size{300, 200});
+    CHECK(told == Told{true, false});
+  }
+  SUBCASE("the compositor refuses") {
+    session.Next(300, 200);
+    CHECK(told == Told{false});
+  }
+  SUBCASE("while fullscreen it is not told that it is not") {
+    session.Next(800, 600, {kMaximized});
+    session.Next(1000, 700, {kFullscreen});
+    CHECK(told == Told{true});
+    session.Next(1000, 700, {kFullscreen, kMaximized});
+    CHECK(told == Told{true, true});
+    session.Next(300, 200);
+    CHECK(told == Told{true, true, false});
+  }
+  SUBCASE("a request for fullscreen meanwhile does not lose the answer") {
+    session.window->SetFullscreen(true);
+    session.Sync();
+    session.Next(800, 600, {kMaximized});
+    CHECK(told == Told{true});
+    CHECK(session.recorder->told_fullscreen.back() == false);
+  }
+}
+
+TEST_CASE("a compositor that cannot maximize ignores the request, which is no") {
+  BarSession session({.wm_base_version = 5, .decoration = false});
+  session.compositor.Capabilities({XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN});
+  session.Next(300, 200);
+  session.compositor.FinishFrames();
+  session.Sync();
+  session.Sync();
+  session.recorder->told_maximized.clear();
+  session.window->SetMaximized(true);
+  session.Sync();
+  session.Sync();
+  CHECK(session.recorder->told_maximized == std::vector{false});
+}
+
+TEST_CASE("a window that opens maximized is told no only once it is on the screen") {
+  using Told = std::vector<bool>;
+  BarSession session;
+  Recorder recorder(*session.platform);
+  const auto window =
+    session.platform->CreateWindow({.size = {50, 100}, .maximized = true}, &recorder);
+  REQUIRE(window);
+  session.Sync();
+  CHECK(session.compositor.state().window_requests == std::vector<std::string>{"maximize"});
+  SUBCASE("a compositor that does it") {
+    session.compositor.Configure(800, 600, {kMaximized});
+    session.Sync();
+    CHECK(recorder.told_maximized == Told{true});
+  }
+  SUBCASE("a compositor that ignores it") {
+    session.compositor.Configure(0, 0);
+    session.Sync();
+    session.Present((*window)->PrepareCommit(), window->get());
+    session.Sync();
+    CHECK(recorder.told_maximized.empty());
+    session.compositor.FinishFrames();
+    session.Sync();
+    session.Sync();
+    CHECK(recorder.told_maximized == Told{false});
+  }
+}
+
 TEST_CASE("the window manager can do everything until it says what it can") {
   BarSession session({.wm_base_version = 5, .decoration = false});
   WindowFrameState frame = session.Next().frame;
@@ -3302,6 +3395,7 @@ TEST_CASE("a popup has no title bar and its requests do nothing") {
   popup.window->Minimize();
   popup.window->ToggleMaximized();
   popup.window->SetFullscreen(true);
+  popup.window->SetMaximized(true);
   popup.window->ShowMenu({1, 1});
   session.Sync();
   CHECK(session.compositor.state().window_requests.empty());

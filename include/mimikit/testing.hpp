@@ -102,6 +102,7 @@ class TestWindow {
   bool active() const;  // It has the keyboard focus, itself or by its menu.
   Size size() const;
   bool fullscreen() const;
+  bool maximized() const;
 
   // Whether there is anything like this, also out of view or behind a dialog.
   bool Has(const Query& query) const;
@@ -172,7 +173,7 @@ class TestWindow {
   void Commit(const std::string& text,
               const std::source_location& where = std::source_location::current()) const;
 
-  // While the window is fullscreen, it gets this size afterwards. One that is not
+  // While the window is fullscreen or maximized, it gets this size afterwards. One that is not
   // WindowOptions::resizable keeps its own.
   void Resize(Size size, const std::source_location& where = std::source_location::current()) const;
   // Brings the window to the front, or has the user go to another app.
@@ -183,6 +184,9 @@ class TestWindow {
   // 1920 x 1080 pixels.
   void SetFullscreen(bool fullscreen,
                      const std::source_location& where = std::source_location::current()) const;
+  // The same for a maximized window, which has that size too.
+  void SetMaximized(bool maximized,
+                    const std::source_location& where = std::source_location::current()) const;
   // Closes the window as the user does, so WindowOptions::on_close may keep it open.
   void Close(const std::source_location& where = std::source_location::current()) const;
 

@@ -36,6 +36,8 @@ struct WindowCallbacks {
   // The window system has made the window fullscreen or ended that, by itself or against what
   // SetFullscreen asked for.
   std::function<void(bool fullscreen)> on_fullscreen{};
+  // The same for a maximized window and SetMaximized.
+  std::function<void(bool maximized)> on_maximized{};
 
   // Input. Each may be empty.
   std::function<void(const PointerEvent&)> on_pointer{};
@@ -109,6 +111,8 @@ class Window final : public WindowDelegate {
   // Asks for the whole screen or the former size, unless the window has that already or was last
   // asked for it. Not for a popup.
   void SetFullscreen(bool fullscreen);
+  // The same for a maximized window.
+  void SetMaximized(bool maximized);
 
   // Gives the pointer this shape over the window, once it is not hidden.
   void SetCursor(CursorShape shape);
@@ -144,6 +148,7 @@ class Window final : public WindowDelegate {
   void OnFrameDone() override;
   void OnCloseRequested() override;
   void OnFullscreen(bool fullscreen) override;
+  void OnMaximized(bool maximized) override;
   void OnPointer(const PointerEvent& event) override;
   void OnScroll(const ScrollEvent& event) override;
   bool OnFilesOver(std::optional<Point> position) override;
@@ -177,6 +182,7 @@ class Window final : public WindowDelegate {
   WindowLimits limits_{};    // In the pixels of the widgets.
   WindowMetrics metrics_;    // Likewise.
   bool fullscreen_ = false;  // As last asked for or told.
+  bool maximized_ = false;   // Likewise.
   bool configured_ = false;
   bool dirty_ = false;
   bool frame_in_flight_ = false;

@@ -95,6 +95,7 @@ class WaylandWindow final : public PlatformWindow {
   void Minimize() override;
   void ToggleMaximized() override;
   void SetFullscreen(bool fullscreen) override;
+  void SetMaximized(bool maximized) override;
   void Activate(std::string token) override;
   void ShowMenu(Point position) override;
   bool Reposition(const Rect& anchor) override;
@@ -108,6 +109,15 @@ class WaylandWindow final : public PlatformWindow {
   std::move_only_function<void()> PrepareCommit() override;
 
  private:
+  // A state of the toplevel that the app asks for and the compositor decides on.
+  struct AskedState {
+    WaylandWindow* window;
+    uint32_t state;       // Of xdg_toplevel.state.
+    uint32_t capability;  // Of xdg_toplevel.wm_capabilities.
+    void (WindowDelegate::*tell)(bool);
+    Proxy<wl_callback> sync{};  // Of `Sync`. Null once it was called.
+  };
+
   WaylandWindow(const WindowGlobals& globals, LogicalSize size, WindowDelegate* delegate);
 
   static void HandleSurfaceConfigure(void* data, xdg_surface* surface, uint32_t serial);
@@ -123,7 +133,7 @@ class WaylandWindow final : public PlatformWindow {
                                    int32_t width, int32_t height);
   static void HandlePopupDone(void* data, xdg_popup* popup);
   static void HandlePreferredScale(void* data, wp_fractional_scale_v1* object, uint32_t scale);
-  static void HandleFullscreenSync(void* data, wl_callback* callback, uint32_t serial);
+  static void HandleRequestSync(void* data, wl_callback* callback, uint32_t serial);
   static void HandleShownSync(void* data, wl_callback* callback, uint32_t serial);
   static void HandleFrameDone(void* data, wl_callback* callback, uint32_t time);
 
@@ -154,12 +164,15 @@ class WaylandWindow final : public PlatformWindow {
   // Returns the serial of the latest button press for a request that takes over the pointer, which
   // ends a row of clicks. 0 if no request can be made.
   uint32_t TakeButtonPress();
-  // Tells the delegate whether the latest configure has the window fullscreen, unless that may be
-  // from before the answer to a request.
-  void TellFullscreen();
+  // Tells the delegate whether the latest configure has the window in this state, unless that may
+  // be from before the answer to a request.
+  void Tell(const AskedState& asked);
+  // Goes right before a request for the state: a compositor may answer that at once or later, but
+  // in either case after this. The answer to an earlier request does not matter any more.
+  void ExpectAnswer(AskedState& asked);
   // Has `listener` called once all that the compositor has sent until it hears of this is here.
-  // Until then nothing is an answer to `SetFullscreen`. Replaces the one before.
-  void SyncFullscreen(const wl_callback_listener& listener);
+  // Until then nothing is an answer to a request for the state. Replaces the one before.
+  void Sync(AskedState& asked, const wl_callback_listener& listener);
   // Runs on the render thread.
   void ApplySurfaceState(uint32_t serial, LogicalSize size, LogicalSize min_size);
 
@@ -203,7 +216,14 @@ class WaylandWindow final : public PlatformWindow {
   CursorShape cursor_ = CursorShape::kDefault;
   TextInputClient* text_input_ = nullptr;
   uint32_t scale_ = kScaleDenominator;
-  Proxy<wl_callback> fullscreen_sync_;             // Of `SyncFullscreen`. Null once it was called.
+  AskedState fullscreen_{.window = this,
+                         .state = XDG_TOPLEVEL_STATE_FULLSCREEN,
+                         .capability = XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN,
+                         .tell = &WindowDelegate::OnFullscreen};
+  AskedState maximized_{.window = this,
+                        .state = XDG_TOPLEVEL_STATE_MAXIMIZED,
+                        .capability = XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE,
+                        .tell = &WindowDelegate::OnMaximized};
   bool shown_ = false;                             // The first frame was.
   std::unique_ptr<ActivationRequest> activating_;  // The latest one of `Activate`, or null.
   bool dismissed_ = false;                         // The compositor has closed the popup.

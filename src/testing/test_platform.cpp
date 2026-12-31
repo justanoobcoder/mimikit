@@ -28,13 +28,14 @@ void TestSurface::Configure() {
   configured_ = true;
   if (parent_ == 0) {
     delegate_->OnFullscreen(fullscreen_);
+    delegate_->OnMaximized(maximized_);
   }
   const bool active = platform_.active() == (parent_ != 0 ? parent_ : id_);
   delegate_->OnConfigure(
     {.size = size_,
      .pixel_size = {.width = static_cast<uint32_t>(std::lround(std::max(size_.width, 1.0F))),
                     .height = static_cast<uint32_t>(std::lround(std::max(size_.height, 1.0F)))},
-     .frame = {.active = active}});
+     .frame = {.active = active, .maximized = maximized_}});
 }
 
 Size TestSurface::Fit(Size size) const {
@@ -44,7 +45,7 @@ Size TestSurface::Fit(Size size) const {
 }
 
 void TestSurface::Resize(Size size) {
-  if (fullscreen_) {
+  if (fills_screen()) {
     former_size_ = size;
     return;
   }
@@ -52,13 +53,18 @@ void TestSurface::Resize(Size size) {
   Configure();
 }
 
-void TestSurface::SetFullscreen(bool fullscreen) {
-  if (std::exchange(fullscreen_, fullscreen) == fullscreen) {
+void TestSurface::SetFullscreen(bool fullscreen) { SetState(fullscreen_, fullscreen); }
+
+void TestSurface::SetMaximized(bool maximized) { SetState(maximized_, maximized); }
+
+void TestSurface::SetState(bool& state, bool value) {
+  const bool filled = fills_screen();
+  if (std::exchange(state, value) == value) {
     return;
   }
-  if (fullscreen) {
+  if (!filled) {
     former_size_ = std::exchange(size_, kScreen);
-  } else {
+  } else if (!fills_screen()) {
     size_ = Fit(former_size_);
   }
   // In a task, as this may come from an effect.
@@ -76,7 +82,7 @@ void TestSurface::DetachDelegate() {
 
 void TestSurface::SetLimits(const WindowLimits& limits) {
   limits_ = limits;
-  if (configured_ && !fullscreen_ && Fit(size_) != size_) {
+  if (configured_ && !fills_screen() && Fit(size_) != size_) {
     Resize(size_);
   }
 }
@@ -294,6 +300,9 @@ std::expected<std::unique_ptr<PlatformWindow>, Error> TestPlatform::CreateWindow
                                                   options.limits, delegate));
   if (options.fullscreen) {
     window->SetFullscreen(true);
+  }
+  if (options.maximized) {
+    window->SetMaximized(true);
   }
   return window;
 }

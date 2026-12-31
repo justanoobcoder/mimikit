@@ -101,6 +101,10 @@ nothing. Two kinds of `xdg_surface.configure` are no answer, although they have 
 - One without fullscreen before the first frame of the window was shown, as some compositors wait for that. The next one
   may come right after the frame callback, so another `sync` follows that before "no" counts.
 
+**Maximizing** works the same way, with a `sync` of its own (`AskedState` in the Wayland backend). While the window is
+fullscreen, "not maximized" is not passed on either: some compositors drop that state meanwhile and bring it back later,
+and an app that saves the signal would lose it.
+
 **The pointer over a fullscreen window** is hidden by `Window`, not by `Root`, which goes on saying which shape it should
 have. One task waits at a time: when it runs, it hides the pointer, or waits again if there was a movement meanwhile. So
 a pointer that comes to rest costs two wakeups at most, and moving it does not add a task for each event.

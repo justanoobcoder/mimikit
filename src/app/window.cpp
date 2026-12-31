@@ -102,6 +102,7 @@ std::expected<std::unique_ptr<Window>, Error> Window::Create(Platform& platform,
   std::unique_ptr<Window> window(new Window(platform, render_thread, zoom, std::move(callbacks)));
   window->limits_ = options.limits;
   window->fullscreen_ = options.fullscreen;
+  window->maximized_ = options.maximized;
   PlatformWindowOptions zoomed = options;
   zoomed.size = ZoomedUp(options.size, zoom);
   zoomed.limits = Zoomed(options.limits, zoom);
@@ -195,6 +196,12 @@ void Window::SetFullscreen(bool fullscreen) {
   if (std::exchange(fullscreen_, fullscreen) != fullscreen) {
     platform_window_->SetFullscreen(fullscreen);
     WakePointer();
+  }
+}
+
+void Window::SetMaximized(bool maximized) {
+  if (std::exchange(maximized_, maximized) != maximized) {
+    platform_window_->SetMaximized(maximized);
   }
 }
 
@@ -330,6 +337,12 @@ void Window::OnFullscreen(bool fullscreen) {
   WakePointer();
   if (callbacks_.on_fullscreen) {
     callbacks_.on_fullscreen(fullscreen);
+  }
+}
+
+void Window::OnMaximized(bool maximized) {
+  if (std::exchange(maximized_, maximized) != maximized && callbacks_.on_maximized) {
+    callbacks_.on_maximized(maximized);
   }
 }
 

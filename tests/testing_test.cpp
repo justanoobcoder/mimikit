@@ -451,6 +451,26 @@ TEST_CASE("a window is fullscreen when the app or the desktop wants it") {
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("a window is maximized when the app or the desktop wants it") {
+  Fixture f;
+  const Signal<bool> full(false);
+  const Signal<bool> maximized(true);
+  const TestWindow window = f.Open(
+    [] { return Text("text"); }, {.size = {300, 200}, .fullscreen = full, .maximized = maximized});
+  CHECK(window.maximized());
+  CHECK(window.size() == Size{1920, 1080});
+  window.SetFullscreen(true);
+  window.SetFullscreen(false);
+  CHECK(window.size() == Size{1920, 1080});
+  window.SetMaximized(false);
+  CHECK_FALSE(window.maximized());
+  CHECK_FALSE(maximized.Peek());
+  CHECK(window.size() == Size{300, 200});
+  window.SetMaximized(true);
+  CHECK(maximized.Peek());
+  CHECK(f.failures->empty());
+}
+
 TEST_CASE("a click on a row does not hit the button in it") {
   Fixture f;
   const Signal<Texts> names(Texts{"a", "b", "c"});

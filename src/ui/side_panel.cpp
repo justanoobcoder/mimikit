@@ -90,6 +90,16 @@ class SidePanelWidget final : public Widget {
         SetDocked(pinned);
       }
     });
+    if (options.handle) {
+      hide_effect_.emplace([this, requests = options.handle->requests(),
+                            last = options.handle->requests().Peek()] mutable {
+        const uint64_t count = requests.get();
+        const detail::UntrackedScope untracked;
+        if (std::exchange(last, count) != count && open_) {
+          Hide();
+        }
+      });
+    }
   }
 
   bool clips_children() const override { return true; }
@@ -428,6 +438,7 @@ class SidePanelWidget final : public Widget {
   // Last, so that they stop before what they use is destroyed.
   std::optional<Effect> fill_effect_;
   std::optional<Effect> effect_;
+  std::optional<Effect> hide_effect_;
 };
 
 }  // namespace

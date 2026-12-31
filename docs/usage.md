@@ -548,6 +548,7 @@ ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
 
 - **While `pinned` is false, the panel is hidden.** It slides in over the content while the pointer is at that edge, or
   while the keyboard has the focus in it. Escape hides it then.
+- A `SidePanelHandle`, given as `.handle`, hides it from code, also under the pointer: such as after a search in it.
 - It bounces lightly as it slides in; `.bounce = false` turns that off.
 - A button in the panel that changes `pinned` hides the panel and, while it floats, docks it again.
 - Give the panel its width with a `Box`, or its height at the top and the bottom. Its color is the `fill` of the

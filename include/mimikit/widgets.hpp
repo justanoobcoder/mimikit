@@ -1395,6 +1395,28 @@ struct PanelResize {
   Prop<std::string> accessible_name{};
 };
 
+// Hides a SidePanel that floats over its content. Like a Signal it is a cheap handle whose copies
+// are the same one. Give it to one SidePanel.
+//
+//   const ui::SidePanelHandle sidebar;
+//   ui::SidePanel({.pinned = pinned, .handle = sidebar}, std::move(folders), std::move(messages));
+//   ui::TextField({.value = query, .on_submit = [sidebar] { sidebar.Hide(); }})  // In the panel.
+class SidePanelHandle {
+ public:
+  // Slides the panel out of sight, also while the pointer is on it, and takes the focus out of it,
+  // as Escape does. It comes back once the pointer goes to the edge anew, or the focus into the
+  // panel. Does nothing while the panel is docked or hidden.
+  void Hide() const {
+    requests_.Update([](uint64_t& count) { ++count; });
+  }
+
+  // For the library: changes with each request.
+  const Signal<uint64_t>& requests() const { return requests_; }
+
+ private:
+  Signal<uint64_t> requests_{0};
+};
+
 struct SidePanelOptions {
   // Whether the panel is docked beside the content. The app changes it, such as by a button in the
   // panel.
@@ -1407,6 +1429,7 @@ struct SidePanelOptions {
   // With it, the user can drag the line beside the docked panel. The panel then has this size, also
   // while it floats, instead of the one it needs, so do not give it one of its own.
   std::optional<PanelResize> resize{};
+  std::optional<SidePanelHandle> handle{};  // To hide the panel while it floats.
 };
 
 // Shows `panel` at a side of `content`, such as a sidebar, with a line between them. Without
@@ -1418,7 +1441,7 @@ struct SidePanelOptions {
 //
 // The panel also floats while Tab or a FocusHandle has the focus in it, until the focus leaves or
 // Escape is pressed. It stays while a menu or a dialog of it is open, and while the user types in
-// it.
+// it. SidePanelHandle::Hide hides it all the same.
 //
 // At the left and the right the panel is as wide as it needs and fills the height, at the top and
 // the bottom the other way around: give it its size with a Box, or let the user do so with

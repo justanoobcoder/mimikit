@@ -20,6 +20,7 @@
 - `HoverAreaOptions::idle_after` tells when the pointer rests, to hide controls then
 - `Slider(options, track)` is a slider on a track that the app draws, such as a timeline
 - `SliderOptions::hovered` tells which value is under the pointer
+- `SidePanelHandle` hides a `SidePanel` that floats, such as after a search in it
 - `HoldMouse`, `ReleaseMouse`, `MoveMouse`, `LeaveMouse`, `HoldKey` and `ReleaseKey` of `TestWindow` test what happens
   while something is held
 

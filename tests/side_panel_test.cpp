@@ -517,6 +517,42 @@ TEST_CASE("it stays while a menu of it is open") {
   CHECK_FALSE(panel.Shown());
 }
 
+TEST_CASE("the app hides it under the pointer, with the focus in it") {
+  const Signal<std::string> text{std::string()};
+  const Signal<bool> pinned{false};
+  const SidePanelHandle handle;
+  TestWindow window(
+    SidePanel({.pinned = pinned, .fill = kFill, .handle = handle},
+              Box({.width = kSize},
+                  Column({}, TextField({.value = text, .on_submit = [handle] { handle.Hide(); }}))),
+              Box({.fill = kGreen}, Text(""))));
+  window.root.OnFocusChange(true);
+  const auto shown = [&window] {
+    for (int i = 0; i < 3; ++i) {
+      window.Paint(kWidth, kHeight);
+      window.host.now += kLong;
+    }
+    return !Filled(window.Paint(kWidth, kHeight), kFill).empty();
+  };
+  handle.Hide();  // Nothing to hide: it still comes out.
+  Send(window, PointerAction::kMove, 2, 150);
+  CHECK(shown());
+  ClickAt(window, 40, 25);
+  REQUIRE(Carets(window.Paint(kWidth, kHeight)).size() == 1);
+  Down(window, Key::kEnter);
+  CHECK_FALSE(shown());
+  CHECK(Carets(window.Paint(kWidth, kHeight)).empty());
+  // The pointer is where the panel was, but not at the edge.
+  Send(window, PointerAction::kMove, 42, 26);
+  CHECK_FALSE(shown());
+  Send(window, PointerAction::kMove, 2, 150);
+  CHECK(shown());
+  // Docked it stays.
+  pinned.set(true);
+  handle.Hide();
+  CHECK(shown());
+}
+
 TEST_CASE("a dialog that belongs to the panel keeps its focus") {
   const Signal<bool> open{false};
   const Signal<std::string> text{std::string()};

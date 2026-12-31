@@ -247,6 +247,9 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   if (sent_min_size_ != LogicalSize{.width = 0, .height = 0}) {
     xdg_toplevel_set_min_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
   }
+  if (fixed_) {
+    xdg_toplevel_set_max_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
+  }
   if (options.fullscreen) {
     xdg_toplevel_set_fullscreen(toplevel_.get(), nullptr);
   }
@@ -338,6 +341,7 @@ void WaylandWindow::TakeLimits(const WindowLimits& limits) {
   title_bar_height_ = std::max(static_cast<int32_t>(std::lround(limits.title_bar_height)), 0);
   title_bar_min_width_ = static_cast<int32_t>(std::ceil(limits.title_bar_min_width));
   min_size_ = limits.min_size;
+  fixed_ = limits.fixed;
 }
 
 void WaylandWindow::SetLimits(const WindowLimits& limits) {
@@ -365,8 +369,9 @@ bool WaylandWindow::ChoosesSize() const {
 
 void WaylandWindow::FitToLimits() {
   const LogicalSize least = MinSize();
-  size_ = {.width = std::max(size_.width, least.width),
-           .height = std::max(size_.height, least.height)};
+  size_ = fixed_ ? least
+                 : LogicalSize{.width = std::max(size_.width, least.width),
+                               .height = std::max(size_.height, least.height)};
   floating_size_ = {.width = size_.width, .height = std::max(size_.height - bar_height(), 1)};
 }
 
@@ -517,7 +522,14 @@ void WaylandWindow::ApplySurfaceState(uint32_t serial, LogicalSize size, Logical
   }
   if (toplevel_ && sent_min_size_ != min_size) {
     sent_min_size_ = min_size;
+    if (fixed_) {
+      // No limit meanwhile: a largest size below the least one is a protocol error.
+      xdg_toplevel_set_max_size(toplevel_.get(), 0, 0);
+    }
     xdg_toplevel_set_min_size(toplevel_.get(), min_size.width, min_size.height);
+    if (fixed_) {
+      xdg_toplevel_set_max_size(toplevel_.get(), min_size.width, min_size.height);
+    }
   }
   if (viewport_) {
     wp_viewport_set_destination(viewport_.get(), size.width, size.height);
@@ -562,8 +574,10 @@ WindowFrameState WaylandWindow::ToplevelFrame() const {
     .can_maximize = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE),
     .has_menu = in(capabilities, XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU),
   };
+  // A window that is maximized all the same can be restored.
+  frame.can_maximize = frame.can_maximize && (!fixed_ || frame.maximized);
   frame.title_bar = !pending_server_side_ && !in(states, XDG_TOPLEVEL_STATE_FULLSCREEN);
-  if (frame.title_bar && !frame.maximized) {
+  if (frame.title_bar && !frame.maximized && !fixed_) {
     frame.resizable = {.top = !in(states, XDG_TOPLEVEL_STATE_TILED_TOP),
                        .bottom = !in(states, XDG_TOPLEVEL_STATE_TILED_BOTTOM),
                        .left = !in(states, XDG_TOPLEVEL_STATE_TILED_LEFT),

@@ -25,9 +25,11 @@ namespace mimikit {
 
 class PlatformWindow;
 
-// How small a window can be.
+// How small a window can be, and whether it can be anything else.
 struct WindowLimits {
   Size min_size{};  // Of the content. Asked of the platform, which need not keep to it. 0 for none.
+  // `min_size`, which is then not 0, is also the largest size.
+  bool fixed = false;
   // Of the title bar that the app draws where `WindowFrameState::title_bar` says so. There the
   // platform adds the height to the size of the content, and asks for no less than the whole bar.
   float title_bar_height = 0;
@@ -144,9 +146,10 @@ class PlatformWindow {
   // Replaces the title the window was made with. Needs no frame. Not for a popup.
   virtual void SetTitle(std::string title) = 0;
 
-  // Replaces the limits the window was made with. A window that is then too small grows, unless the
-  // window system says how large it is; `OnConfigure` follows if its metrics change, maybe before
-  // this returns. Not for a popup.
+  // Replaces the limits the window was made with, except for `fixed`, which must be the same. A
+  // window that is then too small grows, and a fixed one gets its new size, unless the window
+  // system says how large it is; `OnConfigure` follows if its metrics change, maybe before this
+  // returns. Not for a popup.
   virtual void SetLimits(const WindowLimits& limits) = 0;
 
   // The shape of the pointer over this window, now if it is there and every time it comes back.

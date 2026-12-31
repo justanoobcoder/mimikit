@@ -73,6 +73,9 @@ class TestSurface final : public PlatformWindow {
  private:
   friend class TestPlatform;
 
+  // Returns the size that the limits make of `size`.
+  Size Fit(Size size) const;
+
   TestPlatform& platform_;
   const uint64_t id_;
   const uint64_t parent_;

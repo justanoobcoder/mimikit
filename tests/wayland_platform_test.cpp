@@ -3080,6 +3080,47 @@ TEST_CASE("a window that is too small for its new limits grows, unless it is tol
   CHECK(session.recorder->configures.size() == seen + 1);
 }
 
+TEST_CASE("a window of a fixed size keeps it, unless the compositor says otherwise") {
+  BarSession session;
+  CHECK(session.compositor.state().max_size == std::pair{0, 0});
+  Recorder recorder(*session.platform);
+  const WindowLimits limits = {.min_size = {200, 100}, .fixed = true, .title_bar_height = 30};
+  const auto window =
+    session.platform->CreateWindow({.size = {200, 100}, .limits = limits}, &recorder);
+  REQUIRE(window);
+  const auto next = [&](int32_t width, int32_t height, const std::vector<uint32_t>& states = {}) {
+    session.compositor.Configure(width, height, states);
+    session.Sync();
+    REQUIRE_FALSE(recorder.configures.empty());
+    session.Present((*window)->PrepareCommit(), window->get());
+    session.Sync();
+    return recorder.configures.back();
+  };
+  session.Sync();
+  const WindowMetrics first = next(0, 0);
+  CHECK(first.size == Size{200, 130});
+  CHECK(first.frame == WindowFrameState{.title_bar = true, .can_maximize = false});
+  CHECK(session.compositor.state().min_size == std::pair{200, 130});
+  CHECK(session.compositor.state().max_size == std::pair{200, 130});
+  CHECK(next(500, 400).size == Size{200, 130});
+  CHECK(next(500, 400, {XDG_TOPLEVEL_STATE_TILED_LEFT}).size == Size{500, 400});
+  const WindowMetrics maximized = next(800, 600, {XDG_TOPLEVEL_STATE_MAXIMIZED});
+  CHECK(maximized.size == Size{800, 600});
+  CHECK(maximized.frame.can_maximize);
+  CHECK(next(0, 0).size == Size{200, 130});
+
+  for (const Size size : {Size{300, 150}, Size{100, 50}}) {
+    CAPTURE(size.width);
+    (*window)->SetLimits({.min_size = size, .fixed = true});
+    CHECK(recorder.configures.back().size == size);
+    session.Present((*window)->PrepareCommit(), window->get());
+    session.Sync();
+    const std::pair sent{static_cast<int32_t>(size.width), static_cast<int32_t>(size.height)};
+    CHECK(session.compositor.state().min_size == sent);
+    CHECK(session.compositor.state().max_size == sent);
+  }
+}
+
 constexpr uint32_t kFullscreen = XDG_TOPLEVEL_STATE_FULLSCREEN;
 
 TEST_CASE("a window asks for the whole screen and is told what comes of it") {

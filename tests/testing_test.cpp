@@ -400,6 +400,15 @@ TEST_CASE("what is out of view is scrolled to") {
   CHECK(f.failures->empty());
 }
 
+TEST_CASE("a window that is not resizable keeps its size") {
+  Fixture f;
+  const TestWindow window =
+    f.Open([] { return Text("text"); }, {.size = {300, 200}, .resizable = false});
+  window.Resize({400, 100});
+  CHECK(window.size() == Size{300, 200});
+  CHECK(f.failures->empty());
+}
+
 TEST_CASE("a window is fullscreen when the app or the desktop wants it") {
   Fixture f;
   const Signal<bool> full(false);

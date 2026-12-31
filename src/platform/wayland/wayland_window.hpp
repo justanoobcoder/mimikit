@@ -142,12 +142,14 @@ class WaylandWindow final : public PlatformWindow {
   WindowFrameState ToplevelFrame() const;
   // How much of the height is the title bar that the app draws.
   int32_t bar_height() const { return frame_.title_bar ? title_bar_height_ : 0; }
-  // The least size of the surface to ask of the compositor. 0 for no limit.
+  // The least size of the surface to ask of the compositor, and the largest if that is `fixed_`. 0
+  // for no limit.
   LogicalSize MinSize() const;
   void TakeLimits(const WindowLimits& limits);
   // Whether the size of the toplevel is its own choice, as of the latest configure.
   bool ChoosesSize() const;
-  // Makes the size no smaller than MinSize, and remembers it as the floating one.
+  // Makes the size no smaller than MinSize, or the same if it is fixed, and remembers it as the
+  // floating one.
   void FitToLimits();
   // Returns the serial of the latest button press for a request that takes over the pointer, which
   // ends a row of clicks. 0 if no request can be made.
@@ -177,6 +179,7 @@ class WaylandWindow final : public PlatformWindow {
   Proxy<zxdg_toplevel_decoration_v1> decoration_;
   Proxy<wp_viewport> viewport_;
   Proxy<wp_fractional_scale_v1> fractional_scale_;
+  bool fixed_ = false;  // As `WindowLimits` says it.
   // Of a popup, for MakePositioner. The parent outlives it.
   const WaylandWindow* parent_ = nullptr;
   xdg_wm_base* wm_base_ = nullptr;

@@ -7,6 +7,7 @@
 - `Video` shows frames that the app pushes into a `VideoStream` from any thread, such as those of a camera
 - `VideoOptions::aspect_ratio` gives a `Video` the shape of its frames, as large as it fits
 - `Fit::kOwnSize` shows a picture at its own size, times `ImageOptions::zoom`, and cuts off what is too large
+- `WindowOptions::resizable` gives a window a fixed size, so that tiling compositors usually let it float
 - `WindowOptions::fullscreen` shows a window on the whole screen, and follows what the desktop does
 - `TestWindow::fullscreen` and `SetFullscreen` test that
 - `WindowOptions::hide_idle_pointer` hides the pointer while it rests over a fullscreen window

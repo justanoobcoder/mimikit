@@ -37,13 +37,18 @@ void TestSurface::Configure() {
      .frame = {.active = active}});
 }
 
+Size TestSurface::Fit(Size size) const {
+  return limits_.fixed ? limits_.min_size
+                       : Size{.width = std::max(size.width, limits_.min_size.width),
+                              .height = std::max(size.height, limits_.min_size.height)};
+}
+
 void TestSurface::Resize(Size size) {
   if (fullscreen_) {
     former_size_ = size;
     return;
   }
-  size_ = {.width = std::max(size.width, limits_.min_size.width),
-           .height = std::max(size.height, limits_.min_size.height)};
+  size_ = Fit(size);
   Configure();
 }
 
@@ -54,8 +59,7 @@ void TestSurface::SetFullscreen(bool fullscreen) {
   if (fullscreen) {
     former_size_ = std::exchange(size_, kScreen);
   } else {
-    size_ = {.width = std::max(former_size_.width, limits_.min_size.width),
-             .height = std::max(former_size_.height, limits_.min_size.height)};
+    size_ = Fit(former_size_);
   }
   // In a task, as this may come from an effect.
   platform_.Post([&platform = platform_, id = id_] {
@@ -72,8 +76,7 @@ void TestSurface::DetachDelegate() {
 
 void TestSurface::SetLimits(const WindowLimits& limits) {
   limits_ = limits;
-  if (configured_ && !fullscreen_ &&
-      (size_.width < limits.min_size.width || size_.height < limits.min_size.height)) {
+  if (configured_ && !fullscreen_ && Fit(size_) != size_) {
     Resize(size_);
   }
 }

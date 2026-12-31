@@ -792,6 +792,15 @@ ui::Dialog({.open = asking, .title = "Discard the changes?"}, [open, asking] {
 });
 ```
 
+A tiling compositor makes every window as large as its tile, whatever `size` says, and an app cannot ask to float. It
+usually lets two kinds of window float: one with a `parent`, and one that is not `resizable`. Use the latter only for a
+window whose content never needs more room, such as a calculator. For any other window the user can write a rule in the
+settings of the compositor, which finds it by `AppOptions::id`.
+
+```cpp
+app->OpenWindow({.title = "Calculator", .size = {320, 480}, .resizable = false}, build);
+```
+
 `fullscreen` is a signal that shows the window on the whole screen, such as for a video:
 
 ```cpp

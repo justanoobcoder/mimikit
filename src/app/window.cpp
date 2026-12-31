@@ -33,6 +33,7 @@ Size ZoomedUp(Size size, float zoom) {
 
 WindowLimits Zoomed(const WindowLimits& limits, float zoom) {
   return {.min_size = ZoomedUp(limits.min_size, zoom),
+          .fixed = limits.fixed,
           .title_bar_height = limits.title_bar_height * zoom,
           .title_bar_min_width = limits.title_bar_min_width * zoom};
 }

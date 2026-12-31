@@ -98,7 +98,8 @@ class Window final : public WindowDelegate {
   void Invalidate();
 
   // Shows everything `zoom` times as large, at least 0, in the same window. It grows if it then is
-  // smaller than its limits. Not for a popup. Paints at once, like Invalidate.
+  // smaller than its limits, and changes its size with the zoom if that is fixed. Not for a popup.
+  // Paints at once, like Invalidate.
   void SetZoom(float zoom);
   float zoom() const { return zoom_; }
 

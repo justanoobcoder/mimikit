@@ -136,6 +136,11 @@ struct FakeCompositor::Handlers {
     Self(resource)->Update([&](FakeState& state) { state.min_size = {width, height}; });
   }
 
+  static void SetMaxSize(wl_client* /*client*/, wl_resource* resource, int32_t width,
+                         int32_t height) {
+    Self(resource)->Update([&](FakeState& state) { state.max_size = {width, height}; });
+  }
+
   static void DestroyToplevel(wl_client* /*client*/, wl_resource* resource) {
     FakeCompositor* self = Self(resource);
     CheckNoPopups(self, self->Find(&Window::toplevel, resource));
@@ -188,6 +193,7 @@ struct FakeCompositor::Handlers {
                                                               .show_window_menu = &ShowMenu,
                                                               .move = &Move,
                                                               .resize = &Resize,
+                                                              .set_max_size = &SetMaxSize,
                                                               .set_min_size = &SetMinSize,
                                                               .set_maximized = &SetMaximized,
                                                               .unset_maximized = &UnsetMaximized,

@@ -256,6 +256,11 @@ struct WindowOptions {
   // The window does not open smaller, and the user cannot make it so, as far as the window system
   // allows. 0 for no limit. A tiling compositor may still do so. Of the content, like `size`.
   Size min_size{};
+  // Whether the size may change. If not, the window keeps `size`, times AppOptions::zoom, and
+  // cannot be maximized by its title bar. A tiling compositor then usually lets it float. For a
+  // small window whose content does not need more room, such as a calculator. The window system
+  // still decides, and `fullscreen` works as ever.
+  bool resizable = true;
   // Only for keys that nothing in the window uses itself: a character without Ctrl, Alt or Super
   // goes into a focused text field, and in a focused list or Select to the item that starts with
   // it, if there is one. Not while a dialog, a menu or the list of a Select is open; a dialog has

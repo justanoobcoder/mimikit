@@ -172,7 +172,8 @@ class TestWindow {
   void Commit(const std::string& text,
               const std::source_location& where = std::source_location::current()) const;
 
-  // While the window is fullscreen, it gets this size afterwards.
+  // While the window is fullscreen, it gets this size afterwards. One that is not
+  // WindowOptions::resizable keeps its own.
   void Resize(Size size, const std::source_location& where = std::source_location::current()) const;
   // Brings the window to the front, or has the user go to another app.
   void SetActive(bool active,

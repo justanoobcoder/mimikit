@@ -591,6 +591,15 @@ TEST_CASE("a window does not open smaller than its smallest size") {
   CHECK(f.platform->windows().front().size == Size{300, 500});
 }
 
+TEST_CASE("a window that is not resizable has its size as the only one") {
+  const Fixture f;
+  f.app->OpenWindow({.size = {100, 500}, .min_size = {300, 200}, .resizable = false},
+                    [] { return Text("a"); });
+  const WindowLimits& limits = f.platform->windows().front().limits;
+  CHECK(limits.min_size == Size{300, 500});
+  CHECK(limits.fixed);
+}
+
 TEST_CASE("Run ends when the last window has closed") {
   Fixture f;
   f.Open();

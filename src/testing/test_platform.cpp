@@ -28,7 +28,9 @@ void TestSurface::Configure() {
   configured_ = true;
   if (parent_ == 0) {
     delegate_->OnFullscreen(fullscreen_);
-    delegate_->OnMaximized(maximized_);
+    if (maximized_ || !fullscreen_) {
+      delegate_->OnMaximized(maximized_);
+    }
   }
   const bool active = platform_.active() == (parent_ != 0 ? parent_ : id_);
   delegate_->OnConfigure(

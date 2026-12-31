@@ -468,6 +468,13 @@ TEST_CASE("a window is maximized when the app or the desktop wants it") {
   CHECK(window.size() == Size{300, 200});
   window.SetMaximized(true);
   CHECK(maximized.Peek());
+  // Told once it is not fullscreen any more, as on a real desktop.
+  window.SetFullscreen(true);
+  window.SetMaximized(false);
+  CHECK(maximized.Peek());
+  window.SetFullscreen(false);
+  CHECK_FALSE(maximized.Peek());
+  CHECK(window.size() == Size{300, 200});
   CHECK(f.failures->empty());
 }
 

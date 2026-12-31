@@ -38,6 +38,7 @@ struct WindowFrameState {
   // size is fixed, and none without `title_bar`, as the window system then looks after that.
   EdgeSet resizable{};
   // Whether `Minimize`, `ToggleMaximized` and `ShowMenu` of the window can do anything.
+  // `can_maximize` is also false if the size is fixed, unless the window is maximized all the same.
   bool can_minimize = true;
   bool can_maximize = true;
   bool has_menu = true;

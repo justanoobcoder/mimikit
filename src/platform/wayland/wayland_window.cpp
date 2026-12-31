@@ -243,6 +243,7 @@ bool WaylandWindow::InitToplevel(const WindowGlobals& globals,
   pending_server_side_ = decoration_ != nullptr;
   frame_.title_bar = !pending_server_side_;
   TakeLimits(options.limits);
+  fixed_ = options.limits.fixed;
   sent_min_size_ = MinSize();
   if (sent_min_size_ != LogicalSize{.width = 0, .height = 0}) {
     xdg_toplevel_set_min_size(toplevel_.get(), sent_min_size_.width, sent_min_size_.height);
@@ -344,7 +345,6 @@ void WaylandWindow::TakeLimits(const WindowLimits& limits) {
   title_bar_height_ = std::max(static_cast<int32_t>(std::lround(limits.title_bar_height)), 0);
   title_bar_min_width_ = static_cast<int32_t>(std::ceil(limits.title_bar_min_width));
   min_size_ = limits.min_size;
-  fixed_ = limits.fixed;
 }
 
 void WaylandWindow::SetLimits(const WindowLimits& limits) {
@@ -401,16 +401,7 @@ void WaylandWindow::Minimize() {
   }
 }
 
-void WaylandWindow::ToggleMaximized() {
-  if (!toplevel_) {
-    return;
-  }
-  if (frame_.maximized) {
-    xdg_toplevel_unset_maximized(toplevel_.get());
-  } else {
-    xdg_toplevel_set_maximized(toplevel_.get());
-  }
-}
+void WaylandWindow::ToggleMaximized() { SetMaximized(!frame_.maximized); }
 
 void WaylandWindow::SetFullscreen(bool fullscreen) {
   if (!toplevel_) {

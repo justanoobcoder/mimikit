@@ -3285,11 +3285,12 @@ TEST_CASE("a window asks to be maximized and is told what comes of it") {
     CHECK(told == Told{true, true, false});
   }
   SUBCASE("a request for fullscreen meanwhile does not lose the answer") {
+    session.recorder->told_fullscreen.clear();
     session.window->SetFullscreen(true);
     session.Sync();
     session.Next(800, 600, {kMaximized});
     CHECK(told == Told{true});
-    CHECK(session.recorder->told_fullscreen.back() == false);
+    CHECK(session.recorder->told_fullscreen == Told{false});
   }
 }
 

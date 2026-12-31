@@ -133,12 +133,29 @@ struct FakeCompositor::Handlers {
 
   static void SetMinSize(wl_client* /*client*/, wl_resource* resource, int32_t width,
                          int32_t height) {
-    Self(resource)->Update([&](FakeState& state) { state.min_size = {width, height}; });
+    FakeCompositor* self = Self(resource);
+    self->windows_[self->Find(&Window::toplevel, resource)].min_size = {width, height};
+    CheckSizes(self, resource);
+    self->Update([&](FakeState& state) { state.min_size = {width, height}; });
   }
 
   static void SetMaxSize(wl_client* /*client*/, wl_resource* resource, int32_t width,
                          int32_t height) {
-    Self(resource)->Update([&](FakeState& state) { state.max_size = {width, height}; });
+    FakeCompositor* self = Self(resource);
+    self->windows_[self->Find(&Window::toplevel, resource)].max_size = {width, height};
+    CheckSizes(self, resource);
+    self->Update([&](FakeState& state) { state.max_size = {width, height}; });
+  }
+
+  // As strict as a compositor may be, which does not wait for the commit.
+  static void CheckSizes(FakeCompositor* self, wl_resource* toplevel) {
+    const Window& window = self->windows_[self->Find(&Window::toplevel, toplevel)];
+    const auto below = [](int32_t max, int32_t min) { return max != 0 && max < min; };
+    if (below(window.max_size.first, window.min_size.first) ||
+        below(window.max_size.second, window.min_size.second)) {
+      wl_resource_post_error(toplevel, XDG_TOPLEVEL_ERROR_INVALID_SIZE,
+                             "the largest size is below the least one");
+    }
   }
 
   static void DestroyToplevel(wl_client* /*client*/, wl_resource* resource) {

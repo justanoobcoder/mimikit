@@ -234,9 +234,9 @@ class FakeCompositor {
     wl_resource* popup = nullptr;
     wl_resource* fractional_scale = nullptr;
     wl_resource* decoration = nullptr;
-    int parent = -1;                       // Of a popup.
-    std::pair<int32_t, int32_t> min_size;  // Of a toplevel.
-    std::pair<int32_t, int32_t> max_size;  // Likewise. 0 for no limit.
+    int parent = -1;                         // Of a popup.
+    std::pair<int32_t, int32_t> min_size{};  // Of a toplevel.
+    std::pair<int32_t, int32_t> max_size{};  // Likewise. 0 for no limit.
     bool committed = false;
   };
 

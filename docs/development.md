@@ -24,6 +24,7 @@ After a change to the dependencies in the flake, delete `build` and set it up ag
 | `renderer_internals` | What only one of the renderers has |
 | `testing` | The library for the tests of apps, used as an app does |
 | `inbox` | The demo `inbox`, as an example of such tests |
+| `todo` | The demo `todo`, as an example of tests of logic without a window |
 | `includes` | Which headers each module may include |
 
 The tests never touch the running compositor or the session bus. The dev shell gives them fixed fonts
@@ -73,6 +74,7 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 | Demo | Shows |
 |---|---|
 | `hello`, `form` | A small app, a form |
+| `todo` | A list of tasks whose logic is apart from its widgets |
 | `settings`, `preferences` | A small settings window with pages, a whole settings app with tables that checks, saves and reverts |
 | `inbox`, `mail_settings` | A mail window, its settings dialog with sorting by dragging and file dialogs |
 | `compose` | A message window with suggestions, a popover, an undo toast, dropped files and a second window |

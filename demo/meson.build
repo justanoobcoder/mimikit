@@ -17,3 +17,11 @@ executable(
   link_with: mimikit_lib,
   include_directories: include_directories('../include'),
 )
+executable(
+  'todo',
+  'todo_main.cpp',
+  'todo_model.cpp',
+  'todo_view.cpp',
+  link_with: mimikit_lib,
+  include_directories: include_directories('../include'),
+)

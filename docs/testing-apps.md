@@ -28,6 +28,9 @@ TEST_CASE("a new item is added by Enter") {
 So that a test can open a window, give the app a function that takes the `App&` and opens it, and call that from `main`
 too. `tests/inbox_test.cpp` tests the demo `inbox` this way.
 
+Logic that is [apart from the widgets](usage.md#separating-logic-from-widgets) needs no window and no `TestApp`: call it
+and `Peek` at its signals, as `tests/todo_test.cpp` does.
+
 ## Finding widgets
 
 A `Query` names a widget as a screen reader does: by its role and its name. A button is called by its label, and

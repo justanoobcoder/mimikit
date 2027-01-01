@@ -846,6 +846,38 @@ only mark the window. mimikit takes the token that a launcher passes to a new ap
 list or a picture without giving it the focus: a button that was clicked before would otherwise take the Enter that
 comes next.
 
+## Separating logic from widgets
+
+A signal needs no window and no `App`, so the state and the rules of an app can be a type of their own, which includes
+only `<mimikit/signal.hpp>`. The widgets follow its signals and call its functions:
+
+```cpp
+struct TodoModel {
+  ui::Signal<std::vector<Task>> tasks{std::vector<Task>{}};
+  ui::Signal<std::string> draft{std::string()};
+  ui::Computed<bool> can_add{[draft = draft] { return !draft.get().empty(); }};
+
+  void Add() const;  // Makes a task of the draft.
+};
+
+ui::Element AddButton(const TodoModel& model) {
+  return ui::Button({.label = "Add",
+                     .on_click = [model] { model.Add(); },
+                     .disabled = [model] { return !model.can_add.get(); }});
+}
+```
+
+- **Capture such a model by value.** Copies share its signals. Its functions are `const`, as a handler can only call
+  those on what it captured, and they change what the signals hold and not the model. In a `Computed` of
+  the model, capture the signals and not `this`, as the model that it points to may be gone.
+- A model that also owns something else, such as a database, is not to be copied: hold it in a `std::shared_ptr`, or
+  have it outlive the `App`.
+- The model belongs to the UI thread, as its signals do. Slow work goes in functions that take and return plain values,
+  see [Background work](#background-work).
+
+The demo `todo` is a whole app like this: `demo/todo_model.cpp` has the logic, `demo/todo_view.cpp` the widgets, and
+`tests/todo_test.cpp` tests both.
+
 ## Background work
 
 The UI thread must not wait for files, the network or long computations. `Spawn` runs `work` on another thread, and then

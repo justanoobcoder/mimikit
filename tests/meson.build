@@ -127,6 +127,19 @@ inbox_tests = executable(
 )
 test('inbox', inbox_tests)
 
+# An example for the tests of an app whose logic is apart from its widgets.
+todo_tests = executable(
+  'todo_tests',
+  '../demo/todo_model.cpp',
+  '../demo/todo_view.cpp',
+  'test_main.cpp',
+  'todo_test.cpp',
+  link_with: [mimikit_lib, mimikit_testing_lib],
+  include_directories: include_directories('../demo', '../include'),
+  dependencies: doctest_dep,
+)
+test('todo', todo_tests)
+
 # The fake compositor's side of the protocols.
 wayland_server_sources = []
 foreach xml : wayland_protocol_xml

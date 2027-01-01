@@ -270,8 +270,11 @@ TEST_CASE("frames that nobody sees wake nobody, and the next video finds the lat
     CHECK(state.Offer(frame(5)));
     seen.set(false);
     window.Paint();
-    state.ShowWaiting();
+    SUBCASE("before the next one comes") { state.ShowWaiting(); }
+    SUBCASE("after that") {}
     seen.set(true);
+    CHECK(red() == 5);
+    state.ShowWaiting();
     CHECK(red() == 5);
   }
 }

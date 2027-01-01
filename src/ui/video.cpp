@@ -113,7 +113,9 @@ void VideoState::ShowWaiting() {
     }
     frame = std::exchange(waiting_, {});
   }
-  shown_ = std::move(frame);
+  if (frame.bitmap) {  // Else a new viewer has taken it.
+    shown_ = std::move(frame);
+  }
   for (const Viewer& viewer : viewers_) {
     viewer.widget->OnFrame();
   }
@@ -122,7 +124,7 @@ void VideoState::ShowWaiting() {
 void VideoState::Add(VideoViewer& viewer) {
   const std::scoped_lock lock(mutex_);
   viewers_.push_back({.widget = &viewer});
-  if (!due_ && waiting_.bitmap) {
+  if (!shown_.bitmap) {
     shown_ = std::exchange(waiting_, {});
   }
 }

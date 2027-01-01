@@ -40,18 +40,20 @@ int main() {
            problem.set("");
            files.set(paths);
          }},
-      ui::Scroll(ui::Column({.gap = 12, .padding = 16, .align = ui::Align::kStart},
-                            ui::Button({.label = "Choose files...", .on_click = choose}),
-                            ui::If([files] { return files.get().empty(); },
-                                   [] { return ui::Text("Or drop some here."); }),
-                            ui::For(
-                              files, [](const std::string& path) { return path; },
-                              [open](const ui::Signal<std::string>& path) {
-                                return ui::Button({.label = path,
-                                                   .on_click = [open, path] { open(path.Peek()); },
-                                                   .kind = ui::ButtonKind::kFlat});
-                              }),
-                            ui::Text(problem, {.color = ui::ThemeColor::kError}))));
+      ui::Scroll(ui::Column(
+        {.gap = 12, .padding = 16, .align = ui::Align::kStart},
+        ui::Button({.label = "Choose files...", .on_click = choose}),
+        ui::If([problem] { return !problem.get().empty(); },
+               [problem] { return ui::Text(problem, {.color = ui::ThemeColor::kError}); }),
+        ui::If([files] { return files.get().empty(); },
+               [] { return ui::Text("Or drop some here."); }),
+        ui::For(
+          files, [](const std::string& path) { return path; },
+          [open](const ui::Signal<std::string>& path) {
+            return ui::Button({.label = path,
+                               .on_click = [open, path] { open(path.Peek()); },
+                               .kind = ui::ButtonKind::kFlat});
+          }))));
   });
   return app->Run();
 }

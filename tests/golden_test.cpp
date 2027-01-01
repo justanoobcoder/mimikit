@@ -613,10 +613,11 @@ TEST_CASE("text areas match the golden images") {
   }
   const std::string text =
     "Đầu trang.\nẰng ẵng, dòng này đủ dài để phải xuống dòng.\n\nHết ở đây rồi.";
-  TestWindow window(Column(
-    {.gap = 8, .padding = 8},
-    TextArea({.value = Signal<std::string>(text), .scrollbar = ScrollbarMode::kAlways}),
-    TextArea({.placeholder = std::string("Ghi chú của bạn, dài hơn một dòng của ô"), .rows = 2})));
+  TestWindow window(
+    Column({.gap = 8, .padding = 8},
+           TextArea({.value = Signal<std::string>(text), .scrollbar = ScrollbarMode::kAlways}),
+           TextArea({.placeholder = std::string("Your note, longer than one line of the area"),
+                     .rows = 2})));
   window.Paint(kAreas.width, kAreas.height);
   window.root.OnFocusChange(true);
   window.root.OnKey({.key = Key::kTab});

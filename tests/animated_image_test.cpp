@@ -206,6 +206,34 @@ TEST_CASE("an animation that decodes slower than it is shown stops at its last f
   CHECK(window.host.wakeups.size() == wakeups);
 }
 
+TEST_CASE("a first frame that is too slow to go on from is shown all the same") {
+  int paints = 0;
+  // Any frame is too slow for it.
+  const auto player = std::make_shared<detail::AnimationPlayer>(
+    std::make_shared<const Bytes>(MakeFrames("rg", {10, 10})), [&paints] { ++paints; },
+    detail::DecodeDebt(std::chrono::nanoseconds(-1)));
+  std::vector<std::unique_ptr<detail::Job>> jobs;
+  const auto advance = [&](std::chrono::milliseconds at) {
+    return player->Advance(
+      detail::AnimationPlayer::TimePoint(at), {},
+      [&](std::unique_ptr<detail::Job> job) { jobs.push_back(std::move(job)); });
+  };
+  CHECK(advance(0ms).bitmap == nullptr);
+  REQUIRE(jobs.size() == 1);
+  jobs[0]->Run();
+  jobs[0]->Finish();
+  CHECK(paints == 1);
+  CHECK_FALSE(player->gave_up());
+  const auto first = advance(10ms);
+  REQUIRE(first.bitmap != nullptr);
+  CHECK(Color(*first.bitmap) == 'r');
+  const auto later = advance(1000ms);
+  CHECK(later.bitmap == first.bitmap);
+  CHECK_FALSE(later.wake.has_value());
+  CHECK_FALSE(player->gave_up());
+  CHECK(jobs.size() == 1);
+}
+
 TEST_CASE("the still image is released once the first frame is shown") {
   TestWindow window(Fixed(Rgb()));
   window.Paint();

@@ -100,14 +100,16 @@ void AnimationPlayer::Complete(std::unique_ptr<AnimationDecoder> decoder,
                                std::expected<std::optional<AnimationFrame>, Error> frame,
                                std::chrono::nanoseconds cost) {
   running_ = false;
-  if (!frame || !*frame || !debt_.Add(cost, (*frame)->duration)) {
-    over_ = true;  // The decoder goes with its canvas and the bytes.
-    if (current_) {
-      return;  // The last frame stays, so there is nothing new to paint.
-    }
-  } else {
+  const bool arrived = frame && *frame;
+  if (arrived && debt_.Add(cost, (*frame)->duration)) {
     decoder_ = std::move(decoder);
-    next_ = *std::move(frame);
+  } else {
+    over_ = true;  // The decoder goes with its canvas and the bytes.
+  }
+  if (arrived) {
+    next_ = *std::move(frame);  // Also the last one: it is paid for.
+  } else if (current_) {
+    return;  // The last frame stays, so there is nothing new to paint.
   }
   // Last, as the widget may be painted at once.
   if (std::exchange(waiting_, false)) {

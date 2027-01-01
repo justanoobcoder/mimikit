@@ -26,14 +26,17 @@ class DecodeDebt {
   // Well above what a few heavy frames among light ones owe.
   static constexpr std::chrono::nanoseconds kMost = std::chrono::seconds(1);
 
+  explicit DecodeDebt(std::chrono::nanoseconds most = kMost) : most_(most) {}
+
   // Adds a frame that took `cost` to decode and is shown for `duration`. Returns whether the
   // animation is to go on.
   bool Add(std::chrono::nanoseconds cost, std::chrono::nanoseconds duration) {
     owed_ = std::max(owed_ + cost - duration, std::chrono::nanoseconds(0));
-    return owed_ <= kMost;
+    return owed_ <= most_;
   }
 
  private:
+  std::chrono::nanoseconds most_;
   std::chrono::nanoseconds owed_{0};
 };
 
@@ -56,13 +59,15 @@ class AnimationPlayer : public std::enable_shared_from_this<AnimationPlayer> {
   // Call it through std::make_shared, as the jobs refer to the player weakly. `paint` is called
   // once a frame has arrived that the last Advance was waiting for, or the first one never will,
   // and must lead to another Advance if the image is still seen. It is destroyed with the player.
-  AnimationPlayer(ImageState::Input input, std::function<void()> paint)
-      : input_(std::move(input)), paint_(std::move(paint)) {}
+  // `debt` is another one only in tests.
+  AnimationPlayer(ImageState::Input input, std::function<void()> paint,
+                  DecodeDebt debt = DecodeDebt())
+      : input_(std::move(input)), paint_(std::move(paint)), debt_(debt) {}
   AnimationPlayer(const AnimationPlayer&) = delete;
   AnimationPlayer& operator=(const AnimationPlayer&) = delete;
 
   // Whether no frame has come and none will, so that the still image is all there is to show.
-  bool gave_up() const { return over_ && !current_; }
+  bool gave_up() const { return over_ && !current_ && !next_; }
 
   // Returns the frame for `now`, for a widget that is being painted. Once the current frame has
   // been shown for its duration, the next one takes its place, one at a time: after a pause the

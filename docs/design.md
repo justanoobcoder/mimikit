@@ -149,6 +149,9 @@ No code is written for other platforms yet, but these keep the way open:
 - Lengths are logical pixels; only the renderer sees physical ones.
 - The accessible tree of a window says nothing of AT-SPI: see `src/core/accessibility.hpp`.
 
+What another platform has to replace outside of `src/platform`: `clock_gettime` of POSIX in
+`src/image/animation_player.cpp`, for the CPU time of a thread.
+
 ## Budgets
 
 Measured on the development machine (RTX 4050), with a debug build unless it says otherwise.
@@ -167,7 +170,7 @@ Without a limit:
 | Peak memory, with Vulkan | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
 | The renderers compared (release), with `demo/text` in a headless compositor | first frame after 66 ms with OpenGL and 111 ms with Vulkan; peak memory 73 and 88 MiB |
 | CPU time of an animation (release), with `demo/boxes --animate` | about 4% of a core with either renderer |
-| CPU time of 4 streams of 1920 x 1080 at 25 frames a second, each in a `Video` of about 340 x 330 (release) | the UI thread 1% of a core, the render thread 5% with OpenGL and 12% with Vulkan, and the thread that pushes about 40%, or 4 ms a frame |
+| CPU time of 4 streams of 1920 x 1080 at 25 frames a second, each in a `Video` of about 340 x 330 (release) | the UI thread 1% of a core, the render thread 5% with OpenGL and 12% with Vulkan, and the thread that pushes about 15%, computed from the 1.5 ms that `PushFrame` takes alone |
 | Video memory of a window without images, with Vulkan | 11 MiB; not measured with OpenGL |
 | Scrolling a `ListView` of 100,000 rows (release) | under 0.02 ms per frame |
 | Accessibility, for each change that is told, at most every 50 ms (release) | 0.01 ms with 60 nodes, 1.7 ms with 6000 |

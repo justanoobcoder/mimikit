@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0
+
 ### Added
 
 - `Video` shows frames that the app pushes into a `VideoStream` from any thread, such as those of a camera

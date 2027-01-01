@@ -1852,7 +1852,7 @@ TEST_CASE("the title bar moves, resizes, minimizes and maximizes the window and 
 
 TEST_CASE("the buttons of a title bar have the names that the app gives them") {
   Fixture f(Broken::kNothing, ColorScheme::kSystem, {}, {},
-            {.minimize = "Thu nhỏ", .maximize = "Phóng to", .close = "Đóng"});
+            {.minimize = "Shrink", .maximize = "Grow", .close = "Dismiss"});
   f.Open([] { return Column({}); });
   Configure(f, 0, Metrics(true));
   AccessibleSource& source = *static_cast<FakePlatformWindow&>(*f.platform->window(0)).accessible;
@@ -1862,7 +1862,7 @@ TEST_CASE("the buttons of a title bar have the names that the app gives them") {
       names.push_back(node.name);
     }
   }
-  CHECK(names == std::vector<std::string>{"Thu nhỏ", "Phóng to", "Đóng"});
+  CHECK(names == std::vector<std::string>{"Shrink", "Grow", "Dismiss"});
 }
 
 TEST_CASE("a title bar shows the title of its window, and a new one takes one frame") {

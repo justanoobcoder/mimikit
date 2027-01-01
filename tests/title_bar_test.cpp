@@ -100,7 +100,7 @@ TEST_CASE("only what changes what a title bar shows asks for a frame") {
   TestWindow window(Text("content"));
   Paint(window);
   window.root.set_title("one");
-  window.root.set_title_bar_labels({.close = "Đóng"});
+  window.root.set_title_bar_labels({.close = "Dismiss"});
   CHECK(window.host.invalidations == 0);
 
   Show(window);

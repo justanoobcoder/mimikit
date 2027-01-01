@@ -777,7 +777,7 @@ TEST_CASE("A disabled area follows its value, scrolls, and takes no input") {
 }
 
 TEST_CASE("The placeholder wraps, and goes away with what is typed") {
-  AreaWindow area({.placeholder = std::string("Ghi chú của bạn, dài hơn một dòng của ô này")});
+  AreaWindow area({.placeholder = std::string("Your note, longer than one line of this area")});
   Frame frame = area.Paint();
   CHECK(Runs(frame).size() >= 2);
   CHECK(Runs(frame).at(0).color == kLightTheme.placeholder);

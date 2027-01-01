@@ -121,8 +121,8 @@ TEST_CASE("text matches the golden images") {
   }
   const std::vector<GoldenText> texts = {
     {"vietnamese", "Tiếng Việt có dấu: ằ ẵ ặ ễ ộ ử ỹ Đ. Chữ dài thì tự xuống dòng."},
-    {"emoji", "Xin chào 👋🏽 cả nhà 👨‍👩‍👧 1 ❤️ 2 ❤︎ hết"},
-    {"arabic", "Chữ Ả Rập: مرحبا (بالعالم) 123 rồi quay lại."},
+    {"emoji", "Hello 👋🏽 family 👨‍👩‍👧 1 ❤️ 2 ❤︎ end"},
+    {"arabic", "Arabic: مرحبا (بالعالم) 123 and back again."},
   };
   for (const GoldenText& golden : texts) {
     CheckGolden(DrawText(renderer, golden.text, 1), golden.name + "-1.00");
@@ -179,15 +179,16 @@ TEST_CASE("checkboxes and switches match the golden images") {
     return;
   }
   const auto row = [](bool disabled) {
-    return Row({.gap = 8}, Checkbox({.label = "Tắt", .disabled = disabled}),
-               Checkbox({.checked = Signal(true), .label = "Bật", .disabled = disabled}),
-               Switch({.label = "Tắt", .disabled = disabled}),
-               Switch({.on = Signal(true), .label = "Bật", .disabled = disabled}));
+    return Row({.gap = 8}, Checkbox({.label = "Off", .disabled = disabled}),
+               Checkbox({.checked = Signal(true), .label = "On", .disabled = disabled}),
+               Switch({.label = "Off", .disabled = disabled}),
+               Switch({.on = Signal(true), .label = "On", .disabled = disabled}));
   };
-  TestWindow window(Column(
-    {.gap = 4, .padding = 8}, row(false), row(true),
-    Checkbox({.checked = Signal(true), .label = "Một nhãn đủ dài để phải xuống dòng thứ hai"}),
-    Switch({.label = "Một nhãn đủ dài để phải xuống dòng thứ hai"})));
+  TestWindow window(
+    Column({.gap = 4, .padding = 8}, row(false), row(true),
+           Checkbox({.checked = Signal(true),
+                     .label = "A label that is long enough to wrap onto a second line"}),
+           Switch({.label = "A label that is long enough to wrap onto a second line"})));
   window.Paint(kToggles.width, kToggles.height);
   window.root.OnFocusChange(true);
   window.root.OnKey({.key = Key::kTab});
@@ -212,7 +213,7 @@ TEST_CASE("sliders, progress bars and scrollbars match the golden images") {
   TestWindow window(Column(
     {.gap = 4, .padding = 8}, Slider({.value = Signal(0.3)}),
     Slider({.value = Signal(0.7), .disabled = true}), ProgressBar({.value = 0.6}), ProgressBar({}),
-    Grow(Scroll(Column({.gap = 4}, Text("Một"), Text("Hai"), Text("Ba"), Text("Bốn"))))));
+    Grow(Scroll(Column({.gap = 4}, Text("One"), Text("Two"), Text("Three"), Text("Four"))))));
   window.Paint(kRanges.width, kRanges.height);
   window.root.OnFocusChange(true);
   window.root.OnKey({.key = Key::kTab});
@@ -371,15 +372,15 @@ TEST_CASE("cards match the golden images") {
     return Box({.padding = {.left = 12, .top = 8, .right = 8, .bottom = 8}},
                Row({.gap = 8, .align = Align::kCenter},
                    Grow(Column({}, Text(std::move(name)),
-                               Text("Mô tả", {.size = 11, .color = ThemeColor::kSecondaryText}))),
+                               Text("Details", {.size = 11, .color = ThemeColor::kSecondaryText}))),
                    Switch({.on = Signal(on)})));
   };
   TestWindow window(Row(
-    {}, Box({.fill = ThemeColor::kSidebar, .padding = Insets::All(8), .width = 60}, Text("Trang")),
-    Grow(
-      Column({.padding = 8},
-             Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10},
-                 Column({}, setting("Gõ tắt", true), Separator(), setting("Chính tả", false)))))));
+    {}, Box({.fill = ThemeColor::kSidebar, .padding = Insets::All(8), .width = 60}, Text("Page")),
+    Grow(Column(
+      {.padding = 8},
+      Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10},
+          Column({}, setting("Shortcuts", true), Separator(), setting("Spelling", false)))))));
   for (const auto& [theme, colors] :
        {std::pair{"light", &kLightTheme}, std::pair{"dark", &kDarkTheme}}) {
     window.root.set_theme(*colors);
@@ -404,9 +405,9 @@ TEST_CASE("choice grids match the golden images") {
                  Column({}));
     };
   };
-  TestWindow window(Column({}, ChoiceGrid({.items = {{"Sáng", tile({.red = 0.9F, .green = 0.9F})},
-                                                     {"Tối", tile({.blue = 0.3F})},
-                                                     {"Tự chọn", tile({.red = 0.5F})}},
+  TestWindow window(Column({}, ChoiceGrid({.items = {{"Light", tile({.red = 0.9F, .green = 0.9F})},
+                                                     {"Dark", tile({.blue = 0.3F})},
+                                                     {"Custom", tile({.red = 0.5F})}},
                                            .selected = Signal(0),
                                            .columns = 3,
                                            .gap = 4,
@@ -443,11 +444,11 @@ TEST_CASE("stacks match the golden images") {
     {.padding = Insets::All(8)},
     Stack(
       {},
-      Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10}, Text("Nền")),
+      Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10}, Text("Back")),
       Column({.align = Align::kCenter, .justify = Justify::kCenter},
              Stack({.horizontal = Align::kStart}, dot({.red = 0.9F, .green = 0.3F}, 0),
                    dot({.green = 0.7F, .blue = 0.4F}, 12), dot({.blue = 0.9F}, 24))),
-      Row({.align = Align::kEnd, .justify = Justify::kEnd}, Text("Góc")))));
+      Row({.align = Align::kEnd, .justify = Justify::kEnd}, Text("Corner")))));
   for (const auto& [suffix, scale] : {std::pair{"1.00", 1.0F}, std::pair{"1.25", 1.25F}}) {
     Frame frame = window.Paint(kSize.width, kSize.height, scale);
     frame.pixel_size = {static_cast<uint32_t>(std::lround(kSize.width * scale)),
@@ -467,13 +468,13 @@ TEST_CASE("a dragged row matches the golden images") {
     {.gap = 8, .padding = 24},
     Box({.fill = ThemeColor::kCard, .border = ThemeColor::kBorder, .radius = 10},
         Reorderable(
-          std::vector<std::string>{"Một", "Hai"}, [](const std::string& name) { return name; },
+          std::vector<std::string>{"One", "Two"}, [](const std::string& name) { return name; },
           [](const Signal<std::string>& name) {
             return Box({.padding = Insets::All(8)},
                        Row({}, Grow(Text(name)), DragHandle(Text("="))));
           },
           {.separators = true})),
-    Text("Chữ ở bên dưới")));
+    Text("Text below")));
   window.Paint(kDrag.width, kDrag.height);
   Press(window, 180, 40);
   Send(window, PointerAction::kMove, 172, 90);
@@ -505,11 +506,11 @@ TEST_CASE("a swiped row matches the golden images") {
         {"swipe-open-dark-1.25", &kDarkTheme, 1.25F, 156.0F},
         {"swipe-full-1.00", &kDarkTheme, 1.0F, 220.0F}}) {
     TestWindow window(Swipeable(
-      {.trailing = {{.label = "Báo lại",
+      {.trailing = {{.label = "Snooze",
                      .icon = icon,
                      .color = Color{.red = 1, .green = 0.71F, .blue = 0.42F}},
-                    {.label = "Xóa", .icon = icon, .color = Color{.red = 0.7F, .blue = 0.2F}}}},
-      Box({.padding = Insets::All(12)}, Text("Lịch leo núi cuối tuần này"))));
+                    {.label = "Delete", .icon = icon, .color = Color{.red = 0.7F, .blue = 0.2F}}}},
+      Box({.padding = Insets::All(12)}, Text("Plans for the hike this weekend"))));
     window.root.set_theme(*theme);
     window.Paint(kSwipe.width, kSwipe.height);
     window.root.OnScroll(
@@ -536,8 +537,8 @@ TEST_CASE("side panels match the golden images") {
         {"panel-floating-1.25", &kLightTheme, 1.25F, false},
         {"panel-floating-dark-1.00", &kDarkTheme, 1.0F, false}}) {
     TestWindow window(SidePanel({.pinned = Signal<bool>(pinned)},
-                                Box({.padding = Insets::All(12), .width = 100}, Text("Hộp thư")),
-                                Box({.padding = Insets::All(12)}, Text("Lịch leo núi cuối tuần"))));
+                                Box({.padding = Insets::All(12), .width = 100}, Text("Inbox")),
+                                Box({.padding = Insets::All(12)}, Text("Plans for the hike"))));
     window.root.set_theme(*theme);
     window.Paint(kSidePanel.width, kSidePanel.height);
     Send(window, PointerAction::kMove, 2, 60);
@@ -557,10 +558,10 @@ TEST_CASE("menu buttons and tooltips match the golden images") {
   }
   TestWindow window(Column(
     {.gap = 8, .padding = 8, .align = Align::kStart},
-    Row({.gap = 8}, MenuButton({.label = "Tệp"}), MenuButton({.label = "Sửa", .disabled = true}),
-        Tooltip(Button({.label = "Lưu"}),
-                "Ghi tệp xuống đĩa. Chữ dài thì tự xuống dòng như thế này.")),
-    Text("Chữ ở bên dưới bị che đi")));
+    Row({.gap = 8}, MenuButton({.label = "File"}), MenuButton({.label = "Edit", .disabled = true}),
+        Tooltip(Button({.label = "Save"}),
+                "Writes the file to the disk. A long text wraps, such as this one.")),
+    Text("The text below is covered")));
   window.Paint(kTips.width, kTips.height);
   Send(window, PointerAction::kMove, 186, 22);
   window.host.now += std::chrono::seconds(1);
@@ -585,11 +586,11 @@ TEST_CASE("title bars match the golden images") {
     .resizable = {.top = true, .bottom = true, .left = true, .right = true}};
   const WindowFrameState unused{.title_bar = true, .maximized = true};
   for (const auto& [name, theme, frame_state, title, scale] :
-       {std::tuple{"title-light-1.00", &kLightTheme, used, "Ghi chú", 1.0F},
-        {"title-dark-1.25", &kDarkTheme, used, "Ghi chú", 1.25F},
-        {"title-inactive-1.25", &kLightTheme, unused, "Danh sách việc cần làm trong tuần",
+       {std::tuple{"title-light-1.00", &kLightTheme, used, "Notes", 1.0F},
+        {"title-dark-1.25", &kDarkTheme, used, "Notes", 1.25F},
+        {"title-inactive-1.25", &kLightTheme, unused, "Everything that is to be done this week",
          1.25F}}) {
-    TestWindow window(Column({.padding = 8}, Text("Nội dung ở bên dưới")));
+    TestWindow window(Column({.padding = 8}, Text("The content below")));
     window.root.set_theme(*theme);
     window.root.set_frame(frame_state);
     window.root.set_title(title);
@@ -644,15 +645,16 @@ TEST_CASE("rich texts match the golden images") {
   }
   TestWindow window(Column(
     {.padding = 8},
-    RichText(std::vector<TextPart>{{.text = "Tiếng Việt "},
-                                   {.text = "đậm và lớn", .size = 20, .weight = 700},
-                                   {.text = ", chữ "},
-                                   {.text = "được gạch chân dài", .color = kRed, .underline = true},
-                                   {.text = " rồi "},
-                                   {.text = "gạch ngang", .strikethrough = true},
-                                   {.text = " và "},
-                                   {.text = "có nền", .background = ThemeColor::kBorder}},
-             {.text = {.selectable = true}})));
+    RichText(
+      std::vector<TextPart>{{.text = "Some text "},
+                            {.text = "bold and large", .size = 20, .weight = 700},
+                            {.text = ", then "},
+                            {.text = "a long underlined part", .color = kRed, .underline = true},
+                            {.text = " and "},
+                            {.text = "struck out", .strikethrough = true},
+                            {.text = " or "},
+                            {.text = "on a fill", .background = ThemeColor::kBorder}},
+      {.text = {.selectable = true}})));
   window.root.OnFocusChange(true);
   window.Paint(kRich.width, kRich.height);
   Press(window, 60, 20);

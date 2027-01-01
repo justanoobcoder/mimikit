@@ -753,14 +753,14 @@ TEST_CASE("Typing scrolls a field that is out of view back") {
 
 TEST_CASE("The line stays where it is, whatever the field holds") {
   const Signal<std::string> value{std::string()};
-  FieldWindow field({.value = value, .placeholder = "Tên"});
+  FieldWindow field({.value = value, .placeholder = "Name"});
   Frame frame = field.window.Paint();
   CHECK(Runs(frame).at(0).color == kLightTheme.placeholder);
   const float baseline = Runs(frame)[0].origin.y;
   const float border = Filled(frame, kLightTheme.field).at(0).height;
   // Rounded to whole pixels.
   CHECK(border == doctest::Approx(FieldHeight()).epsilon(0.02));
-  value.set("Tên");
+  value.set("Name");
   frame = field.window.Paint();
   CHECK(Runs(frame).at(0).color == kLightTheme.text);
   CHECK(Runs(frame)[0].origin.y == baseline);

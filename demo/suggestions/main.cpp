@@ -1,5 +1,7 @@
 // A TextField that completes what is typed, from a Popover that leaves it the focus.
 
+#include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
@@ -12,13 +14,16 @@ namespace ui = mimikit;
 
 namespace {
 
-// Returns the cities that `text` is a part of, in the same case, but for one that is already
-// written out.
+// Returns the cities that `text` is a part of, in any case, but for one that is already written
+// out.
 std::vector<std::string> Find(const std::string& text) {
+  const auto lower = [](unsigned char letter) { return std::tolower(letter); };
   std::vector<std::string> found;
-  for (const char* city : {"Cần Thơ", "Đà Lạt", "Đà Nẵng", "Hà Nội", "Hải Phòng", "Huế"}) {
-    if (!text.empty() && text != city && std::string(city).contains(text)) {
-      found.emplace_back(city);
+  for (const std::string city : {"Amsterdam", "Berlin", "London", "Madrid", "Milan", "Paris"}) {
+    // Empty for an empty `text` too.
+    const auto match = std::ranges::search(city, text, {}, lower, lower);
+    if (!match.empty() && text != city) {
+      found.push_back(city);
     }
   }
   return found;
@@ -60,7 +65,7 @@ int main() {
          .accessible_name = "Suggestions"},
         ui::TextField(
           {.value = city,
-           .placeholder = "City",
+           .placeholder = "A city, such as Milan",
            .shortcuts = {{.keys = {.key = "Down"},
                           .on_press = [mark] { mark(1); },
                           .disabled = closed,

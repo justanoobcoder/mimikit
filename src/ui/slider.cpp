@@ -14,6 +14,7 @@
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
 #include "ui/follow.hpp"
+#include "ui/late_signal.hpp"
 #include "ui/painter.hpp"
 #include "ui/pressable.hpp"
 #include "ui/root.hpp"
@@ -45,8 +46,10 @@ class SliderWidget final : public Pressable {
         min_(options.min),
         max_(options.max),
         step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0),
-        marks_(options.marks),
-        hovered_(std::move(options.hovered)) {
+        marks_(options.marks) {
+    if (options.hovered) {
+      hovered_.emplace(*std::move(options.hovered), std::nullopt);
+    }
     if (track != nullptr) {
       Append(std::move(track));
     }
@@ -250,20 +253,14 @@ class SliderWidget final : public Pressable {
     }
   }
 
-  // Tells the app which value the pointer is at, if that changed.
+  // Tells the app which value the pointer is at.
   void TellHovered() {
-    if (!hovered_) {
+    Root* const root = FindRoot();
+    if (!hovered_ || root == nullptr) {
       return;
     }
     const bool shown = (within_ || dragging_) && look().state != State::kDisabled;
-    const std::optional<double> value = shown ? ValueAt(pointer_.x) : std::nullopt;
-    Root* const root = FindRoot();
-    if (value == told_ || root == nullptr) {
-      return;
-    }
-    told_ = value;
-    // Not at once: this may be a Paint, which effects of the app must not run into.
-    root->Post([hovered = *hovered_, value] { hovered.set(value); });
+    hovered_->Tell(*root, shown ? ValueAt(pointer_.x) : std::nullopt);
   }
 
   // Whether there is a range to choose from. Not with an end that is NaN or infinite, or ends so
@@ -385,8 +382,7 @@ class SliderWidget final : public Pressable {
   double shown_ = 0;  // The value within the range; 0 without one.
   bool dragging_ = false;
   // What the pointer is over, for the app.
-  const std::optional<Signal<std::optional<double>>> hovered_;
-  std::optional<double> told_;
+  std::optional<LateSignal<std::optional<double>>> hovered_;
   Point pointer_{};  // Where it was last, during a drag also outside.
   bool within_ = false;
   // Last, so that it stops before what it writes to is destroyed.

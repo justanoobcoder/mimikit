@@ -8,6 +8,7 @@
 #include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/late_signal.hpp"
 #include "ui/pressable.hpp"
 #include "ui/theme.hpp"
 #include "ui/widget.hpp"
@@ -18,9 +19,6 @@ namespace mimikit {
 class ButtonWidget : public Pressable {
  public:
   explicit ButtonWidget(ButtonOptions options);
-  ButtonWidget(const ButtonWidget&) = delete;
-  ButtonWidget& operator=(const ButtonWidget&) = delete;
-  ~ButtonWidget() override;
 
   void Paint(Painter& painter) override;
   void Describe(AccessibleNode& node) const override;
@@ -55,15 +53,8 @@ class ButtonWidget : public Pressable {
   std::optional<FillColors> Filled(const Theme& theme) const;
   Color Fill(const Theme& theme, const std::optional<FillColors>& filled) const;
 
-  // What tells the app whether the button is held. Shared with the tasks that do, which may run
-  // after the button is gone.
-  struct Hold {
-    const Signal<bool> signal;
-    bool pressed = false;
-  };
-
   const ClickHandler on_click_;
-  const std::shared_ptr<Hold> hold_;  // Null if the app does not ask.
+  std::optional<LateSignal<bool>> pressed_;  // None if the app does not ask.
   const ButtonKind kind_;
   const bool selectable_;  // The app says whether it is selected.
   bool selected_ = false;

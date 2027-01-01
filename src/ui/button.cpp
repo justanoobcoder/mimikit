@@ -15,9 +15,11 @@ namespace mimikit {
 ButtonWidget::ButtonWidget(ButtonOptions options)
     : Pressable(Role::kButton, std::move(options.disabled)),
       on_click_(std::move(options.on_click)),
-      hold_(options.pressed ? std::make_shared<Hold>(Hold{.signal = *options.pressed}) : nullptr),
       kind_(options.kind),
       selectable_(IsGiven(options.selected)) {
+  if (options.pressed) {
+    pressed_.emplace(*std::move(options.pressed), false);
+  }
   Append(Text(std::move(options.label)).Take());
   if (IsGiven(options.icon)) {
     Append(Icon(std::move(options.icon), {.size = style::kIconSize}).Take());
@@ -26,14 +28,6 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
   FollowShown(*this, selected_effect_, std::move(options.selected), selected_);
   FollowColor(*this, fill_effect_, std::move(options.fill), fill_);
   FollowColor(*this, color_effect_, std::move(options.color), color_);
-}
-
-ButtonWidget::~ButtonWidget() {
-  // Such as when the window is closed, which gives up no presses before.
-  if (hold_ != nullptr) {
-    hold_->pressed = false;
-    hold_->signal.set(false);
-  }
 }
 
 void ButtonWidget::Paint(Painter& painter) {
@@ -77,12 +71,9 @@ void ButtonWidget::OnClick() {
 
 void ButtonWidget::OnPressChange(bool pressed) {
   Root* const root = FindRoot();
-  if (hold_ == nullptr || root == nullptr) {
-    return;
+  if (pressed_ && root != nullptr) {
+    pressed_->Tell(*root, pressed);
   }
-  hold_->pressed = pressed;
-  // Not at once: this may be a Paint, which effects of the app must not run into.
-  root->Post([hold = hold_] { hold->signal.set(hold->pressed); });
 }
 
 Size ButtonWidget::OnMeasure(const Constraints& constraints, LayoutContext& context) {

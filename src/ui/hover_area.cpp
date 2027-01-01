@@ -7,6 +7,7 @@
 #include "mimikit/geometry.hpp"
 #include "mimikit/signal.hpp"
 #include "mimikit/widgets.hpp"
+#include "ui/late_signal.hpp"
 #include "ui/one_child.hpp"
 #include "ui/painter.hpp"
 #include "ui/root.hpp"
@@ -19,15 +20,9 @@ namespace {
 class HoverAreaWidget final : public OneChild<Widget> {
  public:
   HoverAreaWidget(HoverAreaOptions options, Element child)
-      : OneChild(std::move(child), Role::kGroup), options_(std::move(options)) {}
-  HoverAreaWidget(const HoverAreaWidget&) = delete;
-  HoverAreaWidget& operator=(const HoverAreaWidget&) = delete;
-  ~HoverAreaWidget() override {
-    // Nobody tells it later, as the pointer may be elsewhere already.
-    if (options_.idle_after && told_) {
-      options_.hovered.set(false);
-    }
-  }
+      : OneChild(std::move(child), Role::kGroup),
+        hovered_(std::move(options.hovered), false),
+        idle_after_(options.idle_after) {}
 
   bool only_places() const override { return true; }
   void OnPointerWithin(std::optional<Point> point) override {
@@ -48,8 +43,8 @@ class HoverAreaWidget final : public OneChild<Widget> {
 
  private:
   void StayAwake() {
-    if (options_.idle_after) {
-      awake_until_ = Now() + *options_.idle_after;
+    if (idle_after_) {
+      awake_until_ = Now() + *idle_after_;
     }
   }
 
@@ -59,8 +54,8 @@ class HoverAreaWidget final : public OneChild<Widget> {
     if (root == nullptr) {
       return;
     }
-    if (!options_.idle_after) {
-      Tell(*root, point_.has_value());
+    if (!idle_after_) {
+      hovered_.Tell(*root, point_.has_value());
       return;
     }
     const bool was_busy = std::exchange(busy_, root->IsBusy(*this));
@@ -76,20 +71,12 @@ class HoverAreaWidget final : public OneChild<Widget> {
       wake_ = awake_until_;
       RequestPaintAt(wake_);
     }
-    Tell(*root, busy_ || awake);
+    hovered_.Tell(*root, busy_ || awake);
   }
 
-  void Tell(Root& root, bool hovered) {
-    if (hovered != told_) {
-      told_ = hovered;
-      // Not at once: this may be a Paint, which effects of the app must not run into.
-      root.Post([signal = options_.hovered, hovered] { signal.set(hovered); });
-    }
-  }
-
-  const HoverAreaOptions options_;
+  LateSignal<bool> hovered_;
+  const std::optional<std::chrono::milliseconds> idle_after_;
   std::optional<Point> point_;
-  bool told_ = false;
   // For `idle_after`.
   bool busy_ = false;
   std::chrono::steady_clock::time_point awake_until_{};

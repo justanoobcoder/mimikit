@@ -284,7 +284,7 @@ Element Clickable(ClickableOptions options, Element child);
 // Sets `hovered` to whether the pointer is over `child`, also while it is over a button in it, such
 // as to show what can be done with a row. During a press it only counts for what was pressed.
 // `hovered` changes soon after the pointer has moved, not at once. In a Clickable or a Link it does
-// not work, so put it around those. It keeps its last value once the window is gone, and in a Stack
+// not work, so put it around those. It is false once `child` or the window is gone, and in a Stack
 // it does not count where `child` lets the pointer through. Layout cannot tell it from `child`.
 Element HoverArea(const Signal<bool>& hovered, Element child);
 
@@ -665,9 +665,9 @@ struct SliderOptions {
   Prop<bool> disabled{false};
   // As for a Button. Without it, the text of a Tooltip on the slider.
   Prop<std::string> accessible_name{};
-  // Set to the value that a press would choose where the pointer is, and to none when it leaves,
-  // such as to show the time there. During a drag it goes on outside of the slider. As with a
-  // HoverArea, that is soon after the pointer has moved, not at once.
+  // Set to the value that a press would choose where the pointer is, and to none when it leaves or
+  // the slider is gone, such as to show the time there. During a drag it goes on outside of the
+  // slider. As with a HoverArea, that is soon after the pointer has moved, not at once.
   std::optional<Signal<std::optional<double>>> hovered{};
 };
 

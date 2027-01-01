@@ -189,6 +189,12 @@ TEST_CASE("a slider tells the value under the pointer") {
     Send(*slider.window, PointerAction::kLeave, 0, 0);
     CHECK_FALSE(slider.Hovered());
   }
+  SUBCASE("the window closes") {
+    Send(*slider.window, PointerAction::kMove, 57, 10);
+    CHECK(slider.Hovered() == 50);
+    slider.window.reset();
+    CHECK_FALSE(slider.hovered.Peek());
+  }
 }
 
 TEST_CASE("the value under the pointer is also that of a slider with a knob") {

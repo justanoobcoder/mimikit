@@ -376,6 +376,31 @@ TEST_CASE("an area that goes while the pointer is elsewhere leaves nothing behin
   CHECK_FALSE(hovered.Peek());
 }
 
+TEST_CASE("an area that goes before the app has heard of the pointer leaves nothing behind") {
+  const Signal<bool> hovered{false};
+  std::optional<std::chrono::milliseconds> idle_after;
+  SUBCASE("with a time") { idle_after = 1000ms; }
+  SUBCASE("without one") {}
+  std::optional<TestWindow> window(std::in_place,
+                                   HoverArea({.hovered = hovered, .idle_after = idle_after},
+                                             Box({.width = 40, .height = 20}, Text(""))));
+  window->Paint();
+  Send(*window, PointerAction::kMove, 5, 5);
+  SUBCASE("the window goes before its tasks") {
+    std::vector<std::move_only_function<void()>> tasks = std::move(window->host.tasks);
+    window.reset();
+    for (std::move_only_function<void()>& task : tasks) {
+      task();
+    }
+  }
+  SUBCASE("the window goes after them") {
+    window->host.RunTasks();
+    CHECK(hovered.Peek());
+    window.reset();
+  }
+  CHECK_FALSE(hovered.Peek());
+}
+
 TEST_CASE("a HoverArea can change what is under the resting pointer") {
   const Signal<bool> hovered{false};
   int changes = 0;

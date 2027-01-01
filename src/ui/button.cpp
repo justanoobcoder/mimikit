@@ -18,7 +18,7 @@ ButtonWidget::ButtonWidget(ButtonOptions options)
       kind_(options.kind),
       selectable_(IsGiven(options.selected)) {
   if (options.pressed) {
-    pressed_.emplace(*std::move(options.pressed), false);
+    pressed_.emplace(*options.pressed, false);
   }
   Append(Text(std::move(options.label)).Take());
   if (IsGiven(options.icon)) {

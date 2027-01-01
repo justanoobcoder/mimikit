@@ -303,7 +303,7 @@ struct HoverAreaOptions {
 //
 //   ui::HoverArea({.hovered = shown, .idle_after = std::chrono::seconds(3)},
 //                 ui::Stack({}, ui::Video(feed), ui::Fade(shown, Controls())))
-Element HoverArea(HoverAreaOptions options, Element child);
+Element HoverArea(const HoverAreaOptions& options, Element child);
 
 struct DropAreaOptions {
   // Gets the absolute paths of the files that were dropped, at least one and in the order that the

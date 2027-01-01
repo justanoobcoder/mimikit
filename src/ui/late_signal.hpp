@@ -16,8 +16,8 @@ namespace mimikit {
 template <typename T>
 class LateSignal {
  public:
-  LateSignal(Signal<T> signal, T rest)
-      : rest_(rest), state_(std::make_shared<State>(std::move(signal), std::move(rest))) {}
+  LateSignal(const Signal<T>& signal, T rest)
+      : rest_(rest), state_(std::make_shared<State>(signal, std::move(rest))) {}
   LateSignal(const LateSignal&) = delete;
   LateSignal& operator=(const LateSignal&) = delete;
   ~LateSignal() {

@@ -48,7 +48,7 @@ class SliderWidget final : public Pressable {
         step_(std::isfinite(options.step) && options.step > 0 ? options.step : 0),
         marks_(options.marks) {
     if (options.hovered) {
-      hovered_.emplace(*std::move(options.hovered), std::nullopt);
+      hovered_.emplace(*options.hovered, std::nullopt);
     }
     if (track != nullptr) {
       Append(std::move(track));

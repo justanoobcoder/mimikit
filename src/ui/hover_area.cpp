@@ -19,9 +19,9 @@ namespace {
 // Its one child, which tells the app whether the pointer is over it.
 class HoverAreaWidget final : public OneChild<Widget> {
  public:
-  HoverAreaWidget(HoverAreaOptions options, Element child)
+  HoverAreaWidget(const HoverAreaOptions& options, Element child)
       : OneChild(std::move(child), Role::kGroup),
-        hovered_(std::move(options.hovered), false),
+        hovered_(options.hovered, false),
         idle_after_(options.idle_after) {}
 
   bool only_places() const override { return true; }
@@ -89,8 +89,8 @@ Element HoverArea(const Signal<bool>& hovered, Element child) {
   return HoverArea({.hovered = hovered}, std::move(child));
 }
 
-Element HoverArea(HoverAreaOptions options, Element child) {
-  return Element(std::make_unique<HoverAreaWidget>(std::move(options), std::move(child)));
+Element HoverArea(const HoverAreaOptions& options, Element child) {
+  return Element(std::make_unique<HoverAreaWidget>(options, std::move(child)));
 }
 
 }  // namespace mimikit

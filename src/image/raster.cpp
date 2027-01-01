@@ -75,6 +75,9 @@ void Premultiply(std::span<uint8_t> pixels) {
   }
   for (size_t at = 0; at < pixels.size(); at += 4) {
     const uint32_t alpha = pixels[at + 3];
+    if (alpha == 255) {
+      continue;
+    }
     for (size_t channel = 0; channel < 3; ++channel) {
       pixels[at + channel] = static_cast<uint8_t>(((pixels[at + channel] * alpha) + 127) / 255);
     }

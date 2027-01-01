@@ -118,11 +118,11 @@ test('testing', testing_tests, timeout: 60)
 # An example for the tests of an app.
 inbox_tests = executable(
   'inbox_tests',
-  '../demo/inbox.cpp',
+  '../demo/inbox/inbox.cpp',
   'inbox_test.cpp',
   'test_main.cpp',
   link_with: [mimikit_lib, mimikit_testing_lib],
-  include_directories: include_directories('../demo', '../include'),
+  include_directories: include_directories('../demo/inbox', '../include'),
   dependencies: doctest_dep,
 )
 test('inbox', inbox_tests)
@@ -130,12 +130,12 @@ test('inbox', inbox_tests)
 # An example for the tests of an app whose logic is apart from its widgets.
 todo_tests = executable(
   'todo_tests',
-  '../demo/todo_model.cpp',
-  '../demo/todo_view.cpp',
+  '../demo/todo/todo_model.cpp',
+  '../demo/todo/todo_view.cpp',
   'test_main.cpp',
   'todo_test.cpp',
   link_with: [mimikit_lib, mimikit_testing_lib],
-  include_directories: include_directories('../demo', '../include'),
+  include_directories: include_directories('../demo/todo', '../include'),
   dependencies: doctest_dep,
 )
 test('todo', todo_tests)

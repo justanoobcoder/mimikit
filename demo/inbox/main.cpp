@@ -1,9 +1,9 @@
-#include "inbox.hpp"
-
 #include <cstdlib>
 #include <iostream>
 
 #include <mimikit/mimikit.hpp>
+
+#include "inbox.hpp"
 
 int main() {
   const mimikit::Signal<float> zoom{1};

@@ -156,6 +156,9 @@ every request with its time. An idle window must use no CPU.
 | `images` | Choose a large photo, an SVG and a broken file with the real portal |
 | `file_dialogs` | Choose files, drop some from a file manager, and open one |
 | `windows` | Press "Write a note" while the note is open: it comes to the front. Close the note with text in it, and close the main window first |
+| `video`, also with Vulkan | The pictures move without a pause, also while the window is resized. With the window on another workspace it uses less CPU |
+| `menus` | Open each menu by key and by click: the check marks follow what is chosen |
+| `sliders` | Drag each slider, also outside of it, and with the keys. On the track of the app, the value under the pointer is shown, and goes when the pointer leaves |
 | `themes` | Choose each set by click and with the arrow keys: the whole window follows |
 
 ### Input methods

@@ -437,7 +437,7 @@ of a stream and its widgets share.
 - **The pushing thread does the work**: it makes a `Bitmap` of the frame, halved like a photo for the largest size that a
   widget shows it at. Each widget tells its size while it paints.
 - **One frame waits** for the UI thread, under a lock, and a newer one replaces it. So memory does not grow while the UI
-  thread is behind.
+  thread is behind. While no `Video` shows the stream, the frame waits for the next one without waking the UI thread.
 - `App::Post` then has the widgets repaint. Each asks once until it was painted, so a video out of view does not keep the
   window drawing.
 - `VideoState` has no signal, which only the UI thread could destroy: a decoder may drop the last copy of a stream.
@@ -471,9 +471,10 @@ pixels.
   fragment shader from constants of the draw call.
 - Colors are blended in sRGB space, as browsers do.
 - A group is translucent as one. It is drawn into a layer, an image as large as the frame, which is then drawn as a
-  picture. Groups in each other need one layer each. A layer is made for the first frame with a group, and freed with the
-  first one without: in OpenGL the windows share them, in Vulkan each frame in flight has its own, so the last one may
-  stay until the window draws again. That is why widgets have groups only while something fades.
+  picture. Groups in each other need one layer each. A layer is made for the first frame with a group. In OpenGL the
+  windows share the layers, which go after some frames without groups or once the render thread is idle. In Vulkan each
+  frame in flight has its own, and the first frame without groups frees them all. They are large, so widgets have groups
+  only while something fades.
 
 `DrawList` turns a frame into instances and draw calls, and `GlyphAtlas` knows where each glyph is. Both know no graphics
 API: the backend owns the images and copies the pixels into them.

@@ -19,7 +19,8 @@ namespace {
 std::vector<std::string> Find(const std::string& text) {
   const auto lower = [](unsigned char letter) { return std::tolower(letter); };
   std::vector<std::string> found;
-  for (const std::string city : {"Amsterdam", "Berlin", "London", "Madrid", "Milan", "Paris"}) {
+  // "Hà Nội" is for trying the suggestions with an input method.
+  for (const std::string city : {"Amsterdam", "Berlin", "Hà Nội", "London", "Madrid", "Milan"}) {
     // Empty for an empty `text` too.
     const auto match = std::ranges::search(city, text, {}, lower, lower);
     if (!match.empty() && text != city) {

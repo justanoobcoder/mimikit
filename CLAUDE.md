@@ -47,6 +47,9 @@ When two goals conflict, the earlier one wins:
   document every type and function for app authors. When a topic has enough real content, give it its own file without
   asking, for example `docs/usage.md` for app authors, and link it from `README.md`. Each fact lives in one file; the
   others link to it. A task whose docs are missing or outdated is not done; say so in prompts to subagents too.
+- **Demos are part of the task too.** After adding or changing a widget, check the demos that use it and update them to
+  the change. If no demo shows the new widget or feature, extend a fitting one or add a new one, with its rows in the
+  tables of `docs/development.md`. Say so in prompts to subagents too.
 - **A change that app authors notice gets a line in `CHANGELOG.md`**, in the same commit; see "Changelog" below. Say so
   in prompts to subagents too.
 - **Docs are for people to read**: short, the big picture and the rules that are easy to break. Details of one function

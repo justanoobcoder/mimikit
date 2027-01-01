@@ -194,9 +194,11 @@ other than `docs/usage.md` and `docs/testing-apps.md` changed:
 
 1. Set the version in `meson.build` and `nix/package.nix`. In `CHANGELOG.md`, rename `## Unreleased` to the version
    (`## 0.2.0`) and start a new empty `## Unreleased` above it. A breaking change needs a new minor version before 1.0,
-   as the soname only has that. Commit, push, and wait for CI.
-2. Tag the commit and push the tag: `git tag -m v0.2.0 v0.2.0 && git push origin v0.2.0`
+   as the soname only has that. Commit.
+2. Tag the commit: `git tag -m v0.2.0 v0.2.0`
+3. Push both: `git push origin main v0.2.0`. Commits that are not pushed yet can go along, as CI only runs for the last.
 
 `.github/workflows/release.yml` then checks that the tag, both versions and the changelog agree, and publishes a
-GitHub release with the entries of the changelog. It runs CI first only if the commit has not passed it on `main` yet.
-Versions before 1.0 are marked as pre-releases. There are no binary packages; GitHub adds the source.
+GitHub release with the entries of the changelog. It waits for the CI of the commit on `main`, and runs CI itself only if
+there is no such run that passes. Versions before 1.0 are marked as pre-releases. There are no binary packages; GitHub
+adds the source.

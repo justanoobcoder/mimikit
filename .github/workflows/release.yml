@@ -1,8 +1,9 @@
 name: Release
 
 # Pushing a tag such as `v0.2.0` publishes a GitHub release, described by the `## 0.2.0` entries of
-# CHANGELOG.md. CI runs first, unless the commit already passed it on `main`. Versions before
-# 1.0 and tags with a `-` (`v1.0.0-rc.1`) are published as pre-releases.
+# CHANGELOG.md. It waits for the CI of the commit on `main`, and runs CI itself only if there is no
+# such run that passes. Versions before 1.0 and tags with a `-` (`v1.0.0-rc.1`) are published as
+# pre-releases.
 on:
   push:
     tags: ["v*"]
@@ -51,15 +52,32 @@ jobs:
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
       - id: tested
-        name: Look for a successful CI run of the commit
+        name: Wait for the CI run of the commit on main
+        timeout-minutes: 60
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Only pushes: a pull request tests its merge with `main`, not the commit itself.
-          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f head_sha="$GITHUB_SHA" -f event=push -f status=success --jq .total_count)
-          echo "Successful runs: $runs"
-          echo "tested=$([ "$runs" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          ci_state() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f event=push --jq '.workflow_runs |
+                if any(.conclusion == "success") then "passed"
+                elif any(.status != "completed") then "running"
+                else "none" end'
+          }
+          state=$(ci_state)
+          # When `main` and the tag are pushed together, the run may not be listed yet.
+          for _ in 1 2 3; do
+            [ "$state" = none ] || break
+            sleep 10
+            state=$(ci_state)
+          done
+          while [ "$state" = running ]; do
+            sleep 20
+            state=$(ci_state)
+          done
+          echo "CI on main: $state"
+          echo "tested=$([ "$state" = passed ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   ci:
     name: CI

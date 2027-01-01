@@ -74,7 +74,8 @@ jobs:
           done
           while [ "$state" = running ]; do
             sleep 20
-            state=$(ci_state)
+            # An error of the API is no reason to give up: the step has a timeout.
+            state=$(ci_state) || state=running
           done
           echo "CI on main: $state"
           echo "tested=$([ "$state" = passed ] && echo true || echo false)" >> "$GITHUB_OUTPUT"

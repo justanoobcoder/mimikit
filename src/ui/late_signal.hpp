@@ -21,7 +21,7 @@ class LateSignal {
   LateSignal(const LateSignal&) = delete;
   LateSignal& operator=(const LateSignal&) = delete;
   ~LateSignal() {
-    if (state_->due || state_->value != rest_) {
+    if (state_->due > 0 || state_->value != rest_) {
       state_->signal.set(rest_);
     }
   }
@@ -30,22 +30,23 @@ class LateSignal {
     if (value == state_->value) {
       return;
     }
-    state_->value = std::move(value);
-    if (!std::exchange(state_->due, true)) {
-      root.Post([weak = std::weak_ptr<State>(state_)] {
-        if (const std::shared_ptr<State> state = weak.lock()) {
-          state->due = false;
-          state->signal.set(state->value);
-        }
-      });
-    }
+    state_->value = value;
+    ++state_->due;
+    // A task for each change, so that they keep their order with those of other widgets that have
+    // the same signal.
+    root.Post([weak = std::weak_ptr<State>(state_), value = std::move(value)] {
+      if (const std::shared_ptr<State> state = weak.lock()) {
+        --state->due;
+        state->signal.set(value);
+      }
+    });
   }
 
  private:
   struct State {
     const Signal<T> signal;
-    T value;
-    bool due = false;  // A task will tell the value.
+    T value;      // The last one, told or not.
+    int due = 0;  // How many tasks will tell one.
   };
 
   const T rest_;

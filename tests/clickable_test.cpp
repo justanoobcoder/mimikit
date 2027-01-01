@@ -401,6 +401,23 @@ TEST_CASE("an area that goes before the app has heard of the pointer leaves noth
   CHECK_FALSE(hovered.Peek());
 }
 
+TEST_CASE("areas that share a signal tell it in the order of the pointer") {
+  const Signal<bool> hovered{false};
+  const auto area = [&hovered] {
+    return HoverArea(hovered, Box({.width = 40, .height = 20}, Text("")));
+  };
+  TestWindow window(Column({.align = Align::kStart}, area(), area()));
+  window.Paint();
+  for (const float y : {30.0F, 10.0F, 30.0F}) {
+    Send(window, PointerAction::kMove, 5, y);
+  }
+  window.host.RunTasks();
+  CHECK(hovered.Peek());
+  Send(window, PointerAction::kMove, 5, 80);
+  window.host.RunTasks();
+  CHECK_FALSE(hovered.Peek());
+}
+
 TEST_CASE("a HoverArea can change what is under the resting pointer") {
   const Signal<bool> hovered{false};
   int changes = 0;

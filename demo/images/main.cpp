@@ -13,10 +13,10 @@ namespace {
 
 ui::Element Example(const ui::Signal<ui::ImageSource>& picture, ui::Fit fit, std::string name) {
   return ui::Column({.gap = 4},
-                    ui::Box({.border = ui::ThemeColor::kBorder},
+                    ui::Box({.border = ui::ThemeColor::kBorder, .padding = ui::Insets::All(1)},
                             ui::Image(picture, {.size = ui::Size{.width = 140, .height = 140},
                                                 .fit = fit,
-                                                .alt = "Cannot be shown"})),
+                                                .alt = "The chosen picture"})),
                     ui::Text(std::move(name), {.align = ui::TextAlign::kCenter}));
 }
 

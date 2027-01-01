@@ -10,6 +10,17 @@
 
 namespace ui = mimikit;
 
+namespace {
+
+// Whether the window itself uses `keys`.
+bool IsTaken(const ui::Shortcut& keys) {
+  return keys == ui::Shortcut{.control = true, .key = "="} ||
+         keys == ui::Shortcut{.control = true, .key = "-"} ||
+         keys == ui::Shortcut{.control = true, .key = "0"};
+}
+
+}  // namespace
+
 int main() {
   const ui::Signal<float> zoom{1};
   auto app = ui::App::Create({.id = "dev.mimikit.shortcuts", .zoom = zoom});
@@ -39,7 +50,7 @@ int main() {
           {.value = recorded,
            .accept =
              [problem](const ui::Shortcut& keys) {
-               const bool taken = keys == ui::Shortcut{.control = true, .key = "0"};
+               const bool taken = IsTaken(keys);
                problem.set(taken ? ui::ShortcutLabel(keys) + " is taken" : "");
                return !taken;
              },

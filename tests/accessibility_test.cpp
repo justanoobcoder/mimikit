@@ -128,6 +128,11 @@ TEST_CASE("the states of controls") {
   CHECK(!Get(window, Role::kButton, "c").states.selectable);
 }
 
+TEST_CASE("a checkbox is named by the texts in its label") {
+  TestWindow window(Checkbox({}, Column({}, Text("Milk"), Text("Two bottles"))));
+  CHECK(Outline(window) == Log{"checkbox Milk Two bottles"});
+}
+
 TEST_CASE("a mixed checkbox is told as neither checked nor not") {
   const Signal<bool> mixed(true);
   TestWindow window(Checkbox({.checked = Signal<bool>(true), .mixed = mixed, .label = "a"}));

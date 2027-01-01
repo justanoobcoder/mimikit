@@ -588,6 +588,17 @@ struct CheckboxOptions {
 //   ui::Checkbox({.checked = agreed, .label = "I agree"})
 Element Checkbox(CheckboxOptions options);
 
+// The same with any content as the label, in place of `label` in the options, such as a RichText
+// for a task that is struck out once it is done. A click on it changes `checked` too, so it must
+// have no links, buttons or other controls. The box is beside the first line of a Text or RichText,
+// and in the middle of the height of anything else, such as a Column of texts. While it is
+// disabled, text without a color of its own is greyed out.
+//
+//   ui::Checkbox({.checked = done}, ui::RichText([done] {
+//     return std::vector<ui::TextPart>{{.text = "Buy milk", .strikethrough = done.get()}};
+//   }))
+Element Checkbox(CheckboxOptions options, Element label);
+
 struct SwitchOptions {
   // Whether the knob is at the right: every click of the user sets it, and setting it moves the
   // knob. The knob slides there, however it was set.

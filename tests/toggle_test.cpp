@@ -272,6 +272,49 @@ TEST_CASE("the label of a toggle is beside it, with the box on its first line") 
   }
 }
 
+TEST_CASE("the label of a checkbox can be a text that is struck out while it is checked") {
+  const Signal<bool> done(false);
+  const Signal<bool> disabled(false);
+  TestWindow window(Corner(Checkbox({.checked = done, .disabled = disabled}, RichText([done] {
+                                      TextPart part{.text = "Milk"};
+                                      if (done.get()) {
+                                        part.color = ThemeColor::kSecondaryText;
+                                        part.strikethrough = true;
+                                      }
+                                      return std::vector<TextPart>{part};
+                                    }))));
+  const Frame off = window.Paint();
+  CHECK(Rects(off).size() == 1);  // Only the box.
+  CHECK(Runs(off).at(0).color == kLightTheme.text);
+  Press(window, kLabelX + 5, 10);
+  Release(window, kLabelX + 5, 10);
+  CHECK(done.Peek());
+  const Frame on = window.Paint();
+  REQUIRE(Rects(on).size() == 2);
+  const RoundedRect line = Rects(on)[1];
+  CHECK(line.rect.x == doctest::Approx(kLabelX));
+  CHECK(std::abs(line.rect.width - TextSize("Milk").width) <= 0.5F);
+  CHECK(line.fill == kLightTheme.secondary_text);
+  CHECK(Runs(on).at(0).color == kLightTheme.secondary_text);
+
+  done.set(false);
+  disabled.set(true);
+  CHECK(Runs(window.Paint()).at(0).color == kLightTheme.disabled_text);
+}
+
+TEST_CASE("the box of a checkbox is in the middle of a label without lines") {
+  for (const float height : {10.0F, 80.0F}) {
+    Probed label(30, height);
+    const Probe* const probe = label.probe;
+    TestWindow window(Corner(Checkbox({}, std::move(label.element))));
+    const Rect box = Rects(window.Paint(200, 100))[0].rect;
+    const Rect content = probe->bounds();
+    CHECK(content.height == height);
+    CHECK(content.y >= 0);
+    CHECK(std::abs(content.y + (height / 2) - (box.y + (box.height / 2))) <= 0.5F);
+  }
+}
+
 TEST_CASE("a toggle stretched in height stays in the middle") {
   const Signal<bool> value(false);
   TestWindow window(Checkbox({.checked = value}));

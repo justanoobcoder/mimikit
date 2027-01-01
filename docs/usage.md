@@ -213,6 +213,13 @@ ui::Select({.items = std::vector<std::string>{"Small", "Large"}, .selected = siz
 ```
 
 A `Checkbox` with `mixed` shows a dash, for one that stands for several others of which only some are checked.
+Its label can also be any content, such as a `RichText` that is struck out while the box is checked:
+
+```cpp
+ui::Checkbox({.checked = done}, ui::RichText([done] {
+  return std::vector<ui::TextPart>{{.text = "Buy milk", .strikethrough = done.get()}};
+}));
+```
 
 A button can be `kPrimary`, for the most important one, or `kFlat`, for toolbars. `selected` marks the one of several
 that is shown now.

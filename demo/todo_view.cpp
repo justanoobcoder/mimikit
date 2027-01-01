@@ -1,6 +1,7 @@
 #include "todo_view.hpp"
 
 #include <string>
+#include <vector>
 
 #include <mimikit/mimikit.hpp>
 
@@ -10,8 +11,17 @@ namespace ui = mimikit;
 
 namespace {
 
+// A task that is done is grey and struck out.
 ui::Element TaskRow(const ui::Signal<Task>& row) {
-  return ui::Checkbox({.checked = row.Peek().done, .label = [row] { return row.get().title; }});
+  const ui::Signal<bool> done = row.Peek().done;
+  return ui::Checkbox({.checked = done}, ui::RichText([row, done] {
+                        ui::TextPart title{.text = row.get().title};
+                        if (done.get()) {
+                          title.color = ui::ThemeColor::kSecondaryText;
+                          title.strikethrough = true;
+                        }
+                        return std::vector<ui::TextPart>{title};
+                      }));
 }
 
 ui::Element TodoView(const TodoModel& model) {

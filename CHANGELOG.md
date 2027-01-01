@@ -21,6 +21,7 @@
 - `Slider(options, track)` is a slider on a track that the app draws, such as a timeline
 - `SliderOptions::hovered` tells which value is under the pointer
 - `SidePanelHandle` hides a `SidePanel` that floats, such as after a search in it
+- `Checkbox(options, label)` takes any content as its label, such as a `RichText` that is struck out
 - `HoldMouse`, `ReleaseMouse`, `MoveMouse`, `LeaveMouse`, `HoldKey` and `ReleaseKey` of `TestWindow` test what happens
   while something is held
 

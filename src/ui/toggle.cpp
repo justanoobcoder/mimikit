@@ -25,11 +25,11 @@ constexpr std::chrono::milliseconds kSlideTime{120};
 
 class ToggleWidget : public Pressable {
  public:
-  ToggleWidget(Role role, Size indicator, const Signal<bool>& value, Prop<std::string> label,
+  ToggleWidget(Role role, Size indicator, const Signal<bool>& value, Element label,
                Prop<bool> disabled, Prop<std::string> accessible_name)
       : Pressable(role, std::move(disabled)), indicator_(indicator), value_(value) {
     FollowName(std::move(accessible_name));
-    Append(Text(std::move(label)).Take());
+    Append(std::move(label).Take());
     FollowShown(*this, value_effect_, Prop<bool>(value_), on_);
   }
 
@@ -146,8 +146,8 @@ class ToggleWidget : public Pressable {
   }
 
   Placement LayOut(Size max, LayoutContext& context) const {
-    const Widget& text = *children()[0];
-    const Size label = children()[0]->Measure(
+    Widget& content = *children()[0];
+    const Size label = content.Measure(
       {.max = {.width = std::max(max.width - LabelX(), 0.0F), .height = max.height}}, context);
     const Size slot{.width = indicator_.width + (2 * style::kToggleRingSpace),
                     .height = indicator_.height + (2 * style::kToggleRingSpace)};
@@ -155,8 +155,8 @@ class ToggleWidget : public Pressable {
     if (label.width <= 0) {
       return {.size = slot, .indicator_y = style::kToggleRingSpace};
     }
-    // The box or pill is centred on the first line.
-    const float line = text.line_height();
+    // The box or pill is centred on the first line, or on all of a label that has no lines.
+    const float line = content.line_height() > 0 ? content.line_height() : label.height;
     const float label_y = std::max((slot.height - line) / 2, 0.0F);
     const float slot_y = std::max((line - slot.height) / 2, 0.0F);
     return {.size = {.width = LabelX() + label.width,
@@ -176,10 +176,10 @@ class ToggleWidget : public Pressable {
 
 class CheckboxWidget final : public ToggleWidget {
  public:
-  explicit CheckboxWidget(CheckboxOptions options)
+  CheckboxWidget(CheckboxOptions options, Element label)
       : ToggleWidget(Role::kCheckbox,
                      {.width = style::kCheckboxSize, .height = style::kCheckboxSize},
-                     options.checked, std::move(options.label), std::move(options.disabled),
+                     options.checked, std::move(label), std::move(options.disabled),
                      std::move(options.accessible_name)) {
     FollowShown(*this, mixed_effect_, std::move(options.mixed), mixed_);
   }
@@ -222,7 +222,7 @@ class SwitchWidget final : public ToggleWidget {
  public:
   explicit SwitchWidget(SwitchOptions options)
       : ToggleWidget(Role::kSwitch, {.width = style::kSwitchWidth, .height = style::kSwitchHeight},
-                     options.on, std::move(options.label), std::move(options.disabled),
+                     options.on, Text(std::move(options.label)), std::move(options.disabled),
                      std::move(options.accessible_name)) {
     // From the change on, not from the next paint: a switch out of view is then where it belongs
     // once it is seen.
@@ -272,7 +272,12 @@ class SwitchWidget final : public ToggleWidget {
 }  // namespace
 
 Element Checkbox(CheckboxOptions options) {
-  return Element(std::make_unique<CheckboxWidget>(std::move(options)));
+  Element label = Text(std::move(options.label));
+  return Checkbox(std::move(options), std::move(label));
+}
+
+Element Checkbox(CheckboxOptions options, Element label) {
+  return Element(std::make_unique<CheckboxWidget>(std::move(options), std::move(label)));
 }
 
 Element Switch(SwitchOptions options) {

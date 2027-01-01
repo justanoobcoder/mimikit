@@ -627,6 +627,8 @@ TEST_CASE("a window that is not resizable has its size as the only one") {
   const WindowLimits& limits = f.platform->windows().front().limits;
   CHECK(limits.min_size == Size{300, 500});
   CHECK(limits.fixed);
+  f.app->OpenWindow({.size = {}, .resizable = false}, [] { return Text("a"); });
+  CHECK(f.platform->windows().back().limits.min_size == Size{1, 1});
 }
 
 TEST_CASE("Run ends when the last window has closed") {

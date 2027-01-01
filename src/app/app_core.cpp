@@ -131,8 +131,9 @@ void AppCore::OpenWindow(WindowOptions options, const std::function<Element()>& 
   // Ends after the window is in the list.
   const Batch batch;
   const uint64_t id = ++last_window_id_;
-  const Size size{.width = std::max(options.size.width, options.min_size.width),
-                  .height = std::max(options.size.height, options.min_size.height)};
+  // At least 1, as it is the least size of a fixed window, where 0 would be none.
+  const Size size{.width = std::max({1.0F, options.size.width, options.min_size.width}),
+                  .height = std::max({1.0F, options.size.height, options.min_size.height})};
   auto host = std::make_unique<WindowHost>(*this, id);
   auto root = std::make_unique<Root>(shaper_, *host, Untracked(build));
   const AppWindow* parent = Find(options.parent);

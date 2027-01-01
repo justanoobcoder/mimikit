@@ -54,16 +54,6 @@ void Push(const VideoStream& stream, int width, int height) {
   REQUIRE(pushed.has_value());
 }
 
-std::vector<Picture> Pictures(const Frame& frame) {
-  std::vector<Picture> pictures;
-  for (const FrameItem& item : frame.items) {
-    if (const auto* picture = std::get_if<Picture>(&item)) {
-      pictures.push_back(*picture);
-    }
-  }
-  return pictures;
-}
-
 std::span<const uint8_t> Pixels(const Picture& picture) { return picture.bitmap->pixels(); }
 
 TEST_CASE("a frame's bytes become a premultiplied RGBA bitmap") {

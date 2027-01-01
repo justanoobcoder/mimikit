@@ -53,16 +53,6 @@ Element Fixed(const Prop<ImageSource>& source, float side = 4) {
              Image(source, {.size = Size{.width = side, .height = side}}));
 }
 
-std::vector<Picture> Pictures(const Frame& frame) {
-  std::vector<Picture> pictures;
-  for (const FrameItem& item : frame.items) {
-    if (const auto* picture = std::get_if<Picture>(&item)) {
-      pictures.push_back(*picture);
-    }
-  }
-  return pictures;
-}
-
 // The color of a bitmap of one color, as a letter of GifPixels.
 char Color(const Bitmap& bitmap) {
   const std::span<const uint8_t> pixel = bitmap.pixels().first(4);

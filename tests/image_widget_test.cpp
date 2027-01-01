@@ -52,16 +52,6 @@ ImageSource Png(uint32_t width, uint32_t height, size_t missing = 0) {
   return ImageSource::Bytes(std::move(png));
 }
 
-std::vector<Picture> Pictures(const Frame& frame) {
-  std::vector<Picture> pictures;
-  for (const FrameItem& item : frame.items) {
-    if (const auto* picture = std::get_if<Picture>(&item)) {
-      pictures.push_back(*picture);
-    }
-  }
-  return pictures;
-}
-
 // Paints, runs the jobs and paints again until no job is left, and returns the last frame.
 Frame Settle(TestWindow& window, float width = 200, float height = 100, float scale = 1) {
   Frame frame = window.Paint(width, height, scale);

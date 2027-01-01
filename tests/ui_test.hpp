@@ -298,6 +298,16 @@ inline std::vector<GlyphRun> Runs(const Frame& frame) {
   return runs;
 }
 
+inline std::vector<Picture> Pictures(const Frame& frame) {
+  std::vector<Picture> pictures;
+  for (const FrameItem& item : frame.items) {
+    if (const auto* picture = std::get_if<Picture>(&item)) {
+      pictures.push_back(*picture);
+    }
+  }
+  return pictures;
+}
+
 inline Size TextSize(const std::string& text, std::optional<float> width = std::nullopt) {
   Shaper shaper(TestFonts());
   const auto layout = TextLayout::Create(shaper, text, {.size = style::kTextSize}, width);

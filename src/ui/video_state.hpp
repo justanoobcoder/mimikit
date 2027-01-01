@@ -50,7 +50,8 @@ class VideoViewer {
 // thread may drop the last copy.
 //
 // A pushed frame waits in one place until the UI thread takes it, and a newer one replaces it
-// there. So however far the UI thread is behind, no more than one frame waits.
+// there. So however far the UI thread is behind, no more than one frame waits. Without a viewer it
+// waits for the next one, and the UI thread is not woken.
 class VideoState {
  public:
   // `app` is null only in tests, where PushFrame shows the frame at once.
@@ -61,7 +62,7 @@ class VideoState {
   App* app() const { return app_; }
 
   // Has `frame` wait for ShowWaiting. Returns whether that must be called on the UI thread for it;
-  // not if a call for an older frame is still due. Any thread.
+  // not if a call for an older frame is still due, or nobody would see it. Any thread.
   bool Offer(VideoFrame frame);
   // The size that the largest viewer shows a frame at; nothing before one was painted. Any thread.
   std::optional<PixelSize> wanted() const;
@@ -72,7 +73,7 @@ class VideoState {
   void ShowWaiting();
   const VideoFrame& shown() const { return shown_; }
 
-  // `viewer` must be removed before it is destroyed.
+  // `viewer` must be removed before it is destroyed. The first one finds the latest frame.
   void Add(VideoViewer& viewer);
   void Remove(const VideoViewer& viewer);
   // `viewer` shows a whole frame in `size` physical pixels, for the frames from now on.

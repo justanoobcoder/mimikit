@@ -228,8 +228,10 @@ Where mimikit falls short of [the standard](design.md#look-and-accessibility):
 - **Each frame gets a new texture**, rather than the one of the frame before. What that costs is in
   [design.md](design.md#budgets).
 - **A video that gets larger is less sharp until the next frame**, as frames are reduced to the size they are shown at.
-- **`PushFrame` takes about 4 ms for a frame of 1920 x 1080** that is shown much smaller, most of it to halve the frame.
-  A decoder that scales down itself saves that.
+- **`PushFrame` takes about 1.5 ms for a frame of 1920 x 1080** that is shown much smaller, and 5 ms for a translucent
+  one. A decoder that scales down itself saves that.
+- **A frame that no `Video` shows is copied all the same**, and the latest one is kept, at its full size. So a new
+  `Video` has a picture at once. Stop pushing while nothing is shown to save that.
 - **A large `Video` that was scrolled out of view still counts for the size of the frames**, so a small one of the same
   stream gets larger frames than it needs.
 - **An error for a frame that is too large calls it an image.**

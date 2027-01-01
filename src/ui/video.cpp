@@ -53,27 +53,41 @@ std::expected<VideoFrame, Error> MakeVideoFrame(std::span<const std::byte> pixel
   if (pixels.size() < (step * (natural.height - 1)) + row) {
     return std::unexpected(Error{"a video frame has fewer bytes than its size needs"});
   }
-  Raster raster{.size = natural};
-  raster.pixels.resize(row * natural.height);
-  for (std::size_t y = 0; y < natural.height; ++y) {
-    std::memcpy(&raster.pixels[y * row], &pixels[y * step], row);
-  }
-  if (format == VideoFormat::kBgra8) {
-    for (std::size_t at = 0; at < raster.pixels.size(); at += 4) {
-      std::swap(raster.pixels[at], raster.pixels[at + 2]);
+  const auto take = [&](std::size_t y, std::span<uint8_t> to) {
+    const std::byte* const from = &pixels[y * step];
+    if (format == VideoFormat::kBgra8) {
+      // Not swapped in place, and with locals that `out` cannot alias, for the compiler to
+      // vectorize.
+      uint8_t* const out = to.data();
+      const std::size_t size = to.size();
+      for (std::size_t at = 0; at < size; at += 4) {
+        out[at] = std::to_integer<uint8_t>(from[at + 2]);
+        out[at + 1] = std::to_integer<uint8_t>(from[at + 1]);
+        out[at + 2] = std::to_integer<uint8_t>(from[at]);
+        out[at + 3] = std::to_integer<uint8_t>(from[at + 3]);
+      }
+    } else {
+      std::memcpy(to.data(), from, row);
+    }
+    Premultiply(to);
+  };
+  const PixelSize target = ReducedSize(natural, wanted);
+  Raster raster = target != natural ? HalveRows(natural, take) : Raster{.size = natural};
+  if (target == natural) {
+    raster.pixels.resize(row * natural.height);
+    for (std::size_t y = 0; y < natural.height; ++y) {
+      take(y, std::span(raster.pixels).subspan(y * row, row));
     }
   }
-  Finish(raster.pixels, false);
-  return VideoFrame{
-    .bitmap = ToBitmap(Reduce(std::move(raster), ReducedSize(natural, wanted), false), false),
-    .natural = natural};
+  return VideoFrame{.bitmap = ToBitmap(Reduce(std::move(raster), target, false), false),
+                    .natural = natural};
 }
 
 bool VideoState::Offer(VideoFrame frame) {
   // The frame that is replaced goes with `frame`, after the lock.
   const std::scoped_lock lock(mutex_);
   std::swap(waiting_, frame);
-  return !std::exchange(due_, true);
+  return !viewers_.empty() && !std::exchange(due_, true);
 }
 
 std::optional<PixelSize> VideoState::wanted() const {
@@ -93,8 +107,11 @@ void VideoState::ShowWaiting() {
   VideoFrame frame;
   {
     const std::scoped_lock lock(mutex_);
-    frame = std::exchange(waiting_, {});
     due_ = false;
+    if (viewers_.empty()) {
+      return;  // All are gone since; the next one takes it.
+    }
+    frame = std::exchange(waiting_, {});
   }
   shown_ = std::move(frame);
   for (const Viewer& viewer : viewers_) {
@@ -105,11 +122,21 @@ void VideoState::ShowWaiting() {
 void VideoState::Add(VideoViewer& viewer) {
   const std::scoped_lock lock(mutex_);
   viewers_.push_back({.widget = &viewer});
+  if (!due_ && waiting_.bitmap) {
+    shown_ = std::exchange(waiting_, {});
+  }
 }
 
 void VideoState::Remove(const VideoViewer& viewer) {
   const std::scoped_lock lock(mutex_);
   std::erase_if(viewers_, [&viewer](const Viewer& one) { return one.widget == &viewer; });
+  if (viewers_.empty()) {
+    // Where a newer frame replaces it, so that no two are kept.
+    VideoFrame last = std::exchange(shown_, {});
+    if (!waiting_.bitmap) {
+      waiting_ = std::move(last);
+    }
+  }
 }
 
 void VideoState::SetWanted(const VideoViewer& viewer, PixelSize size) {

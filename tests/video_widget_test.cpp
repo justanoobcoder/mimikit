@@ -215,7 +215,9 @@ TEST_CASE("one stream feeds several widgets the same frame") {
 }
 
 TEST_CASE("only the latest frame waits for the UI thread") {
-  detail::VideoState state(nullptr);
+  const VideoStream stream = TestStream();
+  detail::VideoState& state = *stream.state();
+  const TestWindow window(Video(stream));
   const auto frame = [](uint8_t red) {
     return *detail::MakeVideoFrame(Solid(1, 1, {red, 0, 0, 255}), 1, 1, 4, VideoFormat::kRgba8, {});
   };
@@ -230,6 +232,48 @@ TEST_CASE("only the latest frame waits for the UI thread") {
   state.ShowWaiting();
   CHECK(state.shown().bitmap == second.bitmap);
   CHECK(state.Offer(frame(3)));
+}
+
+TEST_CASE("frames that nobody sees wake nobody, and the next video finds the latest") {
+  const VideoStream stream = TestStream();
+  detail::VideoState& state = *stream.state();
+  const auto frame = [](uint8_t red) {
+    return *detail::MakeVideoFrame(Solid(1, 1, {red, 0, 0, 255}), 1, 1, 4, VideoFormat::kRgba8, {});
+  };
+  CHECK_FALSE(state.Offer(frame(1)));
+  CHECK_FALSE(state.Offer(frame(2)));
+  const Signal<bool> seen(true);
+  TestWindow window(If(seen, [stream] { return Video(stream, {.size = Size{20, 20}}); }));
+  const auto red = [&window] { return Pixels(Pictures(window.Paint()).at(0))[0]; };
+  CHECK(red() == 2);
+  seen.set(false);
+  window.Paint();
+  SUBCASE("the last one that was seen") {
+    seen.set(true);
+    CHECK(red() == 2);
+  }
+  SUBCASE("a newer one, which alone is kept") {
+    const std::weak_ptr<const Bitmap> late = [&] {
+      const detail::VideoFrame last = frame(3);
+      state.Offer(last);
+      return last.bitmap;
+    }();
+    CHECK_FALSE(state.Offer(frame(4)));
+    CHECK(late.expired());
+    CHECK(state.shown().bitmap == nullptr);
+    seen.set(true);
+    CHECK(red() == 4);
+  }
+  SUBCASE("one that was due when the video went") {
+    seen.set(true);
+    window.Paint();
+    CHECK(state.Offer(frame(5)));
+    seen.set(false);
+    window.Paint();
+    state.ShowWaiting();
+    seen.set(true);
+    CHECK(red() == 5);
+  }
 }
 
 TEST_CASE("another thread may drop the last copy of a stream") {

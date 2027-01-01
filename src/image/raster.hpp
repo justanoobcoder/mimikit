@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <span>
 #include <vector>
@@ -28,8 +29,15 @@ bool StartsWith(std::span<const std::byte> data, std::span<const uint8_t> prefix
 // Refuses a size beyond the limits of decoder.hpp, before anything is allocated for it.
 std::expected<void, Error> CheckSize(uint32_t width, uint32_t height);
 
-// Turns straight RGBA into premultiplied RGBA, or keeps only the alpha, in place.
+// Turns straight RGBA into premultiplied RGBA, in place.
+void Premultiply(std::span<uint8_t> pixels);
+
+// Does that, or keeps only the alpha.
 void Finish(std::vector<uint8_t>& pixels, bool mask);
+
+// Halves an image of `size` once, without a copy of all of it: `read` gives each row, from the top,
+// as premultiplied RGBA.
+Raster HalveRows(PixelSize size, const std::function<void(size_t y, std::span<uint8_t> row)>& read);
 
 // Halves premultiplied (or mask) pixels until they have the `target` size.
 Raster Reduce(Raster raster, PixelSize target, bool mask);

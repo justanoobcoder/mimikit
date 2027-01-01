@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <functional>
 #include <utility>
 
 #include "image/fail.hpp"
@@ -10,27 +11,41 @@
 namespace mimikit {
 namespace {
 
-// Averages squares of four pixels. An odd last column or row is averaged with itself.
-Raster Halve(std::span<const uint8_t> from, PixelSize size, size_t channels) {
-  const size_t width = size.width;
-  const size_t height = size.height;
-  Raster to{.size = {.width = (size.width + 1) / 2, .height = (size.height + 1) / 2}};
-  to.pixels.resize(size_t{to.size.width} * to.size.height * channels);
-  size_t out = 0;
-  for (size_t y = 0; y < to.size.height; ++y) {
-    const size_t top = 2 * y * width;
-    const size_t bottom = std::min((2 * y) + 1, height - 1) * width;
-    for (size_t x = 0; x < to.size.width; ++x) {
-      const size_t left = 2 * x;
-      const size_t right = std::min((2 * x) + 1, width - 1);
-      for (size_t channel = 0; channel < channels; ++channel) {
-        const auto at = [&](size_t pixel) -> uint32_t {
-          return from[(pixel * channels) + channel];
-        };
-        to.pixels[out++] = static_cast<uint8_t>(
-          (at(top + left) + at(top + right) + at(bottom + left) + at(bottom + right) + 2) / 4);
-      }
+PixelSize Half(PixelSize size) {
+  return {.width = (size.width + 1) / 2, .height = (size.height + 1) / 2};
+}
+
+// Averages squares of four pixels of two rows of `width` pixels. An odd last column is averaged
+// with itself. Plain pointers and a constant number of channels, for the compiler to vectorize it.
+template <size_t Channels>
+void HalveRow(const uint8_t* top, const uint8_t* bottom, size_t width, uint8_t* to) {
+  const size_t whole = width / 2 * Channels;
+  for (size_t out = 0; out < whole; out += Channels) {
+    for (size_t channel = 0; channel < Channels; ++channel) {
+      const size_t left = (2 * out) + channel;
+      const size_t right = left + Channels;
+      to[out + channel] =
+        static_cast<uint8_t>((top[left] + top[right] + bottom[left] + bottom[right] + 2) / 4);
     }
+  }
+  if (width % 2 != 0) {
+    for (size_t channel = 0; channel < Channels; ++channel) {
+      const size_t last = (2 * whole) + channel;
+      to[whole + channel] = static_cast<uint8_t>((top[last] + bottom[last] + 1) / 2);
+    }
+  }
+}
+
+// Halves both sides. An odd last row is averaged with itself.
+template <size_t Channels>
+Raster Halve(std::span<const uint8_t> from, PixelSize size) {
+  Raster to{.size = Half(size)};
+  const size_t row = size.width * Channels;
+  const size_t to_row = to.size.width * Channels;
+  to.pixels.resize(to_row * to.size.height);
+  for (size_t y = 0; y < to.size.height; ++y) {
+    const size_t bottom = std::min<size_t>((2 * y) + 1, size.height - 1);
+    HalveRow<Channels>(&from[2 * y * row], &from[bottom * row], size.width, &to.pixels[y * to_row]);
   }
   return to;
 }
@@ -50,29 +65,53 @@ std::expected<void, Error> CheckSize(uint32_t width, uint32_t height) {
   return {};
 }
 
-void Finish(std::vector<uint8_t>& pixels, bool mask) {
+void Premultiply(std::span<uint8_t> pixels) {
+  uint8_t all = 255;
+  for (size_t at = 3; at < pixels.size(); at += 4) {
+    all &= pixels[at];
+  }
+  if (all == 255) {
+    return;  // Opaque, as most are.
+  }
   for (size_t at = 0; at < pixels.size(); at += 4) {
     const uint32_t alpha = pixels[at + 3];
-    if (mask) {
-      pixels[at / 4] = static_cast<uint8_t>(alpha);
-      continue;
-    }
-    if (alpha == 255) {
-      continue;  // Most pixels, which are premultiplied already.
-    }
     for (size_t channel = 0; channel < 3; ++channel) {
       pixels[at + channel] = static_cast<uint8_t>(((pixels[at + channel] * alpha) + 127) / 255);
     }
   }
-  if (mask) {
-    pixels.resize(pixels.size() / 4);
-    pixels.shrink_to_fit();
+}
+
+void Finish(std::vector<uint8_t>& pixels, bool mask) {
+  if (!mask) {
+    Premultiply(pixels);
+    return;
   }
+  for (size_t at = 0; at < pixels.size(); at += 4) {
+    pixels[at / 4] = pixels[at + 3];
+  }
+  pixels.resize(pixels.size() / 4);
+  pixels.shrink_to_fit();
+}
+
+Raster HalveRows(PixelSize size,
+                 const std::function<void(size_t y, std::span<uint8_t> row)>& read) {
+  Raster to{.size = Half(size)};
+  const size_t row = size_t{size.width} * 4;
+  const size_t to_row = size_t{to.size.width} * 4;
+  to.pixels.resize(to_row * to.size.height);
+  std::vector<uint8_t> top(row);
+  std::vector<uint8_t> bottom(row);
+  for (size_t y = 0; y < to.size.height; ++y) {
+    read(2 * y, top);
+    read(std::min<size_t>((2 * y) + 1, size.height - 1), bottom);
+    HalveRow<4>(top.data(), bottom.data(), size.width, &to.pixels[y * to_row]);
+  }
+  return to;
 }
 
 Raster Reduce(Raster raster, PixelSize target, bool mask) {
   while (raster.size != target) {
-    raster = Halve(raster.pixels, raster.size, mask ? 1 : 4);
+    raster = mask ? Halve<1>(raster.pixels, raster.size) : Halve<4>(raster.pixels, raster.size);
   }
   return raster;
 }
@@ -93,7 +132,7 @@ std::shared_ptr<const Bitmap> ToReducedBitmap(std::span<const uint8_t> canvas, P
   const PixelSize target = DecodedSize(size, request, false);
   if (premultiplied && !request.mask) {
     // The first halving can read the canvas itself, which saves a copy of all of it.
-    Raster raster = target != size ? Halve(canvas, size, 4)
+    Raster raster = target != size ? Halve<4>(canvas, size)
                                    : Raster{.pixels = {canvas.begin(), canvas.end()}, .size = size};
     return ToBitmap(Reduce(std::move(raster), target, false), false);
   }

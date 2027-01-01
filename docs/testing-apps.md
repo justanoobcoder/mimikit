@@ -26,10 +26,10 @@ TEST_CASE("a new item is added by Enter") {
 ```
 
 So that a test can open a window, give the app a function that takes the `App&` and opens it, and call that from `main`
-too. `tests/inbox_test.cpp` tests the demo `inbox` this way.
+too. `tests/todo_test.cpp` tests the window of the demo `todo` this way.
 
 Logic that is [apart from the widgets](usage.md#separating-logic-from-widgets) needs no window and no `TestApp`: call it
-and `Peek` at its signals, as `tests/todo_test.cpp` does.
+and `Peek` at its signals, as the same file does.
 
 ## Finding widgets
 

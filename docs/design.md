@@ -156,14 +156,13 @@ Measured on the development machine (RTX 4050), with a debug build unless it say
 | What | Limit | Last measured |
 |---|---|---|
 | Clean build of the library | 30 s | 23 s |
-| Rebuild of a small app, with linking | 2 s | `demo/form` 1.5 s, `demo/hello` 1.8 s |
+| Rebuild of a small app, with linking | 2 s | `demo/form` 2.0 s, `demo/hello` 1.7 s |
 | CPU and frames of an idle window | none | none |
 
 Without a limit:
 
 | What | Measured |
 |---|---|
-| Rebuild of the larger demos | 2.5 to 3.5 s, mostly their own code. Splitting an app into files helps |
 | Start to the first frame, with Vulkan | 130 to 160 ms, 240 to 580 ms with cold caches |
 | Peak memory, with Vulkan | about 125 MiB, of which the Vulkan loader takes 41 MiB for opening every installed driver |
 | The renderers compared (release), with `demo/text` in a headless compositor | first frame after 66 ms with OpenGL and 111 ms with Vulkan; peak memory 73 and 88 MiB |

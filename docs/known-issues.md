@@ -105,8 +105,8 @@ In no order.
 - **No colors or fonts of a text are told**, and scrolling to a part of a text, or
   to a link in it, only shows its node.
 - **A sentence ends wherever a space follows `.`, `!` or `?`**, so "Dr. No" counts as two.
-- **Every text in a row is part of its name**, also the initials in the avatars of the demo `inbox`. Neither a row nor a
-  text can say otherwise.
+- **Every text in a row is part of its name**, also what is only decoration, such as the initials in an avatar. Neither
+  a row nor a text can say otherwise.
 - **Positions on the screen are those in the window**, as Wayland does not tell where a window is. Tools that point at
   something, such as a magnifier, miss it unless the window is in the corner.
 - **No event tells that something moved** (`BoundsChanged`). A client that asks gets the right place.

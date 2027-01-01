@@ -438,7 +438,7 @@ for (const File& file : shown.Peek()) {
 }
 ```
 
-`demo/inbox` does this.
+`demo/list` deletes the selected rows.
 
 ### Loading more items
 
@@ -527,7 +527,7 @@ ui::Swipeable({.leading = {{.label = "Done", .icon = check, .color = green, .on_
 - **In a `ListView`, make the `Swipeable` the whole row**, with any padding inside of it. Only then does the fill of a
   selected row move along.
 
-`demo/inbox` does all of this.
+`demo/swipe` has a menu and an undo too.
 
 ## Side panels
 
@@ -563,7 +563,7 @@ ui::SidePanel({.pinned = pinned, .side = ui::PanelSide::kLeft},
 - `.resize = ui::PanelResize{.size = width, ...}` lets the user drag its line, as that of a `Split`.
 - For several sides, make one `SidePanel` the content of another. The outer one gets the corners.
 
-`demo/inbox` has one.
+`demo/panels` has both.
 
 ## Dialogs, popovers, menus, toasts and tooltips
 
@@ -729,7 +729,7 @@ ui::Text("warning", {.color = [dark = app->dark()] {
 ```
 
 To let the user choose between sets of colors, give each option a function that reads the chosen set. mimikit has no
-sets of its own. `demo/themes` is a page for this to copy, with pictures of the sets: put your colors in it.
+sets of its own. `demo/themes` shows pictures of three sets to choose from.
 
 ```cpp
 const ui::Signal<Palette> palette{kPaper};
@@ -761,7 +761,7 @@ a window before `Run`, or it returns at once. `WindowOptions::min_size` keeps a 
 
 `AppOptions::zoom` shows everything larger or smaller, for a setting such as "Interface size". A signal or a function is
 followed while the windows are open, and what the app gives, such as the width of a `Box`, stays as it is.
-`demo/inbox` has shortcuts for it.
+`demo/shortcuts` has keys for it.
 
 With `AppOptions::quit_with_last_window` set to false, `Run` goes on until `Quit`, such as to finish sending after the
 window has closed:

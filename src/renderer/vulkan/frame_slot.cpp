@@ -155,6 +155,12 @@ std::expected<void, Error> FrameSlot::PrepareLayers(VkFormat format, VkExtent2D 
   return {};
 }
 
+void FrameSlot::RetireLayers() {
+  if (!layers_.empty()) {
+    device_->deletion_queue().Push(submitted_, std::exchange(layers_, {}));
+  }
+}
+
 void FrameSlot::BeginRendering(VkImageView view, const VkRect2D& area,
                                const std::optional<std::array<float, 4>>& clear) const {
   const std::array<float, 4> color = clear.value_or(std::array<float, 4>{});

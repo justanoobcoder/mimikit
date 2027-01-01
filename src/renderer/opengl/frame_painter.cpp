@@ -1,8 +1,10 @@
 #include "renderer/opengl/frame_painter.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include <GLES3/gl3.h>
 
@@ -10,6 +12,11 @@
 
 namespace mimikit {
 namespace {
+
+// Layers are kept for this many frames without them, as another window may draw between those of a
+// fade, and for this many sizes: one that is resized during a fade has a new one each frame.
+constexpr int kKeepLayers = 30;
+constexpr std::size_t kLayerSizes = 2;
 
 // In the order of `ProgramIndex`.
 constexpr std::array<QuadSource, 4> kShaders = {{
@@ -71,12 +78,24 @@ std::expected<void, Error> FramePainter::UploadInstances() {
   return {};
 }
 
-std::expected<void, Error> FramePainter::PrepareLayers(PixelSize size) {
-  if (list_.layers == 0 || layer_size_ != size) {
-    layers_.clear();
-    layer_size_ = size;
+auto FramePainter::PrepareLayers(PixelSize size)
+  -> std::expected<const std::vector<Layer>*, Error> {
+  for (LayerSet& set : layers_) {
+    ++set.unused;
   }
-  while (layers_.size() < list_.layers) {
+  std::erase_if(layers_, [](const LayerSet& set) { return set.unused > kKeepLayers; });
+  if (list_.layers == 0) {
+    return nullptr;
+  }
+  auto set = std::ranges::find(layers_, size, &LayerSet::size);
+  if (set == layers_.end()) {
+    if (layers_.size() == kLayerSizes) {
+      layers_.erase(std::ranges::max_element(layers_, {}, &LayerSet::unused));
+    }
+    set = layers_.insert(layers_.end(), {.size = size});
+  }
+  set->unused = 0;
+  while (set->layers.size() < list_.layers) {
     auto texture = CreateTexture(size, true, GL_LINEAR);
     if (!texture) {
       return std::unexpected(texture.error());
@@ -84,9 +103,9 @@ std::expected<void, Error> FramePainter::PrepareLayers(PixelSize size) {
     auto framebuffer = MakeGl<UniqueFramebuffer>(glGenFramebuffers);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer.get());
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture->get(), 0);
-    layers_.push_back({.texture = std::move(*texture), .framebuffer = std::move(framebuffer)});
+    set->layers.push_back({.texture = std::move(*texture), .framebuffer = std::move(framebuffer)});
   }
-  return {};
+  return &set->layers;
 }
 
 std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) {
@@ -107,8 +126,9 @@ std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) 
     glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(target));
   }
   if (!prepared) {
-    return prepared;
+    return std::unexpected(prepared.error());
   }
+  const std::vector<Layer>* const layers = *prepared;
   const auto width = static_cast<GLsizei>(frame.pixel_size.width);
   const auto height = static_cast<GLsizei>(frame.pixel_size.height);
   glViewport(0, 0, width, height);
@@ -126,7 +146,7 @@ std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) 
       glBindFramebuffer(GL_FRAMEBUFFER,
                         to_target
                           ? static_cast<GLuint>(target)
-                          : layers_[starts ? batch.layer : batch.layer - 1].framebuffer.get());
+                          : (*layers)[starts ? batch.layer : batch.layer - 1].framebuffer.get());
       upside_down = to_target && window;
       bound = nullptr;
     }
@@ -149,7 +169,7 @@ std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) 
     if (batch.kind == DrawBatchKind::kPicture) {
       texture = pictures_.texture(batch.picture);
     } else if (batch.kind == DrawBatchKind::kGroupEnd) {
-      texture = layers_[batch.layer].texture.get();
+      texture = (*layers)[batch.layer].texture.get();
     } else if (batch.kind == DrawBatchKind::kCoverageGlyph ||
                batch.kind == DrawBatchKind::kColorGlyph) {
       texture = atlas_.texture(batch.kind == DrawBatchKind::kColorGlyph);

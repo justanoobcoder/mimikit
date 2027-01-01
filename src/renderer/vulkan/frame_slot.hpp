@@ -65,6 +65,11 @@ class FrameSlot {
   std::expected<void, Error> Render(Pipelines& pipelines, VkFormat format, VkImageView view,
                                     VkExtent2D extent, const Color& background);
 
+  // Whether the frame has groups.
+  bool has_layers() const { return list_.layers > 0; }
+  // Hands the layers to the deletion queue, as the GPU may still draw with them.
+  void RetireLayers();
+
   // Ends recording and submits; see `Device::Submit`.
   std::expected<uint64_t, Error> Submit(VkSemaphore wait, VkSemaphore signal);
 

@@ -173,6 +173,12 @@ std::expected<SwapchainTarget::Outcome, Error> SwapchainTarget::Present(
     return std::unexpected(submitted.error());
   }
   next_frame_ = (next_frame_ + 1) % frames_.size();
+  if (!frame_in_flight.slot.has_layers()) {
+    // A fade is over. The next frame, which would free those of its slot, may be hours away.
+    for (InFlight& other : frames_) {
+      other.slot.RetireLayers();
+    }
+  }
 
   const VkSwapchainPresentFenceInfoKHR fence_info{
     .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_KHR,

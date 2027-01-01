@@ -29,8 +29,11 @@ class FramePainter {
   // that is read back, whose first row is the top one.
   std::expected<void, Error> Paint(const Frame& frame, bool window);
 
-  // Destroys the textures of the bitmaps that are gone.
-  void ReleaseUnused() { pictures_.ReleaseUnused(); }
+  // Destroys the textures of the bitmaps that are gone, and the layers.
+  void ReleaseUnused() {
+    pictures_.ReleaseUnused();
+    layers_.clear();
+  }
 
   const OpenGlAtlas& atlas() const { return atlas_; }
   const PictureCache& pictures() const { return pictures_; }
@@ -42,22 +45,27 @@ class FramePainter {
   // Makes the programs that the list needs and gives them their instances.
   std::expected<void, Error> UploadInstances();
 
-  // Makes the images that the groups of the list are drawn into, or destroys those that are left
-  // from a frame that had some.
-  std::expected<void, Error> PrepareLayers(PixelSize size);
-
   // The framebuffer goes before its image.
   struct Layer {
     UniqueTexture texture{};
     UniqueFramebuffer framebuffer{};
   };
+  // The layers for frames of one size. The windows share them.
+  struct LayerSet {
+    PixelSize size{};
+    std::vector<Layer> layers{};
+    int unused = 0;  // For how many frames, of any window.
+  };
+
+  // Makes the layers that the groups of the list are drawn into, and returns them; null if it has
+  // none. Destroys those that were not used for a while.
+  std::expected<const std::vector<Layer>*, Error> PrepareLayers(PixelSize size);
 
   OpenGlAtlas atlas_;
   PictureCache pictures_;
   std::array<std::optional<QuadProgram>, 4> programs_;
   DrawList list_;
-  std::vector<Layer> layers_;
-  PixelSize layer_size_{};
+  std::vector<LayerSet> layers_;
 };
 
 }  // namespace mimikit

@@ -33,8 +33,8 @@ int main() {
 The idea: **state lives in signals, and widgets follow them.** The tree is built once. A handler changes a signal, and
 what shows that signal updates by itself.
 
-The directory `demo` has whole apps to copy from: `form` is a good start, `preferences` is a whole settings
-app, `themes` lets the user choose the colors.
+The directory `demo` has a small app for most topics below, such as `demo/dialog` and `demo/list`. `demo/form` is a good
+start, and `demo/themes` lets the user choose the colors.
 
 ## Signals
 

@@ -71,9 +71,18 @@ headers have plain `//` comments, which `docs/doxygen_filter.py` converts:
 
 ## Demos
 
+Each has a directory of its own in `demo` and shows one or a few things. The programs are in `build/demo`.
+
 | Demo | Shows |
 |---|---|
-| `hello`, `form` | A small app, a form |
+| `hello` | The smallest app |
+| `buttons`, `menus`, `choices`, `sliders`, `text_fields`, `rich_text`, `images` | One kind of widget each |
+| `layout`, `panels` | How widgets are placed, panels that hide or can be resized |
+| `list`, `reorder`, `swipe` | A long list, rows to drag, rows to swipe with a toast to undo |
+| `dialog`, `popover`, `suggestions` | What opens over the window, and a field that completes what is typed |
+| `fade` | Controls that hide while the pointer rests |
+| `shortcuts`, `windows`, `file_dialogs`, `background` | Keys and zoom, a second window, files from the desktop, work on another thread |
+| `form` | A form |
 | `todo` | A list of tasks whose logic is apart from its widgets |
 | `settings`, `preferences` | A small settings window with pages, a whole settings app with tables that checks, saves and reverts |
 | `inbox`, `mail_settings` | A mail window, its settings dialog with sorting by dragging and file dialogs |

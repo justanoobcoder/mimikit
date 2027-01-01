@@ -29,11 +29,10 @@ class FramePainter {
   // that is read back, whose first row is the top one.
   std::expected<void, Error> Paint(const Frame& frame, bool window);
 
-  // Destroys the textures of the bitmaps that are gone, and the layers.
-  void ReleaseUnused() {
-    pictures_.ReleaseUnused();
-    layers_.clear();
-  }
+  // Destroys the textures of the bitmaps that are gone, and the layers. Then waits for the GPU if
+  // any were destroyed, now or by a frame: a driver can keep their memory for as long as nothing
+  // else is drawn.
+  void ReleaseUnused();
 
   const OpenGlAtlas& atlas() const { return atlas_; }
   const PictureCache& pictures() const { return pictures_; }
@@ -66,6 +65,7 @@ class FramePainter {
   std::array<std::optional<QuadProgram>, 4> programs_;
   DrawList list_;
   std::vector<LayerSet> layers_;
+  bool layers_destroyed_ = false;  // Since the last ReleaseUnused.
 };
 
 }  // namespace mimikit

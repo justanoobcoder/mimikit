@@ -39,11 +39,9 @@ void PictureCache::Collect() {
   }
 }
 
-void PictureCache::ReleaseUnused() {
+bool PictureCache::ReleaseUnused() {
   Collect();
-  if (std::exchange(destroyed_, false)) {
-    glFinish();
-  }
+  return std::exchange(destroyed_, false);
 }
 
 bool PictureCache::Find(const std::shared_ptr<const Bitmap>& bitmap) {

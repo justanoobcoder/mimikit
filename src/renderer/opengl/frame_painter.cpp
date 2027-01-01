@@ -83,7 +83,9 @@ auto FramePainter::PrepareLayers(PixelSize size)
   for (LayerSet& set : layers_) {
     ++set.unused;
   }
-  std::erase_if(layers_, [](const LayerSet& set) { return set.unused > kKeepLayers; });
+  if (std::erase_if(layers_, [](const LayerSet& set) { return set.unused > kKeepLayers; }) > 0) {
+    layers_destroyed_ = true;
+  }
   if (list_.layers == 0) {
     return nullptr;
   }
@@ -91,6 +93,7 @@ auto FramePainter::PrepareLayers(PixelSize size)
   if (set == layers_.end()) {
     if (layers_.size() == kLayerSizes) {
       layers_.erase(std::ranges::max_element(layers_, {}, &LayerSet::unused));
+      layers_destroyed_ = true;
     }
     set = layers_.insert(layers_.end(), {.size = size});
   }
@@ -106,6 +109,15 @@ auto FramePainter::PrepareLayers(PixelSize size)
     set->layers.push_back({.texture = std::move(*texture), .framebuffer = std::move(framebuffer)});
   }
   return &set->layers;
+}
+
+void FramePainter::ReleaseUnused() {
+  const bool had_layers = !layers_.empty();
+  layers_.clear();
+  const bool layers = std::exchange(layers_destroyed_, false) || had_layers;
+  if (const bool pictures = pictures_.ReleaseUnused(); pictures || layers) {
+    glFinish();
+  }
 }
 
 std::expected<void, Error> FramePainter::Paint(const Frame& frame, bool window) {

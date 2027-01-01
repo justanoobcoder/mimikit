@@ -38,9 +38,9 @@ class PictureCache final : public PictureTextures {
   // found.
   void Collect();
 
-  // Collects, and after textures were destroyed, by this or by a frame, waits for the GPU. Without
-  // that, a driver can keep their memory for as long as nothing else is drawn.
-  void ReleaseUnused();
+  // Collects, and returns whether textures were destroyed since the last call, by this or by a
+  // frame.
+  bool ReleaseUnused();
 
   bool Find(const std::shared_ptr<const Bitmap>& bitmap) override;
 

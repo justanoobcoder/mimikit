@@ -18,7 +18,7 @@ int main() {
     return EXIT_FAILURE;
   }
   const ui::Signal<std::vector<std::string>> names(
-    std::vector<std::string>{"An", "Bình", "Chi", "Dũng", "Giang"});
+    std::vector<std::string>{"Alice", "Bob", "Carol", "Dave", "Erin"});
   const ui::ImageSource grip = ui::ImageSource::Bytes(
     R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
          <path d="M2 4h12v2H2zM2 10h12v2H2z"/>

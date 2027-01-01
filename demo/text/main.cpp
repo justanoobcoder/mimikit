@@ -22,8 +22,9 @@
 namespace {
 
 constexpr std::string_view kText =
-  "Xin chào! Đây là đoạn văn tiếng Việt có đủ dấu: ằ ẵ ặ ễ ộ ử ỹ. Kéo cạnh cửa sổ để xem chữ xuống "
-  "dòng.\n"
+  "Hello! This paragraph is long enough to wrap. Drag an edge of the window to see its lines "
+  "change.\n"
+  "Tiếng Việt: ằ ẵ ặ ễ ộ ử ỹ\n"
   "Emoji: 👋🏽 👨‍👩‍👧 ❤️ 🇻🇳\n"
   "日本語のテキスト、한국어, 中文\n"
   "مرحبا بالعالم (123)";

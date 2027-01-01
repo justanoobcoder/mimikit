@@ -364,7 +364,7 @@ ui::HoverArea({.hovered = used, .idle_after = std::chrono::seconds(3)},
 `If` shows its content while a condition is true. `For` has a row for each item of a list:
 
 ```cpp
-const ui::Signal<std::vector<std::string>> names({"An", "Bình"});
+const ui::Signal<std::vector<std::string>> names({"Alice", "Bob"});
 
 ui::Column({.gap = 8},
            ui::If([names] { return names.get().empty(); }, [] { return ui::Text("Nobody yet"); }),
@@ -396,7 +396,7 @@ ui::Grow(ui::ListView(files, [](const File& file) { return file.id; },
 
 - **A row is destroyed when it leaves the view.** Keep what it must remember in signals of the app.
 - `on_activate` is called for a double click or Enter.
-- With `text`, typing goes to the row that starts with it: "da n" finds "Đà Nẵng".
+- With `text`, typing goes to the row that starts with it: "sao p" finds "São Paulo".
 - `selectable` leaves out rows such as headings.
 - `row_style` changes how the selected row and the one under the pointer look, such as `kSidebar` for a list of pages
   and `kPale` for one beside what it opens.

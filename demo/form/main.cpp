@@ -36,30 +36,29 @@ int main() {
   });
   const auto submit = [name, incomplete, greeting] {
     if (!incomplete.Peek()) {
-      greeting.set("Xin chào, " + name.Peek() + "!");
+      greeting.set("Hello, " + name.Peek() + "!");
     }
   };
 
-  app->OpenWindow({.title = "Biểu mẫu", .size = {.width = 420, .height = 480}}, [=] {
+  app->OpenWindow({.title = "Form", .size = {.width = 420, .height = 480}}, [=] {
     return ui::Column(
-      {.gap = 12, .padding = 16}, ui::Text("Đăng ký", {.size = 24, .weight = 700}),
-      Labeled("Tên", ui::TextField({.value = name,
-                                    .placeholder = "Nguyễn Văn A",
-                                    .on_submit = submit,
-                                    .accessible_name = "Tên"})),
-      Labeled("Mật khẩu", ui::TextField({.value = password,
+      {.gap = 12, .padding = 16}, ui::Text("Sign up", {.size = 24, .weight = 700}),
+      Labeled("Name", ui::TextField({.value = name,
+                                     .placeholder = "Jane Doe",
+                                     .on_submit = submit,
+                                     .accessible_name = "Name"})),
+      Labeled("Password", ui::TextField({.value = password,
                                          .password = true,
                                          .on_submit = submit,
-                                         .accessible_name = "Mật khẩu"})),
-      Labeled("Ghi chú", ui::TextField({.value = note,
-                                        .placeholder = "Nhập tên trước",
-                                        .disabled = [name] { return name.get().empty(); },
-                                        .accessible_name = "Ghi chú"})),
-      ui::Switch({.on = newsletter, .label = "Nhận bản tin qua thư"}),
-      ui::Checkbox({.checked = agreed, .label = "Tôi đồng ý với điều khoản sử dụng"}),
-      ui::Text(greeting),
+                                         .accessible_name = "Password"})),
+      Labeled("Note", ui::TextField({.value = note,
+                                     .placeholder = "Enter a name first",
+                                     .disabled = [name] { return name.get().empty(); },
+                                     .accessible_name = "Note"})),
+      ui::Switch({.on = newsletter, .label = "Send me the newsletter"}),
+      ui::Checkbox({.checked = agreed, .label = "I agree to the terms of use"}), ui::Text(greeting),
       ui::Row({.gap = 8, .justify = ui::Justify::kEnd},
-              ui::Button({.label = "Xoá",
+              ui::Button({.label = "Clear",
                           .on_click =
                             [=] {
                               for (const auto& field : {name, password, note, greeting}) {
@@ -67,7 +66,7 @@ int main() {
                               }
                               agreed.set(false);
                             }}),
-              ui::Button({.label = "Gửi", .on_click = submit, .disabled = incomplete})));
+              ui::Button({.label = "Send", .on_click = submit, .disabled = incomplete})));
   });
   return app->Run();
 }

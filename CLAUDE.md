@@ -126,6 +126,12 @@ An input-method bug fix starts with a unit test that replays the event sequence.
 Never name the user's private projects in code, comments, docs, tests or commit messages: this repository is meant to be
 public. Write about them in general terms, such as "an input method" or "a settings app".
 
+## Sample text
+
+Demos, tests and docs use English for their labels, examples and sample text. Vietnamese is only for what needs it:
+typing and input methods, and what is about its characters, such as tests of UTF-8 offsets, font fallback and search
+without diacritics.
+
 ## Dependencies
 
 - System libraries found through pkg-config. No Skia, Boost, Pango, Qt or GTK.

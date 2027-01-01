@@ -36,7 +36,7 @@ int main() {
       ui::Switch({.on = wifi, .label = "Wi-Fi"}),
       ui::Segmented(
         {.items = {"Small", "Medium", "Large"}, .selected = size, .accessible_name = "Size"}),
-      ui::Select({.items = std::vector<std::string>{"Hà Nội", "Huế", "Đà Nẵng", "Cần Thơ"},
+      ui::Select({.items = std::vector<std::string>{"Amsterdam", "Berlin", "London", "Paris"},
                   .selected = city,
                   .placeholder = "Choose a city",
                   .accessible_name = "City"}),
